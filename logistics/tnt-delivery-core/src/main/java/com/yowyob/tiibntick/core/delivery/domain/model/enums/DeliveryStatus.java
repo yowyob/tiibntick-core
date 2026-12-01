@@ -79,6 +79,8 @@ public enum DeliveryStatus {
     /**
      * Reads a status from its wire value, ignoring case. {@code AT_RELAY_POINT}, the name before lot evt-l2, is still
      * read as {@link #AT_RELAY_HUB} (offline payloads and clients written before the rename); it is never written.
+     * D-192: the alias also holds for the REST API ({@code PATCH /api/v1/deliveries/{id}/status}), through a
+     * deserializer of the gofp web layer that calls this method; the enum itself keeps no Jackson annotation.
      *
      * @throws IllegalArgumentException when the value names no status
      */

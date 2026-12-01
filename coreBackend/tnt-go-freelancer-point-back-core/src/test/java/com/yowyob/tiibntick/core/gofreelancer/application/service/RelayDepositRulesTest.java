@@ -106,8 +106,11 @@ class RelayDepositRulesTest {
                 new CoreDeliveryState(deliveryId, "IN_TRANSIT", "TNT-1", driver, null, null)));
         when(lifecycle.depositAtRelayHub(eq(tenantId), eq(deliveryId), eq(driver), any(), any())).thenReturn(Mono.just(
                 new CoreDeliveryState(deliveryId, "AT_RELAY_HUB", "TNT-1", driver, null, null)));
-        when(relayDepositService.createRelayDeposit(any(), any(), any(), any(), any()))
-                .thenReturn(Mono.just(new RelayDeposit()));
+        // D-189: the deposit reserves the place and writes the entry first, then the core transition, then the suites
+        when(relayDepositService.reserveDeposit(any(), any(), any(), any(), any())).thenAnswer(inv -> Mono.just(
+                new RelayDepositService.ReservedDeposit(chosen, inv.getArgument(2), new RelayDeposit(), true)));
+        when(relayDepositService.confirmDeposit(any())).thenAnswer(inv -> Mono.just(new RelayDeposit()));
+        when(relayDepositService.cancelReservedDeposit(any())).thenReturn(Mono.empty());
         when(custody.record(any())).thenReturn(Mono.empty());
         when(missions.recordCompleted(any(), any(), any())).thenReturn(Mono.empty());
         when(missions.recordCreated(any(), any(), any(), anyInt())).thenReturn(Mono.empty());
@@ -164,7 +167,7 @@ class RelayDepositRulesTest {
                 .expectNextCount(1).verifyComplete();
         verify(missions, never()).recordCompleted(any(), any(), any());
         org.mockito.Mockito.verifyNoInteractions(settlements);
-        verify(relayDepositService).createRelayDeposit(any(), any(), eq(chosenHub), any(), eq(driver));
+        verify(relayDepositService).reserveDeposit(any(), any(), eq(chosenHub), any(), eq(driver));
     }
 
     @Test
@@ -174,7 +177,7 @@ class RelayDepositRulesTest {
         StepVerifier.create(service().updateStatus(deliveryId, deposit(chosenProfile, stranger)))
                 .expectNextCount(1).verifyComplete();
         ArgumentCaptor<UUID> client = ArgumentCaptor.forClass(UUID.class);
-        verify(relayDepositService).createRelayDeposit(eq(needId), client.capture(), eq(chosenHub), any(), eq(driver));
+        verify(relayDepositService).reserveDeposit(eq(needId), client.capture(), eq(chosenHub), any(), eq(driver));
         assertThat(client.getValue()).isEqualTo(sender);
     }
 
@@ -185,7 +188,7 @@ class RelayDepositRulesTest {
         need.setPacketId(parcel);
         StepVerifier.create(service().updateStatus(deliveryId, deposit(chosenProfile, null)))
                 .expectNextCount(1).verifyComplete();
-        verify(relayDepositService).createRelayDeposit(eq(parcel), eq(sender), eq(chosenHub), any(), eq(driver));
+        verify(relayDepositService).reserveDeposit(eq(parcel), eq(sender), eq(chosenHub), any(), eq(driver));
     }
 
     @Test
@@ -198,8 +201,8 @@ class RelayDepositRulesTest {
                 null, parcel, null)));
         StepVerifier.create(service().updateStatus(deliveryId, deposit(chosenProfile, null)))
                 .expectNextCount(1).verifyComplete();
-        verify(relayDepositService).createRelayDeposit(eq(parcel), eq(sender), eq(chosenHub), any(), eq(driver));
-        verify(relayDepositService, never()).createRelayDeposit(eq(needId), any(), any(), any(), any());
+        verify(relayDepositService).reserveDeposit(eq(parcel), eq(sender), eq(chosenHub), any(), eq(driver));
+        verify(relayDepositService, never()).reserveDeposit(eq(needId), any(), any(), any(), any());
     }
 
     @Test
@@ -207,7 +210,7 @@ class RelayDepositRulesTest {
     void clientIdIsNotRequired() {
         StepVerifier.create(service().updateStatus(deliveryId, deposit(chosenHub, null)))
                 .expectNextCount(1).verifyComplete();
-        verify(relayDepositService).createRelayDeposit(eq(needId), eq(sender), eq(chosenHub), any(), eq(driver));
+        verify(relayDepositService).reserveDeposit(eq(needId), eq(sender), eq(chosenHub), any(), eq(driver));
     }
 
     @Test
@@ -216,7 +219,7 @@ class RelayDepositRulesTest {
         StepVerifier.create(service().updateStatus(deliveryId, deposit(otherProfile, sender)))
                 .expectError(IllegalArgumentException.class).verify();
         verify(lifecycle, never()).depositAtRelayHub(any(), any(), any(), any(), any());
-        verify(relayDepositService, never()).createRelayDeposit(any(), any(), any(), any(), any());
+        verify(relayDepositService, never()).reserveDeposit(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -244,5 +247,44 @@ class RelayDepositRulesTest {
         StepVerifier.create(service().updateStatus(deliveryId, deposit(chosenProfile, sender)))
                 .expectError(IllegalArgumentException.class).verify();
         verify(lifecycle, never()).depositAtRelayHub(any(), any(), any(), any(), any());
+    }
+
+    // ── D-189: order of the writes and compensation (defects A and C) ─────────────────────────
+
+    @Test
+    @DisplayName("D-189: in sequence — place and inventory first, then AT_RELAY_HUB in the core, then the suites")
+    void depositRunsInSequence_reserveThenTransitionThenConfirm() {
+        StepVerifier.create(service().updateStatus(deliveryId, deposit(chosenProfile, null)))
+                .expectNextCount(1).verifyComplete();
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(relayDepositService, lifecycle);
+        order.verify(relayDepositService).reserveDeposit(any(), any(), eq(chosenHub), any(), eq(driver));
+        order.verify(lifecycle).depositAtRelayHub(eq(tenantId), eq(deliveryId), eq(driver), eq(chosenHub), any());
+        order.verify(relayDepositService).confirmDeposit(any());
+        verify(relayDepositService, never()).cancelReservedDeposit(any());
+    }
+
+    @Test
+    @DisplayName("D-189: hub full (409) → the core transition is never written, nothing to compensate")
+    void hubFull_noTransitionWritten() {
+        when(relayDepositService.reserveDeposit(any(), any(), any(), any(), any())).thenReturn(Mono.error(
+                new com.yowyob.tiibntick.core.geo.domain.exception.RelayHubStateException("no available slots")));
+        StepVerifier.create(service().updateStatus(deliveryId, deposit(chosenProfile, null)))
+                .expectError(IllegalStateException.class).verify();
+        verify(lifecycle, never()).depositAtRelayHub(any(), any(), any(), any(), any());
+        verify(relayDepositService, never()).confirmDeposit(any());
+        verify(relayDepositService, never()).cancelReservedDeposit(any());
+    }
+
+    @Test
+    @DisplayName("D-189: the core refuses AT_RELAY_HUB → the entry is cancelled and the place released, error propagated")
+    void transitionRefused_compensates() {
+        when(lifecycle.depositAtRelayHub(eq(tenantId), eq(deliveryId), eq(driver), any(), any())).thenReturn(Mono.error(
+                new com.yowyob.tiibntick.core.delivery.domain.exception.InvalidStateTransitionException(
+                        "Delivery", "IN_TRANSIT", "AT_RELAY_HUB", "refused")));
+        StepVerifier.create(service().updateStatus(deliveryId, deposit(chosenProfile, null)))
+                .expectError(com.yowyob.tiibntick.core.delivery.domain.exception.InvalidStateTransitionException.class)
+                .verify();
+        verify(relayDepositService).cancelReservedDeposit(any());
+        verify(relayDepositService, never()).confirmDeposit(any());
     }
 }

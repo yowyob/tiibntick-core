@@ -8,6 +8,8 @@ import java.util.UUID;
  *
  * @param id               gofp relay point id
  * @param coreRelayPointId hub id — the id a delivery deposit and a delivery need target
+ * @param parcelCapacity   parcels the relay point can hold at once, {@code null} when not provided
+ * @param freePlaces       capacity minus the parcels held now, {@code null} when the capacity is not provided
  */
 public record RelayPointPublicView(
         UUID id,
@@ -23,5 +25,7 @@ public record RelayPointPublicView(
         Double storageLength,
         Double storageWidth,
         Double storageHeight,
-        String storageDimensionUnit) {
+        String storageDimensionUnit,
+        Integer parcelCapacity,
+        Long freePlaces) {
 }

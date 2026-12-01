@@ -6,12 +6,14 @@ import com.yowyob.tiibntick.core.gofreelancer.adapter.out.persistence.entity.Add
 import com.yowyob.tiibntick.core.gofreelancer.adapter.out.persistence.repository.AddressReactiveRepository;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.IAnnouncementRepository;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryNeedRepository;
+import com.yowyob.tiibntick.core.gofreelancer.application.port.out.IRelayHubPort;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.RelayDepositRepository;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.Announcement;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.DeliveryNeed;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpRelayPoint;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.RelayDeposit;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.enums.deliveryNeed.DeliveryNeedStatus;
+import com.yowyob.tiibntick.core.gofreelancer.domain.model.enums.logistics.RelayDepositStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
@@ -33,16 +35,71 @@ public class RelayPointDirectoryService {
     private final IDeliveryNeedRepository deliveryNeeds;
     private final RelayDepositRepository deposits;
     private final IAnnouncementRepository announcements;
+    /** Lot C-59s — the core hub carries the capacity and the parcels held (D-185). */
+    private final IRelayHubPort relayHubs;
+
+    /**
+     * Lot C-59 — sets {@code parcelsHeld} and {@code freePlaces} on the relay point, derived on every read, never
+     * stored. Lot C-59s: both are read from the relay's core hub (its occupancy and {@code capacitySlots}), the very
+     * figures that make the hub refuse a deposit when full (D-185) — one truth, whether or not the relay declared a
+     * {@code parcelCapacity} (an undeclared one has the default capacity of its hub). No hub found (not approved yet,
+     * or geo unreachable): both stay {@code null} and the relay point is never hidden for being full.
+     */
+    public Mono<GofpRelayPoint> withOccupancy(GofpRelayPoint rp) {
+        rp.setParcelsHeld(null);
+        rp.setFreePlaces(null);
+        if (rp.getCoreRelayPointId() == null || relayHubs == null) {
+            return Mono.just(rp);
+        }
+        return relayHubs.findHub(rp.getCoreRelayPointId(), TenantContextHolder.SYSTEM_TENANT)
+                .map(hub -> {
+                    rp.setParcelsHeld((long) hub.currentOccupancy());
+                    rp.setFreePlaces((long) hub.availableSlots());
+                    return rp;
+                })
+                .onErrorResume(e -> Mono.empty())
+                .defaultIfEmpty(rp);
+    }
+
+    /**
+     * Lot C-59s — the capacity that applies: the hub's (held + free) when it is known, else the declared one. They
+     * differ for a relay approved before D-185 that has not sent a {@code parcelCapacity} yet (hub unchanged).
+     */
+    public static Integer effectiveCapacity(GofpRelayPoint rp) {
+        if (rp.getParcelsHeld() != null && rp.getFreePlaces() != null) {
+            return (int) (rp.getParcelsHeld() + rp.getFreePlaces());
+        }
+        return rp.getParcelCapacity();
+    }
+
+    /** A relay point whose hub has no free place left. */
+    public static boolean isFull(GofpRelayPoint rp) {
+        return rp.getFreePlaces() != null && rp.getFreePlaces() <= 0;
+    }
+
+    /**
+     * What a sender chooses from: the given relay points, read with their occupancy, minus the full ones (domain
+     * type: the controller maps them to their public view).
+     */
+    public Flux<GofpRelayPoint> available(Flux<GofpRelayPoint> relayPoints) {
+        return relayPoints.concatMap(this::withOccupancy).filter(rp -> !isFull(rp));
+    }
 
     /** Public view: place and storage, never the owner's identity or contact. */
     public Mono<RelayPointPublicView> publicView(GofpRelayPoint rp) {
+        Mono<GofpRelayPoint> read = rp.getFreePlaces() == null ? withOccupancy(rp) : Mono.just(rp);
+        return read.flatMap(this::withAddress).map(t -> view(t.getT1(), t.getT2().orElse(null)));
+    }
+
+    private Mono<reactor.util.function.Tuple2<GofpRelayPoint, java.util.Optional<AddressEntity>>> withAddress(
+            GofpRelayPoint rp) {
         UUID addressId = rp.getPhysicalAccessAddressId() != null
                 ? rp.getPhysicalAccessAddressId() : rp.getPostalAddressId();
         Mono<AddressEntity> address = addressId == null ? Mono.empty()
                 : addresses.findById(addressId).onErrorResume(e -> Mono.empty());
-        return address
-                .map(a -> view(rp, a))
-                .defaultIfEmpty(view(rp, null));
+        return address.map(java.util.Optional::of)
+                .defaultIfEmpty(java.util.Optional.empty())
+                .map(a -> reactor.util.function.Tuples.of(rp, a));
     }
 
     public Flux<RelayPointPublicView> publicViews(Flux<GofpRelayPoint> relayPoints) {
@@ -51,6 +108,11 @@ public class RelayPointDirectoryService {
 
     /** Delivery needs targeting this relay point (by either of its ids), not cancelled, not yet deposited. */
     public Flux<RelayExpectedParcelView> expectedParcels(GofpRelayPoint rp) {
+        return notYetDeposited(rp).concatMap(this::toExpected);
+    }
+
+    /** The delivery needs behind {@link #expectedParcels}: cancelled and already deposited ones left out. */
+    public Flux<DeliveryNeed> notYetDeposited(GofpRelayPoint rp) {
         Set<UUID> ids = new LinkedHashSet<>();
         if (rp.getId() != null) ids.add(rp.getId());
         if (rp.getCoreRelayPointId() != null) ids.add(rp.getCoreRelayPointId());
@@ -60,8 +122,7 @@ public class RelayPointDirectoryService {
                 .collect(java.util.stream.Collectors.toSet())
                 .flatMapMany(deposited -> deliveryNeeds.findAllByTargetRelayPointIdIn(ids)
                         .filter(n -> n.getStatus() != DeliveryNeedStatus.CANCELLED)
-                        .filter(n -> !deposited.contains(n.getId())))
-                .concatMap(this::toExpected);
+                        .filter(n -> !deposited.contains(n.getId())));
     }
 
     private Mono<RelayExpectedParcelView> toExpected(DeliveryNeed need) {
@@ -87,6 +148,7 @@ public class RelayPointDirectoryService {
                 a != null ? a.getLandmark() : null,
                 a != null ? a.getLatitude() : null,
                 a != null ? a.getLongitude() : null,
-                rp.getStorageLength(), rp.getStorageWidth(), rp.getStorageHeight(), rp.getStorageDimensionUnit());
+                rp.getStorageLength(), rp.getStorageWidth(), rp.getStorageHeight(), rp.getStorageDimensionUnit(),
+                effectiveCapacity(rp), rp.getFreePlaces());
     }
 }

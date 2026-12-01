@@ -389,3 +389,59 @@ cœur, pas de miroir local).
 - **Données personnelles (D-186, D-187)** — e-mail et identifiants de compte, d'acteurs, d'application cliente et
   d'organisation de notification retirés des documents d'audit. L'identifiant du tenant système reste (configuration,
   pas un secret). L'historique git déjà publié n'est pas réécrit.
+
+## Retours du développeur Mobile/BFF — 2026-11-30 (décisions D-188 à D-195, branche `fix/relay-deposit-retrieval`)
+
+Contrat vu par le BFF et l'appli après ce lot. Aucune migration de schéma.
+
+### Dépôt au relais — `PATCH /api/v1/deliveries/{id}/status` (`AT_RELAY_HUB` + `relayPointId`) (D-189)
+
+- Les écritures se font **en séquence** : place du hub réservée (une seule requête conditionnelle dans `tnt-geo-core`),
+  puis entrée d'inventaire, puis transition `AT_RELAY_HUB` du core. Ensuite seulement : compteurs, notifications,
+  paiement et ancrage (D-149), en meilleur effort.
+- Hub plein, non approuvé ou fermé : **409**, et **rien n'est écrit** — la course reste `IN_TRANSIT`, aucune entrée
+  d'inventaire, occupation inchangée. Une fois une place libérée, le dépôt suivant réussit.
+- Deux dépôts simultanés sur la dernière place : un seul réussit, l'occupation ne dépasse jamais la capacité.
+- Si la transition du core échoue après la réservation : l'entrée d'inventaire est supprimée (dépôt jamais retiré) et
+  la place libérée, puis l'erreur est rendue.
+
+### Retrait au relais — `PATCH /api/relay-deposits/{id}/retrieve?otpCode=…` (D-190)
+
+- La course est cherchée dans **son** tenant (celui de l'expéditeur), comme pour le dépôt. Étapes en séquence : code,
+  clôture `DELIVERED`, sortie d'inventaire, puis libération de la place (meilleur effort).
+- Contrat d'erreur (corps `ErrorResponse` du module, champ `code`) :
+
+  | Cas | HTTP | `code` |
+  |---|---|---|
+  | code absent ou faux | 422 | `PICKUP_CODE_INVALID` |
+  | dépôt inconnu | 404 | `RELAY_DEPOSIT_NOT_FOUND` |
+  | course inconnue | 404 | `DELIVERY_NOT_FOUND` |
+  | déjà retiré | 409 | `ALREADY_RETRIEVED` |
+  | course pas au relais (transition refusée) | 409 | `DELIVERY_NOT_AT_RELAY` |
+  | accès refusé | 403 | inchangé |
+  | panne interne | 500 | `RELAY_RETRIEVAL_FAILED`, message générique |
+
+- `otpCode` absent n'est plus une erreur de liaison (400) : c'est le 422 ci-dessus.
+- Côté BFF : « Code incorrect » seulement pour le 422 `PICKUP_CODE_INVALID` ; 409 `ALREADY_RETRIEVED` →
+  `ALREADY_COLLECTED`, autre 409 → `INVALID_STATE`, 403/404 → `NOT_FOUND`, 5xx propagé.
+
+### Matching et coffre du véhicule (D-191)
+
+- Un coffre **inconnu** (longueur, largeur ou hauteur absente ou ≤ 0) n'est plus filtré sur le volume : le livreur
+  reste candidat, classé après ceux dont le coffre suffit (TOPSIS C3 le compte 0). Un coffre connu trop petit reste
+  écarté. Même règle dans le reclassement des candidats.
+- `PUT /api/v1/gofp/freelancer-profiles/me/vehicle` accepte, en facultatif, `trunkLength`, `trunkWidth`,
+  `trunkHeight` (> 0, les trois ensemble) et `trunkDimensionUnit` (`cm`, `m`, `mm`, `in` ; `cm` par défaut). Absents,
+  le coffre existant n'est pas modifié. `GET …/me/vehicle` les relit (`null` tant qu'inconnus).
+- Le BFF transmet les dimensions saisies dans l'appli en cm (`vehicleTrunkCm`).
+
+### Ancien statut `AT_RELAY_POINT` (D-192)
+
+- `PATCH /api/v1/deliveries/{id}/status` relit `AT_RELAY_POINT` comme `AT_RELAY_HUB` (désérialiseur de la couche web
+  de GOFP). Le core n'écrit jamais l'ancien nom. Une valeur inconnue reste un 400 explicite. Le BFF envoie
+  `AT_RELAY_HUB`.
+
+### Statut d'un livreur (D-193)
+
+- Lire le statut d'un livreur par l'API du core ou `tnt_delivery_persons.status`, jamais par la colonne
+  `gofp_freelancers.status` (colonne morte, `PENDING` par défaut, supprimée dans un lot de nettoyage ultérieur).

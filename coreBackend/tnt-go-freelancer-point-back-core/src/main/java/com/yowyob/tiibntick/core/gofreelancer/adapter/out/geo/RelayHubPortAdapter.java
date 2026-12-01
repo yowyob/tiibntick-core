@@ -3,6 +3,7 @@ package com.yowyob.tiibntick.core.gofreelancer.adapter.out.geo;
 import com.yowyob.tiibntick.core.geo.application.port.in.IFindNearbyHubsUseCase;
 import com.yowyob.tiibntick.core.geo.application.port.in.IManageRelayHubUseCase;
 import com.yowyob.tiibntick.core.geo.application.port.in.IManageRoadNetworkUseCase;
+import com.yowyob.tiibntick.core.geo.application.port.in.IReserveHubSlotUseCase;
 import com.yowyob.tiibntick.core.geo.domain.model.GeoPoint;
 import com.yowyob.tiibntick.core.geo.domain.model.NodeType;
 import com.yowyob.tiibntick.core.geo.domain.model.RelayHub;
@@ -27,43 +28,31 @@ public class RelayHubPortAdapter implements IRelayHubPort {
     private final IFindNearbyHubsUseCase findNearbyHubsUseCase;
     private final IManageRoadNetworkUseCase manageRoadNetworkUseCase;
     private final IManageRelayHubUseCase manageRelayHubUseCase;
+    private final IReserveHubSlotUseCase reserveHubSlotUseCase;
 
     @Override
     public Mono<RelayHub> findHub(UUID hubId, UUID tenantId) {
         return findNearbyHubsUseCase.findHub(hubId, tenantId);
     }
 
+    /** D-189 — one conditional statement in geo-core; a refusal (full, closed, not approved) is an IllegalStateException. */
     @Override
-    public Mono<RelayHub> incrementOccupancy(UUID hubId, UUID tenantId) {
-        return findNearbyHubsUseCase.findHub(hubId, tenantId)
+    public Mono<RelayHub> reserveSlot(UUID hubId, UUID tenantId) {
+        return reserveHubSlotUseCase.reserveSlot(hubId, tenantId)
                 .switchIfEmpty(Mono.error(new IllegalStateException(
                         "RelayHub not found in geo-core: " + hubId)))
-                .flatMap(hub -> {
-                    if (!hub.isAvailable() || hub.availableSlots() <= 0) {
-                        return Mono.error(new IllegalStateException(
-                                "RelayHub " + hubId + " has no available slots (occupancy="
-                                        + hub.currentOccupancy() + "/" + hub.capacitySlots() + ")"));
-                    }
-                    int next = hub.currentOccupancy() + 1;
-                    log.info("Geo occupancy +1 hub={} → {}", hubId, next);
-                    return findNearbyHubsUseCase.updateHubOccupancy(hubId, tenantId, next);
-                });
+                .doOnNext(hub -> log.info("Geo place reserved hub={} → {}/{}", hubId,
+                        hub.currentOccupancy(), hub.capacitySlots()));
     }
 
+    /** D-189 — one conditional statement in geo-core; an empty hub stays at 0. */
     @Override
-    public Mono<RelayHub> decrementOccupancy(UUID hubId, UUID tenantId) {
-        return findNearbyHubsUseCase.findHub(hubId, tenantId)
+    public Mono<RelayHub> releaseSlot(UUID hubId, UUID tenantId) {
+        return reserveHubSlotUseCase.releaseSlot(hubId, tenantId)
                 .switchIfEmpty(Mono.error(new IllegalStateException(
                         "RelayHub not found in geo-core: " + hubId)))
-                .flatMap(hub -> {
-                    if (hub.currentOccupancy() <= 0) {
-                        log.warn("Geo occupancy already 0 for hub {} — skip decrement", hubId);
-                        return Mono.just(hub);
-                    }
-                    int next = hub.currentOccupancy() - 1;
-                    log.info("Geo occupancy -1 hub={} → {}", hubId, next);
-                    return findNearbyHubsUseCase.updateHubOccupancy(hubId, tenantId, next);
-                });
+                .doOnNext(hub -> log.info("Geo place released hub={} → {}/{}", hubId,
+                        hub.currentOccupancy(), hub.capacitySlots()));
     }
 
     @Override

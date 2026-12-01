@@ -74,13 +74,36 @@ public class CourierVehicleService {
         this.getCoreVehicle = getCoreVehicle;
     }
 
-    /** What the courier sees of his own vehicle ({@code maxCapacityKg} read from tnt-resource-core). */
+    /**
+     * What the courier sees of his own vehicle ({@code maxCapacityKg} read from tnt-resource-core). D-191: the trunk
+     * dimensions, {@code null} while unknown.
+     */
     public record VehicleView(String vehicleType, String category, String plateNumber, Double maxCapacityKg,
-                              List<String> photoUrls) {
+                              List<String> photoUrls, Double trunkLength, Double trunkWidth, Double trunkHeight,
+                              String trunkDimensionUnit) {
+        public VehicleView(String vehicleType, String category, String plateNumber, Double maxCapacityKg,
+                           List<String> photoUrls) {
+            this(vehicleType, category, plateNumber, maxCapacityKg, photoUrls, null, null, null, null);
+        }
+
         static VehicleView of(FreelancerVehicle v, Double maxCapacityKg) {
             VehicleCategory c = VehicleCategory.parse(v.getVehicleType());
             return new VehicleView(v.getVehicleType(), c == null ? null : c.appWord(), v.getPlateNumber(),
-                    maxCapacityKg, v.photoUrlList());
+                    maxCapacityKg, v.photoUrlList(), v.getTrunkLength(), v.getTrunkWidth(), v.getTrunkHeight(),
+                    v.getTrunkDimensionUnit());
+        }
+    }
+
+    /**
+     * D-191 — optional trunk of the courier's vehicle. All absent: nothing changes (an unknown trunk is not filtered
+     * on volume). Given: the three dimensions are required and {@code > 0}, the unit is one of {@link #UNITS}
+     * (default {@code cm}, the unit the app shows).
+     */
+    public record Trunk(Double length, Double width, Double height, String unit) {
+        public static final java.util.Set<String> UNITS = java.util.Set.of("cm", "m", "mm", "in");
+
+        boolean absent() {
+            return length == null && width == null && height == null && (unit == null || unit.isBlank());
         }
     }
 
@@ -99,6 +122,26 @@ public class CourierVehicleService {
      * already exists), then to the local row. A plate registered on another vehicle gives a 409.
      */
     public Mono<VehicleView> saveMyVehicle(TntSecurityContext ctx, String type, String plate, Double maxCapacityKg) {
+        return saveMyVehicle(ctx, type, plate, maxCapacityKg, null);
+    }
+
+    /** Same, with the optional trunk (D-191). */
+    public Mono<VehicleView> saveMyVehicle(TntSecurityContext ctx, String type, String plate, Double maxCapacityKg,
+                                           Trunk trunk) {
+        if (trunk != null && !trunk.absent()) {
+            boolean dims = positive(trunk.length()) && positive(trunk.width()) && positive(trunk.height());
+            String unit = trunk.unit() == null || trunk.unit().isBlank() ? "cm"
+                    : trunk.unit().trim().toLowerCase(Locale.ROOT);
+            if (!dims || !Trunk.UNITS.contains(unit)) {
+                return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "trunkLength, trunkWidth and trunkHeight are optional together, each greater than 0, "
+                                + "trunkDimensionUnit one of cm, m, mm, in"));
+            }
+            trunk = new Trunk(trunk.length(), trunk.width(), trunk.height(), unit);
+        } else {
+            trunk = null;
+        }
+        Trunk givenTrunk = trunk;
         String canonical = VehicleCategory.canonicalName(type);
         if (canonical == null) {
             return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -122,6 +165,12 @@ public class CourierVehicleService {
                             v.setCoreVehicleId(core.vehicleId());
                             v.setVehicleType(canonical);
                             v.setPlateNumber(normalizedPlate);
+                            if (givenTrunk != null) {
+                                v.setTrunkLength(givenTrunk.length());
+                                v.setTrunkWidth(givenTrunk.width());
+                                v.setTrunkHeight(givenTrunk.height());
+                                v.setTrunkDimensionUnit(givenTrunk.unit());
+                            }
                             return vehicles.save(v).map(saved -> VehicleView.of(saved, core.maxCapacityKg()));
                         }));
     }
@@ -308,5 +357,9 @@ public class CourierVehicleService {
             return "png";
         }
         return null;
+    }
+
+    private static boolean positive(Double value) {
+        return value != null && value > 0 && !value.isInfinite();
     }
 }

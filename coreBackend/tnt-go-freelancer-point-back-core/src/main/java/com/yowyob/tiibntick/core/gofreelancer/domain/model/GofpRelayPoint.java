@@ -153,6 +153,14 @@ public class GofpRelayPoint implements Persistable<UUID>, TntPersistableEntity {
     @Column("parcel_capacity")
     private Integer parcelCapacity;
 
+    /** Parcels currently held (deposits still DELIVERED) — computed on read, never stored. */
+    @Transient
+    private Long parcelsHeld;
+
+    /** {@code parcelCapacity - parcelsHeld}, or {@code null} when the capacity is not provided. */
+    @Transient
+    private Long freePlaces;
+
     // ── Storage space dimensions ──────────────────────────────────────────
 
     /**

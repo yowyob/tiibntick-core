@@ -4,11 +4,11 @@ import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.in.RelayDepositUseCase;
 import com.yowyob.tiibntick.core.gofreelancer.application.service.RelayPointAccessGuard;
+import com.yowyob.tiibntick.core.gofreelancer.domain.exception.RelayRetrievalException;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpRelayPoint;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.RelayDeposit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -59,15 +59,16 @@ public class RelayDepositController {
     @PatchMapping("/{id}/retrieve")
     public Mono<ResponseEntity<RelayDeposit>> markAsRetrieved(
             @PathVariable UUID id,
-            @RequestParam(required = true) String otpCode,
+            // D-190: a missing code is a 422 PICKUP_CODE_INVALID from the service, not a 400 of the binding
+            @RequestParam(required = false) String otpCode,
             @CurrentUser(required = false) TntSecurityContext ctx) {
+        // D-190: refusals are typed (RelayRetrievalException) and answered by GlobalExceptionHandler —
+        // 422 PICKUP_CODE_INVALID, 404, 409, 403 (access), 500 generic — instead of one empty 400.
         return relayDepositUseCase.findById(id)
-                .switchIfEmpty(Mono.error(new IllegalArgumentException("Relay deposit not found: " + id)))
+                .switchIfEmpty(Mono.error(() -> RelayRetrievalException.notFound(
+                        RelayRetrievalException.RELAY_DEPOSIT_NOT_FOUND, "Dépôt introuvable : " + id, null)))
                 .flatMap(deposit -> guard.requireOwnerOrStaff(deposit.getRelayPointId(), ctx))
                 .then(Mono.defer(() -> relayDepositUseCase.markAsRetrieved(id, otpCode)))
-                .map(ResponseEntity::ok)
-                .onErrorResume(e -> e instanceof AccessDeniedException
-                        ? Mono.error(e)
-                        : Mono.just(ResponseEntity.badRequest().build()));
+                .map(ResponseEntity::ok);
     }
 }

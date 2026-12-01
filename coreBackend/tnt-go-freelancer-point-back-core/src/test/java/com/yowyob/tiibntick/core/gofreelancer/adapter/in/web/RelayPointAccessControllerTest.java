@@ -41,6 +41,7 @@ import reactor.core.publisher.Mono;
 
 import java.time.Instant;
 import java.util.Set;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -78,9 +79,15 @@ class RelayPointAccessControllerTest {
     private final IDeliveryNeedRepository needs = mock(IDeliveryNeedRepository.class);
     private final RelayDepositRepository deposits = mock(RelayDepositRepository.class);
     private final IAnnouncementRepository announcements = mock(IAnnouncementRepository.class);
+    /** Lot C-59s — the core hub, where the free places are read (D-185). */
+    private final com.yowyob.tiibntick.core.gofreelancer.application.port.out.IRelayHubPort hubs =
+            mock(com.yowyob.tiibntick.core.gofreelancer.application.port.out.IRelayHubPort.class);
+
+    /** Lot C-59 — the parcel capacity the owner declared (null = not provided). */
+    private Integer capacity;
 
     private GofpRelayPoint ownersPoint() {
-        return GofpRelayPoint.builder().id(RP).coreRelayPointId(HUB).coreFreelancerId(OWNER_FREELANCER)
+        return GofpRelayPoint.builder().parcelCapacity(capacity).id(RP).coreRelayPointId(HUB).coreFreelancerId(OWNER_FREELANCER)
                 .name("Boutique Akwa").status(RelayPointStatus.APPROVED).isActive(true)
                 .ownerEmail("owner@example.test").ownerPhone("+237600000048").ownerFirstName("O").ownerLastName("W")
                 .physicalAccessAddressId(ADDRESS).totalDeposits(7).depositsUsed(3).createdAt(Instant.now()).build();
@@ -100,13 +107,14 @@ class RelayPointAccessControllerTest {
         when(relayPoints.findAllByCoreFreelancerId(any())).thenReturn(Flux.empty());
         when(relayPoints.findAllByCoreFreelancerId(OWNER_FREELANCER)).thenAnswer(i -> Flux.just(ownersPoint()));
 
+        when(hubs.findHub(any(), any())).thenReturn(Mono.empty());
         when(useCase.createOrUpdate(any())).thenAnswer(i -> Mono.just(i.getArgument(0)));
         when(useCase.findById(any())).thenAnswer(i -> Mono.just(ownersPoint()));
         when(useCase.updateStatus(any(), any())).thenAnswer(i -> Mono.just(ownersPoint()));
         when(useCase.setActive(any(), any())).thenAnswer(i -> Mono.just(ownersPoint()));
         when(useCase.delete(any())).thenReturn(Mono.empty());
         when(useCase.findAll()).thenReturn(Flux.just(ownersPoint()));
-        when(useCase.findActiveApproved()).thenReturn(Flux.just(ownersPoint()));
+        when(useCase.findActiveApproved()).thenAnswer(i -> Flux.just(ownersPoint()));
         AddressEntity address = new AddressEntity();
         address.setStreet("Rue Joss");
         address.setCity("Douala");
@@ -126,7 +134,8 @@ class RelayPointAccessControllerTest {
         TntSecurityContext ctx = TntSecurityContext.builder().userId(userId).tenantId(UUID.randomUUID())
                 .authenticated(true).roles(Set.of(roles)).build();
         RelayPointAccessGuard guard = new RelayPointAccessGuard(relayPoints, freelancers);
-        RelayPointDirectoryService directory = new RelayPointDirectoryService(addresses, needs, deposits, announcements);
+        RelayPointDirectoryService directory = new RelayPointDirectoryService(addresses, needs, deposits, announcements,
+                hubs);
         // the real permission aspect and role registry (D-142: PATCH .../status requires gofp-admin:manage)
         org.springframework.aop.aspectj.annotation.AspectJProxyFactory factory =
                 new org.springframework.aop.aspectj.annotation.AspectJProxyFactory(
@@ -305,6 +314,88 @@ class RelayPointAccessControllerTest {
                 .doesNotContain("owner@example.test").doesNotContain("+237600000048")
                 .doesNotContain(OWNER_FREELANCER.toString());
         as(CLIENT, "ROLE_CLIENT").get().uri(RP_PATH).exchange().expectStatus().isForbidden();
+    }
+
+    // ── Lot C-59 — parcel capacity ─────────────────────────────────────────
+
+    /** Lot C-59s — the relay's core hub: {@code slots} places, {@code held} parcels in it. */
+    private void hub(int slots, int held) {
+        Instant t = Instant.now();
+        when(hubs.findHub(eq(HUB), any())).thenReturn(Mono.just(com.yowyob.tiibntick.core.geo.domain.model.RelayHub
+                .rehydrate(HUB, UUID.randomUUID(), null, com.yowyob.tiibntick.core.geo.domain.model.RoadNodeId.generate(),
+                        slots, held, "op", held == slots ? com.yowyob.tiibntick.core.geo.domain.model.HubStatus.FULL
+                                : com.yowyob.tiibntick.core.geo.domain.model.HubStatus.ACTIVE, t, t)));
+    }
+
+    @Test
+    @DisplayName("C-59: a full relay point is not offered to senders; a collected parcel brings it back")
+    void fullRelayHiddenFromSenders() {
+        capacity = 2;
+        hub(2, 2);
+        as(CLIENT, "ROLE_CLIENT").get().uri(RP_PATH + "/active-approved").exchange()
+                .expectStatus().isOk().expectBody().jsonPath("$.length()").isEqualTo(0);
+
+        hub(2, 1);
+        as(CLIENT, "ROLE_CLIENT").get().uri(RP_PATH + "/active-approved").exchange()
+                .expectStatus().isOk().expectBody()
+                .jsonPath("$.length()").isEqualTo(1)
+                .jsonPath("$[0].parcelCapacity").isEqualTo(2)
+                .jsonPath("$[0].freePlaces").isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("C-59s: a relay point whose hub is not found (not approved yet) is offered, without a figure")
+    void relayWithoutHubAlwaysOffered() {
+        capacity = null;
+        when(hubs.findHub(eq(HUB), any())).thenReturn(Mono.error(new IllegalStateException("RelayHub not found")));
+        as(CLIENT, "ROLE_CLIENT").get().uri(RP_PATH + "/active-approved").exchange()
+                .expectStatus().isOk().expectBody()
+                .jsonPath("$.length()").isEqualTo(1)
+                .jsonPath("$[0].freePlaces").doesNotExist();
+    }
+
+    @Test
+    @DisplayName("C-59: the owner sets the capacity of their relay point and reads « X parcels of N »")
+    void ownerSetsCapacity() {
+        capacity = 5;
+        hub(5, 2);
+        as(OWNER_USER, "ROLE_FREELANCER").get().uri(RP_PATH + "/mine").exchange()
+                .expectStatus().isOk().expectBody()
+                .jsonPath("$.parcelCapacity").isEqualTo(5)
+                .jsonPath("$.parcelsHeld").isEqualTo(2)
+                .jsonPath("$.freePlaces").isEqualTo(3);
+
+        as(OWNER_USER, "ROLE_FREELANCER").put().uri(RP_PATH + "/mine").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"name\":\"Boutique Akwa\",\"parcelCapacity\":12}")
+                .exchange().expectStatus().isOk();
+        as(OWNER_USER, "ROLE_FREELANCER").put().uri(RP_PATH + "/mine").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"name\":\"Sans capacité dans le corps\"}")
+                .exchange().expectStatus().isOk();
+        ArgumentCaptor<GofpRelayPoint> saved = ArgumentCaptor.forClass(GofpRelayPoint.class);
+        verify(useCase, org.mockito.Mockito.times(2)).createOrUpdate(saved.capture());
+        assertThat(saved.getAllValues().get(0).getParcelCapacity()).isEqualTo(12);
+        assertThat(saved.getAllValues().get(1).getParcelCapacity()).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("C-59: someone else cannot change the capacity (403); the 1..10 000 bound is the service's (D-185)")
+    void strangerCannotChangeCapacity() {
+        as(STRANGER_USER, "ROLE_FREELANCER").post().uri(RP_PATH).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"coreRelayPointId\":\"" + HUB + "\",\"parcelCapacity\":1}")
+                .exchange().expectStatus().isForbidden();
+        verify(useCase, never()).createOrUpdate(any());
+
+        // the service refuses an out-of-bounds capacity with IllegalArgumentException: the owner's route answers 400
+        doReturn(Mono.error(new IllegalArgumentException("parcelCapacity must be between 1 and 10000")))
+                .when(useCase).createOrUpdate(any());
+        as(OWNER_USER, "ROLE_FREELANCER").put().uri(RP_PATH + "/mine").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"parcelCapacity\":0}").exchange().expectStatus().isBadRequest();
+        // below the parcels present: the service's 409 goes through as is
+        doReturn(Mono.error(new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.CONFLICT, "Hub holds 3 parcels: its capacity cannot go below that")))
+                .when(useCase).createOrUpdate(any());
+        as(OWNER_USER, "ROLE_FREELANCER").put().uri(RP_PATH + "/mine").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"parcelCapacity\":2}").exchange().expectStatus().isEqualTo(409);
     }
 
     static class FixedContextResolver implements HandlerMethodArgumentResolver {

@@ -50,6 +50,10 @@ Citations exactes des messages de l'utilisateur qui fixent une règle ou une dé
 | 2026-11-28 | « À la fin donnes moi la dans unfichier .md la réponse finale et complète à envoyer au développeur du mobile/BFF » |
 | 2026-11-28 | « N'oublie pas que nous somme sur notre branche single-* ici hors j'ai déjà push et fais un merge de pull request sur main donc si possible assures toi de la cohérence de cette branche à nouveau avec le main particulièrement avec le commit de marge » |
 | 2026-11-28 | « Non si tu avais déjà crée une branche spécifique pour les modifs mobile bff maintient là et on abandonne single-* » |
+| 2026-11-28 | « Je veux que tu fasses une vérification car Savio(compte github [masqué, D-186], devops et responsable kernel) m'a dit que le core boucle au démarrage et ne réussie jamais a démarré et que mon merge lié à la branche feat/single-* a ramené le problème alors qu'il l'avait corrigé dans son dernier commit sur main. » |
+| 2026-11-28 | « Je viens de basculer sur main et elle avait 239 commits en retard par rapport à origin/main et je viens de faire le pull, est tu sur d'abord testé le démarrage avec le code le plus à jour ? Sinon fais le. » |
+| 2026-11-30 | « Maintenant voici un nouveau fichier(questions-braun-2026-11-30.md) de questions problèmes que m'a envoyé Ulrich développeur de Mobile/BFF et je veux qu'on y réponde dans un fichier .md que je lui enverais pas de modification de code ici, il fera lui même les modifications nécessaire sur le core et donc dans le .md en fonction des décisions que nous aurons pris ici le fichier devra dire exactement quoi faire et quoi ne pas faire pour ce qui est de la modification du code de tiibntick-core. Pose moi toutes les questions nécessaires. » |
+| 2026-11-30 | « Mets les fichiers de questions de de réponses dans un répertoire dédié. » |
 
 Les règles permanentes de travail (commits en anglais sans co-auteur, jamais de push, jamais de publication en ligne,
 ne jamais lire `tiibntick-platforms`, changesets Liquibase jamais modifiés, tests d'intégration exécutés avant de dire
@@ -2261,6 +2265,102 @@ Options proposées :
 > e-mail ni d'identifiant de compte, d'acteur, d'application cliente ou d'organisation de notification. Le présent
 > registre, en ajout seul, n'est pas réécrit : l'adresse citée mot pour mot dans l'option de D-037/D-038 y reste, sans
 > autre usage. L'historique git déjà publié n'est pas réécrit (D-187).
+
+### D-188 · Déploiement et TNT_SYSTEM_TENANT_ID (retour mobile/BFF du 30/11, point 1) · 2026-11-30 10:12 UTC
+
+**Question :** Point 1 d'Ulrich (« TNT_SYSTEM_TENANT_ID est-elle posée ? ») : la variable est exigée par le compose de prod depuis septembre, donc posée ; la prod tourne sur l'image 1fd5baf du 27/11 parce que la nouvelle image a été retirée (boucle de démarrage signalée par Savio, cause pas encore confirmée faute de logs). Que répond-on à Ulrich ?
+
+Options proposées :
+
+- **Attendre les logs (Recommandé)** — Variable posée depuis septembre ; la vraie cause de la boucle n'est pas confirmée (Liquibase HALT sur les données de prod probable). Ulrich ne pousse rien vers la prod avant que Savio ait les logs et que la cause soit corrigée.
+- **Feu vert immédiat** — On lui dit que la variable est posée et qu'il peut pousser core puis BFF tout de suite, au risque que la nouvelle image boucle encore en prod.
+- **Je vérifie avec Savio** — Je ne réponds rien de ferme sur ce point ; le fichier dira que tu confirmes avec Savio et que tu reviendras vers lui.
+
+**Réponse de l'utilisateur :** Attendre les logs (Recommandé)
+
+### D-189 · Dépôt au relais : ordre des écritures (défauts A et C) · 2026-11-30 10:12 UTC
+
+**Question :** Défauts A et C (dépôt au relais) : aujourd'hui la course passe AT_RELAY_HUB avant que le hub refuse, et l'inventaire + le hub sont écrits en parallèle sans annulation. Une transaction unique n'est pas fiable (plusieurs ConnectionFactory dans le core). Quel ordre impose-t-on à Ulrich ?
+
+Options proposées :
+
+- **Réserver puis compenser (Recommandé)** — 1) prendre la place du hub par un incrément atomique conditionnel (UPDATE … WHERE occupancy < capacity) ; 2) entrée d'inventaire ; 3) transition AT_RELAY_HUB du core. Si une étape échoue, défaire les précédentes en sens inverse. Plus de parallélisme (Mono.zip) entre ces étapes.
+- **Contrôle de place avant** — Juste lire la place libre du hub avant la transition du core et séquencer inventaire puis hub ; plus simple mais deux dépôts simultanés peuvent encore dépasser la capacité.
+- **Statut en dernier seulement** — Garder l'écriture actuelle de l'inventaire et du hub, mais ne faire la transition AT_RELAY_HUB qu'en dernier ; corrige A mais laisse l'orphelin de C possible.
+
+**Réponse de l'utilisateur :** Réserver puis compenser (Recommandé)
+
+### D-190 · Retrait au relais : contrat d'erreur (défaut B) · 2026-11-30 10:12 UTC
+
+**Question :** Défaut B (retrait au relais) : la correction de fond est imposée (retrouver la course dans le tenant de l'expéditeur comme le fait déjà le dépôt, puis enchaîner OTP → clôture core → sortie d'inventaire → décrément du hub, en séquence). Le contrôleur PATCH /relay-deposits/{id}/retrieve renvoie aujourd'hui un 400 vide pour toute erreur. Quel contrat d'erreur veut-on ?
+
+Options proposées :
+
+- **Codes distincts (Recommandé)** — OTP faux → 422 avec un code explicite ; dépôt ou course introuvable → 404 ; état incompatible (déjà retiré…) → 409 ; panne interne → 500. Le BFF ne traduit en « Code incorrect » que le vrai cas d'OTP faux.
+- **400 avec motif** — Garder un seul 400 mais avec un corps JSON qui donne le motif (code + message) ; moins de changement pour le BFF, moins précis en HTTP.
+- **Ne pas toucher** — Corriger seulement le tenant et l'ordre ; laisser le contrôleur renvoyer 400 vide.
+
+**Réponse de l'utilisateur :** Codes distincts (Recommandé)
+
+### D-191 · Filtre de volume du matching (point 3) · 2026-11-30 10:12 UTC
+
+**Question :** Point 3 (filtre de volume) : un coffre non renseigné vaut 0 m³, donc un livreur inscrit par l'appli (qui n'envoie que maxCapacityKg) n'est jamais proposé. Que décide-t-on ?
+
+Options proposées :
+
+- **Core tolérant + appli (Recommandé)** — Côté core : un coffre non renseigné ne filtre pas sur le volume (le livreur reste candidat, classé après ceux dont le coffre suffit dans TOPSIS). Côté appli : saisie du coffre proposée mais facultative.
+- **Coffre obligatoire dans l'appli** — Le core ne change pas ; l'appli rend la saisie des dimensions du coffre obligatoire. Les livreurs déjà inscrits restent invisibles tant qu'ils n'ont pas complété.
+- **Volume par type de véhicule** — Le core applique un volume par défaut selon le type (moto, voiture, camionnette…) quand le coffre manque ; demande de fixer ces valeurs.
+
+**Réponse de l'utilisateur :** Core tolérant + appli (Recommandé)
+
+### D-192 · Ancien statut AT_RELAY_POINT en REST (point 4a) · 2026-11-30 10:16 UTC
+
+**Question :** Point 4a : l'ancien statut AT_RELAY_POINT n'est relu que par la synchro hors ligne ; l'API REST PATCH /deliveries/{id}/status le refuse (400). Pendant le déploiement « core puis BFF », l'ancien BFF enverra encore AT_RELAY_POINT au nouveau core. Que décide-t-on ?
+
+Options proposées :
+
+- **Accepter l'alias en REST (Recommandé)** — Le REST relit AT_RELAY_POINT comme AT_RELAY_HUB via DeliveryStatus.fromValue, branché dans la couche web (DTO), pas par une annotation Jackson dans le domaine. Le core n'écrit jamais l'ancien nom. Le passage core puis BFF se fait sans coupure.
+- **Refuser l'ancien nom** — On assume le 400 ; on corrige seulement le commentaire de fromValue (alias limité à la synchro hors ligne). Il faut alors déployer core et BFF quasiment en même temps.
+
+**Réponse de l'utilisateur :** Accepter l'alias en REST (Recommandé)
+
+### D-193 · Colonne gofp_freelancers.status (point 4b) · 2026-11-30 10:16 UTC
+
+**Question :** Point 4b : gofp_freelancers.status n'est plus ni lu ni écrit par le code (le statut vient de tnt_delivery_persons) ; la colonne reste en base, NOT NULL DEFAULT 'PENDING', alors que le commentaire du code la dit supprimée. Que décide-t-on ?
+
+Options proposées :
+
+- **Voulu, ne pas la lire (Recommandé)** — Réponse : comportement voulu, la colonne est morte, personne ne doit la lire (le statut fait foi dans tnt_delivery_persons). Aucun changeset maintenant pour ne pas ajouter de migration tant que le démarrage de prod n'est pas réglé ; on corrige seulement le commentaire. Suppression dans un lot de nettoyage ultérieur.
+- **La supprimer maintenant** — Ulrich ajoute un nouveau changeset Liquibase qui supprime la colonne et son index idx_gofp_freelancers_status (jamais modifier un changeset existant).
+- **La tenir à jour** — Recopier le statut du core dans cette colonne à chaque changement ; remet un doublon que la déduplication avait retiré.
+
+**Réponse de l'utilisateur :** Voulu, ne pas la lire (Recommandé)
+
+### D-194 · Exigences de livraison pour les modifications d'Ulrich · 2026-11-30 10:16 UTC
+
+**Question :** Quelles exigences de livraison le fichier impose-t-il à Ulrich pour ses modifications du core ? (choix multiple)
+
+Options proposées :
+
+- **Tests d'intégration (Recommandé)** — Pour A, B, C et le volume : un test d'intégration pleine pile (Testcontainers, comme MobileBffFeedbackFullStackIT) qui rejoue le scénario mesuré et passe, en plus des tests unitaires ; aucun appel au Kernel de production.
+- **Une branche dédiée + PR** — Une branche dédiée partant de main à jour, commits en anglais (Conventional Commits), une PR que tu relis et fusionnes toi-même.
+- **Mise à jour des docs** — Il met à jour les docs du core touchées (journal technique, spec admin si un besoin admin apparaît) dans les mêmes commits.
+- **Liquibase : nouveaux changesets** — Interdiction de modifier un changeset déjà fusionné ; tout changement de schéma passe par un nouveau changeset.
+
+**Réponse de l'utilisateur :** Tests d'intégration (Recommandé), Liquibase : nouveaux changesets, Mise à jour des docs, "Pour la mise à jour des docs il ne procède qu'à des ajouts pas de suppression. Aussi travail fait sur une branche dédiée partant de main à jour, commits en anglais (Conventional Commits), une PR qu'il pourra directement merge sans mon intervention pour garder la tracabibilité complète."
+
+### D-195 · Consignation de ces décisions · 2026-11-30 10:16 UTC
+
+**Question :** Le registre des décisions du core (docs/decisions/registre-decisions.md) note chaque question et réponse. Ces décisions (numéros D-188 et suivants) : où les consigne-t-on, sachant que tu ne veux pas de modification de code ici ?
+
+Options proposées :
+
+- **Ulrich les ajoute (Recommandé)** — Le fichier de réponse donne le texte exact des entrées D-188… (question, options, réponse) et Ulrich les ajoute au registre dans sa PR ; rien n'est modifié dans le dépôt ici.
+- **Je les ajoute ici** — J'ajoute les entrées au registre sur une branche docs dédiée (aucun code), avec un commit que tu pousses toi-même ; Ulrich n'y touche pas.
+- **Pas de registre** — Les décisions restent seulement dans le fichier de réponse.
+
+**Réponse de l'utilisateur :** Ulrich les ajoute (Recommandé)
 
 ## 3. Documents de décisions détaillés par chantier
 

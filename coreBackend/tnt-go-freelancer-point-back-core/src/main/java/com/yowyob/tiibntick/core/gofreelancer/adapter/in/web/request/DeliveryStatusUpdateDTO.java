@@ -1,6 +1,8 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.request;
 
 import com.yowyob.tiibntick.core.delivery.domain.model.enums.DeliveryStatus;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.jackson.DeliveryStatusInputDeserializer;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
@@ -18,7 +20,9 @@ import java.util.UUID;
 @Data
 public class DeliveryStatusUpdateDTO {
 
+    /** D-192 — {@code AT_RELAY_POINT} (former name) is read as {@code AT_RELAY_HUB}. */
     @NotNull
+    @JsonDeserialize(using = DeliveryStatusInputDeserializer.class)
     private DeliveryStatus status;
 
     /**

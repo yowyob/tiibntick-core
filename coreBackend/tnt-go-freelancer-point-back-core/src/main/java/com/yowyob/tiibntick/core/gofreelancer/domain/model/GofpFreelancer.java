@@ -100,6 +100,8 @@ public class GofpFreelancer implements Persistable<UUID>, TntPersistableEntity {
     /**
      * Vetting status, read from delivery-core {@code tnt_delivery_persons.status} (lot L3): not persisted here.
      * The {@code gofp_freelancers.status} column is no longer read nor written (dropped at closure).
+     * D-193: the column still exists in the database (NOT NULL, default {@code 'PENDING'}); it is a dead column, to be
+     * dropped by a later clean-up changeset — never read it: the status is {@code tnt_delivery_persons.status}.
      */
     @Transient
     @Builder.Default

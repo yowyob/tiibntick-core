@@ -37,6 +37,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
+import com.yowyob.tiibntick.core.gofreelancer.domain.exception.RelayRetrievalException;
+
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -70,6 +72,8 @@ class RelayDepositServiceTest {
     @Mock private FindHubPackagesUseCase findHubPackagesUseCase;
     @Mock private IRelayHubPort relayHubPort;
     @Mock private DeliveryLifecycleUseCase deliveryLifecycleUseCase;
+    @Mock private com.yowyob.tiibntick.core.inventory.application.port.in.CancelHubDepositUseCase cancelHubDepositUseCase;
+    @Mock private com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryLifecyclePort lifecycle;
 
     private RelayDepositService service;
 
@@ -87,7 +91,8 @@ class RelayDepositServiceTest {
                 relayDepositRepository, deliveryRepository, otpService, custodyTransferUseCase,
                 notificationService, gofpRelayPointRepository, gofpUserRepository, settlements,
                 deliveryNeedRepository, relayPointSubscriptionRepository, depositHubPackageUseCase,
-                pickupHubPackageUseCase, findHubPackagesUseCase, relayHubPort, deliveryLifecycleUseCase);
+                pickupHubPackageUseCase, findHubPackagesUseCase, relayHubPort, deliveryLifecycleUseCase,
+                cancelHubDepositUseCase, lifecycle);
 
         // Reactor's switchIfEmpty/then/when require their argument Mono to be non-null even
         // when it's never subscribed — these lenient defaults cover every such fallback
@@ -106,8 +111,18 @@ class RelayDepositServiceTest {
                 () -> stored.set(stored.get().markPickedUp(inv.getArgument(1)))));
         lenient().when(deliveryLifecycleUseCase.completeDelivery(any(CompleteDeliveryCommand.class)))
                 .thenReturn(Mono.just(mock(com.yowyob.tiibntick.core.delivery.domain.model.aggregate.Delivery.class)));
-        lenient().when(relayHubPort.decrementOccupancy(any(), any()))
+        lenient().when(relayHubPort.releaseSlot(any(), any()))
                 .thenReturn(Mono.just(mock(com.yowyob.tiibntick.core.geo.domain.model.RelayHub.class)));
+        lenient().when(lifecycle.tenantOf(deliveryId)).thenReturn(Mono.just(shipperTenant));
+    }
+
+    /** Lot C-56 — the delivery lives in the shipper's tenant, not in the system tenant. */
+    private final UUID shipperTenant = UUID.randomUUID();
+
+    private static void assertCoded(Throwable e, int status, String code) {
+        assertThat(e).isInstanceOf(RelayRetrievalException.class);
+        assertThat(((RelayRetrievalException) e).getStatusCode().value()).isEqualTo(status);
+        assertThat(((RelayRetrievalException) e).getCode()).isEqualTo(code);
     }
 
     /** The inventory entry the deposit is (picked up by the stubbed pickup). */
@@ -163,11 +178,13 @@ class RelayDepositServiceTest {
     void markAsRetrieved_inventoryPickupFails_propagatesError() {
         givenValidDepositAndOtp();
         when(pickupHubPackageUseCase.pickupPackage(anyString(), any()))
-                .thenReturn(Mono.error(new IllegalStateException("inventory down")));
+                .thenReturn(Mono.error(new RuntimeException("inventory down")));
 
         StepVerifier.create(service.markAsRetrieved(depositId, OTP))
-                .expectError(IllegalStateException.class)
+                .expectErrorSatisfies(e -> assertCoded(e, 500, RelayRetrievalException.RELAY_RETRIEVAL_FAILED))
                 .verify();
+        // D-190: step 3 failed → the place is not released
+        verify(relayHubPort, org.mockito.Mockito.never()).releaseSlot(any(), any());
     }
 
     @Test
@@ -177,14 +194,17 @@ class RelayDepositServiceTest {
                 .thenReturn(Mono.error(new IllegalStateException("delivery-core rejected transition")));
 
         StepVerifier.create(service.markAsRetrieved(depositId, OTP))
-                .expectError(IllegalStateException.class)
+                .expectErrorSatisfies(e -> assertCoded(e, 409, RelayRetrievalException.DELIVERY_NOT_AT_RELAY))
                 .verify();
+        // D-190: step 2 failed → no inventory exit, no release
+        verify(pickupHubPackageUseCase, org.mockito.Mockito.never()).pickupPackage(anyString(), any());
+        verify(relayHubPort, org.mockito.Mockito.never()).releaseSlot(any(), any());
     }
 
     @Test
     void markAsRetrieved_geoHubMissing_softFailsAndStillPersistsRetrieved() {
         givenValidDepositAndOtp();
-        when(relayHubPort.decrementOccupancy(any(), any()))
+        when(relayHubPort.releaseSlot(any(), any()))
                 .thenReturn(Mono.error(new IllegalStateException("RelayHub not found in geo-core: " + hubId)));
 
         StepVerifier.create(service.markAsRetrieved(depositId, OTP))
@@ -228,7 +248,7 @@ class RelayDepositServiceTest {
         stored.set(entry());
 
         StepVerifier.create(service.markAsRetrieved(depositId, ""))
-                .expectError(IllegalArgumentException.class)
+                .expectErrorSatisfies(e -> assertCoded(e, 422, RelayRetrievalException.PICKUP_CODE_INVALID))
                 .verify();
 
         verify(pickupHubPackageUseCase, org.mockito.Mockito.never()).pickupPackage(anyString(), any());
@@ -241,8 +261,10 @@ class RelayDepositServiceTest {
         when(otpService.verifyOtp("000000", "hash")).thenReturn(false);
 
         StepVerifier.create(service.markAsRetrieved(depositId, "000000"))
-                .expectError(IllegalArgumentException.class)
+                .expectErrorSatisfies(e -> assertCoded(e, 422, RelayRetrievalException.PICKUP_CODE_INVALID))
                 .verify();
+        verify(deliveryLifecycleUseCase, org.mockito.Mockito.never()).completeDelivery(any());
+        verify(relayHubPort, org.mockito.Mockito.never()).releaseSlot(any(), any());
 
         verify(pickupHubPackageUseCase, org.mockito.Mockito.never()).pickupPackage(anyString(), any());
     }
@@ -252,7 +274,7 @@ class RelayDepositServiceTest {
         GofpRelayPoint rp = GofpRelayPoint.builder().id(UUID.randomUUID()).coreRelayPointId(hubId).build();
         when(gofpRelayPointRepository.findByCoreRelayPointId(hubId)).thenReturn(Mono.just(rp));
         when(gofpRelayPointRepository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
-        when(relayHubPort.incrementOccupancy(any(), any()))
+        when(relayHubPort.reserveSlot(any(), any()))
                 .thenReturn(Mono.just(mock(com.yowyob.tiibntick.core.geo.domain.model.RelayHub.class)));
         UUID driver = UUID.randomUUID();
         when(depositHubPackageUseCase.depositPackage(any())).thenAnswer(inv -> {
@@ -321,5 +343,140 @@ class RelayDepositServiceTest {
                 }).verifyComplete();
         StepVerifier.create(reader.findByClientId(clientId)).expectNextCount(1).verifyComplete();
         StepVerifier.create(reader.findByClientId(null)).verifyComplete();
+    }
+
+    // ── D-190: retrieval in the delivery's tenant, in sequence, typed refusals ──────────────────
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("D-190: the delivery is closed in its own tenant (the shipper's), never the system tenant")
+    void markAsRetrieved_closesTheDeliveryInItsOwnTenant() {
+        givenValidDepositAndOtp();
+
+        StepVerifier.create(service.markAsRetrieved(depositId, OTP)).expectNextCount(1).verifyComplete();
+
+        org.mockito.ArgumentCaptor<CompleteDeliveryCommand> cmd = org.mockito.ArgumentCaptor.forClass(CompleteDeliveryCommand.class);
+        verify(deliveryLifecycleUseCase).completeDelivery(cmd.capture());
+        assertThat(cmd.getValue().tenantId()).isEqualTo(shipperTenant);
+        assertThat(cmd.getValue().tenantId()).isNotEqualTo(TenantContextHolder.SYSTEM_TENANT);
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("D-190: OTP → close in the core → inventory exit → place released, in this order")
+    void markAsRetrieved_runsTheStepsInSequence() {
+        givenValidDepositAndOtp();
+
+        StepVerifier.create(service.markAsRetrieved(depositId, OTP)).expectNextCount(1).verifyComplete();
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(otpService, deliveryLifecycleUseCase,
+                pickupHubPackageUseCase, relayHubPort);
+        order.verify(otpService).verifyOtp(OTP, "hash");
+        order.verify(deliveryLifecycleUseCase).completeDelivery(any(CompleteDeliveryCommand.class));
+        order.verify(pickupHubPackageUseCase).pickupPackage(anyString(), any());
+        order.verify(relayHubPort).releaseSlot(hubId, TenantContextHolder.SYSTEM_TENANT);
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("D-190: unknown deposit → 404 RELAY_DEPOSIT_NOT_FOUND")
+    void markAsRetrieved_unknownDeposit_is404() {
+        stored.set(null);
+        StepVerifier.create(service.markAsRetrieved(depositId, OTP))
+                .expectErrorSatisfies(e -> assertCoded(e, 404, RelayRetrievalException.RELAY_DEPOSIT_NOT_FOUND))
+                .verify();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("D-190: no delivery for the parcel → 404 DELIVERY_NOT_FOUND")
+    void markAsRetrieved_noDelivery_is404() {
+        stored.set(entry());
+        when(deliveryRepository.findByDeliveryNeedId(packetId)).thenReturn(Mono.empty());
+        when(deliveryRepository.findByParcelId(packetId)).thenReturn(Mono.empty());
+        StepVerifier.create(service.markAsRetrieved(depositId, OTP))
+                .expectErrorSatisfies(e -> assertCoded(e, 404, RelayRetrievalException.DELIVERY_NOT_FOUND))
+                .verify();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("D-190: already retrieved → 409 ALREADY_RETRIEVED, nothing changes")
+    void markAsRetrieved_alreadyRetrieved_is409() {
+        stored.set(entry().markPickedUp(clientId));
+        StepVerifier.create(service.markAsRetrieved(depositId, OTP))
+                .expectErrorSatisfies(e -> assertCoded(e, 409, RelayRetrievalException.ALREADY_RETRIEVED))
+                .verify();
+        verify(deliveryLifecycleUseCase, org.mockito.Mockito.never()).completeDelivery(any());
+        verify(relayHubPort, org.mockito.Mockito.never()).releaseSlot(any(), any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("D-190: delivery unknown to the core → 404 DELIVERY_NOT_FOUND, nothing released")
+    void markAsRetrieved_coreDeliveryNotFound_is404() {
+        givenValidDepositAndOtp();
+        when(deliveryLifecycleUseCase.completeDelivery(any(CompleteDeliveryCommand.class))).thenReturn(Mono.error(
+                new com.yowyob.tiibntick.core.delivery.domain.exception.DeliveryNotFoundException(deliveryId)));
+        StepVerifier.create(service.markAsRetrieved(depositId, OTP))
+                .expectErrorSatisfies(e -> assertCoded(e, 404, RelayRetrievalException.DELIVERY_NOT_FOUND))
+                .verify();
+        verify(relayHubPort, org.mockito.Mockito.never()).releaseSlot(any(), any());
+    }
+
+    // ── D-189: deposit = reserve → inventory; compensation in reverse order ─────────────────────
+
+    private GofpRelayPoint givenRelayPoint() {
+        GofpRelayPoint rp = GofpRelayPoint.builder().id(UUID.randomUUID()).coreRelayPointId(hubId).build();
+        when(gofpRelayPointRepository.findByCoreRelayPointId(hubId)).thenReturn(Mono.just(rp));
+        return rp;
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("D-189: hub full → refused, the inventory is never written")
+    void reserveDeposit_hubFull_writesNothing() {
+        givenRelayPoint();
+        when(relayHubPort.reserveSlot(any(), any())).thenReturn(Mono.error(
+                new com.yowyob.tiibntick.core.geo.domain.exception.RelayHubStateException("no available slots")));
+
+        StepVerifier.create(service.reserveDeposit(packetId, clientId, hubId, 0.0, UUID.randomUUID()))
+                .expectError(IllegalStateException.class).verify();
+        verify(depositHubPackageUseCase, org.mockito.Mockito.never()).depositPackage(any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("D-189: the place is reserved before the inventory entry is written")
+    void reserveDeposit_reservesBeforeTheInventory() {
+        givenRelayPoint();
+        when(relayHubPort.reserveSlot(any(), any()))
+                .thenReturn(Mono.just(mock(com.yowyob.tiibntick.core.geo.domain.model.RelayHub.class)));
+        when(depositHubPackageUseCase.depositPackage(any())).thenReturn(Mono.just(entry()));
+
+        StepVerifier.create(service.reserveDeposit(packetId, clientId, hubId, 0.0, UUID.randomUUID()))
+                .assertNext(r -> assertThat(r.placeReserved()).isTrue()).verifyComplete();
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(relayHubPort, depositHubPackageUseCase);
+        order.verify(relayHubPort).reserveSlot(hubId, TenantContextHolder.SYSTEM_TENANT);
+        order.verify(depositHubPackageUseCase).depositPackage(any());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("D-189: the inventory entry fails → the place is released, the error propagates")
+    void reserveDeposit_inventoryFails_releasesThePlace() {
+        givenRelayPoint();
+        when(relayHubPort.reserveSlot(any(), any()))
+                .thenReturn(Mono.just(mock(com.yowyob.tiibntick.core.geo.domain.model.RelayHub.class)));
+        when(depositHubPackageUseCase.depositPackage(any())).thenReturn(Mono.error(new RuntimeException("db down")));
+
+        StepVerifier.create(service.reserveDeposit(packetId, clientId, hubId, 0.0, UUID.randomUUID()))
+                .expectErrorMessage("db down").verify();
+        verify(relayHubPort).releaseSlot(hubId, TenantContextHolder.SYSTEM_TENANT);
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("D-189: compensation cancels the inventory entry, then releases the place")
+    void cancelReservedDeposit_cancelsThenReleases() {
+        GofpRelayPoint rp = GofpRelayPoint.builder().id(UUID.randomUUID()).coreRelayPointId(hubId).build();
+        when(cancelHubDepositUseCase.cancelDeposit(depositId)).thenReturn(Mono.empty());
+        RelayDepositService.ReservedDeposit reserved = new RelayDepositService.ReservedDeposit(
+                rp, hubId, RelayDepositViews.of(entry()), true);
+
+        StepVerifier.create(service.cancelReservedDeposit(reserved)).verifyComplete();
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(cancelHubDepositUseCase, relayHubPort);
+        order.verify(cancelHubDepositUseCase).cancelDeposit(depositId);
+        order.verify(relayHubPort).releaseSlot(hubId, TenantContextHolder.SYSTEM_TENANT);
     }
 }

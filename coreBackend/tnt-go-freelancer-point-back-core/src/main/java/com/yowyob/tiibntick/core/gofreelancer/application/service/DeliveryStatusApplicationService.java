@@ -396,16 +396,29 @@ public class DeliveryStatusApplicationService {
         UUID deliveryId = delivery.getId();
         java.util.concurrent.atomic.AtomicReference<CoreDeliveryState> deposited =
                 new java.util.concurrent.atomic.AtomicReference<>();
-        // The core refuses the deposit unless the parcel is in transit; nothing is written then.
+        java.util.concurrent.atomic.AtomicReference<RelayDepositService.ReservedDeposit> reservedRef =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        // D-189 — in sequence, never in parallel: 1. in transit; 2. the place of the hub is reserved (refused → 409,
+        // nothing else written); 3. the inventory entry (fails → place released); 4. AT_RELAY_HUB in the core (fails →
+        // entry cancelled, place released); 5. only then the suites below, best-effort.
         // QO-30: the core computes the storage = min(requested, storage of the relay) — no default here.
         return project(delivery, ensureInTransit(tenantId, deliveryId, core, driver)
-                .then(Mono.defer(() -> lifecycle.depositAtRelayHub(tenantId, deliveryId, driver, hubId,
-                        requestedStorageDays)))
+                .then(Mono.defer(() -> relayDepositService
+                        .reserveDeposit(parcelId, clientId, hubId, dto.getStorageFee(), driver)))
+                .doOnNext(reservedRef::set)
+                .flatMap(reserved -> lifecycle.depositAtRelayHub(tenantId, deliveryId, driver, hubId,
+                                requestedStorageDays)
+                        .switchIfEmpty(Mono.error(() -> new IllegalStateException(
+                                "delivery-core returned no state for the relay deposit of " + deliveryId)))
+                        .onErrorResume(e -> {
+                            log.warn("Relay deposit of delivery {} refused by delivery-core — compensating", deliveryId, e);
+                            return relayDepositService.cancelReservedDeposit(reserved).then(Mono.error(e));
+                        }))
                 .doOnNext(deposited::set))
                 .flatMap(saved -> {
-                    Mono<Void> createDeposit = relayDepositService
-                            .createRelayDeposit(parcelId, clientId, hubId, dto.getStorageFee(), driver)
-                            .doOnSuccess(deposit -> log.info("RelayDeposit mirror {} for delivery {} hub={}",
+                    RelayDepositService.ReservedDeposit reserved = reservedRef.get();
+                    Mono<Void> confirmDeposit = relayDepositService.confirmDeposit(reserved)
+                            .doOnSuccess(deposit -> log.info("RelayDeposit {} for delivery {} hub={}",
                                     deposit.getId(), deliveryId, hubId))
                             .flatMap(deposit -> notifyRelayDeposit(hubId, clientId, deposited.get()))
                             .then();
@@ -416,7 +429,7 @@ public class DeliveryStatusApplicationService {
                         log.info("Delivery {} deposited at hub {} on the way: mission not ended (D-149)",
                                 deliveryId, hubId);
                     }
-                    return Mono.when(createDeposit,
+                    return Mono.when(confirmDeposit,
                                     destination ? processDeliveryPayment(saved, driver, tenantId) : Mono.empty(),
                                     destination ? anchorMissionCompleted(deliveryId, driver) : Mono.empty(),
                                     anchorCustodyTransferToHub(deliveryId, driver, parcelId, hubId))

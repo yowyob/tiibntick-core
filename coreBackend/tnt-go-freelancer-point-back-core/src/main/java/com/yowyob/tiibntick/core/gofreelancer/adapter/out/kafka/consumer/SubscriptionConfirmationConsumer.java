@@ -209,7 +209,8 @@ public class SubscriptionConfirmationConsumer {
      * Builds a fully enriched {@link FreelancerCandidate} from a freelancer UUID:
      * <ul>
      *   <li>GPS position + real rating + totalDeliveries from {@link GofpFreelancer}</li>
-     *   <li>{@code availableTrunkVolumeM3} = trunkTotal(m³) − occupiedByActiveDeliveries(m³)
+     *   <li>{@code availableTrunkVolumeM3} = trunkTotal(m³) − occupiedByActiveDeliveries(m³), or {@code null} when
+     *       the trunk is unknown (D-191, {@code TrunkVolumes})
      *       using the same logic as {@code MatchingUseCase#enrichWithTrunkVolume}:
      *       <ul>
      *         <li>trunkTotal = vehicle.trunkLength × width × height converted via
@@ -245,14 +246,12 @@ public class SubscriptionConfirmationConsumer {
                     double lat = f.getLatitudeGps()  != null ? f.getLatitudeGps()  : 0.0;
                     double lon = f.getLongitudeGps() != null ? f.getLongitudeGps() : 0.0;
 
-                    // Available trunk capacity in m³
-                    double trunkTotal = vehicleApplicationService.calculateVolumeInM3(
-                            v.getTrunkLength(), v.getTrunkWidth(),
-                            v.getTrunkHeight(), v.getTrunkDimensionUnit());
-                    double available = Math.max(0.0, trunkTotal - occupied);
+                    // Available trunk capacity in m³ — D-191: same rule as the matching, unknown trunk → null
+                    Double available = com.yowyob.tiibntick.core.gofreelancer.application.usecase.TrunkVolumes
+                            .availableM3(v, occupied, vehicleApplicationService);
 
-                    log.debug("[SubConfirm] Candidate {} — trunkTotal={} m³, occupied={} m³, available={} m³",
-                            freelancerId, trunkTotal, occupied, available);
+                    log.debug("[SubConfirm] Candidate {} — occupied={} m³, available={} m³ (null = trunk unknown)",
+                            freelancerId, occupied, available);
 
                     return FreelancerCandidate.builder()
                             .freelancerId(freelancerId)

@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.inventory.application.service;
 
+import com.yowyob.tiibntick.core.inventory.application.port.in.CancelHubDepositUseCase;
 import com.yowyob.tiibntick.core.inventory.application.port.in.DepositHubPackageCommand;
 import com.yowyob.tiibntick.core.inventory.application.port.in.DepositHubPackageUseCase;
 import com.yowyob.tiibntick.core.inventory.application.port.in.FindHubPackagesUseCase;
@@ -34,7 +35,8 @@ public class HubInventoryApplicationService implements
         PickupHubPackageUseCase,
         GetHubOccupancyUseCase,
         FindOverduePackagesUseCase,
-        FindHubPackagesUseCase {
+        FindHubPackagesUseCase,
+        CancelHubDepositUseCase {
 
     private final HubPackageEntryRepository hubPackageRepository;
 
@@ -86,6 +88,20 @@ public class HubInventoryApplicationService implements
                     return hubPackageRepository.save(updated);
                 })
                 .then();
+    }
+
+    /**
+     * D-189 — removes the entry of a deposit that never happened physically (its delivery transition was refused).
+     * Refused on an entry already picked up: that one is a real hand-over and stays.
+     */
+    @Override
+    public Mono<Void> cancelDeposit(UUID entryId) {
+        return hubPackageRepository.deleteIfNotPickedUp(entryId)
+                .flatMap(removed -> removed ? Mono.<Void>empty()
+                        : hubPackageRepository.findById(entryId)
+                                .switchIfEmpty(Mono.error(new HubPackageNotFoundException(entryId)))
+                                .flatMap(entry -> Mono.<Void>error(new IllegalStateException(
+                                        "Hub package already picked up, deposit not cancelled: " + entryId))));
     }
 
     /**

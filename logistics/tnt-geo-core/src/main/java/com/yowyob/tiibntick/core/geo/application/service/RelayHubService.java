@@ -2,9 +2,11 @@ package com.yowyob.tiibntick.core.geo.application.service;
 
 import com.yowyob.tiibntick.core.geo.application.port.in.IFindNearbyHubsUseCase;
 import com.yowyob.tiibntick.core.geo.application.port.in.IManageRelayHubUseCase;
+import com.yowyob.tiibntick.core.geo.application.port.in.IReserveHubSlotUseCase;
 import com.yowyob.tiibntick.core.geo.application.port.out.IRelayHubRepository;
 import com.yowyob.tiibntick.core.geo.application.port.out.IRoadNodeRepository;
 import com.yowyob.tiibntick.core.geo.domain.exception.GeoNotFoundException;
+import com.yowyob.tiibntick.core.geo.domain.exception.RelayHubStateException;
 import com.yowyob.tiibntick.core.geo.domain.model.*;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
@@ -18,7 +20,7 @@ import java.util.UUID;
  * Author: MANFOUO Braun
  */
 @Service
-public class RelayHubService implements IFindNearbyHubsUseCase, IManageRelayHubUseCase {
+public class RelayHubService implements IFindNearbyHubsUseCase, IManageRelayHubUseCase, IReserveHubSlotUseCase {
 
     private static final double DEFAULT_SEARCH_RADIUS_KM = 10.0;
 
@@ -61,6 +63,26 @@ public class RelayHubService implements IFindNearbyHubsUseCase, IManageRelayHubU
                     hub.updateOccupancy(newOccupancy);
                     return hubRepository.save(hub);
                 });
+    }
+
+    /** D-189 — one conditional statement; a refusal says whether the hub is unknown, full or refusing deposits. */
+    @Override
+    public Mono<RelayHub> reserveSlot(UUID hubId, UUID tenantId) {
+        return hubRepository.reserveSlot(hubId, tenantId)
+                .switchIfEmpty(Mono.defer(() -> hubRepository.findById(hubId, tenantId)
+                        .switchIfEmpty(Mono.error(new GeoNotFoundException("RelayHub", hubId.toString())))
+                        .flatMap(hub -> Mono.error(new RelayHubStateException("RelayHub " + hubId
+                                + " has no available slots (occupancy=" + hub.currentOccupancy() + "/"
+                                + hub.capacitySlots() + ", status=" + hub.status() + ", approval="
+                                + hub.approvalStatus() + ")")))));
+    }
+
+    /** D-189 — one conditional statement; an empty hub stays at 0 (returned unchanged). */
+    @Override
+    public Mono<RelayHub> releaseSlot(UUID hubId, UUID tenantId) {
+        return hubRepository.releaseSlot(hubId, tenantId)
+                .switchIfEmpty(Mono.defer(() -> hubRepository.findById(hubId, tenantId)
+                        .switchIfEmpty(Mono.error(new GeoNotFoundException("RelayHub", hubId.toString())))));
     }
 
     @Override

@@ -18,6 +18,9 @@ import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpRelayPoint;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpUser;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.RelayDeposit;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.enums.relaypoint.RelayPointSubscriptionType;
+import com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryLifecyclePort;
+import com.yowyob.tiibntick.core.gofreelancer.domain.exception.RelayRetrievalException;
+import com.yowyob.tiibntick.core.inventory.application.port.in.CancelHubDepositUseCase;
 import com.yowyob.tiibntick.core.inventory.application.port.in.DepositHubPackageCommand;
 import com.yowyob.tiibntick.core.inventory.application.port.in.DepositHubPackageUseCase;
 import com.yowyob.tiibntick.core.inventory.application.port.in.FindHubPackagesUseCase;
@@ -65,10 +68,23 @@ public class RelayDepositService {
     private final FindHubPackagesUseCase findHubPackagesUseCase;
     private final IRelayHubPort relayHubPort;
     private final DeliveryLifecycleUseCase deliveryLifecycleUseCase;
+    /** D-189 — removes the inventory entry of a deposit whose delivery transition was refused. */
+    private final CancelHubDepositUseCase cancelHubDepositUseCase;
+    /** D-190 — the tenant the delivery lives in (the shipper's, lot C-56), for the relay retrieval. */
+    private final IDeliveryLifecyclePort lifecycle;
+
+    /**
+     * D-189 — a deposit whose place is reserved in {@code tnt-geo-core} and whose inventory entry is written, not yet
+     * confirmed by the delivery transition. {@code placeReserved} is false only on the "hub absent in geo-core
+     * (migration)" branch, where no place was taken.
+     */
+    public record ReservedDeposit(GofpRelayPoint relayPoint, UUID hubId, RelayDeposit deposit, boolean placeReserved) {
+    }
 
     /**
      * Deposits the parcel in the hub inventory (with its owner and storage fee) and counts it in
-     * the geo occupancy.
+     * the geo occupancy — reservation then inventory ({@link #reserveDeposit}), then the suites
+     * ({@link #confirmDeposit}). Used where no delivery transition is involved.
      *
      * @param packetId           parcel / delivery-need id
      * @param clientId           client who will pick up
@@ -81,6 +97,20 @@ public class RelayDepositService {
                                                   UUID relayPointId,
                                                   Double storageFee,
                                                   UUID depositedByActorId) {
+        return reserveDeposit(packetId, clientId, relayPointId, storageFee, depositedByActorId)
+                .flatMap(this::confirmDeposit);
+    }
+
+    /**
+     * D-189, steps 2 and 3 of a deposit, <strong>in sequence</strong>: the place of the hub is reserved first
+     * (atomic; refused → the error propagates, 409, and nothing else is written), then the inventory entry is
+     * written; if the entry fails, the place is released and the error propagates.
+     */
+    public Mono<ReservedDeposit> reserveDeposit(UUID packetId,
+                                                UUID clientId,
+                                                UUID relayPointId,
+                                                Double storageFee,
+                                                UUID depositedByActorId) {
         UUID tenantId = TenantContextHolder.SYSTEM_TENANT;
 
         return resolveRelayPoint(relayPointId)
@@ -88,7 +118,23 @@ public class RelayDepositService {
                     UUID hubId = rp.getCoreRelayPointId();
                     log.info("Depositing packet={} at hub={} for client={}", packetId, hubId, clientId);
 
-                    Mono<RelayDeposit> inventoryDeposit = depositHubPackageUseCase.depositPackage(
+                    // Soft: geo hub may be missing during migration — warn, don't invent success occupancy
+                    Mono<Boolean> reservePlace = relayHubPort.reserveSlot(hubId, tenantId)
+                            .doOnError(e -> log.warn(
+                                    "Geo place reservation REFUSED/FAILED for hub={} — nothing written", hubId, e))
+                            .thenReturn(Boolean.TRUE)
+                            .onErrorResume(e -> {
+                                // If hub simply not provisioned in geo yet, continue with inventory+mirror
+                                if (e instanceof IllegalStateException
+                                        && e.getMessage() != null
+                                        && e.getMessage().contains("not found")) {
+                                    log.warn("RelayHub {} absent in geo-core — skipping occupancy (migration)", hubId);
+                                    return Mono.just(Boolean.FALSE);
+                                }
+                                return Mono.error(e);
+                            });
+
+                    return reservePlace.flatMap(reserved -> depositHubPackageUseCase.depositPackage(
                                     new DepositHubPackageCommand(
                                             tenantId,
                                             hubId,
@@ -103,31 +149,70 @@ public class RelayDepositService {
                                             "XAF"))
                             .doOnSuccess(e -> log.info("Inventory HubPackageEntry {} deposited at hub={}",
                                     e.id(), hubId))
-                            .doOnError(e -> log.error(
-                                    "Inventory deposit FAILED for packet={} hub={} — not masking as success",
-                                    packetId, hubId, e))
-                            .map(RelayDepositViews::of);
-
-                    // Soft: geo hub may be missing during migration — warn, don't invent success occupancy
-                    Mono<Void> geoOccupancy = relayHubPort.incrementOccupancy(hubId, tenantId)
-                            .doOnError(e -> log.error(
-                                    "Geo occupancy increment FAILED for hub={} — propagating", hubId, e))
-                            .then()
+                            .map(entry -> new ReservedDeposit(rp, hubId, RelayDepositViews.of(entry), reserved))
                             .onErrorResume(e -> {
-                                // If hub simply not provisioned in geo yet, continue with inventory+mirror
-                                if (e instanceof IllegalStateException
-                                        && e.getMessage() != null
-                                        && e.getMessage().contains("not found")) {
-                                    log.warn("RelayHub {} absent in geo-core — skipping occupancy (migration)", hubId);
-                                    return Mono.empty();
-                                }
-                                return Mono.error(e);
-                            });
-
-                    return Mono.zip(inventoryDeposit, geoOccupancy.thenReturn(Boolean.TRUE))
-                            .map(reactor.util.function.Tuple2::getT1)
-                            .flatMap(saved -> bumpDepositCounters(rp).thenReturn(saved));
+                                log.error("Inventory deposit FAILED for packet={} hub={} — releasing the place",
+                                        packetId, hubId, e);
+                                return (reserved ? releasePlace(hubId, "inventory deposit failed") : Mono.<Void>empty())
+                                        .then(Mono.error(e));
+                            }));
                 });
+    }
+
+    /**
+     * D-189 — compensation of a reserved deposit whose delivery transition failed, in reverse order: the inventory
+     * entry is removed (the deposit never happened physically), then the place is released. A compensation failure
+     * is logged for reconciliation; the caller propagates the original error.
+     */
+    public Mono<Void> cancelReservedDeposit(ReservedDeposit reserved) {
+        UUID entryId = reserved.deposit().getId();
+        return cancelHubDepositUseCase.cancelDeposit(entryId)
+                .doOnSuccess(v -> log.info("Inventory entry {} cancelled (deposit refused by delivery-core)", entryId))
+                .onErrorResume(e -> {
+                    log.error("COMPENSATION FAILED: inventory entry {} not cancelled — manual reconciliation needed",
+                            entryId, e);
+                    return Mono.empty();
+                })
+                .then(reserved.placeReserved()
+                        ? releasePlace(reserved.hubId(), "delivery transition refused")
+                        : Mono.empty());
+    }
+
+    /**
+     * D-189, step 5 — once the delivery is {@code AT_RELAY_HUB}: deposit counters of the relay point, then the
+     * relay-full alert (lot C-59) when the reserved place was the last one. Best-effort: the deposit already
+     * happened, a failure here is logged and never fails it.
+     */
+    public Mono<RelayDeposit> confirmDeposit(ReservedDeposit reserved) {
+        RelayDeposit saved = reserved.deposit();
+        GofpRelayPoint rp = reserved.relayPoint();
+        return bumpDepositCounters(rp)
+                .onErrorResume(e -> {
+                    log.error("Deposit counters of relay point {} not updated — best-effort", rp.getId(), e);
+                    return Mono.empty();
+                })
+                // Lot C-59 — this deposit may have used up the last free place.
+                .then(relayFullAlerts == null ? Mono.<Void>empty() : relayFullAlerts.afterDeposit(rp, saved))
+                .thenReturn(saved);
+    }
+
+    /** Frees one place, best-effort (logged): used by compensations and after a retrieval. */
+    private Mono<Void> releasePlace(UUID hubId, String why) {
+        return relayHubPort.releaseSlot(hubId, TenantContextHolder.SYSTEM_TENANT)
+                .doOnNext(hub -> log.info("Geo place released hub={} ({})", hubId, why))
+                .onErrorResume(e -> {
+                    log.error("Geo place NOT released for hub={} ({}) — occupancy to reconcile", hubId, why, e);
+                    return Mono.empty();
+                })
+                .then();
+    }
+
+    /** Lot C-59 — relay-full alerts (absent in narrow tests). */
+    private RelayFullAlerts relayFullAlerts;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRelayFullAlerts(RelayFullAlerts relayFullAlerts) {
+        this.relayFullAlerts = relayFullAlerts;
     }
 
     /** Backward-compatible overload (no actor id). */
@@ -165,77 +250,69 @@ public class RelayDepositService {
     /**
      * Hands a deposited parcel over to its client (the inventory entry is picked up).
      *
-     * <p><strong>Ordering matters:</strong> the parcel is only persisted as RETRIEVED
-     * once the steps that represent an irreversible, real-world/system-of-record fact
-     * have all succeeded — physical hand-over is confirmed by OTP, {@code tnt-inventory-core}
-     * stock is decremented, and {@code tnt-delivery-core} is transitioned to
-     * {@code DELIVERED} (closing the loop with the authoritative delivery state machine).
-     * If any of those fail, nothing is persisted and the caller correctly sees an error.
+     * <p>D-190 — the delivery is found in <strong>its own tenant</strong> (the shipper's, lot C-56: the same
+     * {@code tenantOf} + {@code underTenant} as the status update), and the steps run <strong>in sequence</strong>:
+     * <ol>
+     *   <li>the recipient's code (OTP) is checked — missing or wrong: 422 {@code PICKUP_CODE_INVALID}, nothing changes;</li>
+     *   <li>the delivery is closed in {@code tnt-delivery-core} ({@code DELIVERED});</li>
+     *   <li>the inventory entry is picked up;</li>
+     *   <li>the place of the hub is released (atomic, best-effort: logged, never fails an OTP-certified hand-over);</li>
+     *   <li>then the best-effort tail: storage fee, custody anchoring, notifications.</li>
+     * </ol>
+     * If step 2 or 3 fails, nothing is released and the error propagates. Refusals are typed
+     * ({@link RelayRetrievalException}: 422 / 404 / 409); any other failure is a 500 with a generic message.</p>
      *
-     * <p>Everything after that point — storage-fee collection, blockchain custody
-     * anchoring, evaluation notifications — is best-effort: the retrieval already
-     * genuinely happened, so a wallet/blockchain/notification hiccup must not turn an
-     * already-successful retrieval into an API error for the courier (same ADR-018
-     * "trust-anchoring never blocks" principle, extended here to the whole post-retrieval
-     * tail). Failures are logged loudly for manual reconciliation, never silently dropped.
+     * <p>Everything after step 4 is best-effort: the retrieval already genuinely happened, so a
+     * wallet/blockchain/notification hiccup must not turn an already-successful retrieval into an API error
+     * (ADR-018 "trust-anchoring never blocks", extended to the whole post-retrieval tail). Failures are logged
+     * loudly for manual reconciliation, never silently dropped.</p>
      */
     public Mono<RelayDeposit> markAsRetrieved(UUID id, String otpCode) {
-        UUID tenantId = TenantContextHolder.SYSTEM_TENANT;
+        UUID hubTenantId = TenantContextHolder.SYSTEM_TENANT;
 
         return findHubPackagesUseCase.findEntry(id)
-                .switchIfEmpty(Mono.error(new IllegalArgumentException("RelayDeposit not found: " + id)))
+                .switchIfEmpty(Mono.error(() -> RelayRetrievalException.notFound(
+                        RelayRetrievalException.RELAY_DEPOSIT_NOT_FOUND, "Dépôt introuvable : " + id, null)))
                 .flatMap(entry -> {
                     RelayDeposit deposit = RelayDepositViews.of(entry);
                     if (otpCode == null || otpCode.isBlank()) {
-                        return Mono.error(new IllegalArgumentException(
+                        return Mono.error(RelayRetrievalException.invalidCode(
                                 "Un code OTP est requis pour récupérer le colis."));
+                    }
+                    if (entry.isPickedUp()) {
+                        return Mono.error(RelayRetrievalException.conflict(RelayRetrievalException.ALREADY_RETRIEVED,
+                                "Ce colis a déjà été retiré.", null));
                     }
 
                     // A deposit is keyed on the parcel id (the need's packet); older ones on the need id.
                     return deliveryRepository.findByDeliveryNeedId(deposit.getPacketId())
                             .switchIfEmpty(deliveryRepository.findByAnnouncementId(deposit.getPacketId()))
                             .switchIfEmpty(Mono.defer(() -> deliveryRepository.findByParcelId(deposit.getPacketId())))
-                            .switchIfEmpty(Mono.error(new IllegalArgumentException(
-                                    "No delivery found for packet: " + deposit.getPacketId())))
+                            .switchIfEmpty(Mono.error(() -> RelayRetrievalException.notFound(
+                                    RelayRetrievalException.DELIVERY_NOT_FOUND,
+                                    "Aucune livraison pour le colis " + deposit.getPacketId(), null)))
                             .flatMap(delivery -> {
+                                // 1. the recipient's code
                                 if (!otpService.verifyOtp(otpCode, delivery.getDeliveryOtpHash())) {
-                                    return Mono.error(new IllegalArgumentException(
+                                    return Mono.error(RelayRetrievalException.invalidCode(
                                             "Code OTP incorrect pour le retrait."));
                                 }
 
                                 Instant retrievedTime = Instant.now();
-
-                                // ── Irreversible / system-of-record steps — hard-fail ────────
-                                Mono<Void> inventoryPickup = pickupHubPackageUseCase
-                                        .pickupPackage(entry.trackingCode(), deposit.getClientId())
-                                        .doOnError(e -> log.error(
-                                                "Inventory pickup FAILED for packet={} — propagating",
-                                                deposit.getPacketId(), e));
-
-                                Mono<Void> coreComplete = deliveryLifecycleUseCase.completeDelivery(
-                                                new CompleteDeliveryCommand(tenantId, delivery.getId(),
-                                                        delivery.getFreelancerId(), null, null, null, null, null))
-                                        .doOnSuccess(d -> log.info(
-                                                "delivery-core completeDelivery (relay retrieval) ok delivery={}",
-                                                delivery.getId()))
-                                        .doOnError(e -> log.error(
-                                                "delivery-core completeDelivery FAILED delivery={} — propagating",
-                                                delivery.getId(), e))
-                                        .then();
-
-                                // Geo occupancy stays soft: an under/over-counted hub must never
-                                // block a confirmed, OTP-certified physical retrieval.
-                                Mono<Void> geoDec = relayHubPort
-                                        .decrementOccupancy(deposit.getRelayPointId(), tenantId)
-                                        .doOnError(e -> log.warn(
-                                                "Geo occupancy decrement FAILED hub={} — soft-fail, not propagating",
-                                                deposit.getRelayPointId(), e))
-                                        .then()
-                                        .onErrorResume(e -> Mono.empty());
-
-                                return Mono.when(inventoryPickup, coreComplete, geoDec)
+                                return deliveryTenant(delivery.getId())
+                                        // 2. close the delivery in its own tenant
+                                        .flatMap(tenant -> closeDelivery(tenant.orElse(hubTenantId), delivery))
+                                        // 3. take the parcel out of the inventory
+                                        .then(Mono.defer(() -> pickupHubPackageUseCase
+                                                .pickupPackage(entry.trackingCode(), deposit.getClientId())
+                                                .onErrorMap(e -> !(e instanceof RelayRetrievalException),
+                                                        e -> inventoryRefusal(e, deposit))))
+                                        // 4. free the place (best-effort, after 2 and 3 succeeded)
+                                        .then(Mono.defer(() -> releasePlace(deposit.getRelayPointId(),
+                                                "parcel retrieved")))
                                         .then(Mono.defer(() -> findHubPackagesUseCase.findEntry(id)))
                                         .map(RelayDepositViews::of)
+                                        // 5. best-effort tail
                                         .flatMap(saved -> postRetrievalBestEffortTail(saved, retrievedTime)
                                                 .thenReturn(saved))
                                         // Lot C-36 — sender, courier and relay: the parcel was handed over.
@@ -245,7 +322,60 @@ public class RelayDepositService {
                                                 delivery.getFreelancerId(), saved.getRelayPointId()))
                                                 .thenReturn(saved));
                             });
-                });
+                })
+                .onErrorMap(e -> !(e instanceof RelayRetrievalException)
+                                && !(e instanceof org.springframework.security.access.AccessDeniedException),
+                        e -> {
+                            log.error("Relay retrieval FAILED for deposit={} — answered 500", id, e);
+                            return RelayRetrievalException.failed(e);
+                        });
+    }
+
+    /** Lot C-56 — the tenant the delivery lives in (the shipper's); empty when the core does not know it. */
+    private Mono<java.util.Optional<UUID>> deliveryTenant(UUID deliveryId) {
+        Mono<UUID> tenant = lifecycle.tenantOf(deliveryId);
+        return (tenant == null ? Mono.<UUID>empty() : tenant.onErrorResume(e -> Mono.empty()))
+                .map(java.util.Optional::of)
+                .defaultIfEmpty(java.util.Optional.empty());
+    }
+
+    /** Step 2 of the retrieval: {@code DELIVERED} in delivery-core, in the delivery's tenant. */
+    private Mono<Void> closeDelivery(UUID tenantId,
+                                     com.yowyob.tiibntick.core.gofreelancer.domain.model.Delivery delivery) {
+        return TenantContextHolder.underTenant(tenantId, deliveryLifecycleUseCase.completeDelivery(
+                                new CompleteDeliveryCommand(tenantId, delivery.getId(),
+                                        delivery.getFreelancerId(), null, null, null, null, null)))
+                .doOnSuccess(d -> log.info(
+                        "delivery-core completeDelivery (relay retrieval) ok delivery={} tenant={}",
+                        delivery.getId(), tenantId))
+                .onErrorMap(e -> {
+                    log.error("delivery-core completeDelivery FAILED delivery={} tenant={} — propagating",
+                            delivery.getId(), tenantId, e);
+                    if (e instanceof com.yowyob.tiibntick.core.delivery.domain.exception.DeliveryNotFoundException) {
+                        return RelayRetrievalException.notFound(RelayRetrievalException.DELIVERY_NOT_FOUND,
+                                "Livraison introuvable : " + delivery.getId(), e);
+                    }
+                    if (e instanceof com.yowyob.tiibntick.core.delivery.domain.exception.DeliveryDomainException
+                            || e instanceof IllegalStateException) {
+                        return RelayRetrievalException.conflict(RelayRetrievalException.DELIVERY_NOT_AT_RELAY,
+                                "La livraison n'est pas en attente au point relais : " + e.getMessage(), e);
+                    }
+                    return e;
+                })
+                .then();
+    }
+
+    /** Step 3 refusals: unknown entry → 404, already picked up → 409; anything else stays an internal failure. */
+    private static Throwable inventoryRefusal(Throwable e, RelayDeposit deposit) {
+        if (e instanceof com.yowyob.tiibntick.core.inventory.domain.exception.HubPackageNotFoundException) {
+            return RelayRetrievalException.notFound(RelayRetrievalException.RELAY_DEPOSIT_NOT_FOUND,
+                    "Colis introuvable dans l'inventaire du relais : " + deposit.getPacketId(), e);
+        }
+        if (e instanceof IllegalStateException) {
+            return RelayRetrievalException.conflict(RelayRetrievalException.ALREADY_RETRIEVED,
+                    "Ce colis a déjà été retiré.", e);
+        }
+        return e;
     }
 
     /**

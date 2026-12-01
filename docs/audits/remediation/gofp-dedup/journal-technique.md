@@ -499,3 +499,37 @@ Preuves (2026-11-27) :
 - Unitaires ciblés : `GofpFreelancerStatusTransitionTest` 22, `GofpFreelancerCreateOrUpdateTest` 6,
   `GofpRelayPointCreateOrUpdateTest` 6, `GofpFreelancerProjectionServiceTest` 7, `RelayAutoApprovalTest`,
   `RelayHubTest` (resize ×4).
+
+## Retours du développeur Mobile/BFF — 2026-11-30 (D-188 à D-195, branche `fix/relay-deposit-retrieval`)
+
+- **Réservation atomique (D-189)** — `tnt-geo-core` : port `IReserveHubSlotUseCase` (`reserveSlot`, `releaseSlot`),
+  implémenté par `RelayHubService`, sur deux requêtes conditionnelles de `R2dbcRelayHubRepository` (statuts lus dans
+  `HubStatus` / `HubApprovalStatus`, liés en paramètres). Réserver : `current_occupancy < capacity_slots`,
+  `approval_status = APPROVED`, `status = ACTIVE`, passage à `FULL` sur la dernière place ; libérer :
+  `current_occupancy > 0`, `FULL → ACTIVE` dès qu'une place se libère. 0 ligne = refus (hub inconnu →
+  `GeoNotFoundException`, sinon `RelayHubStateException`). GOFP : `IRelayHubPort.reserveSlot` / `releaseSlot`
+  remplacent l'ancien lire-puis-écrire `incrementOccupancy` / `decrementOccupancy`.
+- **Dépôt en séquence (D-189)** — `RelayDepositService.reserveDeposit` (place puis inventaire, place libérée si
+  l'inventaire échoue), `DeliveryStatusApplicationService.depositAt` (puis `depositAtRelayHub`, compensation
+  `cancelReservedDeposit` en sens inverse si la transition échoue), `confirmDeposit` (compteurs + alerte « relais
+  plein » du lot C-59, en meilleur effort). Plus aucun `Mono.zip` entre place, inventaire et transition. Branche
+  « hub absent de geo-core (migration) » et tenant de l'inventaire/hub (`SYSTEM_TENANT`) inchangés.
+- **Annulation d'un dépôt jamais retiré (D-189)** — `tnt-inventory-core` : `CancelHubDepositUseCase.cancelDeposit`,
+  `DELETE … WHERE id = :id AND picked_up_at IS NULL` ; refus (`IllegalStateException`) sur une entrée retirée.
+- **Retrait (D-190)** — `RelayDepositService.markAsRetrieved` : tenant de la course par `IDeliveryLifecyclePort.tenantOf`
+  + `TenantContextHolder.underTenant` ; OTP → `completeDelivery` → `pickupPackage` → `releaseSlot` (meilleur effort) →
+  suite existante. Exceptions typées `RelayRetrievalException` (sous-classe de `CodedStatusException`, donc
+  `GlobalExceptionHandler` de GOFP) ; le `onErrorResume` « 400 vide » du contrôleur est retiré.
+- **Volume (D-191)** — `TrunkVolumes` (coffre inconnu → `null`, filtre `fits`) utilisé par les deux filtres de
+  `MatchingUseCase` et par `SubscriptionConfirmationConsumer`. `ParcelPortAdapter.DEFAULT_DIMENSION_CM` inchangé,
+  aucun volume par type de véhicule. `CourierVehicleController.VehicleBody` / `CourierVehicleService` : coffre
+  facultatif.
+- **Alias (D-192)** — `adapter/in/web/jackson/DeliveryStatusInputDeserializer` sur `DeliveryStatusUpdateDTO.status`
+  (seul DTO de requête de GOFP qui reçoit un `DeliveryStatus` ; les autres sont des réponses). Commentaire de
+  `DeliveryStatus.fromValue` complété. L'énum du domaine reste sans annotation.
+- **Colonne morte (D-193)** — phrase ajoutée au commentaire de `GofpFreelancer.status`. Aucune migration.
+- **Tests** — unitaires : `RelayDepositServiceTest`, `RelayDepositRulesTest`, `RelayHubPortAdapterTest`,
+  `RelayRetrieveErrorContractWebTest`, `DeliveryStatusAliasWebTest`, `MatchingTrunkVolumeTest`,
+  `RelayHubSlotReservationTest`, `CancelHubDepositTest` ; intégration : `R2dbcRelayHubSlotReservationIntegrationTest`
+  (PostGIS, concurrence) et `RelayDepositRetrievalFullStackIT` (application entière, comptes hors du tenant système,
+  Kernel sur un port mort).

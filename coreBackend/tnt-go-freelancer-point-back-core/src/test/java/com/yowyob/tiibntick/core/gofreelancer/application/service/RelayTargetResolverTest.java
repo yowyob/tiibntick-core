@@ -56,7 +56,7 @@ class RelayTargetResolverTest {
         rp.setCoreRelayPointId(hub);
         rp.setName("Chez Awa");
         RelayPointPublicView view = new RelayPointPublicView(rp.getId(), hub, "Chez Awa", null,
-                "Rue 1", "Bastos", "Yaoundé", null, 3.88, 11.5, null, null, null, null);
+                "Rue 1", "Bastos", "Yaoundé", null, 3.88, 11.5, null, null, null, null, null, null);
         when(needs.findById(needId)).thenReturn(Mono.just(need));
         when(relayPoints.findById(hub)).thenReturn(Mono.empty());
         when(relayPoints.findByCoreRelayPointId(hub)).thenReturn(Mono.just(rp));

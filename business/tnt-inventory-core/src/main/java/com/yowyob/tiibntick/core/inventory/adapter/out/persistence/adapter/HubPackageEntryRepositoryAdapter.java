@@ -23,4 +23,5 @@ public class HubPackageEntryRepositoryAdapter implements HubPackageEntryReposito
     @Override public Flux<HubPackageEntry> findActiveByHub(UUID hubId) { return r2dbc.findActiveByHubId(hubId).map(HubPackageEntryEntity::toDomain); }
     @Override public Flux<HubPackageEntry> findAllByHub(UUID hubId) { return r2dbc.findByHubId(hubId).map(HubPackageEntryEntity::toDomain); }
     @Override public Flux<HubPackageEntry> findAllByOwner(UUID ownerActorId) { return r2dbc.findByOwnerActorId(ownerActorId).map(HubPackageEntryEntity::toDomain); }
+    @Override public Mono<Boolean> deleteIfNotPickedUp(UUID id) { return r2dbc.deleteByIdIfNotPickedUp(id).map(n -> n > 0); }
 }

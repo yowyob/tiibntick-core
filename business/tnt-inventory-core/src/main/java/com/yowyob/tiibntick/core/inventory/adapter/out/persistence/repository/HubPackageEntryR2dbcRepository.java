@@ -12,4 +12,9 @@ public interface HubPackageEntryR2dbcRepository extends ReactiveCrudRepository<H
     Flux<HubPackageEntryEntity> findByHubId(UUID hubId);
 
     Flux<HubPackageEntryEntity> findByOwnerActorId(UUID ownerActorId);
+
+    /** D-189 — a deposit that never happened physically: removed only while not picked up. */
+    @org.springframework.data.r2dbc.repository.Modifying
+    @Query("DELETE FROM tnt_hub_package_entries WHERE id = :id AND picked_up_at IS NULL")
+    Mono<Integer> deleteByIdIfNotPickedUp(UUID id);
 }

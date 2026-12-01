@@ -216,14 +216,11 @@ public class MatchingUseCase {
 
                         return enrichWithTrunkVolume(spatialCandidates)
                                 .flatMap(enriched -> {
+                                    // D-191: an unknown trunk (null) is not filtered; a known one must hold the parcel
                                     List<FreelancerCandidate> volumeEligible = packetVolumeM3 <= 0
                                             ? enriched
                                             : enriched.stream()
-                                            .filter(c -> {
-                                                double available = c.getAvailableTrunkVolumeM3() != null
-                                                        ? c.getAvailableTrunkVolumeM3() : 0.0;
-                                                return available >= packetVolumeM3;
-                                            })
+                                            .filter(c -> TrunkVolumes.fits(c.getAvailableTrunkVolumeM3(), packetVolumeM3))
                                             .toList();
 
                                     if (volumeEligible.isEmpty()) {
@@ -353,9 +350,9 @@ public class MatchingUseCase {
                             .flatMap(enriched -> {
                                 List<FreelancerCandidate> eligible = enriched.stream()
                                         .filter(c -> {
-                                            double available = c.getAvailableTrunkVolumeM3() != null
-                                                    ? c.getAvailableTrunkVolumeM3() : 0.0;
-                                            boolean fitsVolume = packetVolumeM3 <= 0 || available >= packetVolumeM3;
+                                            // D-191: an unknown trunk (null) is not filtered
+                                            boolean fitsVolume = TrunkVolumes.fits(c.getAvailableTrunkVolumeM3(),
+                                                    packetVolumeM3);
                                             boolean hasQuota = c.getRemainingDeliveries() != null
                                                     && c.getRemainingDeliveries() > 0;
                                             boolean rightVehicle = required == null || required ==
@@ -405,10 +402,9 @@ public class MatchingUseCase {
                                 double occupied = t.getT2();
                                 var gofp = t.getT3();
 
-                                double trunkTotal = vehicleApplicationService.calculateVolumeInM3(
-                                        vehicle.getTrunkLength(), vehicle.getTrunkWidth(),
-                                        vehicle.getTrunkHeight(), vehicle.getTrunkDimensionUnit());
-                                candidate.setAvailableTrunkVolumeM3(Math.max(0.0, trunkTotal - occupied));
+                                // D-191: unknown trunk → null (not 0), so the volume filter leaves the courier in
+                                candidate.setAvailableTrunkVolumeM3(
+                                        TrunkVolumes.availableM3(vehicle, occupied, vehicleApplicationService));
                                 if (vehicle.getVehicleType() != null) candidate.setVehicleType(vehicle.getVehicleType());
 
                                 if (gofp != null && gofp.getRating() != null) {
@@ -423,10 +419,8 @@ public class MatchingUseCase {
                                     Mono.zip(vehicleMono, occupiedM3).map(t -> {
                                         FreelancerVehicle vehicle = t.getT1();
                                         double occupied = t.getT2();
-                                        double trunkTotal = vehicleApplicationService.calculateVolumeInM3(
-                                                vehicle.getTrunkLength(), vehicle.getTrunkWidth(),
-                                                vehicle.getTrunkHeight(), vehicle.getTrunkDimensionUnit());
-                                        candidate.setAvailableTrunkVolumeM3(Math.max(0.0, trunkTotal - occupied));
+                                        candidate.setAvailableTrunkVolumeM3(
+                                                TrunkVolumes.availableM3(vehicle, occupied, vehicleApplicationService));
                                         if (vehicle.getVehicleType() != null) {
                                             candidate.setVehicleType(vehicle.getVehicleType());
                                         }

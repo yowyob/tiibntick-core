@@ -3,6 +3,8 @@ package com.yowyob.tiibntick.core.gofreelancer.adapter.out.geo;
 import com.yowyob.tiibntick.core.geo.application.port.in.IFindNearbyHubsUseCase;
 import com.yowyob.tiibntick.core.geo.application.port.in.IManageRelayHubUseCase;
 import com.yowyob.tiibntick.core.geo.application.port.in.IManageRoadNetworkUseCase;
+import com.yowyob.tiibntick.core.geo.application.port.in.IReserveHubSlotUseCase;
+import com.yowyob.tiibntick.core.geo.domain.exception.RelayHubStateException;
 import com.yowyob.tiibntick.core.geo.domain.model.GeoPoint;
 import com.yowyob.tiibntick.core.geo.domain.model.HubStatus;
 import com.yowyob.tiibntick.core.geo.domain.model.RelayHub;
@@ -42,6 +44,7 @@ class RelayHubPortAdapterTest {
     @Mock private IFindNearbyHubsUseCase findNearbyHubsUseCase;
     @Mock private IManageRoadNetworkUseCase manageRoadNetworkUseCase;
     @Mock private IManageRelayHubUseCase manageRelayHubUseCase;
+    @Mock private IReserveHubSlotUseCase reserveHubSlotUseCase;
 
     private RelayHubPortAdapter adapter;
 
@@ -50,7 +53,8 @@ class RelayHubPortAdapterTest {
 
     @BeforeEach
     void setUp() {
-        adapter = new RelayHubPortAdapter(findNearbyHubsUseCase, manageRoadNetworkUseCase, manageRelayHubUseCase);
+        adapter = new RelayHubPortAdapter(findNearbyHubsUseCase, manageRoadNetworkUseCase, manageRelayHubUseCase,
+                reserveHubSlotUseCase);
     }
 
     private RelayHub hub(int occupancy, int capacity) {
@@ -59,32 +63,41 @@ class RelayHubPortAdapterTest {
     }
 
     @Test
-    void incrementOccupancy_hubMissing_errors() {
-        when(findNearbyHubsUseCase.findHub(hubId, tenantId)).thenReturn(Mono.empty());
+    void reserveSlot_hubMissing_errors() {
+        when(reserveHubSlotUseCase.reserveSlot(hubId, tenantId)).thenReturn(Mono.empty());
 
-        StepVerifier.create(adapter.incrementOccupancy(hubId, tenantId))
+        StepVerifier.create(adapter.reserveSlot(hubId, tenantId))
+                .expectErrorMatches(e -> e instanceof IllegalStateException && e.getMessage().contains("not found"))
+                .verify();
+    }
+
+    @Test
+    void releaseSlot_hubMissing_errorsSymmetricallyWithReserve() {
+        when(reserveHubSlotUseCase.releaseSlot(hubId, tenantId)).thenReturn(Mono.empty());
+
+        StepVerifier.create(adapter.releaseSlot(hubId, tenantId))
                 .expectError(IllegalStateException.class)
                 .verify();
     }
 
     @Test
-    void decrementOccupancy_hubMissing_nowErrorsSymmetricallyWithIncrement() {
-        when(findNearbyHubsUseCase.findHub(hubId, tenantId)).thenReturn(Mono.empty());
+    void reserveSlot_delegatesToTheAtomicGeoUseCase_neverReadsThenWrites() {
+        when(reserveHubSlotUseCase.reserveSlot(hubId, tenantId)).thenReturn(Mono.just(hub(1, 2)));
 
-        StepVerifier.create(adapter.decrementOccupancy(hubId, tenantId))
-                .expectError(IllegalStateException.class)
-                .verify();
-    }
-
-    @Test
-    void decrementOccupancy_alreadyZero_noOpsWithoutError() {
-        when(findNearbyHubsUseCase.findHub(hubId, tenantId)).thenReturn(Mono.just(hub(0, 10)));
-
-        StepVerifier.create(adapter.decrementOccupancy(hubId, tenantId))
-                .expectNextCount(1)
-                .verifyComplete();
+        StepVerifier.create(adapter.reserveSlot(hubId, tenantId)).expectNextCount(1).verifyComplete();
 
         verify(findNearbyHubsUseCase, org.mockito.Mockito.never()).updateHubOccupancy(any(), any(), any(Integer.class));
+        verify(findNearbyHubsUseCase, org.mockito.Mockito.never()).findHub(any(), any());
+    }
+
+    @Test
+    void reserveSlot_fullHub_refusalPropagatesAsIllegalState() {
+        when(reserveHubSlotUseCase.reserveSlot(hubId, tenantId))
+                .thenReturn(Mono.error(new RelayHubStateException("RelayHub has no available slots")));
+
+        StepVerifier.create(adapter.reserveSlot(hubId, tenantId))
+                .expectError(IllegalStateException.class)
+                .verify();
     }
 
     @Test

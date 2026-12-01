@@ -18,20 +18,23 @@ public interface IRelayHubPort {
     Mono<RelayHub> findHub(UUID hubId, UUID tenantId);
 
     /**
-     * Increments hub occupancy by one after a successful deposit.
-     * Fails if the hub is missing, closed, or full.
+     * D-189 — reserves one place of the hub, atomically (one conditional statement in {@code tnt-geo-core}): two
+     * deposits on the last place never both succeed. Called <em>before</em> the inventory entry and the delivery
+     * transition are written.
+     *
+     * <p>Fails with an {@link IllegalStateException} when the hub is full, not approved or not active (answered 409),
+     * and when the hub is missing (message containing "not found").</p>
      */
-    Mono<RelayHub> incrementOccupancy(UUID hubId, UUID tenantId);
+    Mono<RelayHub> reserveSlot(UUID hubId, UUID tenantId);
 
     /**
-     * Decrements hub occupancy by one after a successful retrieval.
+     * D-189 — frees one place of the hub, atomically (never below 0; a full hub becomes active again). Used to
+     * compensate a deposit whose later step failed, and after a retrieval.
      *
-     * <p>Symmetric with {@link #incrementOccupancy}: fails if the hub is missing.
-     * No-ops (returns the hub unchanged) only if occupancy is already 0. Callers that
-     * consider a missing hub non-fatal (e.g. hub not yet provisioned during migration)
-     * must catch that explicitly — this port never hides the failure itself.
+     * <p>Fails if the hub is missing; returns the hub unchanged when it was already empty. Callers that consider a
+     * missing hub non-fatal must catch that explicitly — this port never hides the failure itself.</p>
      */
-    Mono<RelayHub> decrementOccupancy(UUID hubId, UUID tenantId);
+    Mono<RelayHub> releaseSlot(UUID hubId, UUID tenantId);
 
     /** D-185: the capacity of the hub follows the relay's declared parcel capacity (never below its parcels). */
     Mono<RelayHub> resizeHub(UUID hubId, UUID tenantId, int capacitySlots);

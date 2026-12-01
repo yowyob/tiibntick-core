@@ -139,7 +139,7 @@ class RelayAutoApprovalTest {
                 hubApproval);
         GofpRelayPointProfileController controller = new GofpRelayPointProfileController(useCase, guard,
                 new RelayPointDirectoryService(addresses, mock(IDeliveryNeedRepository.class),
-                        mock(RelayDepositRepository.class), mock(IAnnouncementRepository.class)));
+                        mock(RelayDepositRepository.class), mock(IAnnouncementRepository.class), hubs));
         controller.setAutoApproval(new RelayAutoApproval(admin, relayPoints, autoApprove));
         return WebTestClient.bindToController(controller)
                 .controllerAdvice(new GlobalExceptionHandler())

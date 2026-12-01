@@ -140,4 +140,46 @@ public class R2dbcRelayHubRepository implements IRelayHubRepository {
                 .fetch().rowsUpdated()
                 .flatMap(count -> count > 0 ? findById(id, tenantId) : Mono.empty());
     }
+
+    /** D-189 — see {@link IRelayHubRepository#reserveSlot}: one statement, so the place is never counted twice. */
+    @Override
+    public Mono<RelayHub> reserveSlot(UUID id, UUID tenantId) {
+        return databaseClient.sql("""
+                        UPDATE tnt_geography.relay_hubs
+                           SET current_occupancy = current_occupancy + 1,
+                               status = CASE WHEN current_occupancy + 1 >= capacity_slots THEN :full ELSE status END,
+                               updated_at = now()
+                         WHERE id = :id AND tenant_id = :tenantId
+                           AND current_occupancy < capacity_slots
+                           AND approval_status = :approved
+                           AND status = :active
+                        """)
+                .bind("full", HubStatus.FULL.name())
+                .bind("approved", HubApprovalStatus.APPROVED.name())
+                .bind("active", HubStatus.ACTIVE.name())
+                .bind("id", id)
+                .bind("tenantId", tenantId)
+                .fetch().rowsUpdated()
+                .flatMap(count -> count > 0 ? findById(id, tenantId) : Mono.empty());
+    }
+
+    /** D-189 — see {@link IRelayHubRepository#releaseSlot}: parcels leave whatever the approval (D-140). */
+    @Override
+    public Mono<RelayHub> releaseSlot(UUID id, UUID tenantId) {
+        return databaseClient.sql("""
+                        UPDATE tnt_geography.relay_hubs
+                           SET current_occupancy = current_occupancy - 1,
+                               status = CASE WHEN status = :full AND current_occupancy - 1 < capacity_slots
+                                             THEN :active ELSE status END,
+                               updated_at = now()
+                         WHERE id = :id AND tenant_id = :tenantId
+                           AND current_occupancy > 0
+                        """)
+                .bind("full", HubStatus.FULL.name())
+                .bind("active", HubStatus.ACTIVE.name())
+                .bind("id", id)
+                .bind("tenantId", tenantId)
+                .fetch().rowsUpdated()
+                .flatMap(count -> count > 0 ? findById(id, tenantId) : Mono.empty());
+    }
 }

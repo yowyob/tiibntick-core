@@ -16,6 +16,12 @@ public class CodedStatusException extends ResponseStatusException {
         this.code = code;
     }
 
+    /** Same, keeping the failure that caused the refusal (for the logs). */
+    protected CodedStatusException(HttpStatus status, String code, String reason, Throwable cause) {
+        super(status, reason, cause);
+        this.code = code;
+    }
+
     public String getCode() {
         return code;
     }

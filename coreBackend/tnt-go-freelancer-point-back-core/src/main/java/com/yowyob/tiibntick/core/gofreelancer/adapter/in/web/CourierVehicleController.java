@@ -24,7 +24,8 @@ import reactor.core.publisher.Mono;
  *   <li>{@code GET  /api/v1/gofp/freelancer-profiles/me/vehicle}</li>
  *   <li>{@code PUT  /api/v1/gofp/freelancer-profiles/me/vehicle} — {@code {vehicleType, plateNumber,
  *       maxCapacityKg}} ({@code maxCapacityKg > 0} mandatory since lot L3, 400 otherwise; 409 when the plate is
- *       registered on another vehicle)</li>
+ *       registered on another vehicle); optional trunk {@code trunkLength, trunkWidth, trunkHeight,
+ *       trunkDimensionUnit} (D-191)</li>
  *   <li>{@code POST /api/v1/gofp/freelancer-profiles/me/vehicle/photos?reset=} — multipart {@code file},
  *       JPEG/PNG, one photo per call, four at most</li>
  * </ul>
@@ -38,9 +39,17 @@ public class CourierVehicleController {
 
     /**
      * Body of {@code PUT /me/vehicle}: the type in either vocabulary (moto… or MOTORBIKE…), the plate and the
-     * maximum capacity in kg (mandatory).
+     * maximum capacity in kg (mandatory). D-191 — the trunk ({@code trunkLength}, {@code trunkWidth},
+     * {@code trunkHeight}, {@code trunkDimensionUnit}) is optional: absent, the trunk stays unknown (the courier is
+     * not filtered on volume); given, the three dimensions are required and positive.
      */
-    public record VehicleBody(String vehicleType, String plateNumber, Double maxCapacityKg) { }
+    public record VehicleBody(String vehicleType, String plateNumber, Double maxCapacityKg,
+                              Double trunkLength, Double trunkWidth, Double trunkHeight, String trunkDimensionUnit) {
+        /** The former three-field body (no trunk). */
+        public VehicleBody(String vehicleType, String plateNumber, Double maxCapacityKg) {
+            this(vehicleType, plateNumber, maxCapacityKg, null, null, null, null);
+        }
+    }
 
     @GetMapping
     public Mono<VehicleView> myVehicle(@CurrentUser(required = false) TntSecurityContext ctx) {
@@ -51,7 +60,9 @@ public class CourierVehicleController {
     public Mono<VehicleView> saveMyVehicle(@RequestBody VehicleBody body,
                                            @CurrentUser(required = false) TntSecurityContext ctx) {
         return vehicles.saveMyVehicle(ctx, body == null ? null : body.vehicleType(),
-                body == null ? null : body.plateNumber(), body == null ? null : body.maxCapacityKg());
+                body == null ? null : body.plateNumber(), body == null ? null : body.maxCapacityKg(),
+                body == null ? null : new CourierVehicleService.Trunk(body.trunkLength(), body.trunkWidth(),
+                        body.trunkHeight(), body.trunkDimensionUnit()));
     }
 
     @PostMapping(value = "/photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

@@ -12,4 +12,11 @@ public interface HubPackageEntryRepository {
 
     /** Every entry (active or picked up) whose owner is the given actor. */
     Flux<HubPackageEntry> findAllByOwner(UUID ownerActorId);
+
+    /**
+     * D-189 — removes the entry only while it was never picked up, in one conditional statement.
+     *
+     * @return true when the entry was removed, false when nothing matched (unknown or already picked up)
+     */
+    Mono<Boolean> deleteIfNotPickedUp(UUID id);
 }

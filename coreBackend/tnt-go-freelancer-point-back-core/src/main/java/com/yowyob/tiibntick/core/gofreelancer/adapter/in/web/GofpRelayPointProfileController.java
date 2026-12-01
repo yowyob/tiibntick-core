@@ -70,6 +70,7 @@ public class GofpRelayPointProfileController {
     @GetMapping("/mine")
     public Mono<ResponseEntity<GofpRelayPoint>> getMine(@CurrentUser(required = false) TntSecurityContext ctx) {
         return guard.myRelayPoints(ctx).next()
+                .flatMap(directory::withOccupancy)
                 .map(ResponseEntity::ok)
                 .defaultIfEmpty(ResponseEntity.notFound().build());
     }
@@ -82,6 +83,7 @@ public class GofpRelayPointProfileController {
         return guard.prepareMine(relayPoint, ctx)
                 .flatMap(relayPointUseCase::createOrUpdate)
                 .flatMap(saved -> afterOwnerWrite(saved, ctx))
+                .flatMap(directory::withOccupancy)
                 .map(ResponseEntity::ok)
                 .onErrorResume(IllegalArgumentException.class,
                         e -> Mono.just(ResponseEntity.badRequest().build()));
@@ -135,10 +137,14 @@ public class GofpRelayPointProfileController {
         return guard.requireStaff(ctx).thenMany(Flux.defer(relayPointUseCase::findAll));
     }
 
-    /** Approved and active relay points, as a sender sees them (no owner identity or contact). */
+    /**
+     * Approved and active relay points, as a sender sees them (no owner identity or contact).
+     * Lot C-59: a relay point whose declared parcel capacity is used up is left out until a parcel
+     * is collected; one without a declared capacity is always listed.
+     */
     @GetMapping("/active-approved")
     public Flux<RelayPointPublicView> getActiveApproved() {
-        return directory.publicViews(relayPointUseCase.findActiveApproved());
+        return directory.publicViews(directory.available(relayPointUseCase.findActiveApproved()));
     }
 
     /** Relay points by status (e.g. pending ones awaiting approval): staff only. */

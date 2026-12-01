@@ -20,6 +20,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
@@ -177,6 +178,33 @@ public class InAppEvents {
                             params("ref", ref(needId)), LINK_RELAY_PARCEL, needId));
             return toSender.then(toCourier).then(toRelay);
         }));
+    }
+
+    /**
+     * Lot C-59 — a deposit used up the relay point's last free place. The relay owner is told (once
+     * per deposit that filled it), and so is every sender whose parcel targets this relay point and
+     * is not deposited yet (once per shipment). The relay's notification links to the parcel that
+     * filled it, so the app files it in the relay space.
+     */
+    public Mono<Void> relayFull(GofpRelayPoint rp, Flux<DeliveryNeed> waiting, UUID fillingDepositId,
+                                UUID fillingNeedId) {
+        String relayName = rp.getName() != null && !rp.getName().isBlank() ? rp.getName().strip() : "";
+        Integer applied = RelayPointDirectoryService.effectiveCapacity(rp);
+        String capacity = applied != null ? String.valueOf(applied) : null;
+        Mono<Void> toRelay = relayOwner(rp).flatMap(owner -> inbox.emit(owner, NotificationType.RELAY_FULL,
+                "relay-full:" + rp.getId() + ":" + fillingDepositId, "Relais plein",
+                "Ton relais est plein" + (capacity != null ? " (" + capacity + " colis)" : ""),
+                params("capacity", capacity, "relay", relayName),
+                fillingNeedId != null ? LINK_RELAY_PARCEL : null, fillingNeedId));
+        Mono<Void> toSenders = waiting
+                .filter(need -> need.getUserId() != null)
+                .concatMap(need -> inbox.emit(need.getUserId(), NotificationType.CHOSEN_RELAY_FULL,
+                        "relay-full:" + need.getId(), "Relais plein",
+                        "Le relais" + (relayName.isBlank() ? "" : " " + relayName)
+                                + " est plein : choisis un autre relais ou fais livrer à l'adresse",
+                        params("relay", relayName, "ref", ref(need.getId())), LINK_SHIPMENT, need.getId()))
+                .then();
+        return safe(toRelay.then(toSenders));
     }
 
     // ── helpers ──────────────────────────────────────────────────────────
