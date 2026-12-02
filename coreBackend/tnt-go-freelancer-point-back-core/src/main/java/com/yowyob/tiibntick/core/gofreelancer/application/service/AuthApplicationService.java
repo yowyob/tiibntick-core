@@ -36,11 +36,25 @@ public class AuthApplicationService implements AuthUseCase {
     @Value("${yow.auth.base-url:http://localhost:8080}")
     private String authBaseUrl;
 
+    // The platform gateway's /api/v1/auth/** chain (TntPlatformGatewaySecurityConfig,
+    // @Order(10)) requires a platform-client identity on every call — including this
+    // one, since GOFP is itself just another caller of its own Core's gateway. These
+    // match the client PlatformClientBootstrapConfig provisions in tnt_platform_clients
+    // (dev only); see docs/auth/platform-client-onboarding-guide.md for the real
+    // provisioning flow in staging/prod.
+    @Value("${TNT_GO_CLIENT_ID:tnt-go-dev}")
+    private String platformClientId;
+
+    @Value("${TNT_GO_API_KEY:dev-go-api-key-change-in-staging-and-prod}")
+    private String platformApiKey;
+
     @Override
     public Mono<AuthResponseDTO> login(AuthRequestDTO request) {
         return webClientBuilder.build()
                 .post()
                 .uri(authBaseUrl + "/api/v1/auth/login")
+                .header("X-Client-Id", platformClientId)
+                .header("X-Api-Key", platformApiKey)
                 .bodyValue(request)
                 .retrieve()
                 .bodyToMono(AuthResponseDTO.class)
@@ -57,6 +71,8 @@ public class AuthApplicationService implements AuthUseCase {
         return webClientBuilder.build()
                 .post()
                 .uri(authBaseUrl + "/api/v1/auth/refresh")
+                .header("X-Client-Id", platformClientId)
+                .header("X-Api-Key", platformApiKey)
                 .bodyValue(Map.of("refreshToken", refreshToken))
                 .retrieve()
                 .bodyToMono(TntTokenPair.class)

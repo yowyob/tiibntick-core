@@ -509,4 +509,12 @@
     <include file="db/changelog/changes/evt-l5.xml" relativeToChangelogFile="false"/>
     <include file="db/changelog/changes/mbf-l1.xml" relativeToChangelogFile="false"/>
 
+    <!-- Point Relais: pricing policy of a relay point, keyed on gofp_relay_points (the legacy
+         logistics_pricing table points at the vehicle logistics table). Non-numeric id on purpose:
+         it cannot collide with the NNN series. -->
+    <changeSet id="rp1-create-relay-point-pricing" author="TiiBnTickTeam" labels="relay-point-pricing">
+        <sqlFile path="db/changelog/20261112_create_relay_point_pricing.sql"
+                 relativeToChangelogFile="false"/>
+    </changeSet>
+
 </databaseChangeLog>
