@@ -1,147 +1,111 @@
-# ==============================================================
-#  TIIBNTICK-CORE — kernel/ERP (monolithe modulaire) PRODUCTION
-# ==============================================================
-#  Resource server : valide les JWT via la JWKS de kernel-core, et relaie vers
-#  kernel-core (client tibntick-backend). Exposé sur tiibntick-core.yowyob.com.
+# ══════════════════════════════════════════════════════════════════════════════
+# TiiBnTick Core — compose de deploiement (serveur de developpement Yowyob)
 #
-#  INFRA ENTIÈREMENT PARTAGÉE — ce fichier ne crée AUCUN conteneur d'infra.
-#  Postgres `database`, Redis `kernel-core-redis-1`, Elasticsearch
-#  `kernel-core-elasticsearch-1`, MinIO `kernel-core-minio-1`, Kafka
-#  `yowyob-shared-kafka`. Les trois annexes privées (Postgres/Redis/MinIO) ont été
-#  retirées le 2026-09-07 : la base a été migrée telle quelle dans le cluster
-#  partagé (194 tables, comptages de lignes vérifiés un à un) et l'unique seau
-#  MinIO recréé sous un compte de service limité à ce seul seau.
-# ==============================================================
+# A la racine du depot, a cote du Dockerfile. Le pipeline le pose sur le
+# serveur dans /home/gi/tiibntick-core/ et y lance `docker compose up -d`.
+#
+# Difference avec tnt-bootstrap/docker-compose.yml : celui-la monte toute la
+# pile en local (postgres, redis, kafka, minio, elasticsearch, grafana,
+# prometheus, zipkin, tileserver). Ici, ces briques existent DEJA sur le
+# serveur et sont partagees entre tous les produits Yowyob. Le service s'y
+# raccorde par le reseau Docker `yowyob`, sans en redeployer aucune.
+#
+# Ce fichier ne contient aucun secret : tout vient du .env du serveur, qui
+# n'est pas dans le depot (voir exemple.env).
+# ══════════════════════════════════════════════════════════════════════════════
+
 services:
 
+  # Le nom du service est `tnt-core`, celui du conteneur `tiibntick-core`.
+  # Les deux comptent : le pipeline fait `docker compose up -d tnt-core` puis
+  # verifie l'etat du conteneur `tiibntick-core`. S'ils ne correspondent pas a
+  # SERVICE_COMPOSE et CONTENEUR du .gitlab-ci.yml, le service demarre et le
+  # job echoue quand meme.
   tnt-core:
-    image: "${APP_IMAGE:?APP_IMAGE requis - ex ghcr.io/yowyob/tiibntick-core:main}"
+    image: "${APP_IMAGE:?APP_IMAGE requis, le pipeline l ecrit dans le .env}"
     container_name: tiibntick-core
-    pull_policy: always
     restart: unless-stopped
-    env_file: [.env]
-    environment:
-      SERVER_PORT: "8080"
-      SERVER_FORWARD_HEADERS_STRATEGY: "framework"
-      SWAGGER_SERVER_URL: "https://tiibntick-core.yowyob.com"
-      CORS_ALLOWED_ORIGINS: "https://tiibntick.yowyob.com,https://tiibntick-market.yowyob.com,https://tiibntick-link.yowyob.com,https://tiibntick-go.yowyob.com,https://tiibntick-point.yowyob.com,https://tiibntick-agency.yowyob.com"
-      # ── Postgres partagé (conteneur `database`, PG18) ──
-      # Le rôle `tiibntick` y est volontairement NOSUPERUSER / NOCREATEDB / NOBYPASSRLS :
-      # il n'est plus le superutilisateur de son propre serveur, il cohabite avec les
-      # autres bases du cluster. D'où DB_AUTO_CREATE_DATABASE à false — la base est
-      # créée et possédée en amont, l'application n'a pas à la fabriquer.
-      DB_HOST: "database"
-      DB_PORT: "5432"
-      DB_NAME: "tiibntick_core"
-      DB_USER: "tiibntick"
-      DB_PASSWORD: "${TNT_CORE_DB_PASSWORD:?TNT_CORE_DB_PASSWORD requis dans .env}"
-      DB_SSL_MODE: "disable"
-      DB_AUTO_CREATE_DATABASE: "false"
-      # ── Redis partagé ──
-      # L'application n'expose que host/port/password : l'index de base se règle par la
-      # propriété Spring elle-même. Index 3 pour ne pas partager l'espace de clés du
-      # noyau, qui n'utilise que db0.
-      REDIS_HOST: "kernel-core-redis-1"
-      REDIS_PORT: "6379"
-      SPRING_DATA_REDIS_DATABASE: "3"
-      # ── Kafka partagé ──
-      KAFKA_BOOTSTRAP: "yowyob-shared-kafka:9092"
-      KAFKA_REPLICATION: "1"
-      # ── Elasticsearch partagé ──
-      # La recherche Go Freelancer reste désactivée, mais l'auto-configuration Spring
-      # sonde l'URI quoi qu'il arrive : la laisser sur localhost:9200 maintenait
-      # /actuator/health en DOWN permanent, ce qui masque les vraies pannes.
-      ELASTICSEARCH_ENABLED: "false"
-      ELASTICSEARCH_URIS: "http://kernel-core-elasticsearch-1:9200"
-      # ── MinIO partagé (média) ──
-      # Compte de service limité au seul seau tnt-incident-evidences, pas le compte root.
-      MINIO_ENDPOINT: "http://kernel-core-minio-1:9000"
-      MINIO_PUBLIC_ENDPOINT: "http://kernel-core-minio-1:9000"
-      MINIO_ACCESS_KEY: "${TNT_MINIO_ACCESS_KEY:?TNT_MINIO_ACCESS_KEY requis dans .env}"
-      MINIO_SECRET_KEY: "${TNT_MINIO_SECRET_KEY:?TNT_MINIO_SECRET_KEY requis dans .env}"
-      # ── Sécurité JWT : resource server valide via la JWKS de kernel-core ──
-      # Volontairement jwk-set-uri SEUL, sans issuer-uri : le noyau émet iss:"kernel-core",
-      # qui n'est pas une URL, donc la découverte OIDC de Spring ne peut pas s'en servir.
-      # La signature et l'expiration sont vérifiées ; le claim iss ne l'est pas.
-      JWT_JWK_SET_URI: "https://kernel-core.yowyob.com/kernel-api/.well-known/jwks.json"
-      JWT_AUTO_GENERATE_KEY_PAIR: "true"
-      QR_HMAC_SECRET: "${TNT_CORE_QR_HMAC_SECRET:?TNT_CORE_QR_HMAC_SECRET requis dans .env}"
-      # ── Relais vers kernel-core (client dédié, cf. .env.prod.example) ──
-      TNT_KERNEL_BASE_URL: "https://kernel-core.yowyob.com/kernel-api"
-      # Identifiant et clé viennent TOUS DEUX du .env du serveur : figer l'identifiant ici le
-      # faisait écraser la valeur du .env (environment l'emporte sur env_file), donc changer de
-      # client applicatif obligeait à modifier le dépôt. Le défaut conserve le client historique.
-      TNT_KERNEL_CLIENT_ID: "${TNT_KERNEL_CLIENT_ID:-tibntick-backend}"
-      TNT_KERNEL_API_KEY: "${TNT_KERNEL_API_KEY:?TNT_KERNEL_API_KEY requis dans .env}"
-      # Valeur réelle fournie par le .env du serveur : ne jamais figer un gabarit ici,
-      # le job de déploiement recopie ce fichier et écraserait le correctif appliqué à la main.
-      TNT_SYSTEM_TENANT_ID: "${TNT_SYSTEM_TENANT_ID:?TNT_SYSTEM_TENANT_ID requis dans .env}"
-      # ── Variables applicatives reprises de tnt-bootstrap/.env.prod.example ──
-      # (on n'active PAS le profil prod : il désactive Swagger et exige Postgres TLS +
-      #  clé JWT montée, non disponibles ici.)
-      TNT_AUTH_SERVICE_CODE: "TNT_AGENCY"
-      JWT_KEY_ID: "tnt-core-key-prod"
-      DB_POOL_INITIAL_SIZE: "2"
-      DB_POOL_MAX_SIZE: "10"
-      DB_POOL_MAX_IDLE_MINUTES: "30"
+
+    env_file:
+      - .env
+
+    # ── Dimensionnement ─────────────────────────────────────────────────────
+    # La JVM est plafonnee a environ 750 Mo dans le Dockerfile. La limite du
+    # conteneur laisse de la marge pour les bibliotheques natives et les piles
+    # de threads. Si l'analyse de sentiment est activee, le modele BERT de DJL
+    # occupe environ 400 Mo HORS de la JVM : passer alors a 2g, sinon le noyau
+    # tue le conteneur (code 137) sans que les journaux Java n'expliquent rien.
+    mem_limit: ${TNT_MEMORY_LIMIT:-1600m}
+    # Reserve une part de la memoire pour ce conteneur, ce qui evite qu'un
+    # voisin gourmand le fasse evincer en premier.
+    mem_reservation: 768m
+    # Coherent avec ActiveProcessorCount=2 dans la JVM : sans cette borne, le
+    # conteneur peut prendre tous les coeurs de la machine. Le service a deja
+    # consomme trois coeurs et demi en continu par le passe, en redemarrant en
+    # boucle sur une migration en echec, et ralentissait tout le serveur.
+    cpus: ${TNT_CPUS:-2.0}
+    # Le redemarrage en boucle est le mode de panne connu de ce service :
+    # 1875 redemarrages avaient ete comptes avant son retrait. Un plafond de
+    # descripteurs et une limite de processus evitent qu'un tel cycle epuise
+    # les ressources de l'hote.
+    ulimits:
+      nofile:
+        soft: 8192
+        hard: 16384
+    pids_limit: 512
+
+    volumes:
+      # Garde le modele BERT (environ 400 Mo) d'un redemarrage a l'autre.
+      # Sans ce volume, il est retelecharge a chaque demarrage.
+      - djl-model-cache:/app/.djl.ai
+
+    # Pas de `depends_on` : postgres, redis, kafka, minio et elasticsearch ne
+    # sont pas declares ici, ils tournent dans d'autres piles. Spring reessaie
+    # ses connexions au demarrage, et `restart: unless-stopped` couvre le cas
+    # ou une brique partagee redemarre.
+
     healthcheck:
-      # UNIQUEMENT liveness. Le repli vers l'agrégat /actuator/health a été retiré : cet
-      # endpoint FUIT des connexions à la base. TntDatabasePyramidHealthIndicator fait
-      # `.doFinally(s -> conn.close())`, or en R2DBC `close()` renvoie un Publisher qui ne
-      # fait rien tant qu'on ne s'y abonne pas — la connexion n'est jamais rendue au pool.
-      # Mesuré le 2026-09-07 : 7 connexions au repos, 21 après UN SEUL appel, plafond à 24
-      # puis « Connection acquisition timed out » sur tout le service jusqu'au redémarrage.
-      # Pendant le start_period, liveness n'existe pas encore : le repli s'exécutait toutes
-      # les 20 s et vidait le pool à lui seul. Correctif applicatif à faire en amont
-      # (souscrire à close(), p. ex. `Mono.usingWhen`).
-      test: ["CMD-SHELL", "curl -sf -o /dev/null --max-time 8 http://localhost:8080/actuator/health/liveness || exit 1"]
-      interval: 20s
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider",
+             "http://localhost:8080/actuator/health/liveness"]
+      interval: 30s
       timeout: 10s
-      retries: 20
-      start_period: 180s
-    # ── Bornes de ressources ────────────────────────────────────────────────
-    # Sans limite, `-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0` (posé par le
-    # Dockerfile) se dimensionne sur les 47 Gio de l'HÔTE : plafond de tas ~35 Gio, donc
-    # aucune pression de GC et une empreinte qui ne redescend jamais. Mesuré le
-    # 2026-11-27 : RSS 1,8 Gio au démarrage → 21,67 Gio, charge machine 15,95, et les
-    # services voisins passés de 0,155 s à 1,2 s. Le noyau, pourtant plus gros, tient
-    # dans 1,07 Gio parce qu'il EST borné à 2 Gio.
-    #
-    # 2,5 Gio depuis le 2026-11-27. La borne de 4 Gio avait été posée pour un processus qui
-    # matérialisait 1,3 million de lignes par minute dans l'indicateur de santé ; ce défaut
-    # corrigé, le régime mesuré est de 1,17 Gio avec un pic de 1,25 — soit deux fois de marge
-    # ici. Le tas plafonne à 1,875 Gio (75 %), le reste couvre metaspace, les ~350 Mio de
-    # piles (348 threads, dont 258 pour 86 consommateurs Kafka) et les tampons directs.
-    # Dépasser la borne fait tuer le conteneur par Docker (OOM) au lieu de laisser l'hôte
-    # se dégrader : c'est le comportement voulu, le redémarrage est automatique.
-    #
-    # Mesure à surveiller avant de descendre plus bas : le pic réel sur une journée entière,
-    # pas sur une heure — `docker exec tiibntick-core cat /sys/fs/cgroup/memory.peak`.
-    #
-    # 4 CPU : limite aussi `availableProcessors`, donc la taille des boucles d'événements
-    # Netty/R2DBC (12 auparavant). Trois d'entre elles saturaient à elles seules.
-    mem_limit: 2500m
-    cpus: "4"
-    logging:
-      driver: "json-file"
-      options: { max-size: "50m", max-file: "5" }
+      retries: 5
+      # 40 modules Spring, Liquibase et le provisionnement des roles au
+      # demarrage : le service met plusieurs minutes a repondre. Trop court,
+      # et Docker le declare malade avant qu'il ait fini de demarrer.
+      start_period: 240s
+
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.tnt-core.rule=Host(`tiibntick-core.yowyob.com`)"
-      - "traefik.http.routers.tnt-core.entrypoints=websecure"
-      - "traefik.http.routers.tnt-core.tls=true"
-      - "traefik.http.routers.tnt-core.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.tnt-core.priority=100"
-      - "traefik.http.services.tnt-core.loadbalancer.server.port=8080"
-      - "traefik.docker.network=yowyob"
-    # `yowyob` porte Traefik, `database` et Kafka ; `kernel-network` porte Redis,
-    # Elasticsearch et MinIO du noyau. Aucun réseau propre à ce service.
-    networks: [yowyob, kernel-network]
+      # Indique a Traefik par quel reseau joindre le conteneur. Sans cette
+      # etiquette, il peut choisir le reseau interne, qu'il ne voit pas, et
+      # rendre un 502.
+      - "traefik.docker.network=${RESEAU_PARTAGE:-yowyob}"
+      - "traefik.http.routers.tiibntick-core.rule=Host(`${DOMAINE:?DOMAINE requis dans le .env}`)"
+      - "traefik.http.routers.tiibntick-core.entrypoints=websecure"
+      - "traefik.http.routers.tiibntick-core.tls=true"
+      - "traefik.http.routers.tiibntick-core.tls.certresolver=letsencrypt"
+      - "traefik.http.services.tiibntick-core.loadbalancer.server.port=8080"
+
+    networks:
+      - partage
+
+    logging:
+      driver: json-file
+      options:
+        # Sans plafond, les journaux d'un service qui redemarre en boucle
+        # remplissent le disque de l'hote.
+        max-size: "20m"
+        max-file: "5"
+
+volumes:
+  djl-model-cache:
 
 networks:
-  yowyob:
+  # `external: true` : le reseau existe deja, le compose ne le cree pas. La
+  # cle est `partage` et le nom reel vient du .env. Docker compose compare son
+  # etiquette de reseau a la CLE, pas au nom : changer l'une sans l'autre
+  # provoque un refus « incorrect label com.docker.compose.network ».
+  partage:
     external: true
-    name: yowyob
-  kernel-network:
-    external: true
-    name: kernel-network
+    name: ${RESEAU_PARTAGE:-yowyob}
