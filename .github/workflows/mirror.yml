@@ -33,7 +33,7 @@ jobs:
           git fetch --quiet upstream "$UPSTREAM_BRANCH"
           # resync propre : retire le tracké (sauf fichiers yowyob) pour propager les suppressions upstream
           git rm -r -q --ignore-unmatch . ':!.github' ':!docker-compose.prod.yml' ':!Dockerfile' || true
-          git checkout upstream/"$UPSTREAM_BRANCH" -- . ':!.github' ':!docker-compose.prod.yml' ':!Dockerfile'
+          git checkout upstream/"$UPSTREAM_BRANCH" -- . ':!.github'
           git add -A
           if git diff --cached --quiet; then echo "no change"; exit 0; fi
           git commit -m "mirror: sync https://github.com/tiibntick-org/TiiBnTick-core.git@$UPSTREAM_BRANCH"
