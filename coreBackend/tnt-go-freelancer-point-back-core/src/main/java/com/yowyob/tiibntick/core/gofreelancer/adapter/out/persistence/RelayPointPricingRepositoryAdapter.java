@@ -21,4 +21,9 @@ public class RelayPointPricingRepositoryAdapter implements RelayPointPricingRepo
     public Mono<RelayPointPricingPolicy> findByLogisticsId(UUID logisticsId) {
         return r2dbcRepository.findByLogisticsId(logisticsId);
     }
+
+    @Override
+    public Mono<RelayPointPricingPolicy> save(RelayPointPricingPolicy policy) {
+        return r2dbcRepository.save(policy);
+    }
 }

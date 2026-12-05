@@ -118,4 +118,24 @@ class RelayHubPortAdapterTest {
                 .expectNextMatches(h -> h.branchId() == null)
                 .verifyComplete();
     }
+    @Test
+    void unknownHubSeenByTheRealGeoService_isTheTolerableIllegalState_notAGeoNotFound() {
+        // The real geo service answers an unknown hub with GeoNotFoundException (never an empty Mono): the port must
+        // turn it into the IllegalStateException("… not found …") the deposit's migration tolerance looks for.
+        com.yowyob.tiibntick.core.geo.application.port.out.IRelayHubRepository hubs =
+                org.mockito.Mockito.mock(com.yowyob.tiibntick.core.geo.application.port.out.IRelayHubRepository.class);
+        when(hubs.reserveSlot(any(), any())).thenReturn(Mono.empty());
+        when(hubs.releaseSlot(any(), any())).thenReturn(Mono.empty());
+        when(hubs.findById(any(), any())).thenReturn(Mono.empty());
+        RelayHubPortAdapter real = new RelayHubPortAdapter(findNearbyHubsUseCase, manageRoadNetworkUseCase,
+                manageRelayHubUseCase, new com.yowyob.tiibntick.core.geo.application.service.RelayHubService(hubs,
+                        org.mockito.Mockito.mock(com.yowyob.tiibntick.core.geo.application.port.out.IRoadNodeRepository.class)));
+
+        StepVerifier.create(real.reserveSlot(hubId, tenantId))
+                .expectErrorMatches(e -> e instanceof IllegalStateException && e.getMessage().contains("not found"))
+                .verify();
+        StepVerifier.create(real.releaseSlot(hubId, tenantId))
+                .expectErrorMatches(e -> e instanceof IllegalStateException && e.getMessage().contains("not found"))
+                .verify();
+    }
 }

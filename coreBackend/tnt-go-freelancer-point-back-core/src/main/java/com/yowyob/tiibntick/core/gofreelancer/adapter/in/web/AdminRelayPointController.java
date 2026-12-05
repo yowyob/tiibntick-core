@@ -2,11 +2,9 @@ package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
-import com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.response.RelayPointDetailsResponse;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.in.AdminRelayPointUseCase;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.in.RelayPointRevocation;
 import com.yowyob.tiibntick.core.gofreelancer.application.service.AdminRelayPointApplicationService.RelayPointStatusException;
-import com.yowyob.tiibntick.core.gofreelancer.domain.model.enums.relaypoint.RelayPointStatus;
 import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -15,7 +13,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import java.util.UUID;
 
@@ -27,39 +24,6 @@ import java.util.UUID;
 public class AdminRelayPointController {
 
     private final AdminRelayPointUseCase adminRelayPointUseCase;
-
-    /** Relay points awaiting the administrator's decision (status PENDING). */
-    @GetMapping("/pending")
-    public Flux<RelayPointDetailsResponse> getPendingRelayPoints() {
-        return adminRelayPointUseCase.getPendingRelayPoints();
-    }
-
-    /** All relay points, optionally filtered by status. */
-    @GetMapping
-    public Flux<RelayPointDetailsResponse> getAllRelayPoints(@RequestParam(required = false) RelayPointStatus status) {
-        return adminRelayPointUseCase.getAllRelayPoints(status);
-    }
-
-    /** One relay point with its owner details. 404 unknown relay point. */
-    @GetMapping("/{id}")
-    public Mono<ResponseEntity<RelayPointDetailsResponse>> getRelayPointDetails(@PathVariable UUID id) {
-        return adminRelayPointUseCase.getRelayPointDetails(id)
-                .map(ResponseEntity::ok)
-                .onErrorResume(IllegalArgumentException.class, e -> Mono.just(ResponseEntity.notFound().build()));
-    }
-
-    /**
-     * Approves or rejects a PENDING relay point (service: local status, core hub approval, relay operator profile,
-     * notification). 200, 404 unknown relay point, 409 relay point not in a status that can be validated.
-     */
-    @PutMapping("/{id}/validate")
-    public Mono<ResponseEntity<Void>> validateRelayPoint(@PathVariable UUID id,
-                                                         @RequestParam boolean approved,
-                                                         @RequestParam(required = false) String reason,
-                                                         @RequestParam(required = false) String loginUrl) {
-        log.info("Admin {} relay point {}", approved ? "approves" : "rejects", id);
-        return statusChange(adminRelayPointUseCase.validateRelayPoint(id, approved, reason, loginUrl));
-    }
 
     /**
      * Suspends an APPROVED relay point (service: local status, relay operator profile in actor-core, notification).

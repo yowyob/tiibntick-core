@@ -533,3 +533,41 @@ Preuves (2026-11-27) :
   `RelayHubSlotReservationTest`, `CancelHubDepositTest` ; intégration : `R2dbcRelayHubSlotReservationIntegrationTest`
   (PostGIS, concurrence) et `RelayDepositRetrievalFullStackIT` (application entière, comptes hors du tenant système,
   Kernel sur un port mort).
+
+## Revue des PR #31 et #32 — 2026-12-05 (D-196 à D-199, branche `fix/review-pr31-pr32`, depuis `main` d981efa7)
+
+Revue des apports d'Ulrich (PR #31, retrait/dépôt au relais) et de Pafe Dilane (PR #32, connexion du frontend point
+relais). Les ITs ont été rejoués sur la vraie application ; les défauts ci-dessous ont été **mesurés** avant correction.
+
+### PR #31 — deux défauts corrigés
+
+- **Hub absent de geo-core (D-189)** — `RelayHubPortAdapter.reserveSlot` / `releaseSlot` : geo-core répond `GeoNotFoundException`
+  (jamais un `Mono` vide) pour un hub inconnu, alors que la tolérance « hub pas encore provisionné » du dépôt cherche
+  une `IllegalStateException` « not found » ; la branche douce ne se déclenchait donc jamais. Le port convertit maintenant
+  `GeoNotFoundException` en `IllegalStateException("RelayHub not found in geo-core: …")`. Test avec le vrai `RelayHubService`
+  (l'ancien test simulait un `Mono` vide et masquait le défaut).
+- **Retrait rejouable (D-190)** — `RelayDepositService.markAsRetrieved` : si la clôture dans delivery-core réussit puis la
+  sortie d'inventaire échoue, le rejeu se heurtait à `DELIVERED → DELIVERED` (409 à vie, colis bloqué dans le relais). La clôture
+  lit d'abord l'état du cœur (`IDeliveryLifecyclePort.findState`) et n'est pas refaite si la course est déjà `DELIVERED` ; le rejeu
+  reprend à la sortie d'inventaire puis libère la place. Tests : unitaire + scénario de `RelayDepositRetrievalFullStackIT`.
+
+### PR #32 — suppressions et gardes
+
+- **Supprimé (doublon)** — pile `GofpRelayPointPricing*` (contrôleur, DTO, cas d'usage, service, ports, adaptateur, dépôt R2DBC, entité)
+  qui écrivait `relay_point_pricing`, double de `logistics_pricing` (`RelayPointPricingPolicy`, la table que lit le calculateur de prix).
+  Les routes `GET`/`PUT /api/v1/gofp/relay-point-profiles/{id}/pricing` gardent leur chemin et leur corps mais écrivent maintenant
+  `logistics_pricing` (`RelayPointPricingController`, `RelayPointPricingApplicationService`), **réservées au propriétaire du relais ou
+  au personnel** (les anciennes routes étaient ouvertes à tout utilisateur authentifié : 200/404/500 mesurés, jamais 403).
+  Changeset `rv-l1-001` : `DROP TABLE relay_point_pricing` seulement si elle est vide (sinon NOTICE, table laissée) ; `rp1` n'est pas modifié.
+- **Supprimé (doublon)** — `GET /api/v1/gofp/relay-managers` (`GofpRelayManager*`, `RelayManagerResponse`) : recoupait les routes du profil
+  relais et n'avait aucune garde.
+- **Supprimé (danger)** — `PlatformClientBootstrapConfig` (runner créant le client `tnt-go-dev`, portée `*`, clé publique connue) ;
+  `AuthApplicationService` n'a plus de client ni de clé par défaut : `X-Client-Id` / `X-Api-Key` partent seulement si `TNT_GO_CLIENT_ID` /
+  `TNT_GO_API_KEY` sont renseignés (client créé par `docs/auth/platform-client-onboarding-guide.md`).
+- **Supprimé (redondant)** — les 4 routes ajoutées à `AdminRelayPointController` (`GET /pending`, `GET ?status`, `GET /{id}`,
+  `PUT /{id}/validate`) : `GET /by-status/{status}` et `PATCH /{id}/status` du profil relais passent par la même machine d'approbation.
+  La seule capacité propre de `/validate` (motif de rejet, lien de connexion) est reprise par `PATCH …/status?reason=&loginUrl=`
+  (facultatifs) via `GofpRelayPointUseCase.updateStatus(id, status, reason, loginUrl)`. `suspend`, `revoke`, `activate` restent.
+  `gofp-admin:manage` est fonctionnel : `TNT_ADMIN` porte `*` dans `TntRole`.
+- **Tests** — `RelayPointAccessControllerTest` (garde du tarif, motif de rejet), `GofpRelayPointCreateOrUpdateTest`,
+  `RelayHubPortAdapterTest`, `RelayDepositServiceTest` ; `RelayDepositRetrievalFullStackIT` (rejeu du retrait, tarif gardé 403/400).

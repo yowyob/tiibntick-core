@@ -97,6 +97,28 @@ class GofpRelayPointCreateOrUpdateTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("the rejection motive and the login link reach the approval machine")
+    void rejectionMotiveReachesTheMachine() {
+        com.yowyob.tiibntick.core.gofreelancer.application.port.in.AdminRelayPointUseCase admin =
+                org.mockito.Mockito.mock(com.yowyob.tiibntick.core.gofreelancer.application.port.in.AdminRelayPointUseCase.class);
+        service.setAdminRelayPoints(admin);
+        GofpRelayPoint rp = new GofpRelayPoint();
+        rp.setId(UUID.randomUUID());
+        when(relayPointRepository.findById(rp.getId())).thenReturn(Mono.just(rp));
+        when(admin.changeStatus(rp.getId(),
+                com.yowyob.tiibntick.core.gofreelancer.domain.model.enums.relaypoint.RelayPointStatus.REJECTED,
+                "Dossier incomplet", "https://app.example/login")).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.updateStatus(rp.getId(),
+                        com.yowyob.tiibntick.core.gofreelancer.domain.model.enums.relaypoint.RelayPointStatus.REJECTED,
+                        "Dossier incomplet", "https://app.example/login"))
+                .expectNext(rp).verifyComplete();
+        org.mockito.Mockito.verify(admin).changeStatus(rp.getId(),
+                com.yowyob.tiibntick.core.gofreelancer.domain.model.enums.relaypoint.RelayPointStatus.REJECTED,
+                "Dossier incomplet", "https://app.example/login");
+    }
+
+    @Test
     @org.junit.jupiter.api.DisplayName("D-144/D-146: the suggestion lists keep only relay points whose core hub is approved, open and not full")
     void suggestionsLeaveOutHubsThatCannotTakeAParcel() {
         com.yowyob.tiibntick.core.gofreelancer.application.port.out.IRelayHubPort hubs =

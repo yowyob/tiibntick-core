@@ -16,4 +16,7 @@ public interface RelayPointPricingRepository {
      * @return A Mono emitting the pricing policy, or empty if not found.
      */
     Mono<RelayPointPricingPolicy> findByLogisticsId(UUID logisticsId);
+
+    /** Inserts the policy (no id yet) or updates it. */
+    Mono<RelayPointPricingPolicy> save(RelayPointPricingPolicy policy);
 }

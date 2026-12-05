@@ -142,11 +142,11 @@ public class GofpRelayPointService implements GofpRelayPointUseCase {
      * {@link AdminRelayPointUseCase#changeStatus}; returns the relay point as it is afterwards.
      */
     @Override
-    public Mono<GofpRelayPoint> updateStatus(UUID id, RelayPointStatus status) {
+    public Mono<GofpRelayPoint> updateStatus(UUID id, RelayPointStatus status, String reason, String loginUrl) {
         if (adminRelayPoints != null) {
             return relayPointRepository.findById(id)
                     .switchIfEmpty(Mono.error(new IllegalArgumentException("GofpRelayPoint not found: " + id)))
-                    .flatMap(rp -> adminRelayPoints.changeStatus(rp.getId(), status, null, null))
+                    .flatMap(rp -> adminRelayPoints.changeStatus(rp.getId(), status, reason, loginUrl))
                     .then(Mono.defer(() -> relayPointRepository.findById(id)))
                     .flatMap(this::hydrate);
         }

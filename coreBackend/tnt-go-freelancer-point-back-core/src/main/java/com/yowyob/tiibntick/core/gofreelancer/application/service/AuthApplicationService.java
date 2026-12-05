@@ -36,25 +36,31 @@ public class AuthApplicationService implements AuthUseCase {
     @Value("${yow.auth.base-url:http://localhost:8080}")
     private String authBaseUrl;
 
-    // The platform gateway's /api/v1/auth/** chain (TntPlatformGatewaySecurityConfig,
-    // @Order(10)) requires a platform-client identity on every call — including this
-    // one, since GOFP is itself just another caller of its own Core's gateway. These
-    // match the client PlatformClientBootstrapConfig provisions in tnt_platform_clients
-    // (dev only); see docs/auth/platform-client-onboarding-guide.md for the real
-    // provisioning flow in staging/prod.
-    @Value("${TNT_GO_CLIENT_ID:tnt-go-dev}")
+    // The platform gateway's /api/v1/auth/** chain (TntPlatformGatewaySecurityConfig, @Order(10)) requires a
+    // platform-client identity on every call, GOFP's own included. The client is provisioned through the
+    // administration API (docs/auth/platform-client-onboarding-guide.md) and its identity comes from the
+    // environment: there is NO default value in the code, and a header is sent only when it is configured.
+    @Value("${TNT_GO_CLIENT_ID:}")
     private String platformClientId;
 
-    @Value("${TNT_GO_API_KEY:dev-go-api-key-change-in-staging-and-prod}")
+    @Value("${TNT_GO_API_KEY:}")
     private String platformApiKey;
+
+    private void platformClient(org.springframework.http.HttpHeaders headers) {
+        if (platformClientId != null && !platformClientId.isBlank()) {
+            headers.set("X-Client-Id", platformClientId);
+        }
+        if (platformApiKey != null && !platformApiKey.isBlank()) {
+            headers.set("X-Api-Key", platformApiKey);
+        }
+    }
 
     @Override
     public Mono<AuthResponseDTO> login(AuthRequestDTO request) {
         return webClientBuilder.build()
                 .post()
                 .uri(authBaseUrl + "/api/v1/auth/login")
-                .header("X-Client-Id", platformClientId)
-                .header("X-Api-Key", platformApiKey)
+                .headers(this::platformClient)
                 .bodyValue(request)
                 .retrieve()
                 .bodyToMono(AuthResponseDTO.class)
@@ -71,8 +77,7 @@ public class AuthApplicationService implements AuthUseCase {
         return webClientBuilder.build()
                 .post()
                 .uri(authBaseUrl + "/api/v1/auth/refresh")
-                .header("X-Client-Id", platformClientId)
-                .header("X-Api-Key", platformApiKey)
+                .headers(this::platformClient)
                 .bodyValue(Map.of("refreshToken", refreshToken))
                 .retrieve()
                 .bodyToMono(TntTokenPair.class)

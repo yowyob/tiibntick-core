@@ -73,6 +73,8 @@ class RelayPointAccessControllerTest {
 
     private final GofpRelayPointUseCase useCase = mock(GofpRelayPointUseCase.class);
     private final RelayDepositUseCase depositUseCase = mock(RelayDepositUseCase.class);
+    private final com.yowyob.tiibntick.core.gofreelancer.application.port.in.RelayPointPricingUseCase pricing =
+            mock(com.yowyob.tiibntick.core.gofreelancer.application.port.in.RelayPointPricingUseCase.class);
     private final GofpRelayPointRepository relayPoints = mock(GofpRelayPointRepository.class);
     private final GofpFreelancerRepository freelancers = mock(GofpFreelancerRepository.class);
     private final AddressReactiveRepository addresses = mock(AddressReactiveRepository.class);
@@ -109,8 +111,12 @@ class RelayPointAccessControllerTest {
 
         when(hubs.findHub(any(), any())).thenReturn(Mono.empty());
         when(useCase.createOrUpdate(any())).thenAnswer(i -> Mono.just(i.getArgument(0)));
+        when(pricing.getPolicy(any())).thenReturn(Mono.empty());
+        when(pricing.getPolicy(RP)).thenAnswer(i -> Mono.just(com.yowyob.tiibntick.core.gofreelancer.domain.model
+                .RelayPointPricingPolicy.builder().logisticsId(RP).pricePerDay(150.0).currency("FCFA").build()));
+        when(pricing.upsertPolicy(any(), any())).thenAnswer(i -> Mono.just(i.getArgument(1)));
         when(useCase.findById(any())).thenAnswer(i -> Mono.just(ownersPoint()));
-        when(useCase.updateStatus(any(), any())).thenAnswer(i -> Mono.just(ownersPoint()));
+        when(useCase.updateStatus(any(), any(), any(), any())).thenAnswer(i -> Mono.just(ownersPoint()));
         when(useCase.setActive(any(), any())).thenAnswer(i -> Mono.just(ownersPoint()));
         when(useCase.delete(any())).thenReturn(Mono.empty());
         when(useCase.findAll()).thenReturn(Flux.just(ownersPoint()));
@@ -150,7 +156,8 @@ class RelayPointAccessControllerTest {
                         .map(org.springframework.security.core.authority.SimpleGrantedAuthority::new).toList());
         return WebTestClient.bindToController(
                         (GofpRelayPointProfileController) factory.getProxy(),
-                        new RelayDepositController(depositUseCase, guard))
+                        new RelayDepositController(depositUseCase, guard),
+                        new RelayPointPricingController(pricing, guard))
                 .controllerAdvice(new GlobalExceptionHandler(),
                         new com.yowyob.tiibntick.core.roles.adapter.in.web.TntRoleExceptionHandler())
                 .argumentResolvers(cfg -> cfg.addCustomResolver(new FixedContextResolver(ctx)))
@@ -206,15 +213,52 @@ class RelayPointAccessControllerTest {
                 .exchange().expectStatus().isForbidden();
         as(OWNER_USER, "ROLE_FREELANCER").get().uri(RP_PATH + "/by-status/PENDING")
                 .exchange().expectStatus().isForbidden();
-        verify(useCase, never()).updateStatus(any(), any());
+        verify(useCase, never()).updateStatus(any(), any(), any(), any());
         verify(useCase, never()).delete(any());
 
         as(STAFF_USER, "ROLE_TNT_ADMIN").patch().uri(RP_PATH + "/{id}/status?status=APPROVED", RP)
                 .exchange().expectStatus().isOk();
         as(STAFF_USER, "ROLE_SUPPORT_AGENT").delete().uri(RP_PATH + "/{id}", RP)
                 .exchange().expectStatus().isNoContent();
-        verify(useCase).updateStatus(RP, RelayPointStatus.APPROVED);
+        verify(useCase).updateStatus(RP, RelayPointStatus.APPROVED, null, null);
         verify(useCase).delete(RP);
+    }
+
+    @Test
+    @DisplayName("the tariff of a relay point is the owner's or the staff's: 403 for anyone else, 404 when unknown")
+    void pricingIsGuarded() {
+        String body = "{\"pricePerDay\":200,\"pricePerKg\":10,\"currency\":\"XAF\"}";
+        // a stranger reads or writes nothing
+        as(STRANGER_USER, "ROLE_FREELANCER").get().uri(RP_PATH + "/{id}/pricing", RP).exchange().expectStatus().isForbidden();
+        as(STRANGER_USER, "ROLE_FREELANCER").put().uri(RP_PATH + "/{id}/pricing", RP)
+                .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange().expectStatus().isForbidden();
+        verify(pricing, never()).upsertPolicy(any(), any());
+        // the owner reads and writes his own
+        as(OWNER_USER, "ROLE_FREELANCER").get().uri(RP_PATH + "/{id}/pricing", RP).exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.pricePerDay").isEqualTo(150.0);
+        as(OWNER_USER, "ROLE_FREELANCER").put().uri(RP_PATH + "/{id}/pricing", RP)
+                .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange().expectStatus().isOk();
+        // the staff too, through the hub id as well
+        as(STAFF_USER, "ROLE_TNT_ADMIN").put().uri(RP_PATH + "/{id}/pricing", HUB)
+                .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange().expectStatus().isOk();
+        verify(pricing, org.mockito.Mockito.times(2)).upsertPolicy(eq(RP), any());
+        // unknown relay point
+        as(STAFF_USER, "ROLE_TNT_ADMIN").get().uri(RP_PATH + "/{id}/pricing", UUID.randomUUID())
+                .exchange().expectStatus().isNotFound();
+        // a negative price is refused
+        as(OWNER_USER, "ROLE_FREELANCER").put().uri(RP_PATH + "/{id}/pricing", RP)
+                .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"pricePerDay\":-1}")
+                .exchange().expectStatus().isBadRequest();
+    }
+
+    @Test
+    @DisplayName("the rejection motive and the login link travel on the status route (one approval route, no /validate)")
+    void rejectionMotiveTravelsOnTheStatusRoute() {
+        as(STAFF_USER, "ROLE_TNT_ADMIN").patch()
+                .uri(RP_PATH + "/{id}/status?status=REJECTED&reason={r}&loginUrl={u}", RP,
+                        "Dossier incomplet", "https://app.example/login")
+                .exchange().expectStatus().isOk();
+        verify(useCase).updateStatus(RP, RelayPointStatus.REJECTED, "Dossier incomplet", "https://app.example/login");
     }
 
     @Test

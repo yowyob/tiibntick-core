@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="
+           http://www.liquibase.org/xml/ns/dbchangelog
+           http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.23.xsd">
+
+    <!-- Review of the PR #31 / #32 contributions (decision log D-196 onwards). -->
+
+    <changeSet id="rv-l1-001-drop-duplicate-relay-point-pricing" author="rv-l1" labels="rv-l1">
+        <comment>
+            Decision D-196 (2026-12-05): relay_point_pricing (changeset rp1) doubled logistics_pricing, the tariff
+            table of a relay point that the price calculator reads, and nothing read the new one. The code that wrote
+            it is removed; the tariff is now written to logistics_pricing. The duplicate table is dropped only when it
+            is EMPTY; if a database holds tariffs in it, the table is left untouched (a notice says so) so that no data
+            is lost. rp1 itself is never edited.
+        </comment>
+        <sql splitStatements="false">
+            DO $$
+            BEGIN
+                IF to_regclass('relay_point_pricing') IS NOT NULL THEN
+                    IF (SELECT count(*) FROM relay_point_pricing) = 0 THEN
+                        DROP TABLE relay_point_pricing;
+                    ELSE
+                        RAISE NOTICE 'rv-l1-001: relay_point_pricing holds tariffs, left in place (copy them to logistics_pricing, then drop it)';
+                    END IF;
+                END IF;
+            END $$;
+        </sql>
+    </changeSet>
+
+</databaseChangeLog>

@@ -517,4 +517,6 @@
                  relativeToChangelogFile="false"/>
     </changeSet>
 
+    <include file="db/changelog/changes/rv-l1.xml" relativeToChangelogFile="false"/>
+
 </databaseChangeLog>

@@ -19,5 +19,6 @@ public class RelayPointPricingDTO {
     @Min(0) private Double fragileSurcharge;
     @Min(0) private Double perishableSurcharge;
     @Min(0) private Double baseFee;
-    @Builder.Default private String currency = "FCFA";
+    /** No default here: a field left out of a PUT keeps its stored value ("FCFA" is the default of a first tariff). */
+    private String currency;
 }

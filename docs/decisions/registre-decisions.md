@@ -54,6 +54,10 @@ Citations exactes des messages de l'utilisateur qui fixent une règle ou une dé
 | 2026-11-28 | « Je viens de basculer sur main et elle avait 239 commits en retard par rapport à origin/main et je viens de faire le pull, est tu sur d'abord testé le démarrage avec le code le plus à jour ? Sinon fais le. » |
 | 2026-11-30 | « Maintenant voici un nouveau fichier(questions-braun-2026-11-30.md) de questions problèmes que m'a envoyé Ulrich développeur de Mobile/BFF et je veux qu'on y réponde dans un fichier .md que je lui enverais pas de modification de code ici, il fera lui même les modifications nécessaire sur le core et donc dans le .md en fonction des décisions que nous aurons pris ici le fichier devra dire exactement quoi faire et quoi ne pas faire pour ce qui est de la modification du code de tiibntick-core. Pose moi toutes les questions nécessaires. » |
 | 2026-11-30 | « Mets les fichiers de questions de de réponses dans un répertoire dédié. » |
+| 2026-12-05 | « Je viens de récupérer le travail du responsable du Mobile/BFF suite à la réponse que je lui ai envoyé, vérifier tout cela et regardes aussi le dépôt distant sur origin/main car j'ai vu que quelqu'un a fait un merge donc controle aussi cela. » |
+| 2026-12-05 | « Appliques les corrections liées aux ajouts de Ulrich et Pafe ici directement et assures toi que tout marches normalement et concernant la PR 32 supprime tout les apports redondant découvert. Tout ce qui est inutile enlèves » |
+| 2026-12-05 | « Dis moi d'abord quels sont tous les correctifs à apporter » |
+| 2026-12-05 | « Revérifie bien cette partie car je ne veux rien d'inutile ou de redondant et aussi le gofp-admin:manage est il bien configuré et fonctionnel dans le projet au vu du fait qu'il y a aura une seule plateforme d'administration prend tout cela en compte et reviens sur cette partie. » (réponse libre à la question D-198) |
 
 Les règles permanentes de travail (commits en anglais sans co-auteur, jamais de push, jamais de publication en ligne,
 ne jamais lire `tiibntick-platforms`, changesets Liquibase jamais modifiés, tests d'intégration exécutés avant de dire
@@ -2361,6 +2365,59 @@ Options proposées :
 - **Pas de registre** — Les décisions restent seulement dans le fichier de réponse.
 
 **Réponse de l'utilisateur :** Ulrich les ajoute (Recommandé)
+
+### D-196 · Tarification des points relais (PR #32) · 2026-12-05 11:51 UTC
+
+**Question :** Tarification des points relais (PR #32) : la nouvelle table relay_point_pricing double logistics_pricing (entité RelayPointPricingPolicy, déjà lue par le calculateur de prix, plus de clé étrangère depuis gdd-final). Que fait-on de l'API de tarif que le frontend relais attend ?
+
+Options proposées :
+
+- **Supprimer le doublon, garder l'existant (Recommandé)** — Supprime relay_point_pricing et ses routes ; il ne reste que logistics_pricing, lue par le calculateur. Aucune route d'écriture n'est ajoutée : le frontend relais n'aura pas encore de moyen de saisir un tarif, à traiter dans un lot dédié.
+- **Supprimer le doublon + route gardée sur l'existant** — Supprime relay_point_pricing, puis ajoute GET/PUT sur logistics_pricing (RelayPointPricingPolicy) réservés au propriétaire du relais ou au personnel, avec test d'intégration. Le frontend garde une API de tarif unique et le calculateur lit ce qui est saisi.
+- **Garder la nouvelle table, la protéger** — Conserve relay_point_pricing et ajoute la garde d'accès, mais deux tables de tarif cohabitent et le calculateur n'en lit qu'une.
+
+**Réponse de l'utilisateur :** Supprimer le doublon + route gardée sur l'existant
+
+**Application :** pile `GofpRelayPointPricing*` supprimée ; `GET`/`PUT /api/v1/gofp/relay-point-profiles/{id}/pricing` conservées (même chemin, même corps) mais réécrites sur `logistics_pricing`, réservées au propriétaire du relais ou au personnel (403 sinon, 404 relais inconnu) ; changeset `rv-l1-001` qui supprime `relay_point_pricing` seulement si elle est vide (jamais de modification de `rp1`).
+
+### D-197 · Runner de dev PlatformClientBootstrapConfig · 2026-12-05 11:51 UTC
+
+**Question :** PlatformClientBootstrapConfig (runner de dev créant le client tnt-go-dev à portée * avec une clé publique) : on le supprime ?
+
+Options proposées :
+
+- **Le supprimer (Recommandé)** — Inutile en prod, dangereux si activé par erreur (portée *, clé publique connue) ; le client de plateforme se crée par le guide d'onboarding (docs/auth/platform-client-onboarding-guide.md). Les valeurs par défaut du code d'AuthApplicationService sont aussi retirées.
+- **Le garder, activé seulement en profil local** — Reste opt-in mais lié à un profil Spring local ; conserve les valeurs par défaut de dev.
+
+**Réponse de l'utilisateur :** Le supprimer (Recommandé)
+
+**Application :** runner supprimé ; `AuthApplicationService` n'a plus de client ni de clé par défaut (`TNT_GO_CLIENT_ID` / `TNT_GO_API_KEY` vides par défaut, les en-têtes `X-Client-Id` / `X-Api-Key` ne sont envoyés que s'ils sont renseignés).
+
+### D-198 · Routes admin ajoutées à AdminRelayPointController · 2026-12-05 11:51 UTC
+
+**Question :** Les routes admin ajoutées à AdminRelayPointController (/pending, liste filtrée par statut, détail, /validate) recoupent en partie GET /by-status/{status} et PATCH /{id}/status du profil relais. Que fait-on ?
+
+Options proposées :
+
+- **Les garder telles quelles (Recommandé)** — Elles sont protégées (gofp-admin:manage), appellent des cas d'usage existants et /validate fait plus (hub du core, profil opérateur, notification) que le simple PATCH de statut. Pas de suppression.
+- **Supprimer celles qui recoupent** — Retire /pending, la liste filtrée et le détail au profit des routes du profil relais ; /validate reste.
+
+**Réponse de l'utilisateur :** « Revérifie bien cette partie car je ne veux rien d'inutile ou de redondant et aussi le gofp-admin:manage est il bien configuré et fonctionnel dans le projet au vu du fait qu'il y a aura une seule plateforme d'administration prend tout cela en compte et reviens sur cette partie. »
+
+**Vérification faite :** `gofp-admin:manage` est fonctionnel (le rôle `TNT_ADMIN` porte `*`, évalué par `TntPermissionEvaluator`) ; les 4 routes recoupent `GET /by-status/{status}` et `PATCH /{id}/status` (qui passe par la même machine d'approbation, `changeStatus`) ; la seule capacité propre de `/validate` est le motif de rejet et le lien de connexion.
+
+### D-199 · Motif de rejet d'un point relais · 2026-12-05 11:53 UTC
+
+**Question :** Après suppression des 4 routes admin redondantes de la PR #32, que fait-on du motif de rejet d'un point relais (le gabarit de notification « rejet avec motif » existe déjà) ?
+
+Options proposées :
+
+- **Paramètres facultatifs sur le PATCH (Recommandé)** — PATCH /api/v1/gofp/relay-point-profiles/{id}/status accepte reason et loginUrl facultatifs, transmis à changeStatus. Une seule route d'approbation, le motif de rejet reste utilisable par la plateforme d'administration. Test unitaire + test d'intégration.
+- **Ne rien ajouter** — Les 4 routes sont supprimées sans remplacement ; le motif de rejet n'est plus transmissible (la notification part sans motif) jusqu'à ce que la plateforme d'administration le demande.
+
+**Réponse de l'utilisateur :** Paramètres facultatifs sur le PATCH (Recommandé)
+
+**Application :** les 4 routes de `AdminRelayPointController` sont retirées (`suspend`, `revoke`, `activate` restent) ; `PATCH …/{id}/status` prend `reason` et `loginUrl` facultatifs.
 
 ## 3. Documents de décisions détaillés par chantier
 

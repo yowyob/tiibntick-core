@@ -479,4 +479,31 @@ class RelayDepositServiceTest {
         order.verify(cancelHubDepositUseCase).cancelDeposit(depositId);
         order.verify(relayHubPort).releaseSlot(hubId, TenantContextHolder.SYSTEM_TENANT);
     }
+    @Test
+    @org.junit.jupiter.api.DisplayName("a retrieval whose inventory exit failed after the closing is replayable: the delivery is not closed twice")
+    void markAsRetrieved_replayAfterAPartialFailure_resumesAtTheInventoryExit() {
+        givenValidDepositAndOtp();
+        // first attempt: the core closes the delivery, then the inventory exit fails
+        when(pickupHubPackageUseCase.pickupPackage(anyString(), any()))
+                .thenReturn(Mono.error(new RuntimeException("inventory down")));
+        StepVerifier.create(service.markAsRetrieved(depositId, OTP))
+                .expectErrorSatisfies(e -> assertCoded(e, 500, RelayRetrievalException.RELAY_RETRIEVAL_FAILED))
+                .verify();
+        verify(deliveryLifecycleUseCase, org.mockito.Mockito.times(1)).completeDelivery(any(CompleteDeliveryCommand.class));
+        verify(relayHubPort, org.mockito.Mockito.never()).releaseSlot(any(), any());
+
+        // second attempt: the core already holds DELIVERED → no second closing, the inventory exit and the place follow
+        com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryLifecyclePort.CoreDeliveryState delivered =
+                mock(com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryLifecyclePort.CoreDeliveryState.class);
+        when(delivered.status()).thenReturn("DELIVERED");
+        when(lifecycle.findState(shipperTenant, deliveryId)).thenReturn(Mono.just(delivered));
+        when(pickupHubPackageUseCase.pickupPackage(anyString(), any())).thenAnswer(inv -> Mono.fromRunnable(
+                () -> stored.set(stored.get().markPickedUp(inv.getArgument(1)))));
+
+        StepVerifier.create(service.markAsRetrieved(depositId, OTP))
+                .expectNextMatches(saved -> saved.getStatus() == RelayDepositStatus.RETRIEVED)
+                .verifyComplete();
+        verify(deliveryLifecycleUseCase, org.mockito.Mockito.times(1)).completeDelivery(any(CompleteDeliveryCommand.class));
+        verify(relayHubPort).releaseSlot(hubId, TenantContextHolder.SYSTEM_TENANT);
+    }
 }

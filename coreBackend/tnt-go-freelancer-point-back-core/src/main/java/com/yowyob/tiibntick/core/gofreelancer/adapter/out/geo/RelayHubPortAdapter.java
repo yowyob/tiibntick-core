@@ -4,6 +4,7 @@ import com.yowyob.tiibntick.core.geo.application.port.in.IFindNearbyHubsUseCase;
 import com.yowyob.tiibntick.core.geo.application.port.in.IManageRelayHubUseCase;
 import com.yowyob.tiibntick.core.geo.application.port.in.IManageRoadNetworkUseCase;
 import com.yowyob.tiibntick.core.geo.application.port.in.IReserveHubSlotUseCase;
+import com.yowyob.tiibntick.core.geo.domain.exception.GeoNotFoundException;
 import com.yowyob.tiibntick.core.geo.domain.model.GeoPoint;
 import com.yowyob.tiibntick.core.geo.domain.model.NodeType;
 import com.yowyob.tiibntick.core.geo.domain.model.RelayHub;
@@ -39,16 +40,26 @@ public class RelayHubPortAdapter implements IRelayHubPort {
     @Override
     public Mono<RelayHub> reserveSlot(UUID hubId, UUID tenantId) {
         return reserveHubSlotUseCase.reserveSlot(hubId, tenantId)
+                .onErrorMap(GeoNotFoundException.class, e -> hubNotFound(hubId, e))
                 .switchIfEmpty(Mono.error(new IllegalStateException(
                         "RelayHub not found in geo-core: " + hubId)))
                 .doOnNext(hub -> log.info("Geo place reserved hub={} → {}/{}", hubId,
                         hub.currentOccupancy(), hub.capacitySlots()));
     }
 
+    /**
+     * geo-core answers an unknown hub with a {@link GeoNotFoundException}; the callers of this port (the deposit's
+     * "hub not provisioned yet" tolerance) recognise the {@code IllegalStateException("… not found …")} of the port.
+     */
+    private static IllegalStateException hubNotFound(UUID hubId, Throwable cause) {
+        return new IllegalStateException("RelayHub not found in geo-core: " + hubId, cause);
+    }
+
     /** D-189 — one conditional statement in geo-core; an empty hub stays at 0. */
     @Override
     public Mono<RelayHub> releaseSlot(UUID hubId, UUID tenantId) {
         return reserveHubSlotUseCase.releaseSlot(hubId, tenantId)
+                .onErrorMap(GeoNotFoundException.class, e -> hubNotFound(hubId, e))
                 .switchIfEmpty(Mono.error(new IllegalStateException(
                         "RelayHub not found in geo-core: " + hubId)))
                 .doOnNext(hub -> log.info("Geo place released hub={} → {}/{}", hubId,

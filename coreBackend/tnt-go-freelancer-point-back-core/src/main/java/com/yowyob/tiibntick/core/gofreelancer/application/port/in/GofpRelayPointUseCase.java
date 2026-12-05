@@ -26,7 +26,16 @@ public interface GofpRelayPointUseCase {
 
     Flux<GofpRelayPoint> findByStatus(RelayPointStatus status);
 
-    Mono<GofpRelayPoint> updateStatus(UUID id, RelayPointStatus status);
+    default Mono<GofpRelayPoint> updateStatus(UUID id, RelayPointStatus status) {
+        return updateStatus(id, status, null, null);
+    }
+
+    /**
+     * Status change by the staff. {@code reason} is the motive sent to the operator when the relay point is
+     * {@code REJECTED}; {@code loginUrl} the link put in the notification; both are optional and ignored by the
+     * other transitions.
+     */
+    Mono<GofpRelayPoint> updateStatus(UUID id, RelayPointStatus status, String reason, String loginUrl);
 
     Mono<GofpRelayPoint> setActive(UUID id, Boolean active);
 

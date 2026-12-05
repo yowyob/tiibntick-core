@@ -72,6 +72,9 @@ class RelayDepositRetrievalFullStackIT {
         registry.add("REDIS_HOST", () -> env("TNT_IT_REDIS_HOST", "localhost"));
         registry.add("REDIS_PORT", () -> env("TNT_IT_REDIS_PORT", "6379"));
         registry.add("TNT_SYSTEM_TENANT_ID", SYSTEM::toString);
+        // six scenarios share this one context: the default of 10 connections per factory is too tight for the
+        // Kafka consumers and the requests running at once (acquisition timeout of 5 s)
+        registry.add("DB_POOL_MAX_SIZE", () -> "30");
         registry.add("ELASTICSEARCH_ENABLED", () -> "false");
         registry.add("TNT_SENTIMENT_ENABLED", () -> "false");
         registry.add("JWT_AUTO_GENERATE_KEY_PAIR", () -> "true");
@@ -416,5 +419,75 @@ class RelayDepositRetrievalFullStackIT {
                 .expectStatus().isOk();
         assertThat(deliveryStatus(delivery)).isEqualTo("AT_RELAY_HUB");
         assertThat(occupancy(relay[1])).isEqualTo("1/2");
+    }
+    @Test
+    @DisplayName("a retrieval that stopped after the closing in delivery-core (core DELIVERED, parcel still in the relay) "
+            + "is replayable: 200, entry out, place released — not a 409 for ever")
+    void retrievalIsReplayableAfterAPartialFailure() {
+        Account owner = account();
+        Account sender = account();
+        Account c = account();
+        UUID[] relay = relay(owner, 2);
+        UUID relayProfile = relay[0];
+        UUID hub = relay[1];
+        UUID profileC = courier(c, Map.of());
+        Object[] shipC = shipment(sender, relayProfile, c, profileC);
+        UUID deliveryC = (UUID) shipC[1];
+        status(c, deliveryC, Map.of("status", "AT_RELAY_HUB", "relayPointId", relayProfile.toString()))
+                .expectStatus().isOk();
+        UUID depositC = depositIdOf(hub, (UUID) shipC[0]);
+        assertThat(occupancy(hub)).isEqualTo("1/2");
+
+        // the state a first attempt leaves when the inventory exit fails right after the core closed the delivery
+        db.sql("UPDATE tnt_deliveries SET status = 'DELIVERED' WHERE id = :id").bind("id", deliveryC)
+                .fetch().rowsUpdated().block(WAIT);
+
+        retrieve(owner, depositC, (String) shipC[2]).expectStatus().isOk();
+        assertThat(deliveryStatus(deliveryC)).isEqualTo("DELIVERED");
+        assertThat(row("SELECT picked_up_at FROM tnt_hub_package_entries WHERE id = :id", depositC).get("picked_up_at"))
+                .isNotNull();
+        assertThat(occupancy(hub)).isEqualTo("0/2");
+        // and a third call is the usual "already retrieved"
+        retrieve(owner, depositC, (String) shipC[2]).expectStatus().isEqualTo(409)
+                .expectBody(MAP).value(b -> assertThat(b.get("code")).isEqualTo("ALREADY_RETRIEVED"));
+    }
+
+    @Test
+    @DisplayName("tariff of a relay point: the owner writes and reads it (table logistics_pricing, the one the price "
+            + "calculator reads), a stranger gets 403, a negative price 400, no relay_point_pricing table is written")
+    void relayPointTariffIsGuarded() {
+        Account owner = account();
+        Account stranger = account();
+        UUID[] relay = relay(owner, 1);
+        UUID relayId = UUID.fromString(String.valueOf(db.sql("SELECT id FROM gofp_relay_points WHERE core_relay_point_id = :id")
+                .bind("id", relay[1]).fetch().one().block(WAIT).get("id")));
+        String path = "/api/v1/gofp/relay-point-profiles/" + relayId + "/pricing";
+
+        web.get().uri(path).headers(h -> h.setBearerAuth(owner.token())).exchange().expectStatus().isNotFound();
+        web.put().uri(path).headers(h -> h.setBearerAuth(owner.token())).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("pricePerDay", 200, "gracePeriodDays", 2, "currency", "XAF"))
+                .exchange().expectStatus().isOk();
+        // a second write changes only what it carries
+        web.put().uri(path).headers(h -> h.setBearerAuth(owner.token())).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("pricePerKg", 15))
+                .exchange().expectStatus().isOk();
+        web.get().uri(path).headers(h -> h.setBearerAuth(owner.token())).exchange().expectStatus().isOk()
+                .expectBody(MAP).value(b -> {
+                    assertThat(((Number) b.get("pricePerDay")).doubleValue()).isEqualTo(200.0);
+                    assertThat(((Number) b.get("pricePerKg")).doubleValue()).isEqualTo(15.0);
+                    assertThat(b.get("currency")).isEqualTo("XAF");
+                });
+        assertThat(count("SELECT count(*) FROM logistics_pricing WHERE logistics_id = :id", relayId)).isEqualTo(1);
+
+        web.get().uri(path).headers(h -> h.setBearerAuth(stranger.token())).exchange().expectStatus().isForbidden();
+        web.put().uri(path).headers(h -> h.setBearerAuth(stranger.token())).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("pricePerDay", 1)).exchange().expectStatus().isForbidden();
+        web.put().uri(path).headers(h -> h.setBearerAuth(owner.token())).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("pricePerDay", -5)).exchange().expectStatus().isBadRequest();
+        assertThat(((Number) row("SELECT price_per_day FROM logistics_pricing WHERE logistics_id = :id", relayId)
+                .get("price_per_day")).doubleValue()).isEqualTo(200.0);
+        // the duplicate stack is gone
+        web.get().uri("/api/v1/gofp/relay-point-pricing/" + relayId).headers(h -> h.setBearerAuth(owner.token()))
+                .exchange().expectStatus().isNotFound();
     }
 }

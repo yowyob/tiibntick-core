@@ -445,3 +445,18 @@ Contrat vu par le BFF et l'appli après ce lot. Aucune migration de schéma.
 
 - Lire le statut d'un livreur par l'API du core ou `tnt_delivery_persons.status`, jamais par la colonne
   `gofp_freelancers.status` (colonne morte, `PENDING` par défaut, supprimée dans un lot de nettoyage ultérieur).
+
+## Revue des PR #31 et #32 — 2026-12-05 (D-196 à D-199) — ce que le BFF et le frontend relais voient
+
+- **Retrait au relais rejouable** — `PATCH /api/relay-deposits/{id}/retrieve?otpCode=…` : si une première tentative a clôturé la course dans
+  le cœur puis échoué à la sortie d'inventaire (500), renvoyer la même requête avec le même code aboutit (200) au lieu d'un 409
+  `DELIVERY_NOT_AT_RELAY` définitif. Les codes d'erreur restent ceux de D-190.
+- **Tarif d'un point relais** — `GET` / `PUT /api/v1/gofp/relay-point-profiles/{id}/pricing` (chemin et corps inchangés) : désormais
+  **propriétaire du relais ou personnel seulement** (403 sinon, 404 relais inconnu, 400 prix négatif) ; le tarif saisi est celui que lit
+  `POST /api/pricing/calculate/logistics/{id}`. Un champ absent du `PUT` garde sa valeur.
+- **Routes supprimées** — `GET /api/v1/gofp/relay-managers` ; `GET /api/v1/admin/tnt-go-freelancer/relay-points` (`/pending`, `?status`,
+  `/{id}`) et `PUT …/relay-points/{id}/validate`. Remplacement : `GET /api/v1/gofp/relay-point-profiles/by-status/{status}` et
+  `PATCH /api/v1/gofp/relay-point-profiles/{id}/status?status=APPROVED|REJECTED|SUSPENDED` avec, pour un rejet,
+  `&reason=…` et `&loginUrl=…` facultatifs (permission `gofp-admin:manage`).
+- **Connexion** — le cœur n'a plus de client de plateforme ni de clé par défaut pour joindre sa propre passerelle d'authentification :
+  `TNT_GO_CLIENT_ID` et `TNT_GO_API_KEY` doivent être posés dans l'environnement du déploiement.

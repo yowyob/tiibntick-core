@@ -162,13 +162,16 @@ public class GofpRelayPointProfileController {
      * {@code /suspend} and {@code /activate} (D-142), through the approval machine and the core hub (D-138, D-139).
      * 200 with the relay point (also when it already has that status), 403 without the permission, 404 unknown relay
      * point, 409 transition refused, 400 REVOKED (use the revoke route, which requires a reason).
+     * Optional {@code reason} (the motive told to the operator on a {@code REJECTED}) and {@code loginUrl}.
      */
     @PatchMapping("/{id}/status")
     @com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission(resource = "gofp-admin", action = "manage")
     public Mono<ResponseEntity<GofpRelayPoint>> updateStatus(
             @PathVariable UUID id,
-            @RequestParam RelayPointStatus status) {
-        return Mono.defer(() -> relayPointUseCase.updateStatus(id, status))
+            @RequestParam RelayPointStatus status,
+            @RequestParam(required = false) String reason,
+            @RequestParam(required = false) String loginUrl) {
+        return Mono.defer(() -> relayPointUseCase.updateStatus(id, status, reason, loginUrl))
                 .map(ResponseEntity::ok)
                 .onErrorResume(IllegalArgumentException.class,
                         e -> Mono.just(e.getMessage() != null && e.getMessage().contains("not found")

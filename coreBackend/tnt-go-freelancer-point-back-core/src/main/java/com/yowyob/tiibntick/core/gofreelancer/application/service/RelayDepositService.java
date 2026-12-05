@@ -339,9 +339,37 @@ public class RelayDepositService {
                 .defaultIfEmpty(java.util.Optional.empty());
     }
 
-    /** Step 2 of the retrieval: {@code DELIVERED} in delivery-core, in the delivery's tenant. */
+    /**
+     * Step 2 of the retrieval: {@code DELIVERED} in delivery-core, in the delivery's tenant. A delivery already
+     * {@code DELIVERED} (a previous attempt closed it, then the inventory exit failed) is not closed again: the
+     * retrieval is replayable and resumes at the inventory exit instead of ending in a 409 for ever.
+     */
     private Mono<Void> closeDelivery(UUID tenantId,
                                      com.yowyob.tiibntick.core.gofreelancer.domain.model.Delivery delivery) {
+        return alreadyDelivered(tenantId, delivery.getId()).flatMap(done -> {
+            if (done) {
+                log.info("Delivery {} is already DELIVERED (earlier retrieval attempt) — closing skipped, "
+                        + "resuming at the inventory exit", delivery.getId());
+                return Mono.<Void>empty();
+            }
+            return completeInCore(tenantId, delivery);
+        });
+    }
+
+    /** True when delivery-core already holds the delivery as {@code DELIVERED}; any doubt means "not yet". */
+    private Mono<Boolean> alreadyDelivered(UUID tenantId, UUID deliveryId) {
+        Mono<IDeliveryLifecyclePort.CoreDeliveryState> state = lifecycle.findState(tenantId, deliveryId);
+        if (state == null) {
+            return Mono.just(Boolean.FALSE);
+        }
+        return TenantContextHolder.underTenant(tenantId, state)
+                .map(s -> "DELIVERED".equals(s.status()))
+                .defaultIfEmpty(Boolean.FALSE)
+                .onErrorReturn(Boolean.FALSE);
+    }
+
+    private Mono<Void> completeInCore(UUID tenantId,
+                                      com.yowyob.tiibntick.core.gofreelancer.domain.model.Delivery delivery) {
         return TenantContextHolder.underTenant(tenantId, deliveryLifecycleUseCase.completeDelivery(
                                 new CompleteDeliveryCommand(tenantId, delivery.getId(),
                                         delivery.getFreelancerId(), null, null, null, null, null)))
