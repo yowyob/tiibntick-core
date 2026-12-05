@@ -58,6 +58,15 @@ Citations exactes des messages de l'utilisateur qui fixent une règle ou une dé
 | 2026-12-05 | « Appliques les corrections liées aux ajouts de Ulrich et Pafe ici directement et assures toi que tout marches normalement et concernant la PR 32 supprime tout les apports redondant découvert. Tout ce qui est inutile enlèves » |
 | 2026-12-05 | « Dis moi d'abord quels sont tous les correctifs à apporter » |
 | 2026-12-05 | « Revérifie bien cette partie car je ne veux rien d'inutile ou de redondant et aussi le gofp-admin:manage est il bien configuré et fonctionnel dans le projet au vu du fait qu'il y a aura une seule plateforme d'administration prend tout cela en compte et reviens sur cette partie. » (réponse libre à la question D-198) |
+| 2026-12-05 | « Regardes le contenu du dossier a-envoyer-tiibntick que je viens d'ajouter lis tous les fichiers du dossier. C'est de la part de Savio il veut que le dépôt de tiibntick core soit aligné là dessus en particulier le LISEZ-MOI.md » |
+| 2026-12-05 | « Savio dit que le lisez moi indique aussi une erreur de migration liquidbase à corriger !! » |
+| 2026-12-05 | « Elle passe sur base totalement vide hors la base de données en ligne n'est pas totalement vide elle a par exemple les données client id et api key des plateformes de TiiBnTick et certainement les données enregistrer du responsable de Mobile/BFF donc si possible retirer le garde fou de démarrage sur une base vide uniquement. » |
+| 2026-12-05 | « Et retires le garde fou pour tout le monde !! » (annulée ensuite, voir D-200) |
+| 2026-12-05 | « Lis ligne par ligne le fichier LISEZ-MOI.md pour faire absoulument tout ce qui est demandé » |
+| 2026-12-05 | « Le retrait du garde fou crée t il des pertes ? » |
+| 2026-12-05 | « Tu as retirer le garde fou mais je viens de demander à Savio de vider la base en production pour qu'on reparte de zéro, donc est ce que au final c'est bon comme ça ? » |
+| 2026-12-05 | « Oui annule le garde fou et continue le reste du LISEZ-MOI » (réponse libre à la question D-200) |
+| 2026-12-05 | « Conserve les variable de exemple.env de Savio et ajoutes tous les noms de variables avec le signe égal sans valeur dont le core en aura besoin en production. » |
 
 Les règles permanentes de travail (commits en anglais sans co-auteur, jamais de push, jamais de publication en ligne,
 ne jamais lire `tiibntick-platforms`, changesets Liquibase jamais modifiés, tests d'intégration exécutés avant de dire
@@ -2418,6 +2427,18 @@ Options proposées :
 **Réponse de l'utilisateur :** Paramètres facultatifs sur le PATCH (Recommandé)
 
 **Application :** les 4 routes de `AdminRelayPointController` sont retirées (`suspend`, `revoke`, `activate` restent) ; `PATCH …/{id}/status` prend `reason` et `loginUrl` facultatifs.
+
+### D-200 · Garde-fou de la clôture gdd-final (changeset 902) · 2026-12-05 17:33 UTC
+
+**Question :** Le retrait du garde-fou de la clôture gdd-final (préconditions `HALT` des changesets 902 à 908, lues sur `gdd_final_uncovered()`) était-il à conserver, maintenant que la base de production va être vidée et que le garde-fou ne peut plus s'y déclencher ? (Question posée en conversation, sans liste d'options.)
+
+Réponse recommandée donnée à l'utilisateur : annuler le retrait. Il ne sert plus à rien sur une base vidée ; il laisserait une perte de données silencieuse et définitive (tables `announcements`, `responses`, `packets`, `evaluations`, `payments`, `relay_deposits`, `addresses`, `person_addresses`, `notifications*`, `password_tokens`, `delivery_person_pricing`, `users`, `persons`, `clients`, `delivery_persons`, `logistics`, et des colonnes de `deliveries`, `delivery_needs`, `gofp_clients`, `gofp_freelancers`, `gofp_users`) sur toute base future ou restaurée ; le LISEZ-MOI de Savio déconseille lui-même de faire taire cette erreur.
+
+**Réponse de l'utilisateur :** « Oui annule le garde fou et continue le reste du LISEZ-MOI »
+
+**Historique :** la directive « Et retires le garde fou pour tout le monde !! » avait d'abord donné lieu à un changeset `gdd-final-901b` (journalisation des lignes perdues puis neutralisation de `gdd_final_uncovered()`), jamais commité ; il a été annulé sur cette réponse.
+
+**Application :** aucun changeset ni code de migration modifié ; le garde-fou reste en place, tel que testé par `GddFinalClosureMigrationIntegrationTest`. Condition posée à l'infra : vider **toute** la base de production (y compris `databasechangelog` et `databasechangeloglock`) ou la supprimer, pas seulement certaines tables.
 
 ## 3. Documents de décisions détaillés par chantier
 

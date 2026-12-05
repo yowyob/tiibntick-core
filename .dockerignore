@@ -1,0 +1,15 @@
+# Contexte du `docker build` a la racine (voir Dockerfile) : seul le source est utile,
+# Maven reconstruit tout. Les dossiers target/ locaux, eventuellement perimes, ne doivent
+# jamais entrer dans l'image de construction.
+.git
+.github
+.idea
+.vscode
+.qodo
+.claude
+**/target
+**/uploads
+**/.env
+**/.env.*
+!**/.env.*.example
+*.log

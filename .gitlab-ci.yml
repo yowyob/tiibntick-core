@@ -1,0 +1,77 @@
+# ══════════════════════════════════════════════════════════════════════════════
+# TiiBnTick Core — pipeline de deploiement
+#
+# A la racine du depot. Tout le travail est dans le modele partage : ce
+# fichier ne fait que le nommer et renseigner les variables du service.
+#
+# Chaine complete, pour situer ce fichier :
+#   poussee sur github.com/tiibntick-org/TiiBnTick-core (branche main)
+#     -> .github/workflows/notify-yowyob.yml previent le miroir
+#     -> github.com/yowyob/tiibntick-core se recopie
+#     -> un crochet GitHub appelle le receveur GitLab
+#     -> gitlab.yowyob.com/stsafack/tiibntick-core lance CE pipeline
+#     -> l'image est construite, poussee au registre, et deployee sur le dev
+#
+# Le passage en production est une operation separee et manuelle
+# (bin/promouvoir), jamais declenchee par ce pipeline.
+# ══════════════════════════════════════════════════════════════════════════════
+
+include:
+  - project: 'stsafack/yowyob-deploy-agent'
+    ref: main
+    file: '/ci/modele-service.yml'
+
+variables:
+  SERVICE: tiibntick-core
+
+  # Dossier de deploiement sur le serveur de developpement. Le pipeline y
+  # ecrit le compose et le .env, puis y lance docker compose.
+  DOSSIER_DEV: /home/gi/tiibntick-core
+
+  # Exactement le container_name du compose. S'ils different, le pipeline
+  # deploie puis echoue a la verification : le service tourne et le job est
+  # rouge.
+  CONTENEUR: tiibntick-core
+
+  # Le nom du service DANS le compose, celui que docker compose up prend en
+  # argument. Il n'est pas le meme que CONTENEUR, et c'est voulu.
+  SERVICE_COMPOSE: tnt-core
+
+  # Adresse interrogee apres le deploiement pour confirmer que le service
+  # repond vraiment. tiibntick.yowyob.com pointe deja sur le serveur de
+  # developpement ; tiibntick-core-dev.yowyob.com n'a pas d'entree DNS.
+  SONDE_DEV: https://tiibntick.yowyob.com/actuator/health/liveness
+
+  # Variable que le compose lit pour son image. Le pipeline l'ecrit dans le
+  # .env du serveur a chaque deploiement.
+  VARIABLE_IMAGE: APP_IMAGE
+
+  COMPOSE: docker-compose.prod.yml
+
+  # Dockerfile de la racine, pas celui de tnt-bootstrap : seul celui de la
+  # racine construit le JAR lui-meme, et son contexte voit les 40 modules.
+  FICHIER_DOCKER: Dockerfile
+  CONTEXTE_BUILD: .
+
+# La construction lance Maven sur 40 modules dans Docker, sans cache de
+# dependances entre deux executions. Compter 10 a 20 minutes. Le defaut
+# GitLab d'une heure suffit, mais un job tue a 10 minutes signifie un timeout
+# de projet trop bas, pas un echec de compilation : le regler dans
+# Settings > CI/CD > General pipelines.
+construire-image:
+  timeout: 50m
+
+# ── Ce que ce pipeline ne fait pas ──────────────────────────────────────────
+# Les tests ne tournent pas ici : l'image est construite avec -DskipTests. Une
+# regression passe donc en developpement sans etre vue. Pour les ajouter, un
+# job avant la construction :
+#
+#   tester:
+#     stage: build
+#     image: maven:3.9-eclipse-temurin-21
+#     script:
+#       - mvn -B -ntp -pl tnt-bootstrap -am test
+#
+# A n'activer qu'une fois la suite verte en integration : un job rouge bloque
+# tous les deploiements, et contourner une CI rouge a deja coute une panne
+# d'authentification complete sur un autre service.
