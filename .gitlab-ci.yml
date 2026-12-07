@@ -40,7 +40,7 @@ variables:
   # Adresse interrogee apres le deploiement pour confirmer que le service
   # repond vraiment. tiibntick.yowyob.com pointe deja sur le serveur de
   # developpement ; tiibntick-core-dev.yowyob.com n'a pas d'entree DNS.
-  SONDE_DEV: https://tiibntick.yowyob.com/actuator/health/liveness
+  SONDE_DEV: https://tiibntick-core.yowyob.com/actuator/health/liveness
 
   # Variable que le compose lit pour son image. Le pipeline l'ecrit dans le
   # .env du serveur a chaque deploiement.
