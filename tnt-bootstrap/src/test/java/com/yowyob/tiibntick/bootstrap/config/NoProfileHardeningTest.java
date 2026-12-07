@@ -27,6 +27,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * also disables key auto-generation). The lesson is that anything which must be true in
  * production must be true in the <em>default</em> document, and must be asserted there.
  *
+ * <p>The API documentation is no longer part of this hardening: the maintainer opened it in
+ * production on 2026-12-07 (see {@link SpringdocProdExposureTest}).
+ *
  * <p>Same technique as {@link SpringdocProdExposureTest}: the real
  * {@code application.yml} is loaded from the classpath through a bare
  * {@link SpringApplicationBuilder} with no auto-configuration and no profile, and the
@@ -51,18 +54,6 @@ class NoProfileHardeningTest {
             assertThat(environment.getProperty("tnt.auth.actor-resolution-enabled", Boolean.class))
                     .as("actor resolution must stay on without a profile")
                     .isTrue();
-        });
-    }
-
-    @Test
-    void apiDocumentationIsClosedWithoutAnyProfile() {
-        withNoProfile(environment -> {
-            assertThat(environment.getProperty("springdoc.swagger-ui.enabled", Boolean.class))
-                    .as("Swagger UI must be closed where production actually reads its config")
-                    .isFalse();
-            assertThat(environment.getProperty("springdoc.api-docs.enabled", Boolean.class))
-                    .as("/v3/api-docs must be closed where production actually reads its config")
-                    .isFalse();
         });
     }
 

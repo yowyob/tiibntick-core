@@ -67,6 +67,9 @@ Citations exactes des messages de l'utilisateur qui fixent une règle ou une dé
 | 2026-12-05 | « Tu as retirer le garde fou mais je viens de demander à Savio de vider la base en production pour qu'on reparte de zéro, donc est ce que au final c'est bon comme ça ? » |
 | 2026-12-05 | « Oui annule le garde fou et continue le reste du LISEZ-MOI » (réponse libre à la question D-200) |
 | 2026-12-05 | « Conserve les variable de exemple.env de Savio et ajoutes tous les noms de variables avec le signe égal sans valeur dont le core en aura besoin en production. » |
+| 2026-12-07 | « Le veux que tu ouvres ici dans le code du ou des fichiers de configuration le swagger pour la production afin que tiibntick-core.yowyob.com/swagger-ui/index.html soit fonctionnel en ligne. » (annule la fermeture de Swagger en production du 2026-11-27, audit n°7 · #10) |
+| 2026-12-07 | « Direstement dans le fichier application.yml sans passer par le .env » |
+| 2026-12-07 | « Fais le directement sur la main » |
 
 Les règles permanentes de travail (commits en anglais sans co-auteur, jamais de push, jamais de publication en ligne,
 ne jamais lire `tiibntick-platforms`, changesets Liquibase jamais modifiés, tests d'intégration exécutés avant de dire

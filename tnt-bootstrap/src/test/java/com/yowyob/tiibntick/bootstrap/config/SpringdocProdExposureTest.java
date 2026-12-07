@@ -9,12 +9,9 @@ import org.springframework.context.annotation.Configuration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Proves the {@code application.yml} change made for Audit n°7 · #10: the {@code prod}
- * profile document must resolve {@code springdoc.swagger-ui.enabled} and
- * {@code springdoc.api-docs.enabled} to {@code false} — previously both were hard-set to
- * {@code true} there with a "we will need to disable this" comment, meaning the full
- * Swagger UI + {@code /v3/api-docs} attack-surface reconnaissance was reachable in
- * production.
+ * Pins the maintainer decision of 2026-12-07: Swagger UI and {@code /v3/api-docs} are served in
+ * production, without authentication, at {@code https://tiibntick-core.yowyob.com}. It reverses
+ * the closure of 2026-11-27 (Audit n°7 · #10); closing them again means changing this test too.
  *
  * <p>Deliberately does not boot the full {@code TiiBnTickApplication} (which needs live
  * Postgres/Redis/Kafka — unavailable in this sandbox, see {@code TiiBnTickApplicationIntegrationTest}
@@ -36,40 +33,31 @@ class SpringdocProdExposureTest {
     }
 
     @Test
-    void swaggerUiAndApiDocsResolveToDisabledInProd() {
-        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(EmptyConfig.class)
-                .web(WebApplicationType.NONE)
-                .profiles("prod")
-                .run()) {
-
-            assertThat(context.getEnvironment().getProperty("springdoc.swagger-ui.enabled", Boolean.class))
-                    .as("springdoc.swagger-ui.enabled must be false in the prod profile")
-                    .isFalse();
-            assertThat(context.getEnvironment().getProperty("springdoc.api-docs.enabled", Boolean.class))
-                    .as("springdoc.api-docs.enabled must be false in the prod profile")
-                    .isFalse();
+    void swaggerUiAndApiDocsAreEnabledInProd() {
+        try (ConfigurableApplicationContext context = run("prod")) {
+            assertDocumentationEnabled(context);
+            assertThat(context.getEnvironment().getProperty("tnt.swagger.server-url"))
+                    .as("\"Try it out\" must target the served domain")
+                    .isEqualTo("https://tiibntick-core.yowyob.com");
         }
     }
 
     @Test
-    void swaggerUiAndApiDocsStayEnabledOutsideProd() {
-        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(EmptyConfig.class)
-                .web(WebApplicationType.NONE)
-                .profiles("staging")
-                .run()) {
-
-            // Explicitly true, not absent. Absence was the defect: these keys were
-            // missing from the default document, so springdoc's own default applied and
-            // the full specification was served publicly by production — which declares
-            // no Spring profile at all, so the prod document's `false` never applied.
-            // Leaving a security-relevant property unset means whatever the library
-            // decides, in whichever environment forgot to override it.
-            assertThat(context.getEnvironment().getProperty("springdoc.swagger-ui.enabled", Boolean.class))
-                    .as("springdoc.swagger-ui.enabled must be explicitly true outside prod")
-                    .isTrue();
-            assertThat(context.getEnvironment().getProperty("springdoc.api-docs.enabled", Boolean.class))
-                    .as("springdoc.api-docs.enabled must be explicitly true outside prod")
-                    .isTrue();
+    void swaggerUiAndApiDocsAreEnabledWithoutProfile() {
+        try (ConfigurableApplicationContext context = run()) {
+            assertDocumentationEnabled(context);
         }
+    }
+
+    private static ConfigurableApplicationContext run(String... profiles) {
+        return new SpringApplicationBuilder(EmptyConfig.class)
+                .web(WebApplicationType.NONE)
+                .profiles(profiles)
+                .run();
+    }
+
+    private static void assertDocumentationEnabled(ConfigurableApplicationContext context) {
+        assertThat(context.getEnvironment().getProperty("springdoc.swagger-ui.enabled", Boolean.class)).isTrue();
+        assertThat(context.getEnvironment().getProperty("springdoc.api-docs.enabled", Boolean.class)).isTrue();
     }
 }
