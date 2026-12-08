@@ -80,6 +80,8 @@ Citations exactes des messages de l'utilisateur qui fixent une règle ou une dé
 | 2026-12-08 | « Utilise plut tôt cette adressepour accéder au kernel-core: kernel-core-dev.yowyob.com/ » |
 | 2026-12-08 | « Oui rattache ces deux modules à TNT_KERNEL_BASE_URL même la vérification des jetons on aligne et tout est modifier directement sur la main. » |
 | 2026-12-08 | « Retire dans cette ligne  jwk-set-uri: ${JWT_JWK_SET_URI:${tnt.kernel.base-url:https://kernel-core.yowyob.com/kernel-api}/.well-known/jwks.json} si possible ceci: https://kernel-core.yowyob.com/kernel-api » |
+| 2026-12-08 | « Par du principe que le Tenant id sur le serveur est le bon et vérifie si le problème ne viens pas d'ailleurs » |
+| 2026-12-08 | « corrige et commite sur la main » (comparaison du tenant système dans la règle d'administrateur) |
 
 Les règles permanentes de travail (commits en anglais sans co-auteur, jamais de push, jamais de publication en ligne,
 ne jamais lire `tiibntick-platforms`, changesets Liquibase jamais modifiés, tests d'intégration exécutés avant de dire

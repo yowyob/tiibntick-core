@@ -39,11 +39,16 @@ class TntJwtPlatformAdminTest {
     final ManagePlatformAdminsUseCase admins = mock(ManagePlatformAdminsUseCase.class);
 
     Set<String> authorities(ManagePlatformAdminsUseCase registry, String tid, Map<String, Object> claims) {
+        return authorities(SYSTEM, registry, tid, claims);
+    }
+
+    Set<String> authorities(String configuredSystemTenant, ManagePlatformAdminsUseCase registry, String tid,
+                            Map<String, Object> claims) {
         Jwt.Builder b = Jwt.withTokenValue("t").header("alg", "none").subject(SUBJECT.toString())
                 .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).claim("tid", tid);
         claims.forEach(b::claim);
         TntSecurityConfig config = new TntSecurityConfig();
-        ReflectionTestUtils.setField(config, "systemTenantId", SYSTEM);
+        ReflectionTestUtils.setField(config, "systemTenantId", configuredSystemTenant);
         config.setPlatformAdmins(registry);
         return config.tntJwtAuthenticationConverter().convert(b.build()).block().getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority).collect(Collectors.toSet());
@@ -75,6 +80,19 @@ class TntJwtPlatformAdminTest {
                 .doesNotContain("ROLE_AGENCY_MANAGER", "ROLE_CLIENT", "ROLE_FREELANCER", "ROLE_MEDIATOR");
         verify(admins).ensureSystemOwner(SUBJECT);
         verify(admins, never()).isPlatformAdmin(any());
+    }
+
+    @Test
+    @DisplayName("the configured system tenant is compared as a UUID: upper case or surrounding blanks still match")
+    void ownerWhenTheSystemTenantIsWrittenDifferently() {
+        when(admins.ensureSystemOwner(SUBJECT)).thenReturn(Mono.empty());
+        when(admins.isPlatformAdmin(SUBJECT)).thenReturn(Mono.just(false));
+        // SystemTenantConsistencyCheck accepts these spellings at start-up, so the owner rule must accept them too.
+        for (String configured : List.of(SYSTEM.toUpperCase(), " " + SYSTEM + " ", SYSTEM + "\r")) {
+            Set<String> a = authorities(configured, admins, SYSTEM, Map.of("permissions", List.of("ROLE_OWNER")));
+            assertThat(a).as("configured as [%s]", configured)
+                    .contains("ROLE_TNT_ADMIN", PlatformAdminAuthorities.SYSTEM_TENANT_OWNER_MARKER);
+        }
     }
 
     @Test

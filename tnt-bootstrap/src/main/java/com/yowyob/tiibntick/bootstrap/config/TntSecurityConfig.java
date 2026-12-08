@@ -390,7 +390,11 @@ public class TntSecurityConfig {
                         .filter(String.class::isInstance)
                         .map(String.class::cast)
                         .anyMatch(p -> p.startsWith("ROLE_OWNER") || p.equals("tenant:admin"));
-                boolean ownsSystemTenant = systemTenantId.equals(jwt.getClaimAsString("tid"));
+                // Compared as UUIDs: the start-up checks trim the configured value and accept any case, so
+                // a text comparison would refuse the owner on a value the application started with.
+                UUID systemTenant = uuidOrNull(systemTenantId.trim());
+                boolean ownsSystemTenant = systemTenant != null
+                        && systemTenant.equals(uuidOrNull(jwt.getClaimAsString("tid")));
                 ownerOfSystemTenant = isKernelOwner && ownsSystemTenant;
             }
 
