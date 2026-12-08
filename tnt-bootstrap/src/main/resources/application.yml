@@ -841,6 +841,12 @@ tnt:
     service-account:
       username: ${TNT_KERNEL_SERVICE_ACCOUNT_USERNAME:}
       password: ${TNT_KERNEL_SERVICE_ACCOUNT_PASSWORD:}
+      # Locataire que le compte machine envoie en X-Tenant-Id pour se connecter. DISTINCT de
+      # tnt.roles.system-tenant-id, qui est l'espace ou les roles sont DECLARES : le noyau
+      # n'accepte la connexion que pour le locataire dans lequel il a cree tnt-service, et un
+      # autre locataire sort en 401 (pas 403), ce qui ressemble a une cle d'API invalide.
+      # Le defaut est celui que le noyau utilise pour creer ce compte.
+      tenant-id: ${TNT_KERNEL_SERVICE_ACCOUNT_TENANT_ID:00000000-0000-0000-0000-000000000001}
     # Chantier D · Audit n°6 · S4 — no Kernel call may block indefinitely.
     connect-timeout-ms: ${TNT_KERNEL_CONNECT_TIMEOUT_MS:2000}
     response-timeout-ms: ${TNT_KERNEL_RESPONSE_TIMEOUT_MS:5000}

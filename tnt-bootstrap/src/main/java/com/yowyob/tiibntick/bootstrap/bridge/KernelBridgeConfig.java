@@ -100,8 +100,30 @@ public class KernelBridgeConfig {
     @Value("${tnt.kernel.service-account.password:}")
     private String serviceAccountPassword;
 
-    /** Même espace que celui où le role-sync déclare ses rôles ({@code tnt.roles.system-tenant-id}). */
-    @Value("${tnt.roles.system-tenant-id:00000000-0000-0000-0000-000000000001}")
+    /**
+     * Locataire que le compte de service envoie en {@code X-Tenant-Id} pour ouvrir sa session.
+     *
+     * <p>Cette propriete lisait {@code tnt.roles.system-tenant-id}, et confondre les deux coute un
+     * 401 tres difficile a lire. Ce sont deux choses distinctes :</p>
+     * <ul>
+     *   <li>{@code tnt.roles.system-tenant-id} : l'espace dans lequel le role-sync DECLARE les
+     *       roles de la solution ;</li>
+     *   <li>cette propriete : le locataire dans lequel le NOYAU a cree le compte machine
+     *       {@code tnt-service}. Le noyau n'accepte la connexion que pour ce locataire, et le
+     *       jeton qu'il emet ne vaut que pour lui.</li>
+     * </ul>
+     *
+     * <p>Le symptome quand elles divergent : {@code POST /api/auth/login} repond
+     * <strong>401, pas 403</strong>. Cela ressemble a une cle d'API invalide ou a un mot de passe
+     * faux, alors qu'aucun des deux n'est en cause — seul l'en-tete de locataire l'est. C'est
+     * arrive en production le 07/12/2026 : les onze roles du domaine sont restes {@code DEAD} dans
+     * l'outbox pendant deux jours, le temps de trouver.</p>
+     *
+     * <p>Le defaut reprend le locataire que le noyau utilise pour creer ce compte (voir
+     * {@code TntServiceAccountBootstrapProperties} cote noyau), afin qu'un changement de l'espace
+     * des roles ne casse plus la connexion du compte machine.</p>
+     */
+    @Value("${tnt.kernel.service-account.tenant-id:00000000-0000-0000-0000-000000000001}")
     private UUID serviceAccountTenantId;
 
     @Value("${tnt.kernel.connect-timeout-ms:2000}")
