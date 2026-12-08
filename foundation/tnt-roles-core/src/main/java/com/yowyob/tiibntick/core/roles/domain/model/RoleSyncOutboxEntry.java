@@ -199,4 +199,37 @@ public record RoleSyncOutboxEntry(
                 createdAt, nextAttemptAt, LocalDateTime.now()
         );
     }
+
+    /**
+     * Closes a {@link RoleSyncStatus#DEAD DEAD} entry whose work a later entry has done,
+     * without deleting anything.
+     *
+     * <p>Only a {@code DEAD} entry can be closed this way. Allowing it on a live entry would
+     * silence an operation still in flight, which is the opposite of the point.
+     *
+     * <p>The original failure is kept: {@code lastError} becomes the reason followed by the
+     * error it replaces, so the row still says why it died and why it was closed.
+     *
+     * @param reason why this entry no longer matters — who decided, and on what grounds
+     * @return a copy with {@code status=SUPERSEDED} and {@code processedAt} stamped to now
+     * @throws IllegalStateException    if this entry is not {@code DEAD}
+     * @throws IllegalArgumentException if {@code reason} is null or blank
+     */
+    public RoleSyncOutboxEntry asSuperseded(String reason) {
+        if (status != RoleSyncStatus.DEAD) {
+            throw new IllegalStateException(
+                    "Only a DEAD entry can be superseded; entry " + id + " is " + status);
+        }
+        if (reason == null || reason.isBlank()) {
+            throw new IllegalArgumentException("A closing reason is required to supersede entry " + id);
+        }
+        String trace = lastError == null || lastError.isBlank()
+                ? reason.trim()
+                : reason.trim() + " | previously: " + lastError;
+        return new RoleSyncOutboxEntry(
+                id, operation, aggregateType, aggregateId, tenantId, payload,
+                RoleSyncStatus.SUPERSEDED, attemptCount, trace, kernelRefId,
+                createdAt, nextAttemptAt, LocalDateTime.now()
+        );
+    }
 }

@@ -6,6 +6,7 @@ import com.yowyob.tiibntick.core.roles.domain.model.RoleSyncStatus;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.Collection;
 import java.util.UUID;
 
 /**
@@ -95,6 +96,33 @@ public interface RoleSyncOutboxRepository {
      * @return the aggregated summary; {@link RoleSyncOutboxSummary#empty()} when the table is empty
      */
     Mono<RoleSyncOutboxSummary> summarise();
+
+    /**
+     * The oldest {@code DEAD} entries, at most {@code maxRows} of them.
+     *
+     * <p>Bounded on purpose, and ordered by {@code created_at} so that paging through it
+     * terminates. {@link #findByStatus(RoleSyncStatus)} would answer the same question without a
+     * limit, which is how the monitoring path once materialised 401 733 rows at a time.
+     *
+     * @param maxRows hard upper bound on the rows returned, at least 1
+     * @return the oldest DEAD entries first, empty when the outbox holds none
+     */
+    Flux<RoleSyncOutboxEntry> findDeadPage(int maxRows);
+
+    /**
+     * Closes the designated {@code DEAD} entries as {@link RoleSyncStatus#SUPERSEDED}, keeping
+     * every row and its original failure.
+     *
+     * <p>Entries that are not {@code DEAD} are left untouched rather than rejected: the caller
+     * listed what it believed to be dead, and a concurrent retry may have revived one in the
+     * meantime. The returned count says what actually changed, so the caller can tell the
+     * difference between "closed" and "no longer dead".
+     *
+     * @param ids    the entries to close; an empty collection changes nothing
+     * @param reason why these entries no longer matter — stored, not just logged
+     * @return the number of rows actually closed
+     */
+    Mono<Long> supersedeDead(Collection<UUID> ids, String reason);
 
     /**
      * One bounded slice of the aggregates that have a

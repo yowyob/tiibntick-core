@@ -93,6 +93,56 @@ class TntRoleSyncOutboxHealthIndicatorTest {
         assertThat(gauge("PENDING")).isZero();
     }
 
+    /**
+     * The gap this closes: before SUPERSEDED existed, the only way back to UP was to delete the
+     * row, which threw away the evidence this indicator is built to keep.
+     */
+    @Test
+    void supersededEntry_stopsDegradingHealth_andTheRowSurvives() {
+        RoleSyncOutboxEntry dead = RoleSyncOutboxEntry.pending(RoleSyncOperation.PROVISION_ROLE,
+                        RoleSyncAggregateType.ROLE, UUID.randomUUID(), SYSTEM_TENANT, "{\"code\":\"MEDIATOR\"}")
+                .asProcessing()
+                .asDead("401 Unauthorized from POST /api/auth/login (obsolete tenant)");
+        outbox.save(dead).block();
+
+        StepVerifier.create(indicator.health())
+                .assertNext(h -> assertThat(h.getStatus())
+                        .isEqualTo(TntRoleSyncOutboxHealthIndicator.DEGRADED))
+                .verifyComplete();
+
+        Long closed = outbox.supersedeDead(List.of(dead.id()),
+                "Re-provisioned on 2026-12-07 under the correct tenant").block();
+        assertThat(closed).isEqualTo(1L);
+
+        StepVerifier.create(indicator.health())
+                .assertNext(h -> {
+                    assertThat(h.getStatus()).isEqualTo(Status.UP);
+                    assertThat(h.getDetails())
+                            .containsEntry("dead", 0L)
+                            .containsEntry("superseded", 1L);
+                })
+                .verifyComplete();
+
+        RoleSyncOutboxEntry kept = outbox.findByStatus(RoleSyncStatus.SUPERSEDED).blockFirst();
+        assertThat(kept).isNotNull();
+        assertThat(kept.id()).isEqualTo(dead.id());
+        assertThat(kept.payload()).isEqualTo(dead.payload());
+        assertThat(kept.lastError()).contains("401 Unauthorized").contains("Re-provisioned");
+        assertThat(gauge("DEAD")).isZero();
+        assertThat(gauge("SUPERSEDED")).isEqualTo(1.0);
+    }
+
+    /** A live entry must never be silenced by a stale list of ids. */
+    @Test
+    void supersedeDead_skipsAnEntryThatIsNoLongerDead() {
+        RoleSyncOutboxEntry pending = RoleSyncOutboxEntry.pending(RoleSyncOperation.ASSIGN_ROLE,
+                RoleSyncAggregateType.ASSIGNMENT, UUID.randomUUID(), SYSTEM_TENANT, "{}");
+        outbox.save(pending).block();
+
+        assertThat(outbox.supersedeDead(List.of(pending.id()), "stale list").block()).isZero();
+        assertThat(outbox.findByStatus(RoleSyncStatus.PENDING).count().block()).isEqualTo(1L);
+    }
+
     @Test
     void scheduledRefresh_updatesGaugeWithoutAnyHealthCall() {
         assertThat(gauge("DEAD")).isEqualTo(-1.0); // not measured yet
@@ -162,6 +212,29 @@ class TntRoleSyncOutboxHealthIndicatorTest {
         @Override
         public Flux<RoleSyncOutboxEntry> findByStatus(RoleSyncStatus status) {
             return Flux.fromIterable(rows.values()).filter(e -> e.status() == status);
+        }
+
+        /** Honours the port's contract: oldest first, bounded. */
+        @Override
+        public Flux<RoleSyncOutboxEntry> findDeadPage(int maxRows) {
+            return Flux.fromIterable(rows.values())
+                    .filter(e -> e.status() == RoleSyncStatus.DEAD)
+                    .sort(Comparator.comparing(RoleSyncOutboxEntry::createdAt))
+                    .take(maxRows);
+        }
+
+        /** Honours the port's contract: a row that is no longer DEAD is skipped, not rejected. */
+        @Override
+        public Mono<Long> supersedeDead(java.util.Collection<UUID> ids, String reason) {
+            long closed = 0;
+            for (UUID id : ids) {
+                RoleSyncOutboxEntry entry = rows.get(id);
+                if (entry != null && entry.status() == RoleSyncStatus.DEAD) {
+                    rows.put(id, entry.asSuperseded(reason));
+                    closed++;
+                }
+            }
+            return Mono.just(closed);
         }
 
         /** Honours the port's contract: at most one row per aggregate, the most recent. */

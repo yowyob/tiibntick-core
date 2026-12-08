@@ -44,6 +44,15 @@ import java.util.concurrent.atomic.AtomicLong;
  * </ul>
  *
  * <p>Read-only: never purges, retries or rewrites an entry — dead rows are the evidence.
+ * A dead entry therefore degraded the service for good. On 7 December 2026 eleven entries
+ * re-provisioned successfully that morning were still reporting {@code DEGRADED} that evening,
+ * and deleting the rows in the database was the only way out — which throws away exactly what
+ * this indicator exists to preserve. An operator can now close such an entry through
+ * {@code POST /api/v1/admin/role-sync-outbox/dead/supersede}: the row stays, its original
+ * failure stays in {@code last_error}, its status becomes {@link RoleSyncStatus#SUPERSEDED} and
+ * it stops counting as dead. The {@code superseded} detail and its gauge keep the closures
+ * visible — a service that never degrades because everything was closed is as suspicious as one
+ * that always does.
  *
  * <p><strong>Counts are computed in SQL</strong> ({@link RoleSyncOutboxRepository#summarise()}),
  * never by loading rows. This indicator used to call {@code findByStatus} once per gauged
@@ -65,7 +74,8 @@ public class TntRoleSyncOutboxHealthIndicator implements ReactiveHealthIndicator
 
     static final String GAUGE_NAME = "tnt.roles.sync.outbox.entries";
     static final List<RoleSyncStatus> GAUGED = List.of(
-            RoleSyncStatus.DEAD, RoleSyncStatus.RETRYING, RoleSyncStatus.PENDING);
+            RoleSyncStatus.DEAD, RoleSyncStatus.RETRYING, RoleSyncStatus.PENDING,
+            RoleSyncStatus.SUPERSEDED);
 
     private final RoleSyncOutboxRepository outboxRepository;
     private final Map<RoleSyncStatus, AtomicLong> levels = new EnumMap<>(RoleSyncStatus.class);
@@ -110,6 +120,7 @@ public class TntRoleSyncOutboxHealthIndicator implements ReactiveHealthIndicator
         details.put("dead", summary.deadCount());
         details.put("retrying", summary.count(RoleSyncStatus.RETRYING));
         details.put("pending", summary.count(RoleSyncStatus.PENDING));
+        details.put("superseded", summary.count(RoleSyncStatus.SUPERSEDED));
         if (summary.deadCount() == 0L) {
             return Health.up().withDetails(details).build();
         }

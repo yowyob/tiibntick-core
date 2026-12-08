@@ -18,6 +18,7 @@ import com.yowyob.tiibntick.core.roles.adapter.out.persistence.RoleSyncOutboxRep
 import com.yowyob.tiibntick.core.roles.adapter.out.persistence.UserRoleAssignmentRepositoryAdapter;
 import com.yowyob.tiibntick.core.roles.application.port.in.AssignTntRoleUseCase;
 import com.yowyob.tiibntick.core.roles.application.port.in.CheckPermissionUseCase;
+import com.yowyob.tiibntick.core.roles.application.port.in.ManageRoleSyncOutboxUseCase;
 import com.yowyob.tiibntick.core.roles.application.port.in.ManageTntRoleUseCase;
 import com.yowyob.tiibntick.core.roles.application.port.in.ResolveUserRolesUseCase;
 import com.yowyob.tiibntick.core.roles.application.port.in.RevokeTntRoleUseCase;
@@ -31,6 +32,7 @@ import com.yowyob.tiibntick.core.roles.application.port.out.UserRoleAssignmentRe
 import com.yowyob.tiibntick.core.roles.application.service.KernelRoleReconciliationJob;
 import com.yowyob.tiibntick.core.roles.application.service.KernelRoleSyncWorker;
 import com.yowyob.tiibntick.core.roles.application.service.TntPermissionEvaluator;
+import com.yowyob.tiibntick.core.roles.application.service.RoleSyncOutboxAdminService;
 import com.yowyob.tiibntick.core.roles.application.service.TntRoleAssignmentService;
 import com.yowyob.tiibntick.core.roles.application.service.TntRoleDefinitionRegistry;
 import com.yowyob.tiibntick.core.roles.application.service.TntRoleInitializationService;
@@ -295,6 +297,16 @@ public class TntRolesAutoConfiguration {
             TransactionalOperator transactionalOperator,
             ObjectMapper objectMapper) {
         return new TntRoleManagementService(roleRepository, outboxRepository, transactionalOperator, objectMapper);
+    }
+
+    /**
+     * Reading and closing the dead role-sync entries (see
+     * {@link com.yowyob.tiibntick.core.roles.domain.model.RoleSyncStatus#SUPERSEDED}).
+     */
+    @Bean
+    @ConditionalOnMissingBean(ManageRoleSyncOutboxUseCase.class)
+    public RoleSyncOutboxAdminService roleSyncOutboxAdminService(RoleSyncOutboxRepository outboxRepository) {
+        return new RoleSyncOutboxAdminService(outboxRepository);
     }
 
     /**

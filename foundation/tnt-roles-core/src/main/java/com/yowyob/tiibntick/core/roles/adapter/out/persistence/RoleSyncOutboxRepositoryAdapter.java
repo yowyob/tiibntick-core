@@ -17,6 +17,7 @@ import reactor.core.publisher.Mono;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
@@ -128,6 +129,35 @@ public class RoleSyncOutboxRepositoryAdapter implements RoleSyncOutboxRepository
                      LIMIT 1) AS oldest_error
             FROM   tnt_role_sync_outbox
             WHERE  status = 'DEAD'
+            """;
+
+    /** The oldest DEAD rows, bounded — what an operator needs to decide what to close. */
+    private static final String DEAD_PAGE_SQL = """
+            SELECT *
+            FROM   tnt_role_sync_outbox
+            WHERE  status = 'DEAD'
+            ORDER  BY created_at ASC
+            LIMIT  :maxRows
+            """;
+
+    /**
+     * Closes DEAD rows as SUPERSEDED in one statement, keeping the original failure.
+     *
+     * <p>{@code AND status = 'DEAD'} is the whole safety of this update: it cannot touch a live
+     * entry even if the caller's list is stale. {@code last_error} is prefixed rather than
+     * overwritten, so the row still says why it died — these rows are the only trace that the
+     * side effect the application announced did not happen when it said so.
+     */
+    private static final String SUPERSEDE_DEAD_SQL = """
+            UPDATE tnt_role_sync_outbox
+            SET    status       = 'SUPERSEDED',
+                   processed_at = :now,
+                   last_error   = CASE
+                                    WHEN last_error IS NULL OR btrim(last_error) = '' THEN :reason
+                                    ELSE :reason || ' | previously: ' || last_error
+                                  END
+            WHERE  status = 'DEAD'
+              AND  id = ANY(:ids)
             """;
 
     /**
@@ -318,6 +348,33 @@ public class RoleSyncOutboxRepositoryAdapter implements RoleSyncOutboxRepository
                 .bind("maxRows", maxRows)
                 .map((row, metadata) -> RoleSyncOutboxPersistenceMapper.fromRow(row))
                 .all();
+    }
+
+    @Override
+    public Flux<RoleSyncOutboxEntry> findDeadPage(int maxRows) {
+        if (maxRows < 1) {
+            return Flux.error(new IllegalArgumentException("maxRows must be at least 1, got " + maxRows));
+        }
+        return databaseClient.sql(DEAD_PAGE_SQL)
+                .bind("maxRows", maxRows)
+                .map((row, metadata) -> RoleSyncOutboxPersistenceMapper.fromRow(row))
+                .all();
+    }
+
+    @Override
+    public Mono<Long> supersedeDead(Collection<UUID> ids, String reason) {
+        if (ids == null || ids.isEmpty()) {
+            return Mono.just(0L);
+        }
+        if (reason == null || reason.isBlank()) {
+            return Mono.error(new IllegalArgumentException("A closing reason is required to supersede entries"));
+        }
+        return databaseClient.sql(SUPERSEDE_DEAD_SQL)
+                .bind("now", LocalDateTime.now())
+                .bind("reason", reason.trim())
+                .bind("ids", ids.toArray(UUID[]::new))
+                .fetch()
+                .rowsUpdated();
     }
 
     private record DeadExtremes(LocalDateTime oldest, LocalDateTime newest, String oldestError) {

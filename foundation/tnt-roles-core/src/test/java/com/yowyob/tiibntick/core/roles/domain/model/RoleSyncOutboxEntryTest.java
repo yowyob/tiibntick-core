@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class RoleSyncOutboxEntryTest {
 
@@ -183,5 +184,40 @@ class RoleSyncOutboxEntryTest {
 
         assertThat(original.status()).isEqualTo(RoleSyncStatus.PENDING);
         assertThat(original.attemptCount()).isZero();
+    }
+
+    @Test
+    void asSuperseded_closesADeadEntry_keepingItsOriginalFailure() {
+        RoleSyncOutboxEntry dead = newPendingEntry().asProcessing().asDead("401 from the Kernel");
+
+        RoleSyncOutboxEntry closed = dead.asSuperseded("Re-provisioned under the correct tenant");
+
+        assertThat(closed.status()).isEqualTo(RoleSyncStatus.SUPERSEDED);
+        assertThat(closed.id()).isEqualTo(dead.id());
+        assertThat(closed.payload()).isEqualTo(dead.payload());
+        assertThat(closed.attemptCount()).isEqualTo(dead.attemptCount());
+        assertThat(closed.lastError())
+                .startsWith("Re-provisioned under the correct tenant")
+                .contains("401 from the Kernel");
+        assertThat(closed.processedAt()).isNotNull();
+    }
+
+    /** Closing a live entry would silence an operation still in flight. */
+    @Test
+    void asSuperseded_refusesAnEntryThatIsNotDead() {
+        RoleSyncOutboxEntry live = newPendingEntry().asProcessing();
+
+        assertThatThrownBy(() -> live.asSuperseded("whatever"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Only a DEAD entry can be superseded");
+    }
+
+    @Test
+    void asSuperseded_requiresAReason() {
+        RoleSyncOutboxEntry dead = newPendingEntry().asProcessing().asDead("retries exhausted");
+
+        assertThatThrownBy(() -> dead.asSuperseded("  "))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("closing reason is required");
     }
 }
