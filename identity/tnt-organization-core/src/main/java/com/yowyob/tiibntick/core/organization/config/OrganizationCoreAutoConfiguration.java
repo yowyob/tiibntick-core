@@ -83,10 +83,10 @@ public class OrganizationCoreAutoConfiguration {
 
     /**
      * Base URL of the RT-comops-organization-core REST API.
-     * Configured via {@code tiibntick.kernel.organization.base-url} property.
-     * Defaults to localhost for development.
+     * Follows {@code tnt.kernel.base-url} ({@code TNT_KERNEL_BASE_URL}), the single Kernel
+     * address of the Core; {@code tiibntick.kernel.organization.base-url} stays an explicit override.
      */
-    @Value("${tiibntick.kernel.organization.base-url:https://kernel-core.yowyob.com/kernel-api/}")
+    @Value("${tiibntick.kernel.organization.base-url:${tnt.kernel.base-url:https://kernel-core.yowyob.com/kernel-api}}")
     private String kernelOrganizationBaseUrl;
 
     /**

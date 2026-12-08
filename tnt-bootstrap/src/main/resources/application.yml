@@ -81,11 +81,14 @@ spring:
   # Only jwk-set-uri is set (no issuer-uri) so Spring Security validates signature
   # + expiry but NOT the iss claim — required because the Kernel issues iss:"kernel-core"
   # (not a URL), which Spring Security can't auto-discover via OIDC.
+  # The signing keys are read from the same Kernel as the one the Core calls
+  # (tnt.kernel.base-url / TNT_KERNEL_BASE_URL): tokens obtained through the Core's login
+  # routes are signed by that Kernel. JWT_JWK_SET_URI stays an explicit override.
   security:
     oauth2:
       resourceserver:
         jwt:
-          jwk-set-uri: ${JWT_JWK_SET_URI:https://kernel-core.yowyob.com/kernel-api/.well-known/jwks.json}
+          jwk-set-uri: ${JWT_JWK_SET_URI:${tnt.kernel.base-url}/.well-known/jwks.json}
 
   # ── Jackson ────────────────────────────────────────────────────────────────
   jackson:
@@ -289,6 +292,11 @@ resilience4j:
 # ══════════════════════════════════════════════════════════════════════════════
 
 tnt:
+  # ── Kernel address — the single place where it is declared, for every profile ──
+  # The Core's calls and the verification of login tokens (spring.security above) both use it.
+  kernel:
+    base-url: ${TNT_KERNEL_BASE_URL:https://kernel-core.yowyob.com/kernel-api}
+
   # ── Auth Core (tnt-auth-core L1) ───────────────────────────────────────────
   # Thin security bridge: Kernel JWT → TntSecurityContext.
   # All cryptographic operations remain in RT-comops-kernel-core / YowAuth0.
@@ -832,7 +840,7 @@ tnt:
 
   # ── Kernel Bridge ──────────────────────────────────────────────────────────
   kernel:
-    base-url: ${TNT_KERNEL_BASE_URL:https://kernel-core.yowyob.com/kernel-api}
+    # base-url is declared once, in the common document above.
     api-key: ${TNT_KERNEL_API_KEY:}
     client-id: ${TNT_KERNEL_CLIENT_ID:}
     # Compte de service aupres du noyau. Sans lui, declarer les roles de la solution repond 403 :

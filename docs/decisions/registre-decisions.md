@@ -70,6 +70,16 @@ Citations exactes des messages de l'utilisateur qui fixent une règle ou une dé
 | 2026-12-07 | « Le veux que tu ouvres ici dans le code du ou des fichiers de configuration le swagger pour la production afin que tiibntick-core.yowyob.com/swagger-ui/index.html soit fonctionnel en ligne. » (annule la fermeture de Swagger en production du 2026-11-27, audit n°7 · #10) |
 | 2026-12-07 | « Direstement dans le fichier application.yml sans passer par le .env » |
 | 2026-12-07 | « Fais le directement sur la main » |
+| 2026-12-08 | « En te connectant avec mon compte [adresse retirée, dépôt miroir public], fais ceci : la BD a été vidé donc je veux que tu recrés les client id et api key des environnements dev et production pour les plateformes de TiiBnTick suivantes: Agency, Market, Link, App Mobile, Go & Freelancer, POINT, ainssi la plateforme d'administration TiiBnTick ADMINNISTRATOR » |
+| 2026-12-08 | « Déjà connectes toi en passant par les endpoints de connexion exposé par le core tiibntick norh » |
+| 2026-12-08 | « Éssaie à nouveau de te connecté sur le kernel-core voir » |
+| 2026-12-08 | « Utilises alors les credentials de prod-platform-backend voir !! » |
+| 2026-12-08 | « Éssaie un peu ceci: [identifiants Kernel retirés, dépôt miroir public] » |
+| 2026-12-08 | « Et ceci: [identifiants Kernel retirés, dépôt miroir public] » |
+| 2026-12-08 | « Utilises un peu ceci: [identifiants Kernel retirés, dépôt miroir public] » |
+| 2026-12-08 | « Utilise plut tôt cette adressepour accéder au kernel-core: kernel-core-dev.yowyob.com/ » |
+| 2026-12-08 | « Oui rattache ces deux modules à TNT_KERNEL_BASE_URL même la vérification des jetons on aligne et tout est modifier directement sur la main. » |
+| 2026-12-08 | « Retire dans cette ligne  jwk-set-uri: ${JWT_JWK_SET_URI:${tnt.kernel.base-url:https://kernel-core.yowyob.com/kernel-api}/.well-known/jwks.json} si possible ceci: https://kernel-core.yowyob.com/kernel-api » |
 
 Les règles permanentes de travail (commits en anglais sans co-auteur, jamais de push, jamais de publication en ligne,
 ne jamais lire `tiibntick-platforms`, changesets Liquibase jamais modifiés, tests d'intégration exécutés avant de dire

@@ -37,10 +37,10 @@ public class TntTpCoreAutoConfiguration {
 
     /**
      * Base URL of the RT-comops-tp-core REST API.
-     * Configured via {@code tiibntick.kernel.tp.base-url}.
-     * Defaults to localhost for local development.
+     * Follows {@code tnt.kernel.base-url} ({@code TNT_KERNEL_BASE_URL}), the single Kernel
+     * address of the Core; {@code tiibntick.kernel.tp.base-url} stays an explicit override.
      */
-    @Value("${tiibntick.kernel.tp.base-url:http://localhost:8080}")
+    @Value("${tiibntick.kernel.tp.base-url:${tnt.kernel.base-url:https://kernel-core.yowyob.com/kernel-api}}")
     private String kernelTpBaseUrl;
 
     /**
