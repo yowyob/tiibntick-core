@@ -174,6 +174,35 @@ public class YowyobKernelBridge {
                 });
     }
 
+    /**
+     * Re-measures, in one request, the two reachability flags that are otherwise
+     * only taken once at startup ({@link #checkYowAuthStatus()} and
+     * {@link #checkKernelEventBus()} probe the same public URL).
+     *
+     * <p>The health indicator calls this on every evaluation. Without it, a probe that
+     * timed out once during startup left {@code eventBusReachable=false} for the whole
+     * life of the process: {@link #ping()} only restores {@code connected}, so the
+     * Kernel health stayed {@code DEGRADED} although the Kernel answered normally.
+     *
+     * @return {@code true} if the key endpoint answered, which is also written to both flags
+     */
+    public Mono<Boolean> refreshKeyEndpointReachability() {
+        return webClient.get()
+                .uri("/.well-known/jwks.json")
+                .retrieve()
+                .bodyToMono(String.class)
+                .timeout(java.time.Duration.ofSeconds(5))
+                .thenReturn(true)
+                .onErrorResume(ex -> {
+                    log.warn("Kernel key endpoint unreachable: {}", ex.getMessage());
+                    return Mono.just(false);
+                })
+                .doOnNext(reachable -> connectionStatus.set(connectionStatus.get().toBuilder()
+                        .yowAuthReachable(reachable)
+                        .eventBusReachable(reachable)
+                        .build()));
+    }
+
     public KernelConnectionStatus getConnectionStatus() {
         return connectionStatus.get();
     }

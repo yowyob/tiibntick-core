@@ -24,7 +24,12 @@ public class TntKernelHealthIndicator implements ReactiveHealthIndicator {
 
     @Override
     public Mono<Health> health() {
+        // The two reachability flags are re-measured on every evaluation: they used to be
+        // taken only once at startup, so one slow probe at boot kept the status DEGRADED forever.
         return kernelBridge.ping()
+                .flatMap(connected -> connected
+                        ? kernelBridge.refreshKeyEndpointReachability().thenReturn(true)
+                        : Mono.just(false))
                 .map(connected -> {
                     KernelConnectionStatus status = kernelBridge.getConnectionStatus();
                     if (connected) {
