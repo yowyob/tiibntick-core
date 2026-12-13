@@ -46,6 +46,7 @@ class PlatformAdminServiceTest {
     PlatformAdminCache cache;
     IPermissionChangeNotifier notifier;
     List<String> alerts;
+    List<IPlatformAdminAlertPort.Context> contexts;
     AtomicReference<Instant> now;
     PlatformAdminService service;
 
@@ -55,6 +56,7 @@ class PlatformAdminServiceTest {
         cache = new PlatformAdminCache(60);
         notifier = mock(IPermissionChangeNotifier.class);
         alerts = new ArrayList<>();
+        contexts = new ArrayList<>();
         now = new AtomicReference<>(Instant.parse("2026-11-27T10:00:00Z"));
         service = service(SYSTEM);
     }
@@ -68,6 +70,14 @@ class PlatformAdminServiceTest {
             }
             @Override public Mono<Void> revoked(PlatformRoleGrant g, UUID owner) {
                 return Mono.fromRunnable(() -> alerts.add("REVOKED " + g.userId() + " owner=" + owner));
+            }
+            @Override public Mono<Void> granted(PlatformRoleGrant g, UUID owner, Context c) {
+                contexts.add(c);
+                return granted(g, owner);
+            }
+            @Override public Mono<Void> revoked(PlatformRoleGrant g, UUID owner, Context c) {
+                contexts.add(c);
+                return revoked(g, owner);
             }
         };
         IPlatformAdminAlertPort broken = new IPlatformAdminAlertPort() {
@@ -333,6 +343,47 @@ class PlatformAdminServiceTest {
             after.revokeForeignTenant(newOwnerToken, preview.confirmationToken(), "system tenant changed").block();
             assertThat(after.list(false).collectList().block()).extracting(PlatformRoleGrant::userId)
                     .containsExactly(newOwner);
+        }
+    }
+
+    @Nested
+    @DisplayName("What the alert may know about the recipients (2026-12-13)")
+    class AlertContext {
+
+        @Test
+        void theAddressTypedForTheBeneficiaryAndTheCallerReachTheAlertButAreNeverStored() {
+            PlatformRoleGrant g = service.grant(ownerToken(), ALICE, "  alice@example.com ").block();
+
+            assertThat(contexts).contains(new IPlatformAdminAlertPort.Context(OWNER, "alice@example.com"));
+            assertThat(g.toString()).doesNotContain("alice@example.com");
+            assertThat(repo.rows.toString()).doesNotContain("alice@example.com");
+        }
+
+        @Test
+        void withoutAnAddressTheAlertIsStillSentWithTheCaller() {
+            service.grant(ownerToken(), ALICE).block();
+            service.grant(ownerToken(), BOB, "   ").block();
+
+            assertThat(contexts).contains(new IPlatformAdminAlertPort.Context(OWNER, null));
+            assertThat(contexts).noneMatch(c -> c.beneficiaryEmail() != null);
+        }
+
+        @Test
+        void anObviousTypoIsRefusedBeforeAnythingIsRecorded() {
+            StepVerifier.create(service.grant(ownerToken(), ALICE, "not-an-address"))
+                    .expectErrorSatisfies(e -> assertThat(status(e)).isEqualTo(400))
+                    .verify();
+            assertThat(repo.rows).isEmpty();
+            assertThat(alerts).isEmpty();
+        }
+
+        @Test
+        void aRevocationAlertCarriesTheCaller() {
+            PlatformRoleGrant g = service.grant(ownerToken(), ALICE).block();
+            contexts.clear();
+            service.revoke(ownerToken(), g.id(), "left the team").block();
+
+            assertThat(contexts).containsExactly(IPlatformAdminAlertPort.Context.of(OWNER));
         }
     }
 }

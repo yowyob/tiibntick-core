@@ -17,8 +17,22 @@ public record KernelUserAccount(
         String firstName,
         String lastName,
         String email,
+        String recoveryEmail,
         String phoneNumber,
         UUID avatarId) {
+    /**
+     * The address where this person actually reads their mail: the recovery address when there is one, else the
+     * account address. On the platform's accounts the account address is often a login alias (for example
+     * {@code user@yowyob.com}) while the mailbox in use is the recovery address; the maintainer's own account
+     * works that way (checked on kernel-core-dev, 2026-12-12). {@code null} when the Kernel gave neither.
+     */
+    public String mailbox() {
+        if (recoveryEmail != null && !recoveryEmail.isBlank()) {
+            return recoveryEmail.trim();
+        }
+        return email != null && !email.isBlank() ? email.trim() : null;
+    }
+
 
     /** "First Last", falling back to the username; {@code null} when the Kernel gave nothing. */
     public String displayName() {

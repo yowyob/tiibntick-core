@@ -1,6 +1,7 @@
 package com.yowyob.tiibntick.bootstrap.bridge;
 
 import com.yowyob.tiibntick.common.tenant.SystemTenant;
+import com.yowyob.tiibntick.core.actor.application.port.in.IResolveActorIdentityUseCase;
 import com.yowyob.tiibntick.core.notify.application.port.in.IInAppInboxUseCase;
 import com.yowyob.tiibntick.core.notify.application.port.in.ISendNotificationUseCase;
 import com.yowyob.tiibntick.core.notify.domain.enums.NotificationChannel;
@@ -27,15 +28,27 @@ import java.util.UUID;
  *   <li>Decision D-172: an <b>e-mail</b> to the beneficiary and to the system-tenant owner.</li>
  *   <li>Maintainer directive of 2026-11-27 (decision log, section 1): the owner also gets an automatic <b>in-app message</b> (Kernel
  *       inbox, D-157), and both are written in the owner's <b>own language</b>.</li>
+ *   <li>Maintainer directive of 2026-12-13: the beneficiary gets the in-app message too, and an e-mail is only sent to an
+ *       address the Core really has (see below).</li>
  * </ul>
+ *
+ * <p><b>Why an address is needed.</b> The Kernel refuses an e-mail addressed by account id alone ("Email delivery
+ * requires a recipientAddress", proved on kernel-core-dev on 2026-12-12: contract check K20 is negative), and it offers
+ * no way to read another person's address (no by-id actor read, contacts refused to the application key, the account
+ * only through {@code /api/users/me}). The Core keeps none. So an e-mail is sent only to:
+ * <ul>
+ *   <li>the <b>beneficiary</b>, at the address the granting administrator typed in the request (never stored);</li>
+ *   <li>the <b>owner</b>, when the owner is the one making the request: the address is read from the owner's own
+ *       account with the caller's bearer (recovery address first, because that is the mailbox in use).</li>
+ * </ul>
+ * A person with no address gets the in-app message only, and the missing address is logged: an alert is never lost
+ * silently. The in-app message needs no address (Kernel inbox, by account id).
  *
  * <p>Language: never chosen here. Both channels resolve each recipient's per-account preference
  * ({@code i18n.user_language_preference}, the same rule as every notification); the platform default applies only
  * when the account has none. The beneficiary and the owner may therefore read the same event in two languages.
  *
- * <p>Addressed by Kernel user id only: the Core holds no e-mail address. That the Kernel resolves the address of a
- * {@code recipientUserId} on the EMAIL channel is contract check K20 (not proven live). Best-effort: a failure is
- * logged and never undoes the grant.
+ * <p>Best-effort: a failure is logged and never undoes the grant.
  *
  * @author MANFOUO Braun
  */
@@ -50,61 +63,119 @@ public class PlatformAdminAlerts implements IPlatformAdminAlertPort {
 
     private final ObjectProvider<ISendNotificationUseCase> notifications;
     private final ObjectProvider<IInAppInboxUseCase> inbox;
+    private final ObjectProvider<IResolveActorIdentityUseCase> identity;
 
     public PlatformAdminAlerts(ObjectProvider<ISendNotificationUseCase> notifications,
-                               ObjectProvider<IInAppInboxUseCase> inbox) {
+                               ObjectProvider<IInAppInboxUseCase> inbox,
+                               ObjectProvider<IResolveActorIdentityUseCase> identity) {
         this.notifications = notifications;
         this.inbox = inbox;
+        this.identity = identity;
     }
 
     @Override
     public Mono<Void> granted(PlatformRoleGrant grant, UUID systemOwnerUserId) {
-        return alert(GRANTED, grant, systemOwnerUserId);
+        return alert(GRANTED, grant, systemOwnerUserId, Context.none());
     }
 
     @Override
     public Mono<Void> revoked(PlatformRoleGrant grant, UUID systemOwnerUserId) {
-        return alert(REVOKED, grant, systemOwnerUserId);
+        return alert(REVOKED, grant, systemOwnerUserId, Context.none());
     }
 
-    private Mono<Void> alert(String templateKey, PlatformRoleGrant g, UUID owner) {
-        return emails(templateKey, g, owner).then(ownerInbox(templateKey, g, owner));
+    @Override
+    public Mono<Void> granted(PlatformRoleGrant grant, UUID systemOwnerUserId, Context context) {
+        return alert(GRANTED, grant, systemOwnerUserId, context);
     }
 
-    private Mono<Void> emails(String templateKey, PlatformRoleGrant g, UUID owner) {
-        ISendNotificationUseCase sender = notifications.getIfAvailable();
-        if (sender == null) {
-            return Mono.empty();
+    @Override
+    public Mono<Void> revoked(PlatformRoleGrant grant, UUID systemOwnerUserId, Context context) {
+        return alert(REVOKED, grant, systemOwnerUserId, context);
+    }
+
+    private Mono<Void> alert(String templateKey, PlatformRoleGrant g, UUID owner, Context context) {
+        Context ctx = context == null ? Context.none() : context;
+        return addresses(g, owner, ctx)
+                .flatMap(addresses -> emails(templateKey, g, owner, addresses))
+                .then(inboxMessages(templateKey, g, owner));
+    }
+
+    /**
+     * The addresses the Core really has, by account id. Never fails: an address that cannot be read is simply absent.
+     * The address typed for the beneficiary wins over anything read from an account.
+     */
+    private Mono<Map<UUID, String>> addresses(PlatformRoleGrant g, UUID owner, Context ctx) {
+        Map<UUID, String> known = new LinkedHashMap<>();
+        if (ctx.beneficiaryEmail() != null && !ctx.beneficiaryEmail().isBlank()) {
+            known.put(g.userId(), ctx.beneficiaryEmail().trim());
         }
+        IResolveActorIdentityUseCase resolver = identity.getIfAvailable();
+        boolean ownerMakesTheRequest = owner != null && owner.equals(ctx.callerUserId());
+        if (!ownerMakesTheRequest || known.containsKey(owner) || resolver == null) {
+            return Mono.just(known);
+        }
+        // the caller's bearer is in the Reactor context of the request: it reads the caller's own account
+        return resolver.resolveCurrentMailbox()
+                .doOnNext(mail -> known.put(owner, mail))
+                .onErrorResume(e -> {
+                    log.warn("TNT_ADMIN alert: the owner's own address could not be read ({}), in-app message only",
+                            e.getMessage());
+                    return Mono.empty();
+                })
+                .then(Mono.fromSupplier(() -> known));
+    }
+
+    private Mono<Void> emails(String templateKey, PlatformRoleGrant g, UUID owner, Map<UUID, String> addresses) {
         Set<UUID> recipients = new LinkedHashSet<>();
         recipients.add(g.userId());
         if (owner != null) {
             recipients.add(owner);
         }
+        ISendNotificationUseCase sender = notifications.getIfAvailable();
+        if (sender == null) {
+            return Mono.empty();
+        }
         // no language hint: notify resolves each recipient's account language (default only when none is stored)
         NotificationModel model = NotificationModel.of(templateKey, null, params(g));
         String tenant = SystemTenant.id().toString();
         return Flux.fromIterable(recipients)
-                .concatMap(r -> sender.send(tenant, null, r.toString(), null, model, NotificationChannel.EMAIL)
-                        .doOnError(e -> log.warn("TNT_ADMIN e-mail {} to {} not sent: {}", templateKey, r, e.getMessage()))
-                        .onErrorResume(e -> Mono.empty()))
+                .concatMap(r -> {
+                    String address = addresses.get(r);
+                    if (address == null) {
+                        log.warn("TNT_ADMIN alert {} for account {}: no e-mail address known, in-app message only "
+                                + "(the Kernel cannot send an e-mail from an account id)", templateKey, r);
+                        return Mono.<Void>empty();
+                    }
+                    return sender.send(tenant, null, r.toString(), address, model, NotificationChannel.EMAIL)
+                            .doOnError(e -> log.warn("TNT_ADMIN e-mail {} to {} not sent: {}", templateKey, r, e.getMessage()))
+                            .onErrorResume(e -> Mono.empty())
+                            .then();
+                })
                 .then();
     }
 
-    private Mono<Void> ownerInbox(String templateKey, PlatformRoleGrant g, UUID owner) {
+    /** The in-app message goes to the owner and to the beneficiary; it needs no address (Kernel inbox, by account id). */
+    private Mono<Void> inboxMessages(String templateKey, PlatformRoleGrant g, UUID owner) {
         IInAppInboxUseCase messages = inbox.getIfAvailable();
-        if (messages == null || owner == null) {
-            if (owner == null) {
-                log.warn("TNT_ADMIN alert {} for {}: no protected system owner recorded yet, no in-app message",
-                        templateKey, g.userId());
-            }
+        if (owner == null) {
+            log.warn("TNT_ADMIN alert {} for {}: no protected system owner recorded yet, no in-app message for the owner",
+                    templateKey, g.userId());
+        }
+        if (messages == null) {
             return Mono.empty();
         }
+        Set<UUID> recipients = new LinkedHashSet<>();
+        if (owner != null) {
+            recipients.add(owner);
+        }
+        recipients.add(g.userId());
         Map<String, String> metadata = Map.of("grantId", g.id().toString(), "event", templateKey);
-        return messages.sendLocalized(owner, INBOX_APPLICATION, templateKey, params(g), null, metadata)
-                .doOnError(e -> log.warn("TNT_ADMIN in-app message {} to owner {} not sent: {}",
-                        templateKey, owner, e.getMessage()))
-                .onErrorResume(e -> Mono.empty())
+        return Flux.fromIterable(recipients)
+                .concatMap(r -> messages.sendLocalized(r, INBOX_APPLICATION, templateKey, params(g), null, metadata)
+                        .doOnError(e -> log.warn("TNT_ADMIN in-app message {} to {} not sent: {}",
+                                templateKey, r, e.getMessage()))
+                        .onErrorResume(e -> Mono.empty())
+                        .then())
                 .then();
     }
 

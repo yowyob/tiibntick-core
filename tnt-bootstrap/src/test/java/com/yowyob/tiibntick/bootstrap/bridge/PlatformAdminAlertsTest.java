@@ -1,9 +1,11 @@
 package com.yowyob.tiibntick.bootstrap.bridge;
 
+import com.yowyob.tiibntick.core.actor.application.port.in.IResolveActorIdentityUseCase;
 import com.yowyob.tiibntick.core.notify.application.port.in.IInAppInboxUseCase;
 import com.yowyob.tiibntick.core.notify.application.port.in.ISendNotificationUseCase;
 import com.yowyob.tiibntick.core.notify.domain.enums.NotificationChannel;
 import com.yowyob.tiibntick.core.notify.domain.vo.NotificationModel;
+import com.yowyob.tiibntick.core.roles.application.port.out.IPlatformAdminAlertPort.Context;
 import com.yowyob.tiibntick.core.roles.domain.model.PlatformGrantKind;
 import com.yowyob.tiibntick.core.roles.domain.model.PlatformRoleGrant;
 import org.junit.jupiter.api.Test;
@@ -27,13 +29,18 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Decision D-172 and the maintainer directive of 2026-11-27: e-mail to beneficiary and owner, in-app message to the owner, never blocking. */
+/**
+ * Decision D-172 and the maintainer directives of 2026-11-27 and 2026-12-13. The Kernel refuses an e-mail with no
+ * address (proved 2026-12-12), so an e-mail is only sent to an address the Core really has; the in-app message goes to
+ * the owner and to the beneficiary; nothing ever blocks the grant.
+ */
 class PlatformAdminAlertsTest {
 
     final UUID owner = UUID.randomUUID();
     final UUID alice = UUID.randomUUID();
     final ISendNotificationUseCase mail = mock(ISendNotificationUseCase.class);
     final IInAppInboxUseCase inbox = mock(IInAppInboxUseCase.class);
+    final IResolveActorIdentityUseCase identity = mock(IResolveActorIdentityUseCase.class);
 
     @SuppressWarnings("unchecked")
     static <T> ObjectProvider<T> provider(T bean) {
@@ -43,7 +50,9 @@ class PlatformAdminAlertsTest {
     }
 
     PlatformAdminAlerts alerts() {
-        return new PlatformAdminAlerts(provider(mail), provider(inbox));
+        when(mail.send(any(), any(), any(), any(), any(), any())).thenReturn(Mono.empty());
+        when(inbox.sendLocalized(any(), any(), any(), anyMap(), any(), anyMap())).thenReturn(Mono.empty());
+        return new PlatformAdminAlerts(provider(mail), provider(inbox), provider(identity));
     }
 
     PlatformRoleGrant grant() {
@@ -52,33 +61,80 @@ class PlatformAdminAlertsTest {
     }
 
     @Test
-    void grantMailsBothAndWritesTheOwnersInboxWithoutForcingALanguage() {
-        when(mail.send(any(), any(), any(), any(), any(), any())).thenReturn(Mono.empty());
-        when(inbox.sendLocalized(any(), any(), any(), anyMap(), any(), anyMap())).thenReturn(Mono.empty());
+    void theBeneficiaryIsMailedAtTheTypedAddressAndTheOwnerAtItsOwnMailbox() {
+        when(identity.resolveCurrentMailbox()).thenReturn(Mono.just("owner@gmail.com"));
         PlatformRoleGrant g = grant();
 
-        StepVerifier.create(alerts().granted(g, owner)).verifyComplete();
+        StepVerifier.create(alerts().granted(g, owner, new Context(owner, "alice@example.com"))).verifyComplete();
 
         ArgumentCaptor<NotificationModel> model = ArgumentCaptor.forClass(NotificationModel.class);
-        verify(mail).send(any(), isNull(), eq(alice.toString()), isNull(), model.capture(), eq(NotificationChannel.EMAIL));
-        verify(mail).send(any(), isNull(), eq(owner.toString()), isNull(), any(), eq(NotificationChannel.EMAIL));
+        verify(mail).send(any(), isNull(), eq(alice.toString()), eq("alice@example.com"), model.capture(),
+                eq(NotificationChannel.EMAIL));
+        verify(mail).send(any(), isNull(), eq(owner.toString()), eq("owner@gmail.com"), any(), eq(NotificationChannel.EMAIL));
         assertThat(model.getValue().templateKey()).isEqualTo(PlatformAdminAlerts.GRANTED);
         assertThat(model.getValue().targetLanguage()).as("each account's own language is resolved by notify").isNull();
-        verify(inbox).sendLocalized(eq(owner), eq(PlatformAdminAlerts.INBOX_APPLICATION), eq(PlatformAdminAlerts.GRANTED),
-                eq(PlatformAdminAlerts.params(g)), isNull(), eq(Map.of("grantId", g.id().toString(),
-                        "event", PlatformAdminAlerts.GRANTED)));
-        verify(inbox, never()).sendLocalized(eq(alice), any(), any(), anyMap(), any(), anyMap());
     }
 
     @Test
-    void theOwnerAsBeneficiaryGetsOneMailAndOneMessage() {
-        when(mail.send(any(), any(), any(), any(), any(), any())).thenReturn(Mono.empty());
-        when(inbox.sendLocalized(any(), any(), any(), anyMap(), any(), anyMap())).thenReturn(Mono.empty());
+    void neverAnEmailWithoutAnAddress_theKernelRefusesIt() {
+        // the former behaviour: both e-mails sent by account id alone, all refused by the Kernel
+        StepVerifier.create(alerts().granted(grant(), owner)).verifyComplete();
+
+        verify(mail, never()).send(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void theInAppMessageGoesToTheOwnerAndToTheBeneficiaryWithoutAnyAddress() {
+        PlatformRoleGrant g = grant();
+
+        StepVerifier.create(alerts().granted(g, owner, Context.none())).verifyComplete();
+
+        Map<String, String> metadata = Map.of("grantId", g.id().toString(), "event", PlatformAdminAlerts.GRANTED);
+        verify(inbox).sendLocalized(eq(owner), eq(PlatformAdminAlerts.INBOX_APPLICATION), eq(PlatformAdminAlerts.GRANTED),
+                eq(PlatformAdminAlerts.params(g)), isNull(), eq(metadata));
+        verify(inbox).sendLocalized(eq(alice), eq(PlatformAdminAlerts.INBOX_APPLICATION), eq(PlatformAdminAlerts.GRANTED),
+                eq(PlatformAdminAlerts.params(g)), isNull(), eq(metadata));
+    }
+
+    @Test
+    void theOwnersMailboxIsOnlyReadWhenTheOwnerMakesTheRequest() {
+        StepVerifier.create(alerts().granted(grant(), owner, new Context(UUID.randomUUID(), null))).verifyComplete();
+
+        verify(identity, never()).resolveCurrentMailbox();
+        verify(mail, never()).send(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void theOwnerGrantingItselfGetsOneMailAndOneMessage() {
+        when(identity.resolveCurrentMailbox()).thenReturn(Mono.just("owner@gmail.com"));
         PlatformRoleGrant own = PlatformRoleGrant.newGrant(owner, PlatformGrantKind.SYSTEM_OWNER, owner, UUID.randomUUID(),
                 UUID.randomUUID(), Instant.now());
-        StepVerifier.create(alerts().granted(own, owner)).verifyComplete();
-        verify(mail, times(1)).send(any(), any(), any(), any(), any(), any());
+
+        StepVerifier.create(alerts().granted(own, owner, Context.of(owner))).verifyComplete();
+
+        verify(mail, times(1)).send(any(), any(), eq(owner.toString()), eq("owner@gmail.com"), any(), any());
         verify(inbox, times(1)).sendLocalized(any(), any(), any(), anyMap(), any(), anyMap());
+    }
+
+    @Test
+    void anAddressTypedForTheOwnerWinsOverTheOneReadFromTheAccount() {
+        PlatformRoleGrant own = PlatformRoleGrant.newGrant(owner, PlatformGrantKind.ASSIGNED, owner, UUID.randomUUID(),
+                UUID.randomUUID(), Instant.now());
+
+        StepVerifier.create(alerts().granted(own, owner, new Context(owner, "typed@example.com"))).verifyComplete();
+
+        verify(identity, never()).resolveCurrentMailbox();
+        verify(mail, times(1)).send(any(), any(), eq(owner.toString()), eq("typed@example.com"), any(), any());
+    }
+
+    @Test
+    void anUnreadableOwnerMailboxLeavesTheInAppMessage() {
+        when(identity.resolveCurrentMailbox()).thenReturn(Mono.error(new IllegalStateException("kernel 503")));
+
+        StepVerifier.create(alerts().granted(grant(), owner, Context.of(owner))).verifyComplete();
+
+        verify(mail, never()).send(any(), any(), any(), any(), any(), any());
+        verify(inbox).sendLocalized(eq(owner), any(), eq(PlatformAdminAlerts.GRANTED), anyMap(), isNull(), anyMap());
     }
 
     @Test
@@ -86,15 +142,22 @@ class PlatformAdminAlertsTest {
         when(mail.send(any(), any(), any(), any(), any(), any())).thenReturn(Mono.error(new IllegalStateException("kernel")));
         when(inbox.sendLocalized(any(), any(), any(), anyMap(), any(), anyMap()))
                 .thenReturn(Mono.error(new IllegalStateException("kernel")));
-        StepVerifier.create(alerts().revoked(grant(), owner)).verifyComplete();
+        when(identity.resolveCurrentMailbox()).thenReturn(Mono.empty());
+        PlatformAdminAlerts failing = new PlatformAdminAlerts(provider(mail), provider(inbox), provider(identity));
+
+        StepVerifier.create(failing.revoked(grant(), owner, new Context(owner, "alice@example.com"))).verifyComplete();
+
+        verify(mail).send(any(), any(), eq(alice.toString()), eq("alice@example.com"), any(), any());
         verify(inbox).sendLocalized(eq(owner), any(), eq(PlatformAdminAlerts.REVOKED), anyMap(), isNull(), anyMap());
+        verify(inbox).sendLocalized(eq(alice), any(), eq(PlatformAdminAlerts.REVOKED), anyMap(), isNull(), anyMap());
     }
 
     @Test
-    void withoutARecordedOwnerOnlyTheBeneficiaryIsMailed() {
-        when(mail.send(any(), any(), any(), any(), any(), any())).thenReturn(Mono.empty());
-        StepVerifier.create(alerts().granted(grant(), null)).verifyComplete();
-        verify(mail, times(1)).send(any(), any(), eq(alice.toString()), any(), any(), any());
-        verify(inbox, never()).sendLocalized(any(), any(), any(), anyMap(), any(), anyMap());
+    void withoutARecordedOwnerOnlyTheBeneficiaryIsAlerted() {
+        StepVerifier.create(alerts().granted(grant(), null, new Context(null, "alice@example.com"))).verifyComplete();
+
+        verify(mail, times(1)).send(any(), any(), eq(alice.toString()), eq("alice@example.com"), any(), any());
+        verify(inbox, times(1)).sendLocalized(eq(alice), any(), any(), anyMap(), any(), anyMap());
+        verify(inbox, never()).sendLocalized(eq(owner), any(), any(), anyMap(), any(), anyMap());
     }
 }

@@ -10,12 +10,17 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 
 import java.util.UUID;
@@ -265,10 +270,104 @@ public class PlatformAuthController {
         return proxy("/api/auth/users/" + userId + "/reset-password", null, authorization);
     }
 
+    // ── Account self-service, spaces and identity migration (complete the auth-controller mirror) ──
+
+    @PostMapping("/change-password")
+    @Operation(summary = "Change the password of the current user (requires the user's own Bearer token)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> changePassword(
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return proxy("/api/auth/change-password", body, authorization);
+    }
+
+    @PostMapping("/identity-migration/challenge")
+    @Operation(summary = "Start the migration of the account's username (recovery e-mail + password)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> identityMigrationChallenge(
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return proxy("/api/auth/identity-migration/challenge", body, authorization);
+    }
+
+    @PostMapping("/identity-migration/confirm")
+    @Operation(summary = "Confirm the username migration with the code that was sent")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> identityMigrationConfirm(
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return proxy("/api/auth/identity-migration/confirm", body, authorization);
+    }
+
+    @GetMapping("/me/memberships")
+    @Operation(summary = "The spaces (tenants) the current user belongs to (requires the user's own Bearer token)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> myMemberships(
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return proxy(HttpMethod.GET, "/api/auth/me/memberships", null, authorization);
+    }
+
+    @GetMapping("/me/workspaces")
+    @Operation(summary = "The workspaces of the current user, optionally for one service code (requires the user's own Bearer token)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> myWorkspaces(
+            @RequestParam(name = "serviceCode", required = false) String serviceCode,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        if (serviceCode != null && !SERVICE_CODE.matcher(serviceCode).matches()) {
+            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "serviceCode is not valid"));
+        }
+        String path = serviceCode == null || serviceCode.isEmpty()
+                ? "/api/auth/me/workspaces" : "/api/auth/me/workspaces?serviceCode=" + serviceCode;
+        return proxy(HttpMethod.GET, path, null, authorization);
+    }
+
+    @PostMapping("/me/spaces")
+    @Operation(summary = "Create a space owned by the current user (requires the user's own Bearer token)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> createMySpace(
+            @RequestBody(required = false) JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return proxy("/api/auth/me/spaces", body, authorization);
+    }
+
+    @PostMapping("/me/spaces/{tenantId}/deletion-challenge")
+    @Operation(summary = "Ask for the confirmation code needed to delete an owned space (requires the user's own Bearer token)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> mySpaceDeletionChallenge(
+            @PathVariable UUID tenantId,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return proxy("/api/auth/me/spaces/" + tenantId + "/deletion-challenge", null, authorization);
+    }
+
+    @DeleteMapping("/me/spaces/{tenantId}")
+    @Operation(summary = "Delete a space owned by the current user, with the confirmation code (requires the user's own Bearer token)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> deleteMySpace(
+            @PathVariable UUID tenantId,
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return proxy(HttpMethod.DELETE, "/api/auth/me/spaces/" + tenantId, body, authorization);
+    }
+
+    @PostMapping("/mfa/disable/challenge")
+    @Operation(summary = "Ask for the confirmation code needed to disable MFA (requires the user's own Bearer token)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> mfaDisableChallenge(
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return proxy("/api/auth/mfa/disable/challenge", null, authorization);
+    }
+
+    @PostMapping("/users/{userId}/mfa-exemption")
+    @Operation(summary = "Grant or lift an MFA exemption for a user (administrator's own Bearer token)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> mfaExemption(
+            @PathVariable UUID userId,
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        return proxy("/api/auth/users/" + userId + "/mfa-exemption", body, authorization);
+    }
+
     // ── Shared proxy helper ─────────────────────────────────────────────────
 
+    /** A service code is a short identifier: nothing that could add or change a query parameter. */
+    private static final java.util.regex.Pattern SERVICE_CODE = java.util.regex.Pattern.compile("^[A-Za-z0-9_.-]{1,64}$");
+
     private Mono<ResponseEntity<ApiResponse<JsonNode>>> proxy(String kernelPath, JsonNode body, String authorization) {
-        return useCase.callAuth(HttpMethod.POST, kernelPath, body, authorization)
+        return proxy(HttpMethod.POST, kernelPath, body, authorization);
+    }
+
+    private Mono<ResponseEntity<ApiResponse<JsonNode>>> proxy(HttpMethod method, String kernelPath, JsonNode body, String authorization) {
+        return useCase.callAuth(method, kernelPath, body, authorization)
                 .map(result -> ResponseEntity.status(result.httpStatus()).body(result.envelope().toApiResponse()));
     }
 }

@@ -1,6 +1,6 @@
 # Kernel API — Schemas Reference
 
-Auto-generated from `openapi.json`. 1548 component schemas. Referenced by name from `endpoints.md` (request/response bodies).
+Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name from `endpoints.md` (request/response bodies).
 
 **Do not edit by hand** — see regeneration instructions in `endpoints.md`.
 
@@ -28,6 +28,13 @@ Auto-generated from `openapi.json`. 1548 component schemas. Referenced by name f
 | Field | Type | Required |
 |---|---|---|
 | `token` | `string` | no |
+
+## AcceptRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `vehicleResourceId` | `string(uuid)` | no |
+| `fleet` | `boolean` | no |
 
 ## AccountConnectorTypeResponse
 
@@ -233,6 +240,15 @@ Auto-generated from `openapi.json`. 1548 component schemas. Referenced by name f
 | `returnUrl` | `string` | no |
 | `expiresAt` | `string(date-time)` | no |
 
+## ActivityDto
+
+| Field | Type | Required |
+|---|---|---|
+| `deliveryTypes` | `string[]` | no |
+| `zoneIds` | `string(uuid)[]` | no |
+| `organizationId` | `string(uuid)` | no |
+| `payoutPhone` | `string` | no |
+
 ## ActorResponse
 
 | Field | Type | Required |
@@ -266,7 +282,7 @@ Auto-generated from `openapi.json`. 1548 component schemas. Referenced by name f
 | Field | Type | Required |
 |---|---|---|
 | `checkId` | `string(uuid)` | yes |
-| `amount` | `number` | yes |
+| `amount` | `number` | no |
 
 ## AddConnectorFieldRequest
 
@@ -571,6 +587,20 @@ Auto-generated from `openapi.json`. 1548 component schemas. Referenced by name f
 | `organizationId` | `string(uuid)` | no |
 | `agencyId` | `string(uuid)` | no |
 | `domainId` | `string(uuid)` | no |
+
+## AgencyLine
+
+| Field | Type | Required |
+|---|---|---|
+| `agencyId` | `string(uuid)` | no |
+| `agencyName` | `string` | no |
+| `walletId` | `string(uuid)` | no |
+| `balance` | `number` | no |
+| `frozen` | `number` | no |
+| `in` | `number` | no |
+| `out` | `number` | no |
+| `withdrawn` | `number` | no |
+| `movements` | `integer(int64)` | no |
 
 ## AgencyOpenStatusResponse
 
@@ -961,6 +991,16 @@ Auto-generated from `openapi.json`. 1548 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseApprovalResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ApprovalResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseAssetPortfolioView
 
 | Field | Type | Required |
@@ -1027,6 +1067,16 @@ Auto-generated from `openapi.json`. 1548 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `AutoRenewalResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseBalanceConsistency
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `BalanceConsistency` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -1581,6 +1631,16 @@ Auto-generated from `openapi.json`. 1548 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseDeliveryResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `DeliveryResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseDeliveryView
 
 | Field | Type | Required |
@@ -1971,6 +2031,26 @@ Auto-generated from `openapi.json`. 1548 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseHoldChallenge
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `HoldChallenge` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseHoldResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `HoldResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseIdentifierView
 
 | Field | Type | Required |
@@ -2351,6 +2431,16 @@ Auto-generated from `openapi.json`. 1548 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseListApprovalResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ApprovalResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseListAssetProfileResponse
 
 | Field | Type | Required |
@@ -2687,6 +2777,26 @@ Auto-generated from `openapi.json`. 1548 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `ContractResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListCustodyResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `CustodyResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListDeliveryResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `DeliveryResponse[]` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -3641,12 +3751,12 @@ Auto-generated from `openapi.json`. 1548 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
-## ApiResponseListReconciliationResponse
+## ApiResponseListReconciliationMatchResponse
 
 | Field | Type | Required |
 |---|---|---|
 | `success` | `boolean` | no |
-| `data` | `ReconciliationResponse[]` | no |
+| `data` | `ReconciliationMatchResponse[]` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -4501,6 +4611,16 @@ Auto-generated from `openapi.json`. 1548 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseOfferResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `OfferResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseOfferingView
 
 | Field | Type | Required |
@@ -4721,6 +4841,16 @@ Auto-generated from `openapi.json`. 1548 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseOverview
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `Overview` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponsePaiementResponse
 
 | Field | Type | Required |
@@ -4857,6 +4987,16 @@ Auto-generated from `openapi.json`. 1548 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `PointOfInterestResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponsePolicy
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `Policy` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -5007,26 +5147,6 @@ Auto-generated from `openapi.json`. 1548 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `ReconciliationMatchResponse` | no |
-| `message` | `string` | no |
-| `errorCode` | `string` | no |
-| `timestamp` | `string(date-time)` | no |
-
-## ApiResponseReconciliationResponse
-
-| Field | Type | Required |
-|---|---|---|
-| `success` | `boolean` | no |
-| `data` | `ReconciliationResponse` | no |
-| `message` | `string` | no |
-| `errorCode` | `string` | no |
-| `timestamp` | `string(date-time)` | no |
-
-## ApiResponseReconciliationRunResult
-
-| Field | Type | Required |
-|---|---|---|
-| `success` | `boolean` | no |
-| `data` | `ReconciliationRunResult` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -5551,6 +5671,16 @@ Auto-generated from `openapi.json`. 1548 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseTrackingResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `TrackingResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseTrainingBudgetResponse
 
 | Field | Type | Required |
@@ -5691,6 +5821,16 @@ Auto-generated from `openapi.json`. 1548 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseWalletHoldsResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `WalletHoldsResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseWalletRechargeResponse
 
 | Field | Type | Required |
@@ -5795,6 +5935,16 @@ Auto-generated from `openapi.json`. 1548 component schemas. Referenced by name f
 | `requireSalesOrderApproval` | `boolean` | no |
 | `requireReturnApproval` | `boolean` | no |
 
+## ApplicationRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `identity` | `IdentityDto` | no |
+| `license` | `LicenseDto` | no |
+| `activity` | `ActivityDto` | no |
+| `consents` | `ConsentsRequest` | no |
+| `documents` | `DocumentDto[]` | no |
+
 ## ApplicationResponse
 
 | Field | Type | Required |
@@ -5831,6 +5981,23 @@ Auto-generated from `openapi.json`. 1548 component schemas. Referenced by name f
 ## ApprovalRequest
 
 Type: `object`
+
+## ApprovalResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `agencyId` | `string(uuid)` | no |
+| `walletId` | `string(uuid)` | no |
+| `amount` | `number` | no |
+| `maskedPhone` | `string` | no |
+| `status` | `string` | no |
+| `requestedBy` | `string(uuid)` | no |
+| `requestedAt` | `string(date-time)` | no |
+| `decidedBy` | `string(uuid)` | no |
+| `decidedAt` | `string(date-time)` | no |
+| `reason` | `string` | no |
+| `expiresAt` | `string(date-time)` | no |
 
 ## ApproveDocumentRequest
 
@@ -6125,6 +6292,24 @@ Type: `object`
 | `createdAt` | `string(date-time)` | no |
 | `updatedAt` | `string(date-time)` | no |
 
+## AvailabilityRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `availability` | `string` | no |
+
+## BalanceConsistency
+
+| Field | Type | Required |
+|---|---|---|
+| `bankAccountId` | `string(uuid)` | no |
+| `storedBalance` | `number` | no |
+| `computedBalance` | `number` | no |
+| `difference` | `number` | no |
+| `storedReconciledBalance` | `number` | no |
+| `computedReconciledBalance` | `number` | no |
+| `consistent` | `boolean` | no |
+
 ## BalanceDesComptesDto
 
 | Field | Type | Required |
@@ -6184,6 +6369,12 @@ Type: `object`
 | `iban` | `string` | no |
 | `currency` | `string` | no |
 | `status` | `string` | no |
+| `isSystem` | `boolean` | no |
+| `currentBalance` | `number` | no |
+| `reconciledBalance` | `number` | no |
+| `overdraftAllowed` | `boolean` | no |
+| `overdraftLimit` | `number` | no |
+| `label` | `string` | no |
 
 ## BankCategoryRequest
 
@@ -6199,6 +6390,7 @@ Type: `object`
 | `id` | `string(uuid)` | no |
 | `code` | `string` | no |
 | `label` | `string` | no |
+| `isActive` | `boolean` | no |
 
 ## BankReconciliationView
 
@@ -7027,6 +7219,12 @@ Type: `object`
 | `path` | `string` | no |
 | `status` | `string` | no |
 
+## CeilingRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `ceiling` | `number` | no |
+
 ## CertView
 
 | Field | Type | Required |
@@ -7091,6 +7289,12 @@ Type: `object`
 | `expiresInSeconds` | `integer(int64)` | no |
 | `codePreview` | `string` | no |
 
+## ChangeAccountStatusRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `status` | `string` | yes |
+
 ## ChangePasswordRequest
 
 | Field | Type | Required |
@@ -7148,6 +7352,7 @@ Type: `object`
 | `rejectedAt` | `string(date-time)` | no |
 | `rejectionReason` | `string` | no |
 | `items` | `CheckDepositItemResponse[]` | no |
+| `createdAt` | `string(date-time)` | no |
 
 ## CheckPaymentResponse
 
@@ -7676,6 +7881,13 @@ DTO représentant une réponse à un commentaire.
 | `produits` | `ReportItemDto[]` | no |
 | `charges` | `ReportItemDto[]` | no |
 
+## ConfigureOverdraftRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `overdraftAllowed` | `boolean` | no |
+| `overdraftLimit` | `number` | no |
+
 ## ConfirmEmailVerificationRequest
 
 | Field | Type | Required |
@@ -7715,6 +7927,14 @@ DTO représentant une réponse à un commentaire.
 | `fieldType` | `string` | no |
 | `required` | `boolean` | no |
 | `displayOrder` | `integer(int32)` | no |
+
+## ConsentsRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `acceptTerms` | `boolean` | no |
+| `acceptDataProcessing` | `boolean` | no |
+| `acceptGeolocation` | `boolean` | no |
 
 ## ConsumeRequest
 
@@ -7963,7 +8183,7 @@ DTO représentant une réponse à un commentaire.
 | `lastName` | `string` | yes |
 | `name` | `string` | no |
 | `phoneNumber` | `string` | no |
-| `email` | `string(email)` | no |
+| `email` | `string` | no |
 | `description` | `string` | no |
 | `type` | `string` | no |
 | `gender` | `string` | no |
@@ -8202,6 +8422,7 @@ DTO représentant une réponse à un commentaire.
 | `bankAccountId` | `string(uuid)` | yes |
 | `reference` | `string` | yes |
 | `depositDate` | `string(date)` | yes |
+| `checkIds` | `string(uuid)[]` | no |
 
 ## CreateClientApplicationRequest
 
@@ -9199,6 +9420,17 @@ DTO représentant une réponse à un commentaire.
 | `active` | `boolean` | no |
 | `createdAt` | `string(date-time)` | no |
 
+## CustodyResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `parcelId` | `string(uuid)` | no |
+| `fromParty` | `string` | no |
+| `toParty` | `string` | no |
+| `photoFileId` | `string(uuid)` | no |
+| `proofKind` | `string` | no |
+
 ## CustomerStats
 
 | Field | Type | Required |
@@ -9311,6 +9543,22 @@ Type: `object`
 | `confirmation` | `string` | yes |
 | `reason` | `string` | no |
 
+## DeliveryQuote
+
+| Field | Type | Required |
+|---|---|---|
+| `goodsAmount` | `number` | no |
+| `baseAmount` | `number` | no |
+| `distanceAmount` | `number` | no |
+| `weightAmount` | `number` | no |
+| `volumeAmount` | `number` | no |
+| `urgencyAmount` | `number` | no |
+| `supplementAmount` | `number` | no |
+| `deliveryFee` | `number` | no |
+| `currency` | `string` | no |
+| `goodsCommissionBps` | `integer(int32)` | no |
+| `deliveryCommissionBps` | `integer(int32)` | no |
+
 ## DeliveryRequest
 
 | Field | Type | Required |
@@ -9320,6 +9568,19 @@ Type: `object`
 | `name` | `string` | yes |
 | `deliveryType` | `string` | yes |
 | `serviceAreaWkt` | `string` | no |
+
+## DeliveryResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `status` | `string` | no |
+| `salesOrderId` | `string(uuid)` | no |
+| `missionId` | `string(uuid)` | no |
+| `escrowId` | `string(uuid)` | no |
+| `cashCollectionId` | `string(uuid)` | no |
+| `quote` | `DeliveryQuote` | no |
+| `trackingToken` | `string` | no |
 
 ## DeliveryView
 
@@ -9422,6 +9683,13 @@ Type: `object`
 | `streamingAllowed` | `boolean` | no |
 | `offlineUseAllowed` | `boolean` | no |
 | `platformRequirements` | `string` | no |
+
+## DisableMfaRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `challengeToken` | `string` | no |
+| `code` | `string` | no |
 
 ## DiscoverLoginContextsResponse
 
@@ -9527,6 +9795,15 @@ Type: `object`
 | `targetId` | `string(uuid)` | no |
 | `complete` | `boolean` | no |
 | `items` | `ChecklistItem[]` | no |
+
+## DocumentDto
+
+| Field | Type | Required |
+|---|---|---|
+| `kind` | `string` | no |
+| `fileId` | `string(uuid)` | no |
+| `number` | `string` | no |
+| `expiresOn` | `string(date)` | no |
 
 ## DocumentGovernanceOverview
 
@@ -10581,6 +10858,21 @@ Type: `object`
 | `soldeCloture` | `number` | no |
 | `lignes` | `LigneGrandLivreDto[]` | no |
 
+## HandoverRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `parcelId` | `string(uuid)` | no |
+| `target` | `string` | no |
+| `fromParty` | `string` | no |
+| `toParty` | `string` | no |
+| `latitude` | `number` | no |
+| `longitude` | `number` | no |
+| `photoFileId` | `string(uuid)` | no |
+| `proofKind` | `string` | no |
+| `code` | `string` | no |
+| `collectedAmount` | `number` | no |
+
 ## HistoryResponse
 
 | Field | Type | Required |
@@ -10591,6 +10883,45 @@ Type: `object`
 | `actorRole` | `string` | no |
 | `note` | `string` | no |
 | `createdAt` | `string(date-time)` | no |
+
+## HoldAmountRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `amount` | `number` | no |
+
+## HoldChallenge
+
+| Field | Type | Required |
+|---|---|---|
+| `challengeToken` | `string` | no |
+| `expiresInSeconds` | `integer(int64)` | no |
+
+## HoldResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `checkoutSessionId` | `string(uuid)` | no |
+| `walletId` | `string(uuid)` | no |
+| `amount` | `number` | no |
+| `releasedAmount` | `number` | no |
+| `refundedAmount` | `number` | no |
+| `remainingAmount` | `number` | no |
+| `currency` | `string` | no |
+| `status` | `string` | no |
+| `refundable` | `boolean` | no |
+| `expiresAt` | `string(date-time)` | no |
+| `expiryAction` | `string` | no |
+| `createdAt` | `string(date-time)` | no |
+| `closedAt` | `string(date-time)` | no |
+
+## HoldSettleRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `releaseAmount` | `number` | no |
+| `refundAmount` | `number` | no |
 
 ## HumanRequest
 
@@ -10622,6 +10953,17 @@ Type: `object`
 | `accountExists` | `boolean` | no |
 | `nextStep` | `string` | no |
 | `matchingAccountCount` | `integer(int64)` | no |
+
+## IdentityDto
+
+| Field | Type | Required |
+|---|---|---|
+| `firstName` | `string` | no |
+| `lastName` | `string` | no |
+| `birthDate` | `string(date)` | no |
+| `address` | `string` | no |
+| `emergencyContactName` | `string` | no |
+| `emergencyContactPhone` | `string` | no |
 
 ## IdentityOnboardingGovernanceResponse
 
@@ -11160,6 +11502,15 @@ Type: `object`
 | `matchedAmount` | `number` | no |
 | `createdAt` | `string(date-time)` | no |
 
+## LicenseDto
+
+| Field | Type | Required |
+|---|---|---|
+| `number` | `string` | no |
+| `categories` | `string[]` | no |
+| `issuedOn` | `string(date)` | no |
+| `expiresOn` | `string(date)` | no |
+
 ## LicenseRequest
 
 | Field | Type | Required |
@@ -11476,6 +11827,15 @@ Type: `object`
 | `required` | `number` | no |
 | `available` | `number` | no |
 
+## ManualAssignRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `courierUserId` | `string(uuid)` | no |
+| `courierActorId` | `string(uuid)` | no |
+| `vehicleResourceId` | `string(uuid)` | no |
+| `fleet` | `boolean` | no |
+
 ## ManualMatchRequest
 
 | Field | Type | Required |
@@ -11483,14 +11843,6 @@ Type: `object`
 | `statementLineId` | `string(uuid)` | yes |
 | `matchedEntityType` | `string` | yes |
 | `matchedEntityId` | `string(uuid)` | yes |
-
-## ManualReconcileBankTransactionRequest
-
-| Field | Type | Required |
-|---|---|---|
-| `transactionId` | `string(uuid)` | yes |
-| `statementId` | `string(uuid)` | no |
-| `statementLineId` | `string(uuid)` | no |
 
 ## MarketRequest
 
@@ -11875,6 +12227,19 @@ Type: `object`
 |---|---|---|
 | `montant` | `number` | no |
 
+## MovementLine
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `agencyId` | `string(uuid)` | no |
+| `agencyName` | `string` | no |
+| `type` | `string` | no |
+| `credit` | `boolean` | no |
+| `amount` | `number` | no |
+| `reference` | `string` | no |
+| `createdAt` | `string(date-time)` | no |
+
 ## MyClientApplicationResponse
 
 | Field | Type | Required |
@@ -12142,6 +12507,15 @@ Type: `object`
 | `noteAtteinte` | `number` | no |
 | `commentaire` | `string` | no |
 
+## OfferResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `courierUserId` | `string(uuid)` | no |
+| `status` | `string` | no |
+| `rank` | `integer(int32)` | no |
+
 ## OfferingView
 
 | Field | Type | Required |
@@ -12225,15 +12599,6 @@ Type: `object`
 | `sentCount` | `integer(int64)` | no |
 | `openedCount` | `integer(int64)` | no |
 | `openRate` | `number(double)` | no |
-
-## OpenReconciliationRequest
-
-| Field | Type | Required |
-|---|---|---|
-| `organizationId` | `string(uuid)` | yes |
-| `bankAccountId` | `string(uuid)` | yes |
-| `statementId` | `string(uuid)` | yes |
-| `referenceNumber` | `string` | no |
 
 ## OpeningHoursExceptionRequest
 
@@ -12764,6 +13129,23 @@ Type: `object`
 | `outputRole` | `string` | no |
 | `expectedQuantity` | `number` | no |
 | `uomId` | `string(uuid)` | no |
+
+## Overview
+
+| Field | Type | Required |
+|---|---|---|
+| `from` | `string(date-time)` | no |
+| `to` | `string(date-time)` | no |
+| `agencies` | `AgencyLine[]` | no |
+| `balance` | `number` | no |
+| `frozen` | `number` | no |
+| `in` | `number` | no |
+| `out` | `number` | no |
+| `withdrawn` | `number` | no |
+| `movements` | `MovementLine[]` | no |
+| `movementCount` | `integer(int64)` | no |
+| `page` | `integer(int32)` | no |
+| `size` | `integer(int32)` | no |
 
 ## P2PTransferRequest
 
@@ -13315,6 +13697,15 @@ Type: `object`
 | `notes` | `string` | no |
 | `createdAt` | `string(date-time)` | no |
 
+## Policy
+
+| Field | Type | Required |
+|---|---|---|
+| `agencyId` | `string(uuid)` | no |
+| `ceiling` | `number` | no |
+| `usedLast24Hours` | `number` | no |
+| `approver` | `boolean` | no |
+
 ## PolicyResponse
 
 | Field | Type | Required |
@@ -13635,7 +14026,7 @@ Type: `object`
 | `firstName` | `string` | yes |
 | `lastName` | `string` | yes |
 | `username` | `string` | yes |
-| `email` | `string(email)` | yes |
+| `email` | `string` | yes |
 | `phoneNumber` | `string` | no |
 | `password` | `string` | no |
 | `socialProvider` | `string` | no |
@@ -13678,6 +14069,14 @@ Type: `object`
 |---|---|---|
 | `productOfferingId` | `string(uuid)` | yes |
 | `question` | `string` | yes |
+
+## RatingRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `direction` | `string` | no |
+| `score` | `integer(int32)` | no |
+| `feedback` | `string` | no |
 
 ## Ratings
 
@@ -13774,26 +14173,6 @@ Type: `object`
 | `matchedBy` | `string(uuid)` | no |
 | `unmatchedAt` | `string(date-time)` | no |
 | `active` | `boolean` | no |
-
-## ReconciliationResponse
-
-| Field | Type | Required |
-|---|---|---|
-| `id` | `string(uuid)` | no |
-| `tenantId` | `string(uuid)` | no |
-| `organizationId` | `string(uuid)` | no |
-| `bankAccountId` | `string(uuid)` | no |
-| `statementId` | `string(uuid)` | no |
-| `referenceNumber` | `string` | no |
-| `status` | `string` | no |
-| `closedAt` | `string(date-time)` | no |
-
-## ReconciliationRunResult
-
-| Field | Type | Required |
-|---|---|---|
-| `reconciliationId` | `string(uuid)` | no |
-| `matchedTransactions` | `integer(int32)` | no |
 
 ## ReconciliationSuggestionResponse
 
@@ -14019,6 +14398,7 @@ Type: `object`
 | `accountNumber` | `string` | yes |
 | `iban` | `string` | yes |
 | `currency` | `string` | yes |
+| `label` | `string` | no |
 
 ## RegisterBankRequest
 
@@ -14150,7 +14530,7 @@ Type: `object`
 |---|---|---|
 | `actorId` | `string(uuid)` | no |
 | `username` | `string` | yes |
-| `email` | `string(email)` | yes |
+| `email` | `string` | yes |
 | `phoneNumber` | `string` | no |
 | `password` | `string` | no |
 | `authProvider` | `string` | yes |
@@ -16076,6 +16456,16 @@ Type: `object`
 | `status` | `string` | no |
 | `rejectionComment` | `string` | no |
 
+## TrackingResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `deliveryId` | `string(uuid)` | no |
+| `status` | `string` | no |
+| `positionVisible` | `boolean` | no |
+| `latitude` | `number` | no |
+| `longitude` | `number` | no |
+
 ## TrainingBudgetResponse
 
 | Field | Type | Required |
@@ -16384,6 +16774,19 @@ Type: `object`
 | `active` | `boolean` | no |
 | `notes` | `string` | no |
 
+## UpdateAccountTypeRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `libelle` | `string` | yes |
+| `description` | `string` | no |
+| `peutEmettreCheques` | `boolean` | no |
+| `peutRecevoirCheques` | `boolean` | no |
+| `peutTransactionsEspeces` | `boolean` | no |
+| `decouvertAutorise` | `boolean` | no |
+| `decouvertParDefaut` | `number` | no |
+| `ordreAffichage` | `integer(int32)` | no |
+
 ## UpdateActionRequest
 
 | Field | Type | Required |
@@ -16511,13 +16914,22 @@ Type: `object`
 |---|---|---|
 | `avatarId` | `string(uuid)` | no |
 
+## UpdateBankCategoryRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `label` | `string` | yes |
+
 ## UpdateBankRequest
 
 | Field | Type | Required |
 |---|---|---|
-| `code` | `string` | yes |
 | `name` | `string` | yes |
-| `active` | `boolean` | no |
+| `swiftCode` | `string` | no |
+| `bankCode` | `string` | no |
+| `country` | `string` | no |
+| `address` | `string` | no |
+| `bankCategoryId` | `string(uuid)` | no |
 
 ## UpdateBomRequest
 
@@ -17140,7 +17552,7 @@ Type: `object`
 
 | Field | Type | Required |
 |---|---|---|
-| `recoveryEmail` | `string(email)` | yes |
+| `recoveryEmail` | `string` | yes |
 | `password` | `string` | yes |
 
 ## UsernameMigrationConfirmRequest
@@ -17255,6 +17667,13 @@ Type: `object`
 | `billingPeriod` | `string` | no |
 | `challengeToken` | `string` | no |
 | `code` | `string` | no |
+
+## WalletHoldsResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `frozenAmount` | `number` | no |
+| `holds` | `HoldResponse[]` | no |
 
 ## WalletRechargeRequest
 

@@ -32,7 +32,7 @@ class ProfilePhotoServiceTest {
     private final UUID fileId = UUID.randomUUID();
 
     private static KernelUserAccount account(UUID avatar) {
-        return new KernelUserAccount(UUID.randomUUID(), UUID.randomUUID(), "jo", "Jo", "M", "jo@x.cm", null, avatar);
+        return new KernelUserAccount(UUID.randomUUID(), UUID.randomUUID(), "jo", "Jo", "M", "jo@x.cm", null, null, avatar);
     }
 
     @Test

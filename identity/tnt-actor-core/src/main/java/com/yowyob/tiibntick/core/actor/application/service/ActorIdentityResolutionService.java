@@ -51,6 +51,11 @@ public class ActorIdentityResolutionService implements IResolveActorIdentityUseC
     }
 
     @Override
+    public Mono<String> resolveCurrentMailbox() {
+        return account().flatMap(a -> Mono.justOrEmpty(a.mailbox()));
+    }
+
+    @Override
     public Mono<ActorIdentitySummary> updateCurrent(UpdateActorIdentityCommand command) {
         return kernelActorPort.updateCurrentIdentity(command).map(ActorIdentitySummary::from);
     }

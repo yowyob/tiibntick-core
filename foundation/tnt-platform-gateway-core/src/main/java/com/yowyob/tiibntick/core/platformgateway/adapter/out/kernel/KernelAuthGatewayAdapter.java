@@ -1,6 +1,8 @@
 package com.yowyob.tiibntick.core.platformgateway.adapter.out.kernel;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yowyob.tiibntick.core.platformgateway.application.port.out.IKernelAuthGatewayPort;
 import com.yowyob.tiibntick.core.platformgateway.domain.model.KernelApiEnvelope;
 import com.yowyob.tiibntick.core.platformgateway.domain.model.KernelAuthResult;
@@ -10,6 +12,8 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.web.reactive.function.BodyInserters;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import reactor.core.publisher.Mono;
 
 /**
@@ -23,6 +27,15 @@ import reactor.core.publisher.Mono;
  * @author MANFOUO Braun
  */
 public class KernelAuthGatewayAdapter implements IKernelAuthGatewayPort {
+
+    private static final Logger log = LoggerFactory.getLogger(KernelAuthGatewayAdapter.class);
+
+    /** How much of an unexpected Kernel body is handed back to the caller (the rest stays in the Core logs). */
+    static final int EXCERPT_LENGTH = 300;
+    private static final int LOGGED_LENGTH = 1000;
+
+    private static final ObjectMapper LENIENT = new ObjectMapper()
+            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
     private final WebClient kernelWebClient;
 
@@ -41,15 +54,50 @@ public class KernelAuthGatewayAdapter implements IKernelAuthGatewayPort {
         WebClient.RequestHeadersSpec<?> withBody = body != null
                 ? spec.body(BodyInserters.fromValue(body))
                 : spec;
-        return withBody.exchangeToMono(response -> response.bodyToMono(KernelApiEnvelope.class)
-                .defaultIfEmpty(new KernelApiEnvelope(
-                        response.statusCode().is2xxSuccessful(), null, null, null, null))
-                .map(envelope -> new KernelAuthResult(response.statusCode().value(), envelope))
-                .onErrorResume(ex -> Mono.just(new KernelAuthResult(
-                        response.statusCode().value(),
-                        new KernelApiEnvelope(false, null,
-                                "Kernel returned a non-JSON or unexpected response body",
-                                "KERNEL_HTTP_" + response.statusCode().value(), null)))));
+        return withBody.exchangeToMono(response -> response.bodyToMono(String.class)
+                .defaultIfEmpty("")
+                .onErrorResume(ex -> Mono.just(""))
+                .map(raw -> new KernelAuthResult(response.statusCode().value(),
+                        envelopeOf(method, kernelPath, response.statusCode().value(), raw))));
+    }
+
+    /**
+     * Reads what the Kernel answered. The Kernel's own {@code ApiResponse} envelope is relayed as is. Anything else (a
+     * gateway or framework error page such as {@code {"status":503,"error":"Service Unavailable","requestId":...}}, an
+     * empty body, HTML) used to be replaced by a fixed sentence and thrown away, which left the caller and the Kernel
+     * maintainer nothing to search for. It is now kept: a short excerpt goes back to the caller, the longer one to the
+     * Core logs, with the HTTP status that stays in the error code ({@code KERNEL_HTTP_<status>}).
+     */
+    static KernelApiEnvelope envelopeOf(HttpMethod method, String kernelPath, int status, String raw) {
+        boolean ok = status >= 200 && status < 300;
+        String body = raw == null ? "" : raw;
+        if (body.isBlank()) {
+            if (ok) {
+                return new KernelApiEnvelope(true, null, null, null, null);
+            }
+            log.warn("Kernel {} {} answered HTTP {} with an empty body", method, kernelPath, status);
+            return new KernelApiEnvelope(false, null,
+                    "Kernel answered HTTP " + status + " with an empty body", "KERNEL_HTTP_" + status, null);
+        }
+        try {
+            JsonNode tree = LENIENT.readTree(body);
+            if (tree != null && tree.isObject() && tree.has("success")) {
+                return LENIENT.treeToValue(tree, KernelApiEnvelope.class);
+            }
+        } catch (Exception ignored) {
+            // not the Kernel's envelope: handled below
+        }
+        log.warn("Kernel {} {} answered HTTP {} with a body that is not its usual envelope: {}",
+                method, kernelPath, status, excerpt(body, LOGGED_LENGTH));
+        return new KernelApiEnvelope(false, null,
+                "Kernel answered HTTP " + status + " with an unexpected response: " + excerpt(body, EXCERPT_LENGTH),
+                ok ? "KERNEL_UNEXPECTED_RESPONSE" : "KERNEL_HTTP_" + status, null);
+    }
+
+    /** One line, without control characters, cut at {@code max} characters. */
+    static String excerpt(String body, int max) {
+        String oneLine = body.replaceAll("\\p{Cntrl}+", " ").replaceAll("\\s{2,}", " ").trim();
+        return oneLine.length() <= max ? oneLine : oneLine.substring(0, max) + "...";
     }
 
     @Override

@@ -61,4 +61,33 @@ class ActorIdentityResolutionServiceTest {
         when(port.updateCurrentIdentity(cmd)).thenReturn(Mono.error(new IllegalStateException("kernel down")));
         StepVerifier.create(service.updateCurrent(cmd)).expectError(IllegalStateException.class).verify();
     }
+
+    private static com.yowyob.tiibntick.core.actor.domain.model.KernelUserAccount account(String email, String recovery) {
+        return new com.yowyob.tiibntick.core.actor.domain.model.KernelUserAccount(
+                UUID.randomUUID(), UUID.randomUUID(), "jo", "Jo", "M", email, recovery, null, null);
+    }
+
+    @Test
+    void resolveCurrentMailbox_prefersTheRecoveryAddressThenTheAccountAddress() {
+        var accounts = org.mockito.Mockito.mock(com.yowyob.tiibntick.core.actor.application.port.out.IKernelUserAccountPort.class);
+        var withAccounts = new ActorIdentityResolutionService(port, accounts);
+
+        when(accounts.findCurrent()).thenReturn(Mono.just(account("yow_npk@yowyob.com", "brownmk205@gmail.com")));
+        StepVerifier.create(withAccounts.resolveCurrentMailbox()).expectNext("brownmk205@gmail.com").verifyComplete();
+
+        when(accounts.findCurrent()).thenReturn(Mono.just(account("yow_npk@yowyob.com", "  ")));
+        StepVerifier.create(withAccounts.resolveCurrentMailbox()).expectNext("yow_npk@yowyob.com").verifyComplete();
+
+        when(accounts.findCurrent()).thenReturn(Mono.just(account(null, null)));
+        StepVerifier.create(withAccounts.resolveCurrentMailbox()).verifyComplete();
+    }
+
+    @Test
+    void resolveCurrentMailbox_isEmptyNotAnErrorWhenTheKernelFailsOrThereIsNoAccountPort() {
+        var accounts = org.mockito.Mockito.mock(com.yowyob.tiibntick.core.actor.application.port.out.IKernelUserAccountPort.class);
+        when(accounts.findCurrent()).thenReturn(Mono.error(new IllegalStateException("kernel 503")));
+
+        StepVerifier.create(new ActorIdentityResolutionService(port, accounts).resolveCurrentMailbox()).verifyComplete();
+        StepVerifier.create(service.resolveCurrentMailbox()).verifyComplete();
+    }
 }

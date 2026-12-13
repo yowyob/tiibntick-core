@@ -1,10 +1,10 @@
 # Kernel API — Endpoints Reference
 
-Auto-generated from `IWM Backend API` v0.1.0-SNAPSHOT OpenAPI spec (`openapi.json` in this directory). Server: https://kernel-core.yowyob.com/kernel-api.
+Auto-generated from `IWM Backend API` v0.1.0-SNAPSHOT OpenAPI spec (`openapi.json` in this directory). Server: https://kernel-core-dev.yowyob.com/kernel-api.
 
 **Do not edit by hand** — regenerate with `scripts/fetch-kernel-openapi.sh` (fetches spec) then `python3 scripts/gen_kernel_api_docs.py` (rebuilds this file + `schemas.md`).
 
-2162 operations across 1697 paths, 244 tags, 1548 schemas.
+2208 operations across 1735 paths, 250 tags, 1588 schemas.
 
 ## Tags (controllers)
 
@@ -38,18 +38,20 @@ Auto-generated from `IWM Backend API` v0.1.0-SNAPSHOT OpenAPI spec (`openapi.jso
 - [administration-controller](#administration-controller) (30 ops)
 - [advanced-asset-management-controller](#advanced-asset-management-controller) (5 ops)
 - [agency-controller](#agency-controller) (6 ops)
+- [agency-payments-controller](#agency-payments-controller) (6 ops)
 - [agency-schedule-controller](#agency-schedule-controller) (5 ops)
 - [article-requalification-controller](#article-requalification-controller) (1 ops)
 - [asset-portfolio-controller](#asset-portfolio-controller) (3 ops)
 - [attribute-definition-controller](#attribute-definition-controller) (2 ops)
 - [audit-log-controller](#audit-log-controller) (2 ops)
-- [auth-controller](#auth-controller) (33 ops)
+- [auth-controller](#auth-controller) (34 ops)
 - [auth-oidc-controller](#auth-oidc-controller) (6 ops)
 - [bank-account-check-controller](#bank-account-check-controller) (4 ops)
+- [bank-account-management-controller](#bank-account-management-controller) (3 ops)
 - [bank-category-controller](#bank-category-controller) (8 ops)
 - [bank-controller](#bank-controller) (8 ops)
 - [bank-statement-controller](#bank-statement-controller) (16 ops)
-- [bank-transaction-controller](#bank-transaction-controller) (7 ops)
+- [bank-transaction-controller](#bank-transaction-controller) (5 ops)
 - [billing-legacy-documents-controller](#billing-legacy-documents-controller) (65 ops)
 - [billing-legacy-payments-controller](#billing-legacy-payments-controller) (7 ops)
 - [billing-sales-core](#billing-sales-core) (57 ops)
@@ -63,9 +65,9 @@ Auto-generated from `IWM Backend API` v0.1.0-SNAPSHOT OpenAPI spec (`openapi.jso
 - [category-controller](#category-controller) (5 ops)
 - [chart-of-accounts-controller](#chart-of-accounts-controller) (6 ops)
 - [check-deposit-controller](#check-deposit-controller) (8 ops)
-- [check-payment-controller](#check-payment-controller) (8 ops)
+- [check-payment-controller](#check-payment-controller) (9 ops)
 - [checkbook-controller](#checkbook-controller) (5 ops)
-- [checkout-session-controller](#checkout-session-controller) (6 ops)
+- [checkout-session-controller](#checkout-session-controller) (10 ops)
 - [client-application-controller](#client-application-controller) (25 ops)
 - [client-controller](#client-controller) (24 ops)
 - [commentaire-controller](#commentaire-controller) (4 ops)
@@ -74,11 +76,13 @@ Auto-generated from `IWM Backend API` v0.1.0-SNAPSHOT OpenAPI spec (`openapi.jso
 - [compliance-controller](#compliance-controller) (7 ops)
 - [contact-controller](#contact-controller) (3 ops)
 - [cool-pay-gateway-controller](#cool-pay-gateway-controller) (7 ops)
+- [courier-controller](#courier-controller) (14 ops)
 - [course-controller](#course-controller) (25 ops)
 - [currency-controller](#currency-controller) (3 ops)
 - [customer-controller](#customer-controller) (27 ops)
 - [customer-experience-controller](#customer-experience-controller) (7 ops)
 - [declaration-controller](#declaration-controller) (2 ops)
+- [delivery-controller](#delivery-controller) (15 ops)
 - [department-controller](#department-controller) (7 ops)
 - [discussion-group-controller](#discussion-group-controller) (16 ops)
 - [dispute-controller](#dispute-controller) (18 ops)
@@ -116,7 +120,6 @@ Auto-generated from `IWM Backend API` v0.1.0-SNAPSHOT OpenAPI spec (`openapi.jso
 - [legacy-banking-controller](#legacy-banking-controller) (5 ops)
 - [legacy-check-controller](#legacy-check-controller) (3 ops)
 - [legacy-point-of-interest-controller](#legacy-point-of-interest-controller) (4 ops)
-- [legacy-reconciliation-controller](#legacy-reconciliation-controller) (2 ops)
 - [legal-document-controller](#legal-document-controller) (3 ops)
 - [loan-advance-controller](#loan-advance-controller) (10 ops)
 - [lookup-table-admin-controller](#lookup-table-admin-controller) (5 ops)
@@ -159,6 +162,7 @@ Auto-generated from `IWM Backend API` v0.1.0-SNAPSHOT OpenAPI spec (`openapi.jso
 - [organization-product-controller](#organization-product-controller) (6 ops)
 - [organization-service-controller](#organization-service-controller) (11 ops)
 - [organization-structure-controller](#organization-structure-controller) (12 ops)
+- [password-reset-page-controller](#password-reset-page-controller) (2 ops)
 - [pay-element-admin-controller](#pay-element-admin-controller) (5 ops)
 - [pay-variable-controller](#pay-variable-controller) (3 ops)
 - [payment-controller](#payment-controller) (23 ops)
@@ -195,7 +199,7 @@ Auto-generated from `IWM Backend API` v0.1.0-SNAPSHOT OpenAPI spec (`openapi.jso
 - [quality-controller](#quality-controller) (7 ops)
 - [realtime-ticket-controller](#realtime-ticket-controller) (1 ops)
 - [receipt-controller](#receipt-controller) (4 ops)
-- [reconciliation-match-controller](#reconciliation-match-controller) (12 ops)
+- [reconciliation-match-controller](#reconciliation-match-controller) (14 ops)
 - [recruitment-controller](#recruitment-controller) (21 ops)
 - [redacteur-abonnement-controller](#redacteur-abonnement-controller) (3 ops)
 - [redacteur-controller](#redacteur-controller) (7 ops)
@@ -240,12 +244,14 @@ Auto-generated from `IWM Backend API` v0.1.0-SNAPSHOT OpenAPI spec (`openapi.jso
 - [training-budget-controller](#training-budget-controller) (5 ops)
 - [training-controller](#training-controller) (16 ops)
 - [transaction-type-controller](#transaction-type-controller) (6 ops)
-- [treasury-controller](#treasury-controller) (11 ops)
+- [treasury-controller](#treasury-controller) (7 ops)
+- [treasury-reference-update-controller](#treasury-reference-update-controller) (5 ops)
 - [unit-of-measure-controller](#unit-of-measure-controller) (3 ops)
 - [user-controller](#user-controller) (8 ops)
 - [user-follow-controller](#user-follow-controller) (5 ops)
 - [user-profile-controller](#user-profile-controller) (1 ops)
 - [valuation-count-controller](#valuation-count-controller) (8 ops)
+- [wallet-hold-controller](#wallet-hold-controller) (1 ops)
 - [warehouse-controller](#warehouse-controller) (10 ops)
 - [warehouse-layout-controller](#warehouse-layout-controller) (2 ops)
 - [warehouse-location-controller](#warehouse-location-controller) (3 ops)
@@ -3541,6 +3547,58 @@ Se désabonner d'un contenu
 
 
 
+## agency-payments-controller
+
+### GET `/api/payments/agencies/overview`
+**Parameters:**
+- `agencyIds` (query, string(uuid)[], optional)
+- `from` (query, string(date-time), optional)
+- `to` (query, string(date-time), optional)
+- `page` (query, integer(int32), optional)
+- `size` (query, integer(int32), optional)
+
+**Responses:** 200 → `ApiResponseOverview`
+
+
+### GET `/api/payments/agencies/withdrawal-requests`
+**Responses:** 200 → `ApiResponseListApprovalResponse`
+
+
+### POST `/api/payments/agencies/withdrawal-requests/{requestId}/decision`
+**Parameters:**
+- `requestId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `DecisionRequest` (required)
+
+**Responses:** 200 → `ApiResponseApprovalResponse`
+
+
+### GET `/api/payments/agencies/{agencyId}/withdrawal-policy`
+**Parameters:**
+- `agencyId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponsePolicy`
+
+
+### PUT `/api/payments/agencies/{agencyId}/withdrawal-policy`
+**Parameters:**
+- `agencyId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `CeilingRequest` (required)
+
+**Responses:** 200 → `ApiResponseVoid`
+
+
+### POST `/api/payments/agencies/{agencyId}/withdrawal-requests`
+**Parameters:**
+- `agencyId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `ApprovalRequest` (required)
+
+**Responses:** 200 → `ApiResponseApprovalResponse`
+
+
+
 ## agency-schedule-controller
 
 ### GET `/api/agencies/{agencyId}/schedule`
@@ -3773,7 +3831,13 @@ Se désabonner d'un contenu
 
 
 ### POST `/api/auth/mfa/disable`
+**Request body:** `application/json` → `DisableMfaRequest` (optional)
+
 **Responses:** 200 → `ApiResponseUserAccountResponse`
+
+
+### POST `/api/auth/mfa/disable/challenge`
+**Responses:** 200 → `ApiResponseOtpChallengeResponse`
 
 
 ### POST `/api/auth/mfa/enable`
@@ -3920,6 +3984,34 @@ Se désabonner d'un contenu
 - `checkPaymentId` (path, string(uuid), required)
 
 **Responses:** 200 → `ApiResponseCheckPaymentResponse`
+
+
+
+## bank-account-management-controller
+
+### GET `/api/treasury/bank-accounts/{bankAccountId}/balance-check`
+**Parameters:**
+- `bankAccountId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseBalanceConsistency`
+
+
+### PUT `/api/treasury/bank-accounts/{bankAccountId}/overdraft`
+**Parameters:**
+- `bankAccountId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `ConfigureOverdraftRequest` (required)
+
+**Responses:** 200 → `ApiResponseBankAccountResponse`
+
+
+### PUT `/api/treasury/bank-accounts/{bankAccountId}/status`
+**Parameters:**
+- `bankAccountId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `ChangeAccountStatusRequest` (required)
+
+**Responses:** 200 → `ApiResponseBankAccountResponse`
 
 
 
@@ -4154,19 +4246,6 @@ Se désabonner d'un contenu
 - `limit` (query, integer(int32), optional)
 
 **Responses:** 200 → `ApiResponseListBankTransactionResponse`
-
-
-### POST `/api/treasury/reconciliations/auto/{bankAccountId}`
-**Parameters:**
-- `bankAccountId` (path, string(uuid), required)
-
-**Responses:** 200 → `ApiResponseReconciliationRunResult`
-
-
-### POST `/api/treasury/reconciliations/manual`
-**Request body:** `application/json` → `ManualReconcileBankTransactionRequest` (required)
-
-**Responses:** 200 → `ApiResponseBankTransactionResponse`
 
 
 ### POST `/api/treasury/transactions`
@@ -6269,6 +6348,15 @@ Mettre à jour une catégorie
 **Responses:** 200 → `ApiResponseCheckPaymentResponse`
 
 
+### POST `/api/treasury/checks/{checkPaymentId}/bounce`
+**Parameters:**
+- `checkPaymentId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `ReasonRequest` (required)
+
+**Responses:** 200 → `ApiResponseCheckPaymentResponse`
+
+
 ### POST `/api/treasury/checks/{checkPaymentId}/cancel`
 **Parameters:**
 - `checkPaymentId` (path, string(uuid), required)
@@ -6385,6 +6473,40 @@ Mettre à jour une catégorie
 **Request body:** `application/json` → `ConfirmRequest` (required)
 
 **Responses:** 200 → `ApiResponseSessionResponse`
+
+
+### GET `/api/payments/checkout-sessions/{id}/hold`
+**Parameters:**
+- `id` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseHoldResponse`
+
+
+### POST `/api/payments/checkout-sessions/{id}/hold/refund`
+**Parameters:**
+- `id` (path, string(uuid), required)
+
+**Request body:** `application/json` → `HoldAmountRequest` (optional)
+
+**Responses:** 200 → `ApiResponseHoldResponse`
+
+
+### POST `/api/payments/checkout-sessions/{id}/hold/release`
+**Parameters:**
+- `id` (path, string(uuid), required)
+
+**Request body:** `application/json` → `HoldAmountRequest` (optional)
+
+**Responses:** 200 → `ApiResponseHoldResponse`
+
+
+### POST `/api/payments/checkout-sessions/{id}/hold/settle`
+**Parameters:**
+- `id` (path, string(uuid), required)
+
+**Request body:** `application/json` → `HoldSettleRequest` (required)
+
+**Responses:** 200 → `ApiResponseHoldResponse`
 
 
 ### GET `/api/payments/checkout-sessions/{id}/view`
@@ -7036,6 +7158,105 @@ Mettre à jour une catégorie
 
 
 
+## courier-controller
+
+### GET `/api/couriers/applications`
+**Parameters:**
+- `status` (query, string[], optional)
+
+**Responses:** 200 → `ApiResponseListApplicationResponse`
+
+
+### GET `/api/couriers/applications/{applicationId}`
+**Parameters:**
+- `applicationId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseApplicationResponse`
+
+
+### POST `/api/couriers/applications/{applicationId}/approve`
+**Parameters:**
+- `applicationId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `TextRequest` (optional)
+
+**Responses:** 200 → `ApiResponseApplicationResponse`
+
+
+### POST `/api/couriers/applications/{applicationId}/deactivate`
+**Parameters:**
+- `applicationId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `TextRequest` (optional)
+
+**Responses:** 200 → `ApiResponseApplicationResponse`
+
+
+### POST `/api/couriers/applications/{applicationId}/reinstate`
+**Parameters:**
+- `applicationId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `TextRequest` (optional)
+
+**Responses:** 200 → `ApiResponseApplicationResponse`
+
+
+### POST `/api/couriers/applications/{applicationId}/reject`
+**Parameters:**
+- `applicationId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `TextRequest` (required)
+
+**Responses:** 200 → `ApiResponseApplicationResponse`
+
+
+### POST `/api/couriers/applications/{applicationId}/review`
+**Parameters:**
+- `applicationId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseApplicationResponse`
+
+
+### POST `/api/couriers/applications/{applicationId}/suspend`
+**Parameters:**
+- `applicationId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `TextRequest` (required)
+
+**Responses:** 200 → `ApiResponseApplicationResponse`
+
+
+### GET `/api/couriers/me/application`
+**Responses:** 200 → `ApiResponseApplicationResponse`
+
+
+### POST `/api/couriers/me/application`
+**Request body:** `application/json` → `ApplicationRequest` (required)
+
+**Responses:** 200 → `ApiResponseApplicationResponse`
+
+
+### PUT `/api/couriers/me/application`
+**Request body:** `application/json` → `ApplicationRequest` (required)
+
+**Responses:** 200 → `ApiResponseApplicationResponse`
+
+
+### POST `/api/couriers/me/application/submit`
+**Responses:** 200 → `ApiResponseApplicationResponse`
+
+
+### PUT `/api/couriers/me/availability`
+**Request body:** `application/json` → `AvailabilityRequest` (required)
+
+**Responses:** 200 → `ApiResponseApplicationResponse`
+
+
+### POST `/api/couriers/me/deactivate`
+**Responses:** 200 → `ApiResponseApplicationResponse`
+
+
+
 ## course-controller
 
 ### GET `/api/v1/education/courses`
@@ -7594,6 +7815,137 @@ Soumettre un brouillon de cours pour validation par l'admin
 - `runId` (query, string(uuid), required)
 
 **Responses:** 200 → `string`
+
+
+
+## delivery-controller
+
+### POST `/api/deliveries`
+**Parameters:**
+- `Idempotency-Key` (header, string, optional)
+
+**Request body:** `application/json` → `CreateRequest` (required)
+
+**Responses:** 200 → `ApiResponseDeliveryResponse`
+
+
+### GET `/api/deliveries/queue`
+**Responses:** 200 → `ApiResponseListDeliveryResponse`
+
+
+### GET `/api/deliveries/{id}`
+**Parameters:**
+- `id` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseDeliveryResponse`
+
+
+### POST `/api/deliveries/{id}/assign`
+**Parameters:**
+- `id` (path, string(uuid), required)
+- `Idempotency-Key` (header, string, optional)
+
+**Request body:** `application/json` → `ManualAssignRequest` (required)
+
+**Responses:** 200 → `ApiResponseDeliveryResponse`
+
+
+### POST `/api/deliveries/{id}/cancel`
+**Parameters:**
+- `id` (path, string(uuid), required)
+- `Idempotency-Key` (header, string, optional)
+
+**Request body:** `application/json` → `ReasonRequest` (optional)
+
+**Responses:** 200 → `ApiResponseDeliveryResponse`
+
+
+### POST `/api/deliveries/{id}/confirm`
+**Parameters:**
+- `id` (path, string(uuid), required)
+- `Idempotency-Key` (header, string, optional)
+
+**Request body:** `application/json` → `ConfirmRequest` (required)
+
+**Responses:** 200 → `ApiResponseDeliveryResponse`
+
+
+### GET `/api/deliveries/{id}/custody`
+**Parameters:**
+- `id` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListCustodyResponse`
+
+
+### POST `/api/deliveries/{id}/dispatch`
+**Parameters:**
+- `id` (path, string(uuid), required)
+- `Idempotency-Key` (header, string, optional)
+
+**Responses:** 200 → `ApiResponseOfferResponse`
+
+
+### POST `/api/deliveries/{id}/handover`
+**Parameters:**
+- `id` (path, string(uuid), required)
+- `Idempotency-Key` (header, string, optional)
+
+**Request body:** `application/json` → `HandoverRequest` (required)
+
+**Responses:** 200 → `ApiResponseDeliveryResponse`
+
+
+### POST `/api/deliveries/{id}/offers/{offerId}/accept`
+**Parameters:**
+- `id` (path, string(uuid), required)
+- `offerId` (path, string(uuid), required)
+- `Idempotency-Key` (header, string, optional)
+
+**Request body:** `application/json` → `AcceptRequest` (required)
+
+**Responses:** 200 → `ApiResponseDeliveryResponse`
+
+
+### POST `/api/deliveries/{id}/offers/{offerId}/decline`
+**Parameters:**
+- `id` (path, string(uuid), required)
+- `offerId` (path, string(uuid), required)
+- `Idempotency-Key` (header, string, optional)
+
+**Responses:** 200 → `ApiResponseOfferResponse`
+
+
+### POST `/api/deliveries/{id}/payment-challenge`
+**Parameters:**
+- `id` (path, string(uuid), required)
+
+**Request body:** `application/json` → `ConfirmRequest` (required)
+
+**Responses:** 200 → `ApiResponseHoldChallenge`
+
+
+### POST `/api/deliveries/{id}/price`
+**Parameters:**
+- `id` (path, string(uuid), required)
+- `Idempotency-Key` (header, string, optional)
+
+**Responses:** 200 → `ApiResponseDeliveryResponse`
+
+
+### POST `/api/deliveries/{id}/ratings`
+**Parameters:**
+- `id` (path, string(uuid), required)
+
+**Request body:** `application/json` → `RatingRequest` (required)
+
+**Responses:** 200 → `ApiResponseDeliveryResponse`
+
+
+### GET `/api/public/deliveries/{token}`
+**Parameters:**
+- `token` (path, string, required)
+
+**Responses:** 200 → `ApiResponseTrackingResponse`
 
 
 
@@ -9504,22 +9856,6 @@ Fil d'actualité des podcasts (personnalisé si abonnements)
 **Request body:** `application/json` → `LinkPointOfInterestRequest` (required)
 
 **Responses:** 200 → `ApiResponseVoid`
-
-
-
-## legacy-reconciliation-controller
-
-### POST `/api/banking/reconciliation/auto/{accountId}`
-**Parameters:**
-- `accountId` (path, string(uuid), required)
-
-**Responses:** 200 → `ApiResponseVoid`
-
-
-### POST `/api/banking/reconciliation/manual`
-**Request body:** `application/json` → `ManualReconcileBankTransactionRequest` (required)
-
-**Responses:** 200 → `ApiResponseBankTransactionResponse`
 
 
 
@@ -11578,6 +11914,22 @@ Lister les contenus d'éducation de mon organisation active
 **Request body:** `application/json` → `LinkOrganizationDomainRequest` (required)
 
 **Responses:** 200 → `ApiResponseOrganizationDomainResponse`
+
+
+
+## password-reset-page-controller
+
+### GET `/auth/reset-password`
+**Parameters:**
+- `token` (query, string, optional)
+
+**Responses:** 200 → `string`
+
+
+### POST `/auth/reset-password`
+**Request body:** `application/x-www-form-urlencoded` → `object` (optional)
+
+**Responses:** 200 → `string`
 
 
 
@@ -13648,6 +14000,13 @@ Soumettre un brouillon de podcast pour validation par l'admin
 **Responses:** 200 → `ApiResponseReconciliationMatchResponse`
 
 
+### GET `/api/banking/reconciliation/matches`
+**Parameters:**
+- `statementLineId` (query, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListReconciliationMatchResponse`
+
+
 ### GET `/api/banking/reconciliation/suggestions`
 **Parameters:**
 - `statementLineId` (query, string(uuid), required)
@@ -13686,6 +14045,13 @@ Soumettre un brouillon de podcast pour validation par l'admin
 **Request body:** `application/json` → `MatchWithNewTransactionRequest` (required)
 
 **Responses:** 200 → `ApiResponseReconciliationMatchResponse`
+
+
+### GET `/api/treasury/reconciliation/matches`
+**Parameters:**
+- `statementLineId` (query, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListReconciliationMatchResponse`
 
 
 ### GET `/api/treasury/reconciliation/suggestions`
@@ -16233,34 +16599,6 @@ Mettre à jour un tag existant
 **Responses:** 200 → `ApiResponseInvoiceSettlementResponse`
 
 
-### GET `/api/treasury/bank-accounts/reconciliations`
-**Parameters:**
-- `organizationId` (query, string(uuid), required)
-- `bankAccountId` (query, string(uuid), optional)
-
-**Responses:** 200 → `ApiResponseListReconciliationResponse`
-
-
-### POST `/api/treasury/bank-accounts/reconciliations`
-**Request body:** `application/json` → `OpenReconciliationRequest` (required)
-
-**Responses:** 200 → `ApiResponseReconciliationResponse`
-
-
-### GET `/api/treasury/bank-accounts/reconciliations/{reconciliationId}`
-**Parameters:**
-- `reconciliationId` (path, string(uuid), required)
-
-**Responses:** 200 → `ApiResponseReconciliationResponse`
-
-
-### POST `/api/treasury/bank-accounts/reconciliations/{reconciliationId}/close`
-**Parameters:**
-- `reconciliationId` (path, string(uuid), required)
-
-**Responses:** 200 → `ApiResponseReconciliationResponse`
-
-
 ### GET `/api/treasury/bank-accounts/{bankAccountId}`
 **Parameters:**
 - `bankAccountId` (path, string(uuid), required)
@@ -16273,6 +16611,54 @@ Mettre à jour un tag existant
 - `bankAccountId` (path, string(uuid), required)
 
 **Responses:** 200 → `ApiResponseBalanceResponse`
+
+
+
+## treasury-reference-update-controller
+
+### PUT `/api/banking/bank-categories/{id}`
+**Parameters:**
+- `id` (path, string(uuid), required)
+
+**Request body:** `application/json` → `UpdateBankCategoryRequest` (required)
+
+**Responses:** 200 → `ApiResponseBankCategoryResponse`
+
+
+### PUT `/api/banking/banks/{id}`
+**Parameters:**
+- `id` (path, string(uuid), required)
+
+**Request body:** `application/json` → `UpdateBankRequest` (required)
+
+**Responses:** 200 → `ApiResponseBankResponse`
+
+
+### PUT `/api/treasury/account-types/{id}`
+**Parameters:**
+- `id` (path, string(uuid), required)
+
+**Request body:** `application/json` → `UpdateAccountTypeRequest` (required)
+
+**Responses:** 200 → `ApiResponseAccountTypeResponse`
+
+
+### PUT `/api/treasury/bank-categories/{id}`
+**Parameters:**
+- `id` (path, string(uuid), required)
+
+**Request body:** `application/json` → `UpdateBankCategoryRequest` (required)
+
+**Responses:** 200 → `ApiResponseBankCategoryResponse`
+
+
+### PUT `/api/treasury/banks/{id}`
+**Parameters:**
+- `id` (path, string(uuid), required)
+
+**Request body:** `application/json` → `UpdateBankRequest` (required)
+
+**Responses:** 200 → `ApiResponseBankResponse`
 
 
 
@@ -16456,6 +16842,16 @@ Mettre à jour un tag existant
 **Request body:** `application/json` → `LayerRequest` (required)
 
 **Responses:** 200 → `ApiResponseUUID`
+
+
+
+## wallet-hold-controller
+
+### GET `/api/payments/wallets/{walletId}/holds`
+**Parameters:**
+- `walletId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseWalletHoldsResponse`
 
 
 

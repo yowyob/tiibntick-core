@@ -104,4 +104,32 @@ class PublicPathsSecurityIntegrationTest {
                     }
                 });
     }
+
+    private static final java.util.List<String> AUTH_ROUTES_ADDED_2026_12_13 = java.util.List.of(
+            "/api/v1/auth/change-password", "/api/v1/auth/identity-migration/challenge",
+            "/api/v1/auth/identity-migration/confirm", "/api/v1/auth/me/memberships", "/api/v1/auth/me/workspaces",
+            "/api/v1/auth/me/spaces", "/api/v1/auth/me/spaces/{tenantId}/deletion-challenge",
+            "/api/v1/auth/me/spaces/{tenantId}", "/api/v1/auth/mfa/disable/challenge",
+            "/api/v1/auth/users/{userId}/mfa-exemption");
+
+    /** Maintainer directive of 2026-12-13: every Kernel /api/auth/* operation is exposed by the Core. */
+    @Test
+    void everyKernelAuthRouteAddedOnThe13thIsPublishedAndStillGuardedByThePlatformKey() {
+        WebTestClient largeBodyClient = webTestClient.mutate()
+                .codecs(config -> config.defaultCodecs().maxInMemorySize(5 * 1024 * 1024))
+                .build();
+        largeBodyClient.get().uri("/v3/api-docs")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class)
+                .value(body -> AUTH_ROUTES_ADDED_2026_12_13.forEach(path -> {
+                    if (!body.contains("\"" + path + "\"")) {
+                        throw new AssertionError("Expected " + path + " in /v3/api-docs but it was missing");
+                    }
+                }));
+        // not public: the same API-key requirement as the older routes (here a read and a delete)
+        webTestClient.get().uri("/api/v1/auth/me/memberships").exchange().expectStatus().isUnauthorized();
+        webTestClient.delete().uri("/api/v1/auth/me/spaces/00000000-0000-0000-0000-000000000001")
+                .exchange().expectStatus().isUnauthorized();
+    }
 }

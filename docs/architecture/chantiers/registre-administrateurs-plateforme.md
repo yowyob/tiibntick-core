@@ -162,8 +162,15 @@ P-1, P-2 et P-4 sont tranchés (D-176, D-177, D-178) et implémentés ; P-3 est 
 - **P-3** Migration des `hasRole` vers `@RequirePermission` : **dette** (D-179), migration complète plus tard.
 - **P-4** `TenantPathGuardWebFilter` ne laisse passer qu'une permission `*` ; un TNT_ADMIN (qui n'en a jamais eu)
   reste donc bloqué sur les chemins `/tenants/{autre}/…`. Faut-il l'ouvrir aux TNT_ADMIN ?
-- **K20** (contrat Kernel) : notify envoie les courriels par **identifiant de compte** seulement (le Core ne détient
-  aucune adresse) ; que le Kernel résolve l'adresse d'un `recipientUserId` sur le canal EMAIL n'est pas prouvé en réel.
+- **K20** (contrat Kernel) : **prouvé négatif le 2026-12-12** sur kernel-core-dev. Un courriel adressé par identifiant de
+  compte seul est enregistré `FAILED` (« Email delivery requires a recipientAddress »). Le Kernel n'offre aucune lecture
+  de l'adresse d'une autre personne (`GET /api/actors/{id}` répond 405, les contacts 403 avec la clé d'application,
+  `GET /api/administration/users` vide, `GET /api/users/me` ne lit que l'appelant) et `userId` ≠ `actorId`.
+  Conduite depuis le 2026-12-13 : courriel au bénéficiaire à l'adresse saisie par l'administrateur (`targetEmail`, jamais
+  stockée), courriel au propriétaire à sa propre adresse quand c'est lui qui fait la demande (adresse de récupération du
+  compte d'abord, puis adresse du compte, lue avec son jeton), message dans l'application (boîte Kernel) au propriétaire
+  et au bénéficiaire dans tous les cas, absence d'adresse journalisée. À demander au mainteneur du Kernel : que
+  `recipientUserId` suffise sur le canal EMAIL (adresse de récupération d'abord).
 
 Permissions réservées aux administrateurs (calculées : présentes dans `TntPermission` et dans aucun rôle non système),
 jamais acceptées depuis le jeton : `media:delete`, `mission:dispute`, `payment:refund`, `platform:clients`,
@@ -177,6 +184,6 @@ jamais acceptées depuis le jeton : `media:delete`, `mission:dispute`, `payment:
 | Décisions D-159 à D-175 consignées | fait (2026-11-27) |
 | Implémentation (registre, résolution, API, alertes, faille) | fait (2026-11-27) : changeset roles `005`, seed i18n `007`, convertisseur JWT, garde d'architecture, API, alertes localisées |
 | Tests | unitaires : `PlatformAdminServiceTest` (19), `PlatformAdminAuthoritiesTest`, `ForgedTntAdminAuthorityTest`, `TntAdminThroughRolesApiTest`, `TntJwtPlatformAdminTest` (6), `PlatformAdminSingleSourceTest`, `PlatformAdminAlertsTest` (4), `InAppInboxLocalizedTest` (3) ; intégration pleine pile sur PostgreSQL/Kafka/Redis réels : `PlatformAdminFullStackIT` (cycle complet, `hasRole` + `@RequirePermission` depuis un autre tenant, jetons forgés refusés, 409, ancien endpoint, révocation de masse, Kafka, courriel et message in-app en anglais pour un propriétaire anglophone) ; porte Liquibase verte |
-| K20 en réel | en attente d'une connexion MFA du mainteneur |
+| K20 en réel | fait (2026-12-12) : négatif ; alertes corrigées le 2026-12-13 (adresse saisie ou lue chez l'appelant + message in-app aux deux) ; `PlatformAdminAlertsTest` (9), `PlatformAdminServiceTest$AlertContext` (4), `ActorIdentityResolutionServiceTest` (2 de plus) |
 | D-176 à D-179 consignées et D-176 à D-178 implémentées | fait (2026-11-27) : `ScopedTokenRoles`, `ScopedRoleConfirmationService`, bascule dans `PlatformAdminService`, `TenantPathGuardWebFilter` ; tests `ScopedTokenRolesTest`, `ScopedRoleConfirmationServiceTest`, `TntJwtScopedRolesTest` (5), `PlatformAdminServiceTest` (transfert), `TenantPathGuardWebFilterTest` (+3), `PlatformAdminFullStackIT` étendu (transfert, lecture/écriture inter-tenant, rôle d'agence confirmé en base) |
 | K19 en réel | en attente d'une connexion MFA du mainteneur |

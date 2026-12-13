@@ -108,8 +108,8 @@ public class PlatformAdminService implements ManagePlatformAdminsUseCase {
                 .then(repository.insertIfNoActive(owner))
                 .as(transactions::transactional)
                 .flatMap(saved -> Flux.fromIterable(transferred)
-                        .concatMap(g -> changed(g).then(alert(g, g.active(), ownerUserId)))
-                        .then(changed(saved)).then(alert(saved, true, ownerUserId)).thenReturn(saved))
+                        .concatMap(g -> changed(g).then(alert(g, g.active(), ownerUserId, IPlatformAdminAlertPort.Context.of(ownerUserId))))
+                        .then(changed(saved)).then(alert(saved, true, ownerUserId, IPlatformAdminAlertPort.Context.of(ownerUserId))).thenReturn(saved))
                 // a concurrent first login recorded it already
                 .switchIfEmpty(Mono.defer(() -> repository.findActive(TNT_ADMIN, ownerUserId)));
     }
@@ -146,8 +146,18 @@ public class PlatformAdminService implements ManagePlatformAdminsUseCase {
 
     @Override
     public Mono<PlatformRoleGrant> grant(Caller caller, UUID targetUserId) {
+        return grant(caller, targetUserId, null);
+    }
+
+    @Override
+    public Mono<PlatformRoleGrant> grant(Caller caller, UUID targetUserId, String targetEmail) {
         if (targetUserId == null) {
             return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "targetUserId is required"));
+        }
+        String email = normalizedEmail(targetEmail);
+        if (email != null && !EMAIL.matcher(email).matches()) {
+            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "targetEmail is not a valid e-mail address"));
         }
         return requireAdmin(caller).then(Mono.defer(() -> {
             if (caller.tenantId() == null) {
@@ -159,7 +169,7 @@ public class PlatformAdminService implements ManagePlatformAdminsUseCase {
                         PlatformRoleGrant grant = PlatformRoleGrant.newGrant(targetUserId, PlatformGrantKind.ASSIGNED,
                                 caller.userId(), caller.tenantId(), systemTenantId, clock.instant());
                         return repository.insertIfNoActive(grant)
-                                .flatMap(saved -> changed(saved).then(alert(saved, true, null)).thenReturn(saved))
+                                .flatMap(saved -> changed(saved).then(alert(saved, true, null, new IPlatformAdminAlertPort.Context(caller.userId(), email))).thenReturn(saved))
                                 .switchIfEmpty(Mono.defer(() -> repository.findActive(TNT_ADMIN, targetUserId)));
                     }));
         }));
@@ -182,7 +192,7 @@ public class PlatformAdminService implements ManagePlatformAdminsUseCase {
             Instant now = clock.instant();
             return repository.revoke(grant.id(), caller.userId(), blankToNull(reason), null, now)
                     .flatMap(done -> repository.findById(grant.id()))
-                    .flatMap(revoked -> changed(revoked).then(alert(revoked, false, null)).thenReturn(revoked));
+                    .flatMap(revoked -> changed(revoked).then(alert(revoked, false, null, IPlatformAdminAlertPort.Context.of(caller.userId()))).thenReturn(revoked));
         });
     }
 
@@ -231,7 +241,7 @@ public class PlatformAdminService implements ManagePlatformAdminsUseCase {
                         .collectList()
                         .as(transactions::transactional)
                         .flatMap(revoked -> Flux.fromIterable(revoked)
-                                .concatMap(r -> changed(r).then(alert(r, false, caller.userId())))
+                                .concatMap(r -> changed(r).then(alert(r, false, caller.userId(), IPlatformAdminAlertPort.Context.of(caller.userId()))))
                                 .then(Mono.just(new ForeignTenantRevocation(batchId, revoked))));
             });
         }));
@@ -281,7 +291,15 @@ public class PlatformAdminService implements ManagePlatformAdminsUseCase {
         return Mono.empty();
     }
 
-    private Mono<Void> alert(PlatformRoleGrant grant, boolean granted, UUID knownOwner) {
+    /** Deliberately loose: the Kernel provider is the judge of deliverability, this only refuses obvious typos. */
+    private static final java.util.regex.Pattern EMAIL = java.util.regex.Pattern.compile("^[^@\\s]{1,64}@[^@\\s]+\\.[^@\\s]+$");
+
+    private static String normalizedEmail(String email) {
+        return email == null || email.isBlank() ? null : email.trim();
+    }
+
+    private Mono<Void> alert(PlatformRoleGrant grant, boolean granted, UUID knownOwner,
+                             IPlatformAdminAlertPort.Context context) {
         if (alerts.isEmpty()) {
             return Mono.empty();
         }
@@ -290,7 +308,7 @@ public class PlatformAdminService implements ManagePlatformAdminsUseCase {
                         .next().map(PlatformRoleGrant::userId);
         return owner.map(java.util.Optional::of).defaultIfEmpty(java.util.Optional.empty())
                 .flatMap(o -> Flux.fromIterable(alerts)
-                        .concatMap(a -> (granted ? a.granted(grant, o.orElse(null)) : a.revoked(grant, o.orElse(null)))
+                        .concatMap(a -> (granted ? a.granted(grant, o.orElse(null), context) : a.revoked(grant, o.orElse(null), context))
                                 .onErrorResume(e -> {
                                     log.warn("Platform admin alert {} for grant {} failed: {}",
                                             a.getClass().getSimpleName(), grant.id(), e.getMessage());

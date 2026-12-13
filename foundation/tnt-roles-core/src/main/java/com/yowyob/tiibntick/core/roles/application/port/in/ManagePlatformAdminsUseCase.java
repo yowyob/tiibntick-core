@@ -38,6 +38,13 @@ public interface ManagePlatformAdminsUseCase {
     /** D-166: any active TNT_ADMIN; idempotent when the account already holds the role. */
     Mono<PlatformRoleGrant> grant(Caller caller, UUID targetUserId);
 
+    /**
+     * Same as {@link #grant(Caller, UUID)}; {@code targetEmail} is the address the granting administrator typed for the
+     * beneficiary. It only lets the alert e-mail reach that person (the Core keeps no address and the Kernel cannot
+     * find one from an account id): it is never stored. Null or blank means "no address known".
+     */
+    Mono<PlatformRoleGrant> grant(Caller caller, UUID targetUserId, String targetEmail);
+
     /** D-163, D-166: revokes an ASSIGNED grant; the protected owner grant answers 409. */
     Mono<PlatformRoleGrant> revoke(Caller caller, UUID grantId, String reason);
 

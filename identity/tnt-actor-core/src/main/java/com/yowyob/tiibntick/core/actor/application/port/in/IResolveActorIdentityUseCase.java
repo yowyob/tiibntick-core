@@ -21,4 +21,12 @@ public interface IResolveActorIdentityUseCase {
      * since the Kernel has no by-id actor lookup.
      */
     Mono<ActorIdentitySummary> resolveCurrent();
+
+    /**
+     * The address where the <b>authenticated caller</b> reads their mail ({@code KernelUserAccount.mailbox()}, from
+     * the Kernel {@code GET /api/users/me} with the caller's bearer). Empty when the Kernel gives none or cannot be
+     * reached: a caller must never fail because of it. It exists because the Kernel offers no way to read
+     * another person's address, so a notification can only be addressed to the person making the request.
+     */
+    Mono<String> resolveCurrentMailbox();
 }

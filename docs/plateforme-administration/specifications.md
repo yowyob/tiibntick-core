@@ -606,15 +606,24 @@ Conception : [registre-administrateurs-plateforme.md](../architecture/chantiers/
 - **Écran « Administrateurs »** : liste des TNT_ADMIN actifs et de l'historique (`GET /api/v1/admin/platform-admins`) :
   bénéficiaire, type (SYSTEM_OWNER / ASSIGNED), attributeur, **tenant d'obtention**, tenant système à l'attribution,
   dates, auteur et motif de révocation.
+- **Exemption MFA d'un compte** (`POST /api/v1/auth/users/{userId}/mfa-exemption`, relayée au Kernel avec le jeton de
+  l'administrateur ; ajoutée au Core le 2026-12-13 avec les autres routes `/api/auth/*`) : écran « Comptes » avec accorder
+  ou lever l'exemption ; les droits sont jugés par le Kernel. La réinitialisation du mot de passe d'un compte
+  (`/users/{userId}/reset-password`) s'y trouve déjà.
 - **Attribuer** TNT_ADMIN à un compte Kernel, sans qu'il soit membre du tenant système (tout TNT_ADMIN).
+  Le formulaire propose un champ **adresse e-mail du bénéficiaire** (facultatif, `targetEmail`, contrôle de forme
+  seulement) : le Core ne garde aucune adresse et le Kernel ne sait pas en retrouver une à partir d'un identifiant de
+  compte (K20 prouvé négatif le 2026-12-12). L'adresse sert uniquement à l'alerte de cette attribution, elle n'est jamais
+  stockée. Sans elle, le bénéficiaire ne reçoit que le message dans l'application.
 - **Révoquer** un ASSIGNED (tout TNT_ADMIN, motif). L'entrée SYSTEM_OWNER du tenant système en vigueur n'a **pas**
   de bouton de révocation (409 côté Core).
 - **Révocation de masse** des TNT_ADMIN dont le tenant d'obtention diffère du tenant système : aperçu, puis
   confirmation avec le jeton de l'aperçu (SYSTEM_OWNER seulement).
 - **Réclamer la propriété** : bouton pour le propriétaire connecté dans le tenant système (l'entrée est aussi créée
   automatiquement à sa connexion).
-- **Alertes** : chaque attribution ou révocation envoie un courriel au bénéficiaire et au propriétaire, plus un
-  message in-app au propriétaire ; chacun le reçoit dans la langue de son compte. Textes modifiables dans le
+- **Alertes** : chaque attribution ou révocation dépose un message in-app au propriétaire **et** au bénéficiaire, et
+  envoie un courriel à ceux dont le Core a une adresse (bénéficiaire : adresse saisie à l'attribution ; propriétaire :
+  sa propre adresse quand c'est lui qui fait la demande) ; chacun le reçoit dans la langue de son compte. Textes modifiables dans le
   catalogue i18n (`notify.roles.platform_admin.granted|revoked`, variantes objet, corps, in-app).
 - **Transfert de propriété** (D-177) : quand un nouveau propriétaire Kernel du tenant système se connecte, l'écran
   montre l'ancien propriétaire passé en ASSIGNED (révocable) avec le motif du transfert.

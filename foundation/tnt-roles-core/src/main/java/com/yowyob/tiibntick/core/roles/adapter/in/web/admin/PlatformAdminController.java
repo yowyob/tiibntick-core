@@ -65,7 +65,7 @@ public class PlatformAdminController {
     @PostMapping
     @Operation(summary = "Grant TNT_ADMIN to a Kernel user (no membership of the system tenant needed)")
     public Mono<ResponseEntity<PlatformAdminGrantResponse>> grant(@RequestBody GrantPlatformAdminRequest body) {
-        return caller().flatMap(c -> admins.grant(c, body == null ? null : body.targetUserId()))
+        return caller().flatMap(c -> admins.grant(c, body == null ? null : body.targetUserId(), body == null ? null : body.targetEmail()))
                 .map(g -> ResponseEntity.status(HttpStatus.CREATED).body(view(g)));
     }
 
