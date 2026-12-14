@@ -64,6 +64,12 @@ public class DeliveryLifecyclePortAdapter implements IDeliveryLifecyclePort {
     }
 
     @Override
+    public Flux<CoreDeliveryState> findByDeliveryPersonAnyTenant(UUID deliveryPersonId) {
+        return query.findDeliveriesByDeliveryPersonAnyTenant(deliveryPersonId)
+                .map(DeliveryLifecyclePortAdapter::toState);
+    }
+
+    @Override
     public Flux<CoreDeliveryState> findByStatus(UUID tenantId, DeliveryStatus status) {
         return query.findDeliveriesByStatus(tenantId, status).map(DeliveryLifecyclePortAdapter::toState);
     }

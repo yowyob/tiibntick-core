@@ -47,6 +47,8 @@ class PublicPathsSecurityIntegrationTest {
             "/v3/api-docs",
             "/.well-known/openid-configuration",
             "/.well-known/oauth-authorization-server",
+            // D-137: tracking by code needs no account (404 for an unknown code is fine, 401/403 is not)
+            "/api/v1/tenants/00000000-0000-0000-0000-000000000001/deliveries/track/TNT-20261214-AAAAAAAA",
     })
     void publicPathsAreReachableWithoutAuthentication(String path) {
         webTestClient.get().uri(path)
@@ -130,6 +132,16 @@ class PublicPathsSecurityIntegrationTest {
         // not public: the same API-key requirement as the older routes (here a read and a delete)
         webTestClient.get().uri("/api/v1/auth/me/memberships").exchange().expectStatus().isUnauthorized();
         webTestClient.delete().uri("/api/v1/auth/me/spaces/00000000-0000-0000-0000-000000000001")
+                .exchange().expectStatus().isUnauthorized();
+    }
+
+    /** Only the tracking read is public: the deliveries around it still require a user token. */
+    @Test
+    void trackingIsPublicButTheDeliveriesAroundItAreNot() {
+        webTestClient.get().uri("/api/v1/tenants/00000000-0000-0000-0000-000000000001/deliveries")
+                .exchange().expectStatus().isUnauthorized();
+        webTestClient.get().uri("/api/v1/tenants/00000000-0000-0000-0000-000000000001/deliveries/sender/"
+                        + "00000000-0000-0000-0000-000000000002")
                 .exchange().expectStatus().isUnauthorized();
     }
 }

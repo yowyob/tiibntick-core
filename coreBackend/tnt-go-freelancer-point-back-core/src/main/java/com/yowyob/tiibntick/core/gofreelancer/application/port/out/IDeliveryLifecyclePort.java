@@ -107,6 +107,12 @@ public interface IDeliveryLifecyclePort {
     /** Deliveries assigned to this delivery person (any status), newest first. */
     Flux<CoreDeliveryState> findByDeliveryPerson(UUID tenantId, UUID deliveryPersonId);
 
+    /**
+     * Same, whatever the tenant of the deliveries: a courier carries deliveries created in the tenants of the clients
+     * who elected them. Only for the courier's own list, after the caller has been checked to be that courier.
+     */
+    Flux<CoreDeliveryState> findByDeliveryPersonAnyTenant(UUID deliveryPersonId);
+
     /** Deliveries of the tenant in this status, newest first. */
     Flux<CoreDeliveryState> findByStatus(UUID tenantId, DeliveryStatus status);
 

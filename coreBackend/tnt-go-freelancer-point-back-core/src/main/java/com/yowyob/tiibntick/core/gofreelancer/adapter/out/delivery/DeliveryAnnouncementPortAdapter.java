@@ -338,7 +338,8 @@ public class DeliveryAnnouncementPortAdapter implements IDeliveryAnnouncementPor
                 a.getRecipient() != null ? a.getRecipient().phoneNumber() : null,
                 a.getSelectedResponseId(),
                 a.getCreatedDeliveryId(),
-                null,
+                // the code is the parcel's (D-136): known from the creation, before any delivery exists
+                a.getParcel() != null ? a.getParcel().getTrackingCode() : null,
                 responses,
                 toExtras(a));
     }

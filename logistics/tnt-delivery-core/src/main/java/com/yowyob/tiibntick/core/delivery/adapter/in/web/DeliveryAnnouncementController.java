@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.delivery.adapter.in.web;
 
+import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
+import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
 import com.yowyob.tiibntick.core.delivery.adapter.in.web.request.CreateAnnouncementRequest;
 import com.yowyob.tiibntick.core.delivery.adapter.in.web.request.RespondToAnnouncementRequest;
 import com.yowyob.tiibntick.core.delivery.adapter.in.web.response.DeliveryAnnouncementResponse;
@@ -97,10 +99,11 @@ public class DeliveryAnnouncementController {
             @PathVariable UUID tenantId,
             @PathVariable UUID announcementId,
             @PathVariable UUID responseId,
-            @RequestHeader("X-Client-Id") UUID clientId) {
+            @RequestHeader(value = "X-Client-Id", required = false) String clientIdHeader,
+            @io.swagger.v3.oas.annotations.Parameter(hidden = true) @CurrentUser(required = false) TntUserIdentity caller) {
 
         SelectAnnouncementResponseCommand cmd = new SelectAnnouncementResponseCommand(
-                tenantId, announcementId, clientId, responseId);
+                tenantId, announcementId, resolveClientId(clientIdHeader, caller), responseId);
         return announcementUseCase.selectResponse(cmd)
                 .map(DeliveryAnnouncementResponseMapper::toResponse);
     }
@@ -111,7 +114,28 @@ public class DeliveryAnnouncementController {
     public Mono<Void> cancel(
             @PathVariable UUID tenantId,
             @PathVariable UUID announcementId,
-            @RequestHeader("X-Client-Id") UUID clientId) {
-        return announcementUseCase.cancelAnnouncement(tenantId, announcementId, clientId);
+            @RequestHeader(value = "X-Client-Id", required = false) String clientIdHeader,
+            @io.swagger.v3.oas.annotations.Parameter(hidden = true) @CurrentUser(required = false) TntUserIdentity caller) {
+        return announcementUseCase.cancelAnnouncement(tenantId, announcementId, resolveClientId(clientIdHeader, caller));
+    }
+
+    /**
+     * The client acting on the announcement. {@code X-Client-Id} is also the header a platform backend sends to say
+     * <em>which platform</em> calls (a client id such as {@code mobile-prod-a6eee636}, not a UUID), so it only counts
+     * here when it is a UUID; otherwise the client is the authenticated user, as for every other route.
+     */
+    public static UUID resolveClientId(String clientIdHeader, TntUserIdentity caller) {
+        if (clientIdHeader != null) {
+            try {
+                return UUID.fromString(clientIdHeader.trim());
+            } catch (IllegalArgumentException notAUuid) {
+                // a platform client id: fall through to the caller's identity
+            }
+        }
+        if (caller != null && caller.userId() != null) {
+            return caller.userId();
+        }
+        throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "The client of the announcement is unknown: send a user token or an X-Client-Id header holding the client's UUID");
     }
 }

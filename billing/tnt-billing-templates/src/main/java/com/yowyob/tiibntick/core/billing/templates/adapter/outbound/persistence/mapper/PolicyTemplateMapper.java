@@ -149,7 +149,7 @@ public class PolicyTemplateMapper {
         return CustomPolicyTemplate.builder()
                 .id(entity.getId())
                 .ownerActorId(entity.getOwnerActorId())
-                .ownerType(PolicyOwnerType.valueOf(entity.getOwnerType()))
+                .ownerType(customOwnerTypeOf(entity))
                 .name(entity.getName())
                 .sourceTemplateCode(entity.getSourceTemplateCode())
                 .lastGeneratedPolicyId(entity.getLastGeneratedPolicyId())
@@ -215,6 +215,21 @@ public class PolicyTemplateMapper {
             log.error("Failed to deserialize owner types from JSON: {}", json, e);
             return List.of();
         }
+    }
+
+    /**
+     * Owner type of a personal template. A name this enum does not know (a row written by hand or by an older release)
+     * must not make the owner's whole list unreadable: it is read as {@code FREELANCER_ORG}, the only owner of
+     * personal templates today, and logged.
+     */
+    private static PolicyOwnerType customOwnerTypeOf(CustomPolicyTemplateEntity entity) {
+        PolicyOwnerType type = ownerTypeOf(entity.getOwnerType());
+        if (type == null) {
+            log.warn("Custom template {} has unknown owner type '{}': read as FREELANCER_ORG",
+                    entity.getId(), entity.getOwnerType());
+            return PolicyOwnerType.FREELANCER_ORG;
+        }
+        return type;
     }
 
     private static PolicyOwnerType ownerTypeOf(String raw) {

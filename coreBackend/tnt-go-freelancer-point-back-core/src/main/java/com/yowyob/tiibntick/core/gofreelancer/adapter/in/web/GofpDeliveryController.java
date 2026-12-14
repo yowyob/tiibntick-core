@@ -66,8 +66,10 @@ public class GofpDeliveryController {
                 .map(ResponseEntity::ok).defaultIfEmpty(ResponseEntity.notFound().build());
     }
     @GetMapping("/freelancer/{freelancerId}")
-    public Flux<DeliveryResponseDTO> getDeliveriesByFreelancerId(@PathVariable UUID freelancerId) {
-        return deliveryUseCase.getDeliveriesByFreelancerId(freelancerId);
+    public Flux<DeliveryResponseDTO> getDeliveriesByFreelancerId(@PathVariable UUID freelancerId,
+            @CurrentUser(required = false) TntSecurityContext ctx) {
+        return deliveryStatusApplicationService.assertCallerIsDeliveryPerson(freelancerId, ctx)
+                .thenMany(Flux.defer(() -> deliveryUseCase.getDeliveriesByFreelancerId(freelancerId)));
     }
     @GetMapping("/status/{status}")
     public Flux<DeliveryResponseDTO> getDeliveriesByStatus(@PathVariable DeliveryStatus status,

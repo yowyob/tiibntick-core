@@ -46,4 +46,16 @@ class TrackingCodeTest {
         TrackingCode code = TrackingCode.generate();
         assertThat(code.toString()).isEqualTo(code.value());
     }
+
+    @Test
+    @DisplayName("normalize() upper-cases and trims what a person typed, so a lower-case code finds the same parcel")
+    void normalizeMakesATypedCodeLookUpLikeThePrintedOne() {
+        TrackingCode code = TrackingCode.generate();
+        assertThat(TrackingCode.normalize(" " + code.value().toLowerCase() + " ")).isEqualTo(code.value());
+        assertThat(TrackingCode.normalize(code.value())).isEqualTo(code.value());
+        assertThat(TrackingCode.normalize(null)).isNull();
+        // the result of normalising a typed code is a valid code
+        assertThatCode(() -> new TrackingCode(TrackingCode.normalize(code.value().toLowerCase())))
+                .doesNotThrowAnyException();
+    }
 }

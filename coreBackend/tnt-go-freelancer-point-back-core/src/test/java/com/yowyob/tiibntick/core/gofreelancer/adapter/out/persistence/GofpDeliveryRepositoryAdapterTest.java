@@ -89,12 +89,12 @@ class GofpDeliveryRepositoryAdapterTest {
     }
 
     @Test
-    @DisplayName("courier's deliveries: listed by the core in the caller's tenant, only those gofp extends, core order kept")
+    @DisplayName("courier's deliveries: listed by the core across tenants (the courier's own tenant is not the clients'), only those gofp extends, core order kept")
     void byCourierFromTheCore() {
         UUID first = UUID.randomUUID();
         UUID agencyOnly = UUID.randomUUID();
         UUID second = UUID.randomUUID();
-        when(core.findByDeliveryPerson(tenant, courier)).thenReturn(Flux.just(
+        when(core.findByDeliveryPersonAnyTenant(courier)).thenReturn(Flux.just(
                 state(first, "CREATED", null), state(agencyOnly, "CREATED", null), state(second, "DELIVERED", null)));
         when(rows.findAllById(anyIterable())).thenReturn(Flux.just(row(second), row(first)));
 
@@ -108,7 +108,7 @@ class GofpDeliveryRepositoryAdapterTest {
         UUID picked = UUID.randomUUID();
         UUID created = UUID.randomUUID();
         UUID moving = UUID.randomUUID();
-        when(core.findByDeliveryPerson(tenant, courier)).thenReturn(Flux.just(
+        when(core.findByDeliveryPersonAnyTenant(courier)).thenReturn(Flux.just(
                 state(picked, "PICKED_UP", null), state(created, "CREATED", null), state(moving, "IN_TRANSIT", null)));
         when(rows.findAllById(anyIterable())).thenReturn(Flux.just(row(picked), row(moving)));
 
@@ -146,7 +146,7 @@ class GofpDeliveryRepositoryAdapterTest {
         UUID b = UUID.randomUUID();
         UUID done = UUID.randomUUID();
         UUID agencyOnly = UUID.randomUUID();
-        when(core.findByDeliveryPerson(tenant, courier)).thenReturn(Flux.just(
+        when(core.findByDeliveryPersonAnyTenant(courier)).thenReturn(Flux.just(
                 state(a, "PICKED_UP", 0.006), state(b, "IN_TRANSIT", 0.5), state(done, "DELIVERED", 9.0),
                 state(agencyOnly, "IN_TRANSIT", 4.0)));
         when(rows.findAllById(anyIterable())).thenReturn(Flux.just(row(a), row(b)));

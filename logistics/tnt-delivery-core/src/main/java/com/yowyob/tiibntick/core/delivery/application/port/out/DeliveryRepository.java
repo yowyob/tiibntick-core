@@ -43,6 +43,15 @@ public interface DeliveryRepository {
 
     Flux<Delivery> findByDeliveryPersonId(UUID tenantId, UUID deliveryPersonId);
 
+    /**
+     * Deliveries assigned to this delivery person whatever their tenant, newest first. The Go marketplace is
+     * cross-tenant: a courier of tenant B carries deliveries created in tenant A, and the courier's own list must show
+     * them. The courier id is globally unique; callers must have checked that the caller is that courier.
+     */
+    default Flux<Delivery> findByDeliveryPersonIdAnyTenant(UUID deliveryPersonId) {
+        return Flux.empty();
+    }
+
     Flux<Delivery> findByStatus(UUID tenantId, DeliveryStatus status);
 
     Flux<Delivery> findActiveByDeliveryPerson(UUID tenantId, UUID deliveryPersonId);

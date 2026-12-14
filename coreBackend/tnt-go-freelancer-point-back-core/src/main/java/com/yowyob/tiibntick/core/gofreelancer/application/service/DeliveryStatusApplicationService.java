@@ -828,6 +828,27 @@ public class DeliveryStatusApplicationService {
                 .flatMap(delivery -> assertParty(delivery, ctx));
     }
 
+    /**
+     * The list of the deliveries of a courier is the courier's own (or staff's): the courier is identified by the
+     * profile id of the URL, resolved to its actor, which must be the caller.
+     */
+    public Mono<Void> assertCallerIsDeliveryPerson(UUID deliveryPersonId,
+            com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
+        if (isStaff(ctx)) {
+            return Mono.empty();
+        }
+        UUID caller = ctx != null ? ctx.userId() : null;
+        if (caller == null) {
+            return Mono.error(new AccessDeniedException("Authentication required to list deliveries"));
+        }
+        return tenantContextHolder.currentTenantId()
+                .defaultIfEmpty(TenantContextHolder.SYSTEM_TENANT)
+                .flatMap(tenantId -> deliveryQueryUseCase.resolveActorIdForDeliveryPerson(tenantId, deliveryPersonId))
+                .flatMap(actorId -> actorId.equals(caller) ? Mono.<Void>empty()
+                        : Mono.<Void>error(new AccessDeniedException(
+                                "Only the delivery person or staff can list the deliveries of " + deliveryPersonId)));
+    }
+
     /** Same rule, the delivery being found through its announcement. */
     public Mono<Void> assertCallerCanReadDeliveryOfAnnouncement(UUID announcementId,
             com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {

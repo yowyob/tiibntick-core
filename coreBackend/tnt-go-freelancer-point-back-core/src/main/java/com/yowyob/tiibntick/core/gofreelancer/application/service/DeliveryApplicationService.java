@@ -559,6 +559,7 @@ public class DeliveryApplicationService implements DeliveryUseCase {
         dto.setAnnouncementId(delivery.getAnnouncementId());
         dto.setFreelancerId(delivery.getFreelancerId());
         dto.setStatus(delivery.getStatus());
+        dto.setTrackingCode(delivery.getTrackingCode());
         dto.setDeliveryNeedId(delivery.getDeliveryNeedId());
         dto.setTarif(delivery.getTarif());
         dto.setNoteLivreur(delivery.getNoteLivreur());

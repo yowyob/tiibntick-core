@@ -57,21 +57,33 @@ public class GofpFreelancerRepositoryAdapter implements GofpFreelancerRepository
         return findAllByIsActive(a).filter(f -> f.getStatus() == s);
     }
 
-    /** Completes a loaded row with the status and the rating owned by the core. */
+    /**
+     * Completes a loaded row with the status and the rating owned by the core.
+     *
+     * <p>The courier is looked up in the tenant of the request first, then by its globally unique id in whatever
+     * tenant it lives: a client elects a courier of another tenant on the Go marketplace, and reading the status in
+     * the client's tenant alone gave {@code PENDING} ("not assignable") for an approved courier.
+     */
     Mono<GofpFreelancer> fromCore(GofpFreelancer f) {
-        return tenantContextHolder.currentTenantId().flatMap(tenantId -> Mono.zip(
-                        deliveryPersonRepository.findById(tenantId, f.getId())
-                                .map(Optional::of).defaultIfEmpty(Optional.empty()),
-                        freelancerProfileRepository.findById(tenantId, f.getId())
-                                .map(Optional::of).defaultIfEmpty(Optional.empty()))
-                .map(core -> {
-                    Optional<DeliveryPerson> dp = core.getT1();
-                    Optional<FreelancerProfile> profile = core.getT2();
-                    f.setStatus(dp.map(DeliveryPerson::getStatus).map(FreelancerStatus::fromCore)
-                            .orElse(FreelancerStatus.PENDING));
-                    f.setRating(profile.map(FreelancerProfile::rating)
-                            .filter(r -> r.hasRatings()).map(r -> r.score()).orElse(null));
-                    return f;
-                }));
+        return tenantContextHolder.currentTenantId().flatMap(tenantId -> deliveryPersonRepository
+                .findById(tenantId, f.getId())
+                .switchIfEmpty(Mono.defer(() -> deliveryPersonRepository.findByIdInAnyTenant(f.getId())))
+                .map(Optional::of).defaultIfEmpty(Optional.empty())
+                .flatMap(dp -> profileOf(tenantId, f, dp)
+                        .map(Optional::of).defaultIfEmpty(Optional.empty())
+                        .map(profile -> {
+                            f.setStatus(dp.map(DeliveryPerson::getStatus).map(FreelancerStatus::fromCore)
+                                    .orElse(FreelancerStatus.PENDING));
+                            f.setRating(profile.map(FreelancerProfile::rating)
+                                    .filter(r -> r.hasRatings()).map(r -> r.score()).orElse(null));
+                            return f;
+                        })));
+    }
+
+    private Mono<FreelancerProfile> profileOf(java.util.UUID tenantId, GofpFreelancer f, Optional<DeliveryPerson> dp) {
+        return freelancerProfileRepository.findById(tenantId, f.getId())
+                .switchIfEmpty(Mono.defer(() -> dp.map(DeliveryPerson::getActorId)
+                        .map(freelancerProfileRepository::findFirstByActorId)
+                        .orElse(Mono.empty())));
     }
 }

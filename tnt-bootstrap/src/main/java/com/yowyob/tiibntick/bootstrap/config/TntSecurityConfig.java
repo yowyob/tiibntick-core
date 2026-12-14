@@ -91,7 +91,10 @@ public class TntSecurityConfig {
             // exists. Only the namespaces allowed by tnt.i18n.public-namespaces are served; the
             // account-language endpoint (/api/v1/me/language) stays on the authenticated chain.
             "/api/v1/i18n/languages",
-            "/api/v1/i18n/bundles/**"
+            "/api/v1/i18n/bundles/**",
+            // Public parcel tracking by code (D-136 / D-137): "public, no account". The controller returns a masked
+            // view and rate-limits per client IP; only this one read route is opened, not the deliveries around it.
+            "/api/v1/tenants/*/deliveries/track/*"
             // NOTE: /api/v1/auth/** and /api/v1/sso/** (platform → Core gateway) are NOT
             // listed here — they're handled by tnt-platform-gateway-core's
             // TntPlatformGatewaySecurityConfig.platformGatewaySecurityWebFilterChain (@Order(10)),

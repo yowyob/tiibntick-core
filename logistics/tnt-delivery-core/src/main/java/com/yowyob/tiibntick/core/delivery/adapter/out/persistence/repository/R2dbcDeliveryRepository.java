@@ -29,6 +29,9 @@ public interface R2dbcDeliveryRepository extends ReactiveCrudRepository<Delivery
     @Query("SELECT * FROM tnt_deliveries WHERE tenant_id = :tenantId AND delivery_person_id = :dpId ORDER BY created_at DESC")
     Flux<DeliveryEntity> findByTenantIdAndDeliveryPersonId(UUID tenantId, UUID dpId);
 
+    @Query("SELECT * FROM tnt_deliveries WHERE delivery_person_id = :dpId ORDER BY created_at DESC")
+    Flux<DeliveryEntity> findByDeliveryPersonIdNoTenant(UUID dpId);
+
     @Query("SELECT * FROM tnt_deliveries WHERE tenant_id = :tenantId AND status = :status ORDER BY created_at DESC")
     Flux<DeliveryEntity> findByTenantIdAndStatus(UUID tenantId, String status);
 

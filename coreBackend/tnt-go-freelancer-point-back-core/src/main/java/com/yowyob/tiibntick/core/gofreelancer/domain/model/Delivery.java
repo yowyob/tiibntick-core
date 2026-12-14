@@ -126,6 +126,11 @@ public class Delivery implements Persistable<UUID>, TntPersistableEntity {
     @Setter(AccessLevel.NONE)
     private Instant deliveryMaxTime;
 
+    /** The parcel's tracking code (D-136), read from the core; never persisted on this row. */
+    @Transient
+    @Setter(AccessLevel.NONE)
+    private String trackingCode;
+
     /** When the delivery person physically collected the parcel (PICKED_UP confirmed in the core). */
     @Transient
     @Setter(AccessLevel.NONE)
@@ -153,6 +158,14 @@ public class Delivery implements Persistable<UUID>, TntPersistableEntity {
         this.deliveryMaxTime = deliveryWindowEnd;
         this.actualPickupTime = actualPickupTime;
         this.actualDeliveryTime = actualDeliveryTime;
+        return this;
+    }
+
+    /** Fills the tracking code the core carries for this delivery's parcel (read-through, not persisted). */
+    public Delivery readTrackingCode(String trackingCode) {
+        if (trackingCode != null) {
+            this.trackingCode = trackingCode;
+        }
         return this;
     }
 }

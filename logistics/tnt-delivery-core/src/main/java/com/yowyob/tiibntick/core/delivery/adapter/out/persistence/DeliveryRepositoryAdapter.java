@@ -143,6 +143,14 @@ public class DeliveryRepositoryAdapter implements DeliveryRepository {
     }
 
     @Override
+    public Flux<Delivery> findByDeliveryPersonIdAnyTenant(UUID deliveryPersonId) {
+        return deliveryRepo.findByDeliveryPersonIdNoTenant(deliveryPersonId)
+                .concatMap(e -> parcelRepo.findById(e.getParcelId())
+                        .map(pe -> DeliveryPersistenceMapper.toDomain(e,
+                                ParcelPersistenceMapper.toDomain(pe))));
+    }
+
+    @Override
     public Flux<Delivery> findByStatus(UUID tenantId, DeliveryStatus status) {
         return deliveryRepo.findByTenantIdAndStatus(tenantId, status.name())
                 .flatMap(e -> parcelRepo.findById(e.getParcelId())

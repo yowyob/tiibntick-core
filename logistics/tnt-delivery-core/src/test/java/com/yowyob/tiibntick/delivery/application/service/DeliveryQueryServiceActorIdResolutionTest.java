@@ -51,11 +51,39 @@ class DeliveryQueryServiceActorIdResolutionTest {
     void resolveActorId_personNotFound_throwsDeliveryNotFoundException() {
         when(deliveryPersonRepository.findById(tenantId, deliveryPersonId))
                 .thenReturn(Mono.empty());
+        when(deliveryPersonRepository.findByIdInAnyTenant(deliveryPersonId))
+                .thenReturn(Mono.empty());
 
         StepVerifier.create(service.resolveActorIdForDeliveryPerson(tenantId, deliveryPersonId))
                 .expectErrorMatches(e -> e instanceof DeliveryNotFoundException
-                        && e.getMessage().contains(deliveryPersonId.toString()))
+                        && e.getMessage().contains(deliveryPersonId.toString())
+                        // it is a courier that is missing, not a delivery looked up by tracking code
+                        && !e.getMessage().contains("tracking code"))
                 .verify();
+    }
+
+    @Test
+    @DisplayName("Courier of another tenant than the delivery's → resolved by its own id (cross-tenant Go marketplace)")
+    void resolveActorId_courierOfAnotherTenant_isFoundByItsId() {
+        UUID courierTenant = UUID.randomUUID();
+        DeliveryPerson foreign = DeliveryPerson.builder()
+                .id(deliveryPersonId)
+                .tenantId(courierTenant)
+                .actorId(actorId)
+                .logisticsType(LogisticsType.MOTORBIKE)
+                .logisticsClass(LogisticsClass.STANDARD)
+                .tankCapacity(50.0)
+                .grossFloor(0.0)
+                .totalSeatNumber(1)
+                .createdAt(Instant.now())
+                .updatedAt(Instant.now())
+                .build();
+        when(deliveryPersonRepository.findById(tenantId, deliveryPersonId)).thenReturn(Mono.empty());
+        when(deliveryPersonRepository.findByIdInAnyTenant(deliveryPersonId)).thenReturn(Mono.just(foreign));
+
+        StepVerifier.create(service.resolveActorIdForDeliveryPerson(tenantId, deliveryPersonId))
+                .expectNext(actorId)
+                .verifyComplete();
     }
 
     @Test

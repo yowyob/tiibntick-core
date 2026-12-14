@@ -80,7 +80,8 @@ public class GofpDeliveryRepositoryAdapter implements DeliveryRepository {
 
     @Override
     public Flux<Delivery> findAllByFreelancerId(UUID freelancerId) {
-        return tenant().flatMapMany(tenantId -> extensionsOf(core.findByDeliveryPerson(tenantId, freelancerId)));
+        // across tenants: the deliveries of a courier were created in the tenants of the clients who elected them
+        return extensionsOf(core.findByDeliveryPersonAnyTenant(freelancerId));
     }
 
     @Override
@@ -95,8 +96,8 @@ public class GofpDeliveryRepositoryAdapter implements DeliveryRepository {
 
     @Override
     public Flux<Delivery> findActiveByFreelancerId(UUID freelancerId) {
-        return tenant().flatMapMany(tenantId -> extensionsOf(core.findByDeliveryPerson(tenantId, freelancerId)
-                .filter(s -> OCCUPYING_TRUNK.contains(s.statusValue()))));
+        return extensionsOf(core.findByDeliveryPersonAnyTenant(freelancerId)
+                .filter(s -> OCCUPYING_TRUNK.contains(s.statusValue())));
     }
 
     @Override
@@ -122,14 +123,14 @@ public class GofpDeliveryRepositoryAdapter implements DeliveryRepository {
      */
     @Override
     public Mono<Double> sumOccupiedVolumeM3ByFreelancerId(UUID freelancerId) {
-        return tenant().flatMapMany(tenantId -> core.findByDeliveryPerson(tenantId, freelancerId)
+        return core.findByDeliveryPersonAnyTenant(freelancerId)
                         .filter(s -> OCCUPYING_TRUNK.contains(s.statusValue()))
                         .collectList()
                         .flatMapMany(states -> {
                             Map<UUID, CoreDeliveryState> byId = states.stream()
                                     .collect(Collectors.toMap(CoreDeliveryState::deliveryId, Function.identity(), (a, b) -> a));
                             return r2dbcRepository.findAllById(byId.keySet()).map(row -> byId.get(row.getId()));
-                        }))
+                        })
                 .map(s -> s.parcelVolumeM3() != null ? s.parcelVolumeM3() : 0.0)
                 .reduce(0.0, Double::sum);
     }

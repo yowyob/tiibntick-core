@@ -21,6 +21,8 @@ public class DeliveryResponseDTO {
     private UUID deliveryNeedId;
     private UUID freelancerId;
     private DeliveryStatus status;
+    /** The parcel's tracking code (TNT-AAAAMMJJ-XXXXXXXX), the one the public tracking page takes. */
+    private String trackingCode;
     @JsonDeserialize(using = DeliveryUrgencyInputDeserializer.class)
     private DeliveryUrgency urgency;
     private Double tarif;

@@ -61,7 +61,8 @@ public class DeliveryQueryService implements DeliveryQueryUseCase {
 
     @Override
     public reactor.core.publisher.Flux<Delivery> findHistoryByTrackingCode(String trackingCode) {
-        return deliveryRepository.findHistoryByTrackingCode(trackingCode);
+        return deliveryRepository.findHistoryByTrackingCode(
+                com.yowyob.tiibntick.core.delivery.domain.model.valueobject.TrackingCode.normalize(trackingCode));
     }
 
     @Override
@@ -72,6 +73,12 @@ public class DeliveryQueryService implements DeliveryQueryUseCase {
     @Override
     public Flux<Delivery> findDeliveriesByDeliveryPerson(UUID tenantId, UUID deliveryPersonId) {
         return deliveryRepository.findByDeliveryPersonId(tenantId, deliveryPersonId);
+    }
+
+    @Override
+    public Flux<Delivery> findDeliveriesByDeliveryPersonAnyTenant(UUID deliveryPersonId) {
+        return deliveryPersonId == null ? Flux.empty()
+                : deliveryRepository.findByDeliveryPersonIdAnyTenant(deliveryPersonId);
     }
 
     @Override
@@ -139,16 +146,18 @@ public class DeliveryQueryService implements DeliveryQueryUseCase {
 
     @Override
     public Mono<UUID> resolveActorIdForDeliveryPerson(UUID tenantId, UUID deliveryPersonId) {
+        // The courier of a delivery may belong to another tenant than the delivery's (the Go marketplace elects
+        // couriers across tenants): the tenant of the request first, then the courier's own tenant by its
+        // globally unique id, as the response to an announcement already does.
         return deliveryPersonRepository.findById(tenantId, deliveryPersonId)
-                .switchIfEmpty(Mono.error(new DeliveryNotFoundException(
-                        "DeliveryPerson not found: " + deliveryPersonId
-                        + " — cannot resolve actorId for wallet lookup")))
+                .switchIfEmpty(Mono.defer(() -> deliveryPersonRepository.findByIdInAnyTenant(deliveryPersonId)))
+                .switchIfEmpty(Mono.error(DeliveryNotFoundException.ofDeliveryPerson(
+                        "Delivery person not found: " + deliveryPersonId + " — cannot resolve actorId for wallet lookup")))
                 .flatMap(dp -> {
                     if (dp.getActorId() == null) {
-                        return Mono.error(new DeliveryNotFoundException(
-                                "DeliveryPerson " + deliveryPersonId
-                                + " has no actor_id — row exists but actor_id column is NULL;"
-                                + " wallet lookup requires a non-null actor_id"));
+                        return Mono.error(DeliveryNotFoundException.ofDeliveryPerson(
+                                "Delivery person " + deliveryPersonId + " has no actor_id — row exists but actor_id"
+                                + " column is NULL; wallet lookup requires a non-null actor_id"));
                     }
                     return Mono.just(dp.getActorId());
                 });

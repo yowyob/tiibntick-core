@@ -73,6 +73,7 @@ class GofpFreelancerCoreOverlayTest {
         UUID id = UUID.randomUUID();
         when(r2dbc.findById(id)).thenReturn(Mono.just(row(id)));
         when(deliveryPersons.findById(TENANT, id)).thenReturn(Mono.empty());
+        when(deliveryPersons.findByIdInAnyTenant(id)).thenReturn(Mono.empty());
         when(profiles.findById(TENANT, id)).thenReturn(Mono.empty());
 
         StepVerifier.create(adapter.findById(id))
@@ -81,6 +82,47 @@ class GofpFreelancerCoreOverlayTest {
                     assertThat(f.getRating()).isNull();
                 })
                 .verifyComplete();
+    }
+
+    /**
+     * The Go marketplace is cross-tenant: a client of tenant A elects a courier of tenant B. The courier is not in the
+     * client's tenant, and used to be read as PENDING there ("Freelancer … is not assignable: status=PENDING"), whatever
+     * its real status.
+     */
+    @Test
+    void courierOfAnotherTenant_isReadWithItsOwnStatusAndRating() {
+        UUID id = UUID.randomUUID();
+        UUID courierTenant = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        when(r2dbc.findById(id)).thenReturn(Mono.just(row(id)));
+        when(deliveryPersons.findById(TENANT, id)).thenReturn(Mono.empty());
+        when(deliveryPersons.findByIdInAnyTenant(id)).thenReturn(Mono.just(DeliveryPerson.builder()
+                .id(id).tenantId(courierTenant).actorId(actorId).status(DeliveryPersonStatus.APPROVED).build()));
+        when(profiles.findById(TENANT, id)).thenReturn(Mono.empty());
+        FreelancerProfile profile = FreelancerProfile.create(courierTenant, actorId, List.of(), List.of());
+        profile = profile.withRating(profile.rating().addRating(4.0));
+        when(profiles.findFirstByActorId(actorId)).thenReturn(Mono.just(profile));
+
+        StepVerifier.create(adapter.findById(id))
+                .assertNext(f -> {
+                    assertThat(f.getStatus()).isEqualTo(FreelancerStatus.APPROVED);
+                    assertThat(f.getRating()).isEqualTo(4.0);
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    void courierOfTheRequestTenant_isNotLookedUpAcrossTenants() {
+        UUID id = UUID.randomUUID();
+        when(r2dbc.findById(id)).thenReturn(Mono.just(row(id)));
+        when(deliveryPersons.findById(TENANT, id)).thenReturn(Mono.just(DeliveryPerson.builder()
+                .id(id).tenantId(TENANT).status(DeliveryPersonStatus.APPROVED).build()));
+        when(profiles.findById(TENANT, id)).thenReturn(Mono.empty());
+
+        StepVerifier.create(adapter.findById(id))
+                .assertNext(f -> assertThat(f.getStatus()).isEqualTo(FreelancerStatus.APPROVED))
+                .verifyComplete();
+        verify(deliveryPersons, never()).findByIdInAnyTenant(any());
     }
 
     @Test

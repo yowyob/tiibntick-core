@@ -28,6 +28,15 @@ public record TrackingCode(String value) {
     }
 
     /**
+     * The form in which a code typed or pasted by a person is looked up: surrounding blanks removed, letters in upper
+     * case (codes are stored upper-case; "tnt-20261214-8vhcnqq2" must find the same parcel as the printed code).
+     * Null stays null.
+     */
+    public static String normalize(String raw) {
+        return raw == null ? null : raw.trim().toUpperCase(java.util.Locale.ROOT);
+    }
+
+    /**
      * Generates a new unique tracking code based on the current UTC date.
      */
     public static TrackingCode generate() {

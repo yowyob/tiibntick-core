@@ -23,6 +23,7 @@ public final class CoreDeliveryAssembler {
         return delivery.readThrough(state.statusValue(), state.deliveryPersonId(), state.agreedAmount(),
                 state.pickupWindowStart(), state.pickupWindowEnd(),
                 state.deliveryWindowStart(), state.deliveryWindowEnd(),
-                state.actualPickupTime(), state.actualDeliveryTime());
+                state.actualPickupTime(), state.actualDeliveryTime())
+                .readTrackingCode(state.trackingCode());
     }
 }

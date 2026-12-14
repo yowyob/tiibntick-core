@@ -58,6 +58,11 @@ public interface DeliveryQueryUseCase {
      */
     Flux<Delivery> findDeliveriesByDeliveryPerson(UUID tenantId, UUID deliveryPersonId);
 
+    /** Same, across tenants: for the courier's own list (the Go marketplace is cross-tenant). */
+    default Flux<Delivery> findDeliveriesByDeliveryPersonAnyTenant(UUID deliveryPersonId) {
+        return Flux.empty();
+    }
+
     /**
      * Counts deliveries assigned to a delivery person, without loading them — for
      * callers that only need a total (e.g. a profile summary), not the full history.

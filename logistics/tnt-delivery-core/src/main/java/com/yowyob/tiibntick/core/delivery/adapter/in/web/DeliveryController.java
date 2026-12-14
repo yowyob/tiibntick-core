@@ -85,9 +85,11 @@ public class DeliveryController {
      * view — states, cities, times — and a rate limit per client IP). Codes printed before D-136 still resolve.
      */
     @Operation(summary = "Track a parcel by its tracking code (public, masked, rate-limited per IP)")
-    @GetMapping("/track/{trackingCode}")
-    public Mono<PublicTrackingResponse> track(@PathVariable String trackingCode,
+    @GetMapping("/track/{rawTrackingCode}")
+    public Mono<PublicTrackingResponse> track(@PathVariable String rawTrackingCode,
                                               org.springframework.http.server.reactive.ServerHttpRequest request) {
+        final String trackingCode = com.yowyob.tiibntick.core.delivery.domain.model.valueobject.TrackingCode
+                .normalize(rawTrackingCode);
         String ip = PublicTrackingRateLimiter.clientIp(request.getHeaders().getFirst("X-Forwarded-For"),
                 request.getRemoteAddress() != null && request.getRemoteAddress().getAddress() != null
                         ? request.getRemoteAddress().getAddress().getHostAddress() : null);
