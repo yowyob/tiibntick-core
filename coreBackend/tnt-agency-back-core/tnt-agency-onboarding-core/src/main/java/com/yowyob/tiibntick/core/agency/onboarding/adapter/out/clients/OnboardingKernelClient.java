@@ -27,8 +27,9 @@ import java.util.UUID;
  * via {@code agencyPlatformWebClient}, which re-entered the platform gateway and
  * required {@code X-Client-Id}/{@code X-Api-Key} with scope {@code ONBOARDING:*} —
  * a frequent source of 401 on admin approve. Calling the use case in-process skips
- * that loopback entirely while still forwarding the inbound admin/candidate JWT to
- * Kernel.
+ * that loopback. Phase 1 still forwards the candidate JWT; Phase 2 passes a null
+ * Bearer so {@code KernelOnboardingGatewayAdapter} uses the Kernel service-account
+ * WebClient (TNT_ADMIN JWT would ACCESS_DENIED on organizations.create).
  */
 @Component
 public class OnboardingKernelClient implements OnboardingKernelPort {
@@ -88,8 +89,8 @@ public class OnboardingKernelClient implements OnboardingKernelPort {
             UUID reviewerId) {
         AssignAgencyOwnerRoleRequest request = new AssignAgencyOwnerRoleRequest(
                 organizationId, ownerUserId, AGENCY_ADMIN_ROLE);
-        return currentBearerAuthorization()
-                .flatMap(bearer -> agencyOnboarding.assignOwnerRole(request, bearer))
+        // Null Bearer → Kernel service-account (see KernelOnboardingGatewayAdapter).
+        return agencyOnboarding.assignOwnerRole(request, null)
                 .then()
                 .onErrorResume(e -> handleError("assignAgencyManagerRole", tenantId, e));
     }
@@ -126,8 +127,8 @@ public class OnboardingKernelClient implements OnboardingKernelPort {
                 app.getApplicantUserId(),
                 AGENCY_ADMIN_ROLE);
 
-        return currentBearerAuthorization()
-                .flatMap(bearer -> agencyOnboarding.approve(request, bearer))
+        // Null Bearer → KernelOnboardingGatewayAdapter uses kernelServiceAccountWebClient.
+        return agencyOnboarding.approve(request, null)
                 .map(response -> new ProvisionResult(
                         response.kernelOrganizationId(),
                         response.kernelBusinessActorId() != null
