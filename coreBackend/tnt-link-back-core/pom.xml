@@ -46,6 +46,13 @@
             <groupId>com.yowyob.tiibntick.core</groupId>
             <artifactId>tnt-roles-core</artifactId>
         </dependency>
+        <!-- tnt-platform-gateway-core (L1, a lower layer): Link's own security chain reuses its
+             PlatformClientAuthenticationService / PlatformClientAuditRecorder instead of re-implementing
+             the Client-Id / API-Key check (see LinkSecurityConfig). -->
+        <dependency>
+            <groupId>com.yowyob.tiibntick.core</groupId>
+            <artifactId>tnt-platform-gateway-core</artifactId>
+        </dependency>
 
         <!-- ── L2 Identity ── -->
         <dependency>

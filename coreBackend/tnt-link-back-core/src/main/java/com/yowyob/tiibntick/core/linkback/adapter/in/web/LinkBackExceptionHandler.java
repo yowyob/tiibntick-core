@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.linkback.adapter.in.web;
 
+import com.yowyob.tiibntick.core.delivery.domain.exception.DeliveryNotFoundException;
 import com.yowyob.tiibntick.core.linkback.domain.exception.NearbyRateLimitExceededException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -33,6 +34,17 @@ public class LinkBackExceptionHandler {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
         pd.setType(URI.create("urn:tiibntick:link:nearby-rate-limit-exceeded"));
         pd.setTitle("Too Many Requests");
+        pd.setProperty("timestamp", Instant.now());
+        return Mono.just(pd);
+    }
+
+    /** Unknown tracking code on the public tracking endpoint: a client error, not a server fault. */
+    @ExceptionHandler(DeliveryNotFoundException.class)
+    public Mono<ProblemDetail> handleDeliveryNotFound(DeliveryNotFoundException ex) {
+        log.debug("Parcel tracking lookup failed: {}", ex.getMessage());
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Parcel not found");
+        pd.setType(URI.create("urn:tiibntick:link:parcel-not-found"));
+        pd.setTitle("Not Found");
         pd.setProperty("timestamp", Instant.now());
         return Mono.just(pd);
     }
