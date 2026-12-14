@@ -220,6 +220,51 @@ class DeliveryLifecycleServiceTest {
     }
 
     @Test
+    @DisplayName("a platform administrator cancels a delivery whatever its tenant")
+    void platformAdminCancelsAnyTenantDelivery() {
+        when(deliveryRepository.findByIdNoTenant(DELIVERY_ID)).thenReturn(Mono.just(deliveryCreated));
+        when(deliveryRepository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(eventPublisher.publishAll(any())).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.cancelDeliveryAsPlatformAdmin(DELIVERY_ID, UUID.randomUUID(), "Test leftover"))
+                .assertNext(d -> assertThat(d.getStatus()).isEqualTo(DeliveryStatus.CANCELLED))
+                .verifyComplete();
+        verify(deliveryRepository, never()).findById(any(), any());
+    }
+
+    @Test
+    @DisplayName("the administrator's cancel is written to the immutable journal, with the previous state")
+    void platformAdminCancelIsJournaled() {
+        var journal = org.mockito.Mockito.mock(com.yowyob.tiibntick.common.audit.IAdminActionRecorder.class);
+        when(journal.record(any())).thenReturn(Mono.empty());
+        service.setAdminJournal(journal);
+        when(deliveryRepository.findByIdNoTenant(DELIVERY_ID)).thenReturn(Mono.just(deliveryCreated));
+        when(deliveryRepository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(eventPublisher.publishAll(any())).thenReturn(Mono.empty());
+        UUID admin = UUID.randomUUID();
+
+        StepVerifier.create(service.cancelDeliveryAsPlatformAdmin(DELIVERY_ID, admin, "Test leftover"))
+                .expectNextCount(1).verifyComplete();
+
+        var captor = org.mockito.ArgumentCaptor.forClass(
+                com.yowyob.tiibntick.common.audit.IAdminActionRecorder.AdminAction.class);
+        verify(journal).record(captor.capture());
+        assertThat(captor.getValue().action()).isEqualTo("DELIVERY_CANCEL");
+        assertThat(captor.getValue().actorUserId()).isEqualTo(admin);
+        assertThat(captor.getValue().objectId()).isEqualTo(DELIVERY_ID.toString());
+        assertThat(captor.getValue().reason()).isEqualTo("Test leftover");
+        assertThat(captor.getValue().details()).containsKey("previousStatus");
+    }
+
+    @Test
+    @DisplayName("an unknown delivery answers not found for the platform administrator")
+    void platformAdminCancelUnknownDelivery() {
+        when(deliveryRepository.findByIdNoTenant(DELIVERY_ID)).thenReturn(Mono.empty());
+        StepVerifier.create(service.cancelDeliveryAsPlatformAdmin(DELIVERY_ID, UUID.randomUUID(), "x"))
+                .expectError(DeliveryNotFoundException.class).verify();
+    }
+
+    @Test
     @DisplayName("completeDelivery should anchor proof when photoHash and GPS are provided")
     void shouldAnchorProofWhenDataProvided() {
         when(deliveryRepository.findById(TENANT_ID, DELIVERY_ID)).thenReturn(Mono.just(deliveryInTransit));

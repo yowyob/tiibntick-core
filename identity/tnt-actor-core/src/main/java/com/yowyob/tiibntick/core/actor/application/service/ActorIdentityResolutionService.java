@@ -56,6 +56,12 @@ public class ActorIdentityResolutionService implements IResolveActorIdentityUseC
     }
 
     @Override
+    public Mono<com.yowyob.tiibntick.core.actor.domain.model.ActorContact> resolveCurrentContact() {
+        return account().map(a -> new com.yowyob.tiibntick.core.actor.domain.model.ActorContact(a.mailbox(),
+                a.phoneNumber() != null && !a.phoneNumber().isBlank() ? a.phoneNumber().trim() : null));
+    }
+
+    @Override
     public Mono<ActorIdentitySummary> updateCurrent(UpdateActorIdentityCommand command) {
         return kernelActorPort.updateCurrentIdentity(command).map(ActorIdentitySummary::from);
     }

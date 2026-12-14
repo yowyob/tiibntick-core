@@ -99,9 +99,12 @@ public class DeliveryController {
         }
         return queryUseCase.findHistoryByTrackingCode(trackingCode)
                 .collectList()
-                .filter(list -> !list.isEmpty())
-                .switchIfEmpty(Mono.error(new DeliveryNotFoundException(trackingCode)))
-                .map(list -> PublicTrackingResponse.of(trackingCode, list));
+                .flatMap(list -> list.isEmpty()
+                        // no delivery yet: the parcel itself is trackable (shown as created)
+                        ? queryUseCase.findParcelByTrackingCode(trackingCode)
+                                .map(parcel -> PublicTrackingResponse.ofParcelOnly(trackingCode, parcel))
+                        : Mono.just(PublicTrackingResponse.of(trackingCode, list)))
+                .switchIfEmpty(Mono.error(new DeliveryNotFoundException(trackingCode)));
     }
 
     @Operation(summary = "List deliveries by sender")

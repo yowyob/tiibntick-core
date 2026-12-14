@@ -19,6 +19,34 @@ public class NotifyProperties {
 
     private Kernel kernel = new Kernel();
 
+    /**
+     * Channels per kind of message ({@code INFO, IMPORTANT, CRITICAL, SECRET}), overriding the defaults of
+     * {@code ChannelPlan}: {@code tnt.notify.channels.SECRET=IN_APP,WEBSOCKET,EMAIL}. Kernel channel names.
+     */
+    private java.util.Map<String, java.util.List<String>> channels = new java.util.HashMap<>();
+
+    /**
+     * Seconds during which the same message to the same person is sent once (Kafka redeliveries, two events for one
+     * fact). {@code 0} turns it off. {@code tnt.notify.dedupe-seconds}.
+     */
+    private long dedupeSeconds = 30;
+
+    public long getDedupeSeconds() {
+        return dedupeSeconds;
+    }
+
+    public void setDedupeSeconds(long v) {
+        this.dedupeSeconds = v;
+    }
+
+    public java.util.Map<String, java.util.List<String>> getChannels() {
+        return channels;
+    }
+
+    public void setChannels(java.util.Map<String, java.util.List<String>> v) {
+        this.channels = v;
+    }
+
     public Kernel getKernel() {
         return kernel;
     }

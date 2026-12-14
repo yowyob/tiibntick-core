@@ -74,7 +74,7 @@ public class GofpNotifyEmailAdapter implements EmailPort {
 
     @Override
     public Mono<Void> sendLocalized(String to, UUID recipientUserId, String templateKey, Map<String, Object> params) {
-        if (to == null || to.isBlank()) {
+        if (!isDeliverable(to)) {
             return Mono.empty();
         }
         NotificationModel model = NotificationModel.of(templateKey, FR, params != null ? params : Map.of());
@@ -105,6 +105,14 @@ public class GofpNotifyEmailAdapter implements EmailPort {
                         templateKey, to, e.getMessage()))
                 .onErrorResume(e -> Mono.empty())
                 .then();
+    }
+
+    /** Suffix of the placeholder address given to an account provisioned without a known mailbox. */
+    static final String PLACEHOLDER_DOMAIN = "@gofp.provisioned";
+
+    /** A real address: not blank and not the placeholder of a provisioned account (nobody reads it). */
+    static boolean isDeliverable(String to) {
+        return to != null && !to.isBlank() && !to.trim().toLowerCase(java.util.Locale.ROOT).endsWith(PLACEHOLDER_DOMAIN);
     }
 
     private NotificationChannel resolveChannel(String to) {

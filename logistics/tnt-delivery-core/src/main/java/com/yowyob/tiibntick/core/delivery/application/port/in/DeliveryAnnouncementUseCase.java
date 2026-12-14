@@ -50,4 +50,12 @@ public interface DeliveryAnnouncementUseCase {
      * the generic details of an announcement; only its client may do so.
      */
     Mono<DeliveryAnnouncement> updateAnnouncement(UpdateDeliveryAnnouncementCommand command);
+
+    /**
+     * Cancels an announcement of any tenant on behalf of a platform administrator (TNT_ADMIN), whoever its owner
+     * is: the announcement is a market object, not an organisation's. Audited; same state rules as a client cancel.
+     */
+    default Mono<Void> cancelAnnouncementAsPlatformAdmin(UUID announcementId, UUID adminUserId, String reason) {
+        return Mono.error(new UnsupportedOperationException("not supported"));
+    }
 }

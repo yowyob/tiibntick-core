@@ -570,6 +570,12 @@ class DeliveryPaymentFlowIntegrationTest {
         }
 
         @Override
+        public reactor.core.publisher.Flux<EscrowMirror> listEscrows(EscrowMirror.Status status, int limit, long offset) {
+            return reactor.core.publisher.Flux.fromIterable(escrows.values())
+                    .filter(e -> status == null || e.status() == status).skip(offset).take(limit);
+        }
+
+        @Override
         public Mono<EscrowMirror> saveEscrow(EscrowMirror escrow, boolean isNew) {
             escrows.put(escrow.deliveryId(), escrow);
             return Mono.just(escrow);

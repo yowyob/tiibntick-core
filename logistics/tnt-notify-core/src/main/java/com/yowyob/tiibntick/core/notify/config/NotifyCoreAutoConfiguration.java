@@ -89,6 +89,43 @@ public class NotifyCoreAutoConfiguration {
     }
 
     /**
+     * Tells one person over the right mix of the six Kernel channels for how much the message matters
+     * (see {@code ChannelPlan}); the in-app inbox is optional, without it that channel is skipped.
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase notifyUserUseCase(
+            ISendNotificationUseCase sendNotificationUseCase,
+            org.springframework.beans.factory.ObjectProvider<
+                    com.yowyob.tiibntick.core.notify.application.port.in.IInAppInboxUseCase> inbox,
+            org.springframework.beans.factory.ObjectProvider<
+                    com.yowyob.tiibntick.core.notify.application.port.out.IUserPresencePort> presence,
+            NotifyProperties properties) {
+        return new com.yowyob.tiibntick.core.notify.application.service.UserNotifier(sendNotificationUseCase,
+                inbox.getIfAvailable(() -> new com.yowyob.tiibntick.core.notify.application.port.in.IInAppInboxUseCase() {
+                    // no inbox wired: the channel is skipped with an explicit error caught by the notifier
+                    public reactor.core.publisher.Mono<com.yowyob.tiibntick.core.notify.domain.model.InAppMessage> send(
+                            java.util.UUID r, String a, String t, String b, java.util.Map<String, String> m) {
+                        return reactor.core.publisher.Mono.error(new IllegalStateException("No in-app inbox"));
+                    }
+                    public reactor.core.publisher.Mono<com.yowyob.tiibntick.core.notify.domain.model.InAppMessage> sendLocalized(
+                            java.util.UUID r, String a, String k, java.util.Map<String, Object> p, String h,
+                            java.util.Map<String, String> m) {
+                        return reactor.core.publisher.Mono.error(new IllegalStateException("No in-app inbox"));
+                    }
+                    public reactor.core.publisher.Flux<com.yowyob.tiibntick.core.notify.domain.model.InAppMessage> mine(String a) {
+                        return reactor.core.publisher.Flux.empty();
+                    }
+                    public reactor.core.publisher.Mono<com.yowyob.tiibntick.core.notify.domain.model.InAppMessage> markRead(
+                            java.util.UUID id) {
+                        return reactor.core.publisher.Mono.error(new IllegalStateException("No in-app inbox"));
+                    }
+                }),
+                properties.getChannels(), presence.getIfAvailable())
+                .withDedupe(properties.getDedupeSeconds());
+    }
+
+    /**
      * The language each recipient reads, from their account (tnt-i18n-core). Without it the language carried
      * by the notification model is used.
      */

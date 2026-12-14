@@ -59,6 +59,17 @@ public class DeliveryQueryService implements DeliveryQueryUseCase {
                 .switchIfEmpty(Mono.error(new DeliveryNotFoundException(trackingCode)));
     }
 
+    /** Optional so that the service stays constructible without it; Spring always injects it. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.yowyob.tiibntick.core.delivery.application.port.out.ParcelRepository parcelRepository;
+
+    @Override
+    public Mono<com.yowyob.tiibntick.core.delivery.domain.model.aggregate.Parcel> findParcelByTrackingCode(
+            String trackingCode) {
+        return parcelRepository == null ? Mono.empty() : parcelRepository.findByTrackingCode(
+                com.yowyob.tiibntick.core.delivery.domain.model.valueobject.TrackingCode.normalize(trackingCode));
+    }
+
     @Override
     public reactor.core.publisher.Flux<Delivery> findHistoryByTrackingCode(String trackingCode) {
         return deliveryRepository.findHistoryByTrackingCode(

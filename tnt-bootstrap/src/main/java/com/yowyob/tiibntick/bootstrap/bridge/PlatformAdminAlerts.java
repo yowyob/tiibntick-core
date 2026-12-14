@@ -73,6 +73,14 @@ public class PlatformAdminAlerts implements IPlatformAdminAlertPort {
         this.identity = identity;
     }
 
+    /** The multi-channel notifier; with it the alert is one critical message per person (inbox, live, push, e-mail). */
+    private com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase notifier;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setNotifier(com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase notifier) {
+        this.notifier = notifier;
+    }
+
     @Override
     public Mono<Void> granted(PlatformRoleGrant grant, UUID systemOwnerUserId) {
         return alert(GRANTED, grant, systemOwnerUserId, Context.none());
@@ -95,9 +103,40 @@ public class PlatformAdminAlerts implements IPlatformAdminAlertPort {
 
     private Mono<Void> alert(String templateKey, PlatformRoleGrant g, UUID owner, Context context) {
         Context ctx = context == null ? Context.none() : context;
+        if (notifier != null) {
+            return addresses(g, owner, ctx).flatMap(addresses -> critical(templateKey, g, owner, addresses));
+        }
         return addresses(g, owner, ctx)
                 .flatMap(addresses -> emails(templateKey, g, owner, addresses))
                 .then(inboxMessages(templateKey, g, owner));
+    }
+
+    /**
+     * A grant of platform power is critical: the inbox, the live channel and a push always (never skipped for
+     * presence), the e-mail when an address is known. No WhatsApp or SMS: the Kernel gives no one's phone but the
+     * caller's own, and a number typed in the request is not collected for this.
+     */
+    private Mono<Void> critical(String templateKey, PlatformRoleGrant g, UUID owner, Map<UUID, String> addresses) {
+        Set<UUID> recipients = new LinkedHashSet<>();
+        if (owner != null) {
+            recipients.add(owner);
+        } else {
+            log.warn("TNT_ADMIN alert {} for {}: no protected system owner recorded yet, no message for the owner",
+                    templateKey, g.userId());
+        }
+        recipients.add(g.userId());
+        String tenant = SystemTenant.id().toString();
+        Map<String, String> metadata = Map.of("grantId", g.id().toString(), "event", templateKey);
+        return Flux.fromIterable(recipients)
+                .concatMap(r -> notifier.notifyUser(new com.yowyob.tiibntick.core.notify.application.port.in
+                                .INotifyUserUseCase.UserNotification(tenant, null, r, INBOX_APPLICATION, templateKey,
+                                params(g), com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase
+                                .Kind.CRITICAL, new com.yowyob.tiibntick.core.notify.application.port.in
+                                .INotifyUserUseCase.Contact(addresses.get(r), null), metadata))
+                        .doOnError(e -> log.warn("TNT_ADMIN alert {} to {} not sent: {}", templateKey, r, e.getMessage()))
+                        .onErrorResume(e -> Mono.empty())
+                        .then())
+                .then();
     }
 
     /**

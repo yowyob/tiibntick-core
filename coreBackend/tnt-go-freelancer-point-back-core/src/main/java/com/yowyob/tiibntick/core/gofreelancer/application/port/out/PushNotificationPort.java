@@ -27,6 +27,36 @@ public interface PushNotificationPort {
      */
     Mono<Void> sendLocalized(UUID tenantId, UUID userId, String templateKey, java.util.Map<String, Object> params);
 
+    /**
+     * Same message but on screen only (in-app notification), never as a push: for content that must not appear
+     * on a locked phone, such as the handover codes. Defaults to {@link #sendLocalized} for adapters without
+     * a distinction.
+     */
+    default Mono<Void> sendInApp(UUID tenantId, UUID userId, String templateKey, java.util.Map<String, Object> params) {
+        return sendLocalized(tenantId, userId, templateKey, params);
+    }
+
+    /**
+     * One message over the right mix of the six Kernel channels for how much it matters
+     * ({@code INFO, IMPORTANT, CRITICAL, SECRET}), reaching the person's e-mail and phone when {@code email} /
+     * {@code phone} are given. {@code pushTemplateKey} replaces the text of the mobile push (a secret must not
+     * show on a lock screen). Defaults to {@link #sendLocalized}.
+     */
+    default Mono<Void> notifyUser(UUID tenantId, UUID userId, String kind, String templateKey,
+                                  java.util.Map<String, Object> params, String email, String phone,
+                                  String pushTemplateKey) {
+        return sendLocalized(tenantId, userId, templateKey, params);
+    }
+
+    /**
+     * A person with no account (the recipient of a parcel), reached on the channels that need only an address:
+     * e-mail, WhatsApp and SMS (WhatsApp first, SMS as its fallback for critical messages). Defaults to nothing.
+     */
+    default Mono<Void> notifyAddress(UUID tenantId, String kind, String templateKey,
+                                     java.util.Map<String, Object> params, String email, String phone) {
+        return Mono.empty();
+    }
+
     default Mono<Void> sendLocalized(UUID userId, String templateKey, java.util.Map<String, Object> params) {
         return sendLocalized(null, userId, templateKey, params);
     }

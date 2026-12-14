@@ -49,6 +49,13 @@ public record PublicTrackingResponse(String trackingCode, String parcelStatus, S
         }
     }
 
+    /** A parcel with no delivery yet: its state and dates only, no leg and no city. */
+    public static PublicTrackingResponse ofParcelOnly(String trackingCode, Parcel parcel) {
+        return new PublicTrackingResponse(trackingCode, parcel.getStatus().name(), null, null,
+                parcel.getCreatedAt(), parcel.getUpdatedAt() != null ? parcel.getUpdatedAt() : parcel.getCreatedAt(),
+                List.of());
+    }
+
     /** Builds the view from the deliveries of one parcel, oldest first (not empty). */
     public static PublicTrackingResponse of(String trackingCode, List<Delivery> deliveries) {
         Delivery first = deliveries.getFirst();

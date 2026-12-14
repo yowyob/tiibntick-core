@@ -47,5 +47,20 @@ public final class GofpNotificationTemplates {
     public static final String ANNOUNCEMENT_AVAILABLE = "notify.gofp.announcement.available";
     public static final String EVALUATION_CLIENT_PICKUP = "notify.gofp.evaluation.client_pickup";
     public static final String EVALUATION_RELAY_HANDOVER = "notify.gofp.evaluation.relay_handover";
+    /** The pickup and delivery codes, sent to the owner of the request at the election; params ref, pickupCode, deliveryCode. */
+    public static final String HANDOVER_CODES = "notify.gofp.handover.codes";
+    /** Neutral push text announcing that the handover codes exist; it never carries them. */
+    public static final String HANDOVER_CODES_READY = "notify.gofp.handover.codes_ready";
+    /** The delivery code alone, for the recipient of a parcel (WhatsApp / SMS); params ref, deliveryCode. */
+    public static final String HANDOVER_RECIPIENT_CODE = "notify.gofp.handover.recipient_code";
+    // platform administrators: params title, message
+    public static final String ADMIN_BROADCAST = "notify.admin.broadcast";
+    // money: params amount, currency
+    public static final String PAYMENT_HELD = "notify.gofp.payment.held";
+    public static final String PAYMENT_RELEASED = "notify.gofp.payment.released";
+    public static final String PAYMENT_RELEASED_PAYER = "notify.gofp.payment.released_payer";
+    public static final String PAYMENT_REFUNDED = "notify.gofp.payment.refunded";
+    public static final String PAYMENT_REFUNDED_COURIER = "notify.gofp.payment.refunded_courier";
+    public static final String PAYMENT_FROZEN = "notify.gofp.payment.frozen";
     public static final String PASSWORD_RESET = "notify.gofp.password_reset";
 }

@@ -13,6 +13,11 @@ import java.util.UUID;
 
 public interface NegotiationMessageRepository extends ReactiveCrudRepository<NegotiationMessage, UUID> {
 
+    /** Replaces the text of a message removed by moderation; the row (sender, time) stays. */
+    @Modifying
+    @Query("UPDATE gofp_negotiation_messages SET content = :content WHERE id = :id")
+    Mono<Long> replaceContent(@Param("id") UUID id, @Param("content") String content);
+
     Flux<NegotiationMessage> findByAnnouncementIdAndThreadUserIdOrderByCreatedAtAsc(UUID announcementId, UUID threadUserId);
 
     Mono<NegotiationMessage> findFirstByAnnouncementIdAndThreadUserIdOrderByCreatedAtDesc(UUID announcementId, UUID threadUserId);

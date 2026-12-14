@@ -1,0 +1,79 @@
+package com.yowyob.tiibntick.core.billing.wallet.adapter.in.web;
+
+import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
+import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
+import com.yowyob.tiibntick.core.billing.wallet.application.service.EscrowAdminService;
+import com.yowyob.tiibntick.core.billing.wallet.domain.policy.EscrowOutcomePolicy;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Mono;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/** Platform administration of the money of deliveries (TNT_ADMIN): escrows of every tenant and the platform wallet. */
+@RestController
+@RequestMapping("/api/v1/admin")
+@Tag(name = "Payment administration", description = "TNT_ADMIN: escrows of every tenant, manual settlement, platform wallet")
+public class EscrowAdminController {
+
+    private final EscrowAdminService admin;
+
+    public EscrowAdminController(EscrowAdminService admin) {
+        this.admin = admin;
+    }
+
+    @Operation(summary = "Escrows of every tenant (TNT_ADMIN)", description = "Newest first, 100 per page at most.")
+    @GetMapping("/escrows")
+    @PreAuthorize("hasRole('TNT_ADMIN')")
+    public Mono<List<Map<String, Object>>> list(@RequestParam(required = false) String status,
+                                                @RequestParam(defaultValue = "0") int page,
+                                                @RequestParam(defaultValue = "20") int size) {
+        return admin.list(status, page, size);
+    }
+
+    @Operation(summary = "The escrow of a delivery, with its payer and courier (TNT_ADMIN)")
+    @GetMapping("/escrows/{deliveryId}")
+    @PreAuthorize("hasRole('TNT_ADMIN')")
+    public Mono<Map<String, Object>> get(@PathVariable UUID deliveryId) {
+        return admin.get(deliveryId);
+    }
+
+    @Operation(summary = "Pay the courier of a stuck escrow by hand (TNT_ADMIN)",
+            description = "409 when the escrow is already released or refunded. The reason is mandatory and journaled.")
+    @PostMapping("/escrows/{deliveryId}/release")
+    @PreAuthorize("hasRole('TNT_ADMIN')")
+    public Mono<Map<String, Object>> release(@PathVariable UUID deliveryId,
+                                             @Parameter(hidden = true) @CurrentUser TntUserIdentity adminUser,
+                                             @RequestParam String reason) {
+        return admin.settle(deliveryId, EscrowOutcomePolicy.Action.RELEASE, adminUser.userId(), reason);
+    }
+
+    @Operation(summary = "Give the payer the money of a stuck escrow back (TNT_ADMIN)",
+            description = "409 when the escrow is already released or refunded. The reason is mandatory and journaled.")
+    @PostMapping("/escrows/{deliveryId}/refund")
+    @PreAuthorize("hasRole('TNT_ADMIN')")
+    public Mono<Map<String, Object>> refund(@PathVariable UUID deliveryId,
+                                            @Parameter(hidden = true) @CurrentUser TntUserIdentity adminUser,
+                                            @RequestParam String reason) {
+        return admin.settle(deliveryId, EscrowOutcomePolicy.Action.REFUND, adminUser.userId(), reason);
+    }
+
+    @Operation(summary = "Is the platform wallet configured? (TNT_ADMIN)",
+            description = "Answers whether TNT_PAYMENTS_PLATFORM_WALLET_ID is set and what the Kernel says about "
+                    + "that wallet. Never exposes a secret.")
+    @GetMapping("/payments/platform-wallet")
+    @PreAuthorize("hasRole('TNT_ADMIN')")
+    public Mono<Map<String, Object>> platformWallet() {
+        return admin.platformWallet();
+    }
+}

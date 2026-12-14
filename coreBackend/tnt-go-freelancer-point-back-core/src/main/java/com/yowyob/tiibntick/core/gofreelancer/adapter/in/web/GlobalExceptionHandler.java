@@ -160,6 +160,16 @@ public class GlobalExceptionHandler {
         return error(status, status.getReasonPhrase(), reason, exchange);
     }
 
+    /**
+     * A validation failure of the common core (e.g. "Proof fileId is required"): documented as HTTP 422. Without this
+     * handler the catch-all below answered 500 "An unexpected error occurred".
+     */
+    @ExceptionHandler(com.yowyob.tiibntick.common.exception.TntValidationException.class)
+    public Mono<ResponseEntity<ErrorResponse>> handleTntValidation(
+            com.yowyob.tiibntick.common.exception.TntValidationException ex, ServerWebExchange exchange) {
+        return error(HttpStatus.UNPROCESSABLE_ENTITY, "Unprocessable Entity", ex.getMessage(), exchange);
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public Mono<ResponseEntity<ErrorResponse>> handleIllegalArgument(
             IllegalArgumentException ex, ServerWebExchange exchange) {

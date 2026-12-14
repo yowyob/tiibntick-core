@@ -78,7 +78,11 @@ public class DeliveryLifecyclePortAdapter implements IDeliveryLifecyclePort {
     public Mono<Long> countUnfinished(UUID tenantId, Collection<UUID> deliveryPersonIds) {
         return Flux.fromIterable(deliveryPersonIds)
                 .distinct()
-                .flatMap(id -> query.countNonTerminalDeliveriesByDeliveryPerson(tenantId, id))
+                // A courier's load is the same whatever the tenant of the deliveries: one working for a client of
+                // another tenant is just as busy.
+                .flatMap(id -> query.findDeliveriesByDeliveryPersonAnyTenant(id)
+                        .filter(d -> d.getStatus() != null && !d.getStatus().isTerminal())
+                        .count())
                 .reduce(0L, Long::sum);
     }
 

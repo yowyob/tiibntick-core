@@ -23,3 +23,11 @@ databaseChangeLog:
   - include:
       file: db/changelog/gdd-l3-tp.yaml
       relativeToChangelogFile: false
+  - changeSet:
+      id: tnt-tp-003-rating-moderation
+      author: MANFOUO Braun
+      changes:
+        - sqlFile:
+            path: migrations/003_rating_moderation.sql
+            relativeToChangelogFile: true
+            splitStatements: true

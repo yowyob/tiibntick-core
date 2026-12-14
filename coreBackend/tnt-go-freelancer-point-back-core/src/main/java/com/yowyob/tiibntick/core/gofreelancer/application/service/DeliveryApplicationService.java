@@ -68,6 +68,10 @@ public class DeliveryApplicationService implements DeliveryUseCase {
         return relayTargets == null ? Mono.just(dto) : relayTargets.withTarget(dto);
     }
 
+    /** Reads the Core announcements; optional so that the service stays constructible without it. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryAnnouncementPort announcementPort;
+
     @Value("${tnt.gofp.ownership-guard.enabled:true}")
     private boolean ownershipGuardEnabled = true;
 
@@ -368,19 +372,72 @@ public class DeliveryApplicationService implements DeliveryUseCase {
      * Terminal → coordinates only, no live freelancer position
      */
     private Mono<DeliveryTrackingDTO> buildTrackingDTOByAnnouncementId(UUID announcementId, UUID tenantId) {
-        return announcementRepository.findById(announcementId)
+        return deliveryRepository.findByAnnouncementId(announcementId)
                 .switchIfEmpty(Mono.error(new IllegalArgumentException(
-                        "Announcement not found: " + announcementId)))
-                .flatMap(announcement ->
-                        deliveryRepository.findByAnnouncementId(announcementId)
+                        "Delivery not found for announcement: " + announcementId)))
+                .flatMap(delivery -> delivery.getDeliveryNeedId() == null
+                        // An announcement published directly (no Go need): its own addresses carry the route.
+                        ? buildTrackingDTOFromAnnouncement(announcementId, delivery, tenantId)
+                        : announcementRepository.findById(announcementId)
                                 .switchIfEmpty(Mono.error(new IllegalArgumentException(
-                                        "Delivery not found for announcement: " + announcementId)))
-                                .flatMap(delivery ->
-                                        deliveryNeedRepository.findById(delivery.getDeliveryNeedId())
-                                                .switchIfEmpty(Mono.error(new IllegalArgumentException(
-                                                        "DeliveryNeed not found: " + delivery.getDeliveryNeedId())))
-                                                .flatMap(deliveryNeed ->
-                                                        buildTrackingDTO(announcement, deliveryNeed, delivery, tenantId))));
+                                        "Announcement not found: " + announcementId)))
+                                .flatMap(announcement -> deliveryNeedRepository.findById(delivery.getDeliveryNeedId())
+                                        .switchIfEmpty(Mono.error(new IllegalArgumentException(
+                                                "DeliveryNeed not found: " + delivery.getDeliveryNeedId())))
+                                        .flatMap(deliveryNeed ->
+                                                buildTrackingDTO(announcement, deliveryNeed, delivery, tenantId))));
+    }
+
+    /**
+     * Tracking of a delivery born from an announcement published directly in the Core, which has no Go need:
+     * the route comes from the announcement's own pickup and delivery addresses. The announcement is read
+     * in <em>its</em> tenant, not the caller's — the courier may belong to another tenant than the client.
+     */
+    private Mono<DeliveryTrackingDTO> buildTrackingDTOFromAnnouncement(UUID announcementId, Delivery delivery,
+                                                                       UUID callerTenant) {
+        if (announcementPort == null) {
+            return Mono.error(new IllegalArgumentException("Announcement not found: " + announcementId));
+        }
+        return announcementPort.tenantOf(announcementId)
+                .defaultIfEmpty(callerTenant)
+                .flatMap(tenant -> announcementPort.findById(tenant, announcementId))
+                .switchIfEmpty(Mono.error(new IllegalArgumentException("Announcement not found: " + announcementId)))
+                .flatMap(snapshot -> {
+                    DeliveryTrackingDTO dto = new DeliveryTrackingDTO();
+                    dto.setDeliveryId(delivery.getId());
+                    dto.setAnnouncementId(announcementId);
+                    UUID courier = delivery.getFreelancerId();
+                    dto.setFreelancerId(courier);
+                    dto.setStatus(delivery.getStatus());
+                    if (snapshot.pickupAddress() != null) snapshot.pickupAddress().getCoordinates().ifPresent(c -> {
+                        dto.setPickupLatitude(c.getLatitude());
+                        dto.setPickupLongitude(c.getLongitude());
+                    });
+                    if (snapshot.deliveryAddress() != null) {
+                        snapshot.deliveryAddress().getCoordinates().ifPresent(c -> {
+                            dto.setDeliveryLatitude(c.getLatitude());
+                            dto.setDeliveryLongitude(c.getLongitude());
+                        });
+                    }
+                    return resolvePresenceUserId(courier)
+                            .flatMap(userId -> getPresenceUseCase.getPresence(userId, callerTenant.toString())
+                                    .onErrorResume(e -> {
+                                        log.warn("Could not fetch presence for the courier of announcement {}: {}",
+                                                announcementId, e.getMessage());
+                                        return Mono.empty();
+                                    }))
+                            .doOnNext(presence -> {
+                                if (presence.getCurrentCoordinates() != null) {
+                                    dto.setFreelancerLatitude((float) presence.getCurrentCoordinates().latitude());
+                                    dto.setFreelancerLongitude((float) presence.getCurrentCoordinates().longitude());
+                                }
+                                if (presence.getLastSeenAt() != null) {
+                                    dto.setFreelancerPositionAt(
+                                            presence.getLastSeenAt().atZone(ZoneId.systemDefault()).toInstant());
+                                }
+                            })
+                            .thenReturn(dto);
+                });
     }
 
     /**

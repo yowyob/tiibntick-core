@@ -629,6 +629,14 @@ Conception : [registre-administrateurs-plateforme.md](../architecture/chantiers/
   montre l'ancien propriétaire passé en ASSIGNED (révocable) avec le motif du transfert.
 - **Journal des lectures inter-tenant** (D-178) : vue du journal `tnt.audit.cross-tenant` (quel TNT_ADMIN a lu quel
   tenant, quand, quelle route) pour l'audit.
+- **Annulation d'une livraison de n'importe quel tenant** (D-201, 2026-12-14) : `POST /api/v1/admin/deliveries/{id}/cancel?reason=`
+  réservé à `ROLE_TNT_ADMIN`, motif obligatoire, mêmes règles d'état que l'annulation du tenant ; l'administrateur et le
+  tenant de la livraison sont écrits dans le journal `tnt.audit.cross-tenant`. L'écran doit proposer l'action sur la fiche
+  d'une livraison, avec confirmation et motif, et la lister dans le journal immuable des actions d'administrateur (§4 bis).
+  Une livraison déjà payée en séquestre n'est pas remboursée par cette action : le remboursement reste une décision
+  manuelle sur l'argent (§5.2).
+- **Portefeuille de la plateforme** : tant que `TNT_PAYMENTS_PLATFORM_WALLET_ID` est vide, tout paiement de livraison répond
+  503 `PLATFORM_WALLET_NOT_CONFIGURED` ; l'écran doit montrer l'état (configuré / absent) et le solde de ce portefeuille.
 - **Rôles d'agence/organisation** (D-176) : un rôle d'agence attribué ailleurs que par le Core n'est plus reconnu ;
   l'écran des attributions par tenant doit permettre de (ré)attribuer ces rôles via le Core.
 - Changement de `TNT_SYSTEM_TENANT_ID` : l'écran doit signaler les entrées dont le tenant d'obtention n'est plus le
@@ -658,3 +666,334 @@ Conception : [registre-administrateurs-plateforme.md](../architecture/chantiers/
   pouvoir utiliser tout l'espace disponible de son point relais ». Le quota ne limite plus la place du hub, mais il
   existe toujours comme limite commerciale de dépôts ; son principe est à réexaminer (supprimer, ou le réserver à des
   services en plus) avant que la plateforme d'administration n'expose la gestion des abonnements.
+
+## 7. Plateforme d'administration — catalogue des capacités du TNT_ADMIN (audit du 2026-12-14)
+
+Directive du mainteneur (2026-12-14, section 1 du registre) : auditer tous les endpoints du TNT_ADMIN, ajouter et
+implémenter ce qui manque, et tenir ce fichier à jour comme base de construction du frontend d'administration. Cette
+section est le **catalogue de référence** : 7.1 les principes, 7.2 les routes qui existent dans le code (générées par
+balayage des contrôleurs, 231 routes sous un chemin `/admin`), 7.3 les routes ajoutées par ce lot (annonces, livraisons, tableau de bord et annuaire Go), 7.4 les lacunes et
+les contrats proposés (non implémentés), 7.5 le réglage des notifications, 7.6 le paiement externe yy-pay.
+
+### 7.1 Principes (décisions D-178, D-179, D-201, D-204)
+
+- Toute route de cette section exige `ROLE_TNT_ADMIN` (calculé depuis le registre, jamais depuis le jeton : D-160, D-162) ;
+  les routes Go sont gardées par `@RequirePermission(gofp-admin, …)`, que l'évaluateur accorde au TNT_ADMIN.
+- **Hors organisation** (annonces, livraisons, colis, profils clients et livreurs, notifications) : l'administrateur lit
+  et agit quel que soit le tenant, par une route `/api/v1/admin/**` explicite, journalisée (`tnt.audit.cross-tenant` :
+  administrateur, objet, tenant de l'objet, motif). Il n'y a pas de contournement du garde de tenant.
+- **Organisation** (agence, point relais, leur personnel et leur stock) : D-178 reste la règle (lecture inter-tenant,
+  écriture dans le tenant du jeton) ; les actions inter-tenants sont des routes nommées (agrément, révocation, annulation).
+- Chaque action qui change un état exige un **motif** et alimente le journal immuable de la section 4 bis.
+- Les listes sont paginées (`page` à partir de 0, `size` ≤ 100) et filtrables ; les réponses d'écran sont des projections
+  compactes (identifiants, états, montants), le détail se lit par `GET …/{id}`.
+
+**Périmètre marché Go-Freelancer (D-208) :** les données Go vivent dans un seul tenant (le tenant système), quel que soit
+le tenant du jeton. Un administrateur n'a donc plus à choisir un tenant pour agir sur le marché Go ; l'écran d'une
+livraison ou d'un livreur n'a pas de sélecteur de tenant pour ces objets. Les objets d'agence gardent leur tenant.
+
+### 7.2 Routes existantes dans le code (état au 2026-12-14)
+
+
+#### 7.2.1 Registre des administrateurs TNT_ADMIN (§6.7)
+
+Module `tnt-roles-core`, contrôleur `PlatformAdminController` — 7 route(s).
+
+| Méthode | Chemin | Droit exigé |
+|---|---|---|
+| GET | `/api/v1/admin/platform-admins` | TNT_ADMIN |
+| POST | `/api/v1/admin/platform-admins` | TNT_ADMIN |
+| POST | `/api/v1/admin/platform-admins/claim-ownership` | system:admin |
+| POST | `/api/v1/admin/platform-admins/revocations/foreign-tenant` | TNT_ADMIN |
+| POST | `/api/v1/admin/platform-admins/revocations/foreign-tenant/preview` | TNT_ADMIN |
+| DELETE | `/api/v1/admin/platform-admins/{grantId}` | TNT_ADMIN |
+| GET | `/api/v1/admin/platform-admins/{grantId}` | TNT_ADMIN |
+
+#### 7.2.2 Rôles (catalogue)
+
+Module `tnt-roles-core`, contrôleur `TntRoleAdminController` — 12 route(s).
+
+| Méthode | Chemin | Droit exigé |
+|---|---|---|
+| GET | `/api/v1/admin/roles` | system:admin |
+| POST | `/api/v1/admin/roles` | system:admin |
+| DELETE | `/api/v1/admin/roles/{roleId}` | system:admin |
+| PATCH | `/api/v1/admin/roles/{roleId}` | system:admin |
+
+#### 7.2.3 Attribution de rôles
+
+Module `tnt-roles-core`, contrôleur `TntRoleAssignmentAdminController` — 6 route(s).
+
+| Méthode | Chemin | Droit exigé |
+|---|---|---|
+| POST | `/api/v1/admin/roles/assignments` | TNT_ADMIN |
+| DELETE | `/api/v1/admin/roles/assignments/{assignmentId}` | system:admin |
+
+#### 7.2.4 Rôles, permissions, options et provisionnement du tenant
+
+Module `tnt-administration-core`, contrôleur `TntAdministrationController` — 75 route(s).
+
+| Méthode | Chemin | Droit exigé |
+|---|---|---|
+| POST | `/api/v1/admin/freelancer-orgs/{orgId}/blacklist` | TNT_ADMIN |
+| POST | `/api/v1/admin/freelancer-orgs/{orgId}/kyc/basic/approve` | TNT_ADMIN |
+| POST | `/api/v1/admin/freelancer-orgs/{orgId}/kyc/full/approve` | TNT_ADMIN |
+| POST | `/api/v1/admin/freelancer-orgs/{orgId}/kyc/reject` | TNT_ADMIN |
+| POST | `/api/v1/admin/freelancer-orgs/{orgId}/suspend` | TNT_ADMIN |
+| POST | `/api/v1/admin/freelancer-orgs/{orgId}/unsuspend` | TNT_ADMIN |
+| GET | `/api/v1/admin/permissions` | contrôle propre à la méthode (rôle ou permission du module) |
+| GET | `/api/v1/admin/permissions/{code}/kernel-resolve` | contrôle propre à la méthode (rôle ou permission du module) |
+| GET | `/api/v1/admin/role-definitions` | contrôle propre à la méthode (rôle ou permission du module) |
+| GET | `/api/v1/admin/role-definitions/{definitionId}` | contrôle propre à la méthode (rôle ou permission du module) |
+| GET | `/api/v1/admin/role-templates` | contrôle propre à la méthode (rôle ou permission du module) |
+| POST | `/api/v1/admin/role-templates/provision` | contrôle propre à la méthode (rôle ou permission du module) |
+| GET | `/api/v1/admin/settings/tnt-platform-options` | contrôle propre à la méthode (rôle ou permission du module) |
+| PUT | `/api/v1/admin/settings/tnt-platform-options` | contrôle propre à la méthode (rôle ou permission du module) |
+| POST | `/api/v1/admin/settings/tnt-platform-options/initialize` | contrôle propre à la méthode (rôle ou permission du module) |
+
+#### 7.2.5 Seuils de livraison de la plateforme (§5.1)
+
+Module `tnt-administration-core`, contrôleur `PlatformDeliveryThresholdsController` — 3 route(s).
+
+| Méthode | Chemin | Droit exigé |
+|---|---|---|
+| GET | `/api/v1/admin/settings/delivery-thresholds` | tnt:platform:admin |
+| PUT | `/api/v1/admin/settings/delivery-thresholds` | tnt:platform:admin |
+| GET | `/api/v1/admin/settings/delivery-thresholds/organizations` | tnt:platform:admin |
+
+#### 7.2.6 Outbox de synchronisation des rôles (entrées DEAD)
+
+Module `tnt-roles-core`, contrôleur `RoleSyncOutboxAdminController` — 2 route(s).
+
+| Méthode | Chemin | Droit exigé |
+|---|---|---|
+| GET | `/api/v1/admin/role-sync-outbox/dead` | system:admin |
+| POST | `/api/v1/admin/role-sync-outbox/dead/supersede` | system:admin |
+
+#### 7.2.7 Clients de plateforme (X-Client-Id)
+
+Module `tnt-platform-gateway-core`, contrôleur `PlatformClientAdminController` — 50 route(s).
+
+| Méthode | Chemin | Droit exigé |
+|---|---|---|
+| GET | `/api/v1/admin/platform-clients` | platform:clients |
+| POST | `/api/v1/admin/platform-clients` | platform:clients |
+| DELETE | `/api/v1/admin/platform-clients/{id}` | platform:clients |
+| GET | `/api/v1/admin/platform-clients/{id}` | platform:clients |
+| PATCH | `/api/v1/admin/platform-clients/{id}` | platform:clients |
+| GET | `/api/v1/admin/platform-clients/{id}/api-keys` | platform:clients |
+| POST | `/api/v1/admin/platform-clients/{id}/api-keys` | platform:clients |
+| GET | `/api/v1/admin/platform-clients/{id}/audit-logs` | platform:clients |
+| GET | `/api/v1/admin/platform-clients/{id}/permissions` | platform:clients |
+| PUT | `/api/v1/admin/platform-clients/{id}/permissions` | platform:clients |
+
+#### 7.2.8 Clés d'API des clients de plateforme
+
+Module `tnt-platform-gateway-core`, contrôleur `ApiKeyAdminController` — 10 route(s).
+
+| Méthode | Chemin | Droit exigé |
+|---|---|---|
+| POST | `/api/v1/admin/api-keys/{keyId}/revoke` | platform:clients |
+| POST | `/api/v1/admin/api-keys/{keyId}/rotate` | platform:clients |
+
+#### 7.2.9 Registre des portées (scopes)
+
+Module `tnt-platform-gateway-core`, contrôleur `ScopeRegistryController` — 5 route(s).
+
+| Méthode | Chemin | Droit exigé |
+|---|---|---|
+| GET | `/api/v1/admin/scope-registry` | platform:clients |
+
+#### 7.2.10 Messages i18n (catalogue en base)
+
+Module `tnt-i18n-core`, contrôleur `I18nAdminController` — 6 route(s).
+
+| Méthode | Chemin | Droit exigé |
+|---|---|---|
+| POST | `/api/v1/admin/i18n/cache/reload` | TNT_ADMIN |
+| GET | `/api/v1/admin/i18n/messages` | TNT_ADMIN |
+| PUT | `/api/v1/admin/i18n/messages` | TNT_ADMIN |
+| GET | `/api/v1/admin/i18n/messages/history` | TNT_ADMIN |
+| GET | `/api/v1/admin/i18n/messages/missing` | TNT_ADMIN |
+| POST | `/api/v1/admin/i18n/messages/publish` | TNT_ADMIN |
+
+#### 7.2.11 Gabarits de politiques de facturation
+
+Module `tnt-billing-templates`, contrôleur `PolicyTemplateController` — 20 route(s).
+
+| Méthode | Chemin | Droit exigé |
+|---|---|---|
+| GET | `/api/v1/billing/templates/admin/all` | TNT_ADMIN |
+| POST | `/api/v1/billing/templates/admin/{templateCode}/activate` | TNT_ADMIN |
+| POST | `/api/v1/billing/templates/admin/{templateCode}/deactivate` | TNT_ADMIN |
+| PATCH | `/api/v1/billing/templates/admin/{templateCode}/defaults` | TNT_ADMIN |
+
+#### 7.2.12 Agrément des agences (§2.3)
+
+Module `tnt-agency-onboarding-core`, contrôleur `OnboardingAdminController` — 12 route(s).
+
+| Méthode | Chemin | Droit exigé |
+|---|---|---|
+| GET | `/api/v1/tenants/{tenantId}/agency-registry/admin/onboarding/requests` | contrôle propre à la méthode (rôle ou permission du module) |
+| GET | `/api/v1/tenants/{tenantId}/agency-registry/admin/onboarding/requests/{agencyId}` | contrôle propre à la méthode (rôle ou permission du module) |
+| PATCH | `/api/v1/tenants/{tenantId}/agency-registry/admin/onboarding/requests/{agencyId}/approve` | contrôle propre à la méthode (rôle ou permission du module) |
+| PATCH | `/api/v1/tenants/{tenantId}/agency-registry/admin/onboarding/requests/{agencyId}/reject` | contrôle propre à la méthode (rôle ou permission du module) |
+
+#### 7.2.13 Livreurs : agrément, suspension, révocation, tarif d'abonnement (§2.1)
+
+Module `Go`, contrôleur `AdminFreelancerController` — 8 route(s).
+
+| Méthode | Chemin | Droit exigé |
+|---|---|---|
+| PUT | `/api/v1/admin/tnt-go-freelancer/freelancers/{id}/price` | gofp-admin:manage |
+| PUT | `/api/v1/admin/tnt-go-freelancer/freelancers/{id}/revoke` | gofp-admin:manage |
+| PUT | `/api/v1/admin/tnt-go-freelancer/freelancers/{id}/suspend` | gofp-admin:manage |
+| PUT | `/api/v1/admin/tnt-go-freelancer/freelancers/{id}/validate` | gofp-admin:manage |
+
+#### 7.2.14 Clients : suspension, révocation, réactivation (§2.1)
+
+Module `Go`, contrôleur `AdminClientController` — 6 route(s).
+
+| Méthode | Chemin | Droit exigé |
+|---|---|---|
+| PUT | `/api/v1/admin/tnt-go-freelancer/clients/{id}/activate` | gofp-admin:manage |
+| PUT | `/api/v1/admin/tnt-go-freelancer/clients/{id}/revoke` | gofp-admin:manage |
+| PUT | `/api/v1/admin/tnt-go-freelancer/clients/{id}/suspend` | gofp-admin:manage |
+
+#### 7.2.15 Points relais : agrément, suspension, révocation (§6.1–6.3)
+
+Module `Go`, contrôleur `AdminRelayPointController` — 6 route(s).
+
+| Méthode | Chemin | Droit exigé |
+|---|---|---|
+| PUT | `/api/v1/admin/tnt-go-freelancer/relay-points/{id}/activate` | gofp-admin:manage |
+| PUT | `/api/v1/admin/tnt-go-freelancer/relay-points/{id}/revoke` | relay:revoke |
+| PUT | `/api/v1/admin/tnt-go-freelancer/relay-points/{id}/suspend` | gofp-admin:manage |
+
+#### 7.2.16 Tableau de bord Go (stub avant ce lot)
+
+Module `Go`, contrôleur `AdminController` — 2 route(s).
+
+| Méthode | Chemin | Droit exigé |
+|---|---|---|
+| GET | `/api/v1/admin/tnt-go-freelancer/dashboard/stats` | gofp-admin:read |
+
+#### 7.2.17 Livraisons de tous les tenants (D-201, D-204)
+
+Module `tnt-delivery-core`, contrôleur `DeliveryAdminController` — 1 route(s).
+
+| Méthode | Chemin | Droit exigé |
+|---|---|---|
+| POST | `/api/v1/admin/deliveries/{deliveryId}/cancel` | TNT_ADMIN |
+
+Autres capacités où le TNT_ADMIN est **l'un des rôles autorisés** (pas des routes réservées) : 387 routes de 11 contrôleurs
+(notifications 85, organisations/freelancers 80, géo 60, livraisons 37, hubs relais 33, livreurs 25, agences 20,
+succursales 20, freelancers 20, KYC 5, opérateurs relais 2). Un écran d'administration les appelle avec le jeton de
+l'administrateur sans route dédiée ; pour un objet d'un autre tenant la lecture passe, l'écriture est refusée (D-178).
+
+### 7.3 Routes ajoutées par ce lot (implémentées et testées, 2026-12-14, D-204)
+
+Module `tnt-delivery-core`. Rôle exigé : `ROLE_TNT_ADMIN`. Lecture sans tenant (toutes les lignes), écriture auditée.
+
+| Méthode | Chemin | Rôle | Paramètres | Réponse |
+|---|---|---|---|---|
+| GET | `/api/v1/admin/announcements` | liste de toutes les annonces, plus récentes d'abord | `status`, `tenantId`, `clientId`, `page`, `size` (≤ 100) | tableau de `{id, tenant_id, client_id, title, status, urgency, offered_amount, currency, pricing_mode, pickup_city, delivery_city, required_vehicle_type, payment_method, parcel_id, created_at}` |
+| GET | `/api/v1/admin/announcements/{announcementId}` | une annonce | — | même objet ; 404 si inconnue |
+| POST | `/api/v1/admin/announcements/{announcementId}/cancel?reason=` | annule une annonce de n'importe quel tenant | `reason` obligatoire | 204 ; mêmes règles d'état que l'annulation par le client (409 si l'annonce n'est plus annulable) ; journalisée |
+| GET | `/api/v1/admin/deliveries` | liste de toutes les livraisons | `status`, `tenantId`, `senderId`, `deliveryPersonId`, `trackingCode`, `page`, `size` | tableau de `{id, tenant_id, announcement_id, parcel_id, sender_id, delivery_person_id, tracking_code, status, urgency, pickup_city, delivery_city, agreed_amount, agreed_currency, recipient_name, recipient_phone, created_at}` |
+| GET | `/api/v1/admin/deliveries/{deliveryId}` | une livraison | — | même objet ; 404 si inconnue |
+| GET | `/api/v1/admin/deliveries/stats` | tableau de bord du marché | — | `{announcementsByStatus, announcementsTotal, deliveriesByStatus, deliveriesTotal}` |
+| POST | `/api/v1/admin/deliveries/{deliveryId}/cancel?reason=` | (D-201, déjà livrée) annule une livraison de n'importe quel tenant | `reason` | 204 ; 409 si la livraison a dépassé l'état annulable |
+
+Module `tnt-go-freelancer-point-back-core` (permission `gofp-admin:read`, lecture seule, sans tenant) :
+
+| Méthode | Chemin | Paramètres | Réponse |
+|---|---|---|---|
+| GET | `/api/v1/admin/tnt-go-freelancer/dashboard/stats` | — | `{freelancersByStatus, freelancersTotal, clientsByStatus, clientsTotal, relayPointsByStatus, relayPointsTotal}` (remplace l'ancien stub vide) |
+| GET | `/api/v1/admin/tnt-go-freelancer/freelancers` | `status` (`PENDING`, `APPROVED`, `SUSPENDED`, `REJECTED`, `REVOKED`), `page`, `size` | tableau de `{id, coreFreelancerId, coreUserId, commercialName, status, active, availabilityStatus, rating, totalDeliveries, failedDeliveries, remainingDeliveries, subscriptionId, createdAt}` |
+| GET | `/api/v1/admin/tnt-go-freelancer/freelancers/{id}` | — | même objet ; 404 si inconnu |
+| GET | `/api/v1/admin/tnt-go-freelancer/clients` | `status` (`ACTIVE`, `SUSPENDED`, `REVOKED`), `page`, `size` | tableau de `{id, coreClientId, coreUserId, status, loyaltyStatus, totalOrders, rating, createdAt}` |
+| GET | `/api/v1/admin/tnt-go-freelancer/clients/{id}` | — | même objet ; 404 |
+| GET | `/api/v1/admin/tnt-go-freelancer/relay-points` | `status`, `page`, `size` | tableau de `{id, coreRelayPointId, coreFreelancerId, name, status, active, rating, totalDeposits, parcelCapacity, parcelsHeld, freePlaces, subscriptionId, createdAt}` |
+| GET | `/api/v1/admin/tnt-go-freelancer/relay-points/{id}` | — | même objet ; 404 |
+
+Les lignes ne portent ni adresse, ni courriel, ni téléphone (la fiche complète d'une personne passe par les routes
+d'acteur). Tri : plus récent d'abord ; pagination en mémoire après lecture (la population est petite ; une pagination SQL
+viendra avec le volume).
+
+Preuves : `AdminDirectoryServiceTest` (comptes par statut, filtre, tri, pagination, 404, aucune coordonnée), `MarketAdminServiceTest` (pagination bornée, statut normalisé, 404, totaux) et `MarketAdminQueryIntegrationTest`
+(Postgres réel, changelog réel : liste inter-tenant, filtres, ordre, pagination, comptages).
+
+Écrans suggérés pour le frontend : « Marché » (cartes de `stats`, deux tableaux annonces / livraisons filtrables), fiche
+livraison (détail + bouton « Annuler » avec motif), fiche annonce (idem).
+
+### 7.3 bis Routes ajoutées pour les lacunes L3 à L10 (implémentées et testées, 2026-12-14, D-207)
+
+Toutes exigent `ROLE_TNT_ADMIN` (ou la permission `gofp-admin:manage` pour le module Go). Chaque action qui change un état
+exige un **motif** (`reason`, 400 sinon) et est écrite au **journal immuable** (L7).
+
+| # | Méthode | Chemin | Effet / réponse |
+|---|---|---|---|
+| L7 | GET | `/api/v1/admin/audit?actor&action&objectType&objectId&from&to&page&size` | journal des actions d'administrateur, plus récent d'abord, 200 par page ; `[{id, occurred_at, actor_user_id, action, object_type, object_id, object_tenant_id, reason, details}]`. Aucune route ne modifie ni n'efface : un déclencheur Postgres refuse `UPDATE` et `DELETE` |
+| L5 | GET | `/api/v1/admin/escrows?status&page&size` | séquestres de tous les tenants (`HELD`, `FROZEN`, `RELEASED`, `REFUNDED`…), 100 par page |
+| L5 | GET | `/api/v1/admin/escrows/{deliveryId}` | un séquestre avec payeur, livreur, mode ; 404 |
+| L5 | POST | `/api/v1/admin/escrows/{deliveryId}/release?reason=` | paie le livreur (séquestre gelé : dégelé d'abord) ; 409 `ESCROW_ALREADY_SETTLED` si déjà libéré ou remboursé |
+| L5 | POST | `/api/v1/admin/escrows/{deliveryId}/refund?reason=` | rend l'argent au payeur ; mêmes règles |
+| L6 | GET | `/api/v1/admin/payments/platform-wallet` | `{configured, walletId, valid, found, balance, ownerType, hint}` ; jamais de secret ; `hint` nomme `TNT_PAYMENTS_PLATFORM_WALLET_ID` quand il manque |
+| L9 | GET | `/api/v1/admin/notifications/channel-plan` | `{kinds: {LIVE…SECRET: {channels, withoutAddress, smsOnlyIfWhatsappFailed, overridden}}, dedupeSeconds}` |
+| L8 | POST | `/api/v1/admin/tnt-go-freelancer/broadcast` | `{audience: FREELANCERS\|CLIENTS\|ALL\|USERS, userIds?, kind: INFO\|IMPORTANT\|CRITICAL, title (≤120), message (≤1000)}` → `{audience, kind, recipients, sent, failed}` ; comptes actifs seulement, une personne présente dans deux groupes n'est écrite qu'une fois, 2000 destinataires au plus (400 au-delà), 8 envois en parallèle ; CRITICAL joint le courriel et le téléphone connus |
+| L3 | DELETE | `/api/v1/admin/tnt-go-freelancer/freelancers/{id}?reason=` | suppression **logique** : profil `REVOKED` et inactif, données personnelles du miroir Go (nom, courriel, téléphone, CNI, NUI, photo) remplacées par des valeurs neutres ; 409 tant que le livreur a une livraison non terminée ; lignes financières conservées |
+| L3 | DELETE | `/api/v1/admin/tnt-go-freelancer/clients/{id}?reason=` | idem pour un client ; 409 tant qu'il a un besoin de livraison ouvert |
+| L3 | PUT | `/api/v1/admin/tnt-go-freelancer/clients/{id}/suspend\|revoke\|activate?reason=` | ces trois routes répondaient 200 **sans rien changer** ; elles changent maintenant le statut du client et de son miroir utilisateur |
+| L10 | GET | `/api/v1/admin/ratings/{id}` | un avis de n'importe quel tenant, avec son éventuelle modération |
+| L10 | DELETE | `/api/v1/admin/ratings/{id}?reason=` | l'avis est conservé mais ne compte plus (colonnes `moderated_*`), moyenne et nombre du profil recalculés ; 409 si déjà retiré |
+| L10 | GET | `/api/v1/admin/tnt-go-freelancer/chats/{announcementId}/{threadUserId}?reason=` | lecture **auditée** d'un fil de négociation (motif obligatoire) |
+| L10 | DELETE | `/api/v1/admin/tnt-go-freelancer/chat-messages/{id}?reason=` | le texte est remplacé, la ligne (auteur, date) reste ; le texte d'origine est conservé dans le journal immuable comme preuve ; 409 si déjà retiré |
+
+Actions journalisées (`action`) : `DELIVERY_CANCEL`, `ANNOUNCEMENT_CANCEL`, `ESCROW_RELEASE`, `ESCROW_REFUND`,
+`FREELANCER_DELETE`, `CLIENT_DELETE`, `CLIENT_SUSPENDED|REVOKED|ACTIVE`, `BROADCAST`, `RATING_REMOVE`, `CHAT_READ`,
+`CHAT_MESSAGE_REMOVE`. Une écriture au journal qui échoue est tracée (`ADMIN_ACTION_UNRECORDED`) sans annuler l'action déjà faite.
+
+Preuves : `AdminActionJournalIntegrationTest` (Postgres réel : ajout, recherche, ordre, pagination, refus de `UPDATE`/`DELETE`),
+`EscrowAdminServiceTest`, `NotifyAdminControllerTest`, `AdminAccountServiceTest`, `AdminBroadcastServiceTest`,
+`AdminChatModerationServiceTest`, `RatingModerationIntegrationTest` (Postgres réel : moyenne recalculée, double retrait refusé),
+`DeliveryLifecycleServiceTest` (annulation journalisée).
+
+Écrans suggérés : « Journal » (filtres acteur / objet / période), « Argent » (séquestres filtrés par statut, boutons
+Libérer / Rembourser avec motif, carte d'état du portefeuille plateforme), « Diffusion », « Modération » (avis, fils de chat).
+
+### 7.4 Lacunes restantes
+
+| # | Capacité | État |
+|---|---|---|
+| L1, L2 | tableau de bord et listes Go | faits (7.3) ; reste : abonnements actifs, revenus de commission, recherche texte `q`, pagination SQL |
+| L3, L5–L10 | suppression logique, argent, portefeuille plateforme, journal, diffusion, plan des canaux, modération | **faits le 2026-12-14** (7.3 bis) |
+| L4 | arbitrage des litiges et incidents | routes dans `tnt-dispute-core` et `tnt-incident-core` (5.3 / 5.4) |
+| L11 | suppression d'une annonce | pas de route : l'état `CANCELLED` est le terme (traçabilité comptable) |
+| — | suppression d'un **point relais** par l'administrateur | non faite : `revoke` existe (`/relay-points/{id}/revoke`) ; sa suppression logique reste à décider |
+| — | modération des avis du module Go (`IRateActorUseCase`, acteur) | non faite : seul le registre d'avis de `tnt-tp-core` est modérable ; le module acteur garde ses propres moyennes |
+
+### 7.5 Notifications : ce que l'administrateur règle et observe (D-202)
+
+- Réglage de déploiement `tnt.notify.channels.<GENRE>` (genres `LIVE`, `INFO`, `IMPORTANT`, `CRITICAL`, `SECRET`) : liste de
+  canaux Kernel séparés par des virgules, pour changer la politique sans code. Exemple : `TNT_NOTIFY_CHANNELS_CRITICAL=IN_APP,PUSH,EMAIL`.
+- Les préférences par canal de chaque personne sont appliquées par le Kernel ; l'administrateur ne les contourne pas.
+- Le repli SMS ne coûte qu'en cas d'échec de WhatsApp pour un message critique ; surveiller les envois SMS/WhatsApp dans
+  l'historique du Kernel (`/api/notifications/deliveries`).
+- Les gabarits WhatsApp (`notify.gofp.handover.*`) doivent être approuvés côté Meta par l'équipe Kernel.
+
+### 7.6 Paiement externe yy-pay (`external-payment-integration.md`) — décision D-205
+
+Lu intégralement. **Non intégré pour l'instant** (raisons dans D-205). Le jour où une agence ou un point relais vend un
+article payable par la popup, le contrat à implémenter côté TiiBnTick, tel que décrit par le document, est :
+
+1. **API article** `GET {apiBaseUrl}/{orgId}/{articleId}` : renvoie l'article (montant, devise, `planCode` ou `serviceCode`
+   éventuels, URLs des deux webhooks). Le **montant ne vient jamais du front** : il est recalculé ici.
+2. **Webhooks** succès et échec : en-têtes de signature de yy-pay à vérifier, **idempotence** par identifiant de paiement,
+   réponse 2xx rapide, effet métier (activation du plan, crédit du portefeuille de l'organisation) rejouable sans doublon.
+3. Mode `for_org` (l'organisation achète un plan/service) ou `of_org` (un client paie un service de l'organisation : yy-pay
+   crédite le portefeuille de l'organisation, `ownerId = organizationId`, route Kernel `/credit` « si exposée »).
+4. Section 16 du document : devis serveur, étape MFA de confirmation (step-up), `idempotency-key`.
+
+Prérequis avant de coder : organisation enregistrée chez yy-pay, liste des articles vendus, confirmation que la route de crédit
+du Kernel est exposée. Administration à prévoir : écran « Articles et ventes » (liste des paiements reçus, rejeu manuel d'un webhook).

@@ -311,6 +311,34 @@ public class DeliveryLifecycleService implements DeliveryLifecycleUseCase {
                 });
     }
 
+    private static final org.slf4j.Logger AUDIT = org.slf4j.LoggerFactory.getLogger("tnt.audit.cross-tenant");
+
+    /** The immutable journal of administrator actions, when the administration module is present. */
+    private com.yowyob.tiibntick.common.audit.IAdminActionRecorder adminJournal;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAdminJournal(com.yowyob.tiibntick.common.audit.IAdminActionRecorder adminJournal) {
+        this.adminJournal = adminJournal;
+    }
+
+    @Override
+    @Transactional
+    public Mono<Delivery> cancelDeliveryAsPlatformAdmin(UUID deliveryId, UUID adminUserId, String reason) {
+        return deliveryRepository.findByIdNoTenant(deliveryId)
+                .switchIfEmpty(Mono.error(new DeliveryNotFoundException(deliveryId)))
+                .flatMap(delivery -> {
+                    AUDIT.info("TNT_ADMIN {} cancels delivery {} of tenant {}: {}", adminUserId, deliveryId,
+                            delivery.getTenantId(), reason);
+                    String previous = String.valueOf(delivery.getStatus());
+                    delivery.cancel(reason);
+                    return saveAndPublish(delivery).flatMap(saved -> adminJournal == null ? Mono.just(saved)
+                            : adminJournal.record(new com.yowyob.tiibntick.common.audit.IAdminActionRecorder
+                                    .AdminAction(adminUserId, "DELIVERY_CANCEL", "DELIVERY", deliveryId.toString(),
+                                    delivery.getTenantId(), reason, java.util.Map.of("previousStatus", previous)))
+                            .thenReturn(saved));
+                });
+    }
+
     @Override
     @Transactional
     public Mono<Delivery> recordAgreedTerms(RecordAgreedTermsCommand cmd) {

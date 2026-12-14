@@ -450,7 +450,34 @@ public class AnnouncementApplicationService implements AnnouncementUseCase {
                                             tenantId, announcementId, clientId, responseId, deliveryId);
                         }))
                 .flatMap(assigned -> softMirrorDeliveryAndInitOtp(assigned)
-                        .flatMap(otpResult -> buildAssignResponse(assigned, otpResult)));
+                        .flatMap(otpResult -> announceHandoverCodes(assigned, clientId, otpResult)
+                                .then(buildAssignResponse(assigned, otpResult))));
+    }
+
+    private HandoverCodeNotifier handoverCodeNotifier;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setHandoverCodeNotifier(HandoverCodeNotifier handoverCodeNotifier) {
+        this.handoverCodeNotifier = handoverCodeNotifier;
+    }
+
+    /**
+     * The codes just created go to the owner of the request, on screen and by e-mail, in the background (the
+     * mailbox is read with the caller's own session, so the reactive context is carried over). Nothing is
+     * sent for a replay, where the codes already existed.
+     */
+    private Mono<Void> announceHandoverCodes(AnnouncementSnapshot assigned, UUID clientId, OtpInitResult otp) {
+        if (handoverCodeNotifier == null || otp == null || !otp.newlyInitialized()) {
+            return Mono.empty();
+        }
+        return Mono.deferContextual(ctx -> {
+            handoverCodeNotifier.announce(assigned.tenantId(), clientId, assigned.trackingCode(),
+                            otp.pickupOtp(), otp.deliveryOtp(), assigned.recipientPhone())
+                    .contextWrite(ctx)
+                    .subscribe(null, e -> log.warn("Handover codes of announcement {} not announced: {}",
+                            assigned.id(), e.getMessage()));
+            return Mono.empty();
+        });
     }
 
     @Override

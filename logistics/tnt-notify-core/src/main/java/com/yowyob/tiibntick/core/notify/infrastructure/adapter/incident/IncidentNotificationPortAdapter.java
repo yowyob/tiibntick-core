@@ -77,6 +77,14 @@ public class IncidentNotificationPortAdapter implements INotificationPort {
         this.properties = properties;
     }
 
+    /** The multi-channel notifier: with it a person reads the message in the inbox too, and critical ones are pushed. */
+    private com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase notifier;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setNotifier(com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase notifier) {
+        this.notifier = notifier;
+    }
+
     private String defaultTenantId() {
         return properties.getKernel().getDefaultTenantId();
     }
@@ -114,6 +122,22 @@ public class IncidentNotificationPortAdapter implements INotificationPort {
         log.debug("Notifying actor={} incidentId={} type={}", actorId, incidentId, type);
 
         Map<String, Object> params = buildParams(title, body, incidentId, type, facts);
+        if (notifier != null) {
+            // inbox + live, and a push (always for the high-priority types, only when the person is away otherwise)
+            var kind = HIGH_PRIORITY_TYPES.contains(type)
+                    ? com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.Kind.CRITICAL
+                    : com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.Kind.IMPORTANT;
+            return notifier.notifyUser(new com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase
+                            .UserNotification(defaultTenantId(), defaultOrganizationId(), actorId, "tiibntick-incident",
+                            "incident.notification." + type.toLowerCase().replace("_", "."), params, kind,
+                            com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.Contact.NONE,
+                            Map.of("incidentId", incidentId.toString(), "type", type)))
+                    .onErrorResume(ex -> {
+                        log.warn("Incident notification failed for actor={}: {}", actorId, ex.getMessage());
+                        return Mono.empty();
+                    })
+                    .then();
+        }
         NotificationModel model = buildModel(type, params, NotificationPriority.NORMAL);
         NotificationModel highModele = buildModel(type, params, NotificationPriority.HIGH);
 

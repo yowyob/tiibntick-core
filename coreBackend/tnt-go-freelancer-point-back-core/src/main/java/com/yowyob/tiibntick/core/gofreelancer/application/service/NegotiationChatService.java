@@ -57,15 +57,26 @@ public class NegotiationChatService {
      * @param withDeliveryPerson the delivery person (as in the announcement's responses) the client wants to talk
      *                           to; required for the client, ignored for a delivery person (always their own thread)
      */
-    Mono<Access> access(UUID tenantId, UUID announcementId, UUID caller, UUID withDeliveryPerson) {
-        return deliveryQuery.findAnnouncementById(tenantId, announcementId)
-                .switchIfEmpty(Mono.error(new IllegalArgumentException("Announcement not found: " + announcementId)))
-                .flatMap(announcement -> {
-                    if (caller.equals(announcement.getClientId())) {
-                        return clientAccess(tenantId, announcement, withDeliveryPerson);
-                    }
-                    return answeringAccess(tenantId, announcement, caller);
-                });
+    Mono<Access> access(UUID requestTenantId, UUID announcementId, UUID caller, UUID withDeliveryPerson) {
+        return announcementTenant(requestTenantId, announcementId)
+                .flatMap(tenantId -> deliveryQuery.findAnnouncementById(tenantId, announcementId)
+                        .switchIfEmpty(Mono.error(new IllegalArgumentException("Announcement not found: " + announcementId)))
+                        .flatMap(announcement -> {
+                            if (caller.equals(announcement.getClientId())) {
+                                return clientAccess(tenantId, announcement, withDeliveryPerson);
+                            }
+                            return answeringAccess(tenantId, announcement, caller);
+                        }));
+    }
+
+    /**
+     * The tenant the announcement lives in. A delivery person answers announcements of other tenants (the Go
+     * marketplace is cross-tenant), so the conversation cannot be looked up in the tenant of the request alone;
+     * participation is still checked on the announcement itself. Falls back to the request's tenant.
+     */
+    private Mono<UUID> announcementTenant(UUID requestTenantId, UUID announcementId) {
+        return Mono.defer(() -> deliveryQuery.findAnnouncementTenantId(announcementId))
+                .defaultIfEmpty(requestTenantId);
     }
 
     private Mono<Access> clientAccess(UUID tenantId, DeliveryAnnouncement announcement, UUID withDeliveryPerson) {
@@ -145,11 +156,13 @@ public class NegotiationChatService {
         String preview = m.content().length() > 80 ? m.content().substring(0, 80) + "…" : m.content();
         return tenantContextHolder.currentTenantId()
                 .defaultIfEmpty(TenantContextHolder.SYSTEM_TENANT)
-                .flatMap(tenant -> push.sendLocalized(tenant, access.otherPartyUserId(),
+                // a chat message is real time, not a record: the live channel, plus a push only when the person is away
+                .flatMap(tenant -> push.notifyUser(tenant, access.otherPartyUserId(), "LIVE",
                         who.isEmpty() ? GofpNotificationTemplates.CHAT_NEW_MESSAGE
                                 : GofpNotificationTemplates.CHAT_NEW_MESSAGE_FROM,
                         who.isEmpty() ? java.util.Map.of("preview", preview)
-                                : java.util.Map.of("sender", who, "preview", preview)))
+                                : java.util.Map.of("sender", who, "preview", preview),
+                        null, null, null))
                 .onErrorResume(e -> {
                     log.warn("Chat push failed: {}", e.getMessage());
                     return Mono.empty();
@@ -204,6 +217,7 @@ public class NegotiationChatService {
     public Flux<ChatThread> threads(UUID announcementId, UUID caller) {
         return tenantContextHolder.currentTenantId()
                 .defaultIfEmpty(TenantContextHolder.SYSTEM_TENANT)
+                .flatMap(requestTenant -> announcementTenant(requestTenant, announcementId))
                 .flatMapMany(tenant -> deliveryQuery.findAnnouncementById(tenant, announcementId)
                         .switchIfEmpty(Mono.error(new IllegalArgumentException("Announcement not found: " + announcementId)))
                         .flatMapMany(announcement -> {

@@ -101,6 +101,17 @@ public class PaymentMirrorRepositoryAdapter implements IPaymentMirrorRepository 
     }
 
     @Override
+    public reactor.core.publisher.Flux<EscrowMirror> listEscrows(EscrowMirror.Status status, int limit, long offset) {
+        String sql = "SELECT * FROM billing.wallet_escrows" + (status == null ? "" : " WHERE status = :status")
+                + " ORDER BY updated_at DESC, id LIMIT " + Math.max(1, limit) + " OFFSET " + Math.max(0, offset);
+        DatabaseClient.GenericExecuteSpec spec = db.sql(sql);
+        if (status != null) {
+            spec = spec.bind("status", status.name());
+        }
+        return spec.map(PaymentMirrorRepositoryAdapter::escrow).all();
+    }
+
+    @Override
     public Mono<EscrowMirror> saveEscrow(EscrowMirror e, boolean isNew) {
         DatabaseClient.GenericExecuteSpec spec = isNew
                 ? db.sql("INSERT INTO billing.wallet_escrows (id, tenant_id, delivery_id, purpose, kernel_escrow_id,"

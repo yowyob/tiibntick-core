@@ -65,6 +65,45 @@ public class EscrowService implements IEscrowUseCase {
         this.clock = clock;
     }
 
+    /** Optional: tells the payer and the courier when the escrow is held, released, refunded or frozen. */
+    private com.yowyob.tiibntick.core.billing.wallet.application.port.out.IEscrowNotificationPort notifications;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setNotifications(
+            com.yowyob.tiibntick.core.billing.wallet.application.port.out.IEscrowNotificationPort notifications) {
+        this.notifications = notifications;
+    }
+
+    /** Best effort and after the fact: a notification never fails nor delays the money operation's result. */
+    private Mono<Void> announce(
+            com.yowyob.tiibntick.core.billing.wallet.application.port.out.IEscrowNotificationPort.Event event,
+            UUID tenantId, UUID deliveryId, UUID payer, UUID courier, java.math.BigDecimal amount, String currency) {
+        if (notifications == null) {
+            return Mono.empty();
+        }
+        return notifications.notify(event, tenantId, deliveryId, payer, courier, amount, currency)
+                .onErrorResume(e -> {
+                    log.warn("Escrow notification {} of delivery {} failed: {}", event, deliveryId, e.toString());
+                    return Mono.empty();
+                });
+    }
+
+    private Mono<EscrowMirror> afterOutcome(EscrowMirror saved) {
+        Mono<Void> settle = saved.status() == EscrowMirror.Status.RELEASED ? recordReleased(saved) : Mono.empty();
+        var event = switch (saved.status()) {
+            case RELEASED -> com.yowyob.tiibntick.core.billing.wallet.application.port.out.IEscrowNotificationPort.Event.RELEASED;
+            case REFUNDED -> com.yowyob.tiibntick.core.billing.wallet.application.port.out.IEscrowNotificationPort.Event.REFUNDED;
+            case FROZEN -> com.yowyob.tiibntick.core.billing.wallet.application.port.out.IEscrowNotificationPort.Event.FROZEN;
+            default -> null;
+        };
+        Mono<Void> tell = event == null || notifications == null ? Mono.empty()
+                : mirrors.findIntentByDelivery(saved.deliveryId())
+                        .flatMap(i -> announce(event, saved.tenantId(), saved.deliveryId(), i.payerActorId(),
+                                i.courierActorId(), saved.amount(), saved.currency()))
+                        .onErrorResume(e -> Mono.empty());
+        return settle.then(tell).thenReturn(saved);
+    }
+
     @Override
     public Mono<IntentChallenge> createIntent(IntentRequest r) {
         if (platformWalletId == null) {
@@ -180,7 +219,11 @@ public class EscrowService implements IEscrowUseCase {
                         .onErrorMap(EscrowService::kernelError)
                         .switchIfEmpty(Mono.error(() -> unavailable("The Kernel returned no escrow")))))
                 .flatMap(escrow -> record(intent, escrow, EscrowMirror.DELIVERY))
-                .flatMap(mirror -> mirrors.saveIntent(intent.consume(clock.instant()), false).thenReturn(mirror));
+                .flatMap(mirror -> mirrors.saveIntent(intent.consume(clock.instant()), false).thenReturn(mirror))
+                .flatMap(mirror -> announce(
+                        com.yowyob.tiibntick.core.billing.wallet.application.port.out.IEscrowNotificationPort.Event.HELD,
+                        intent.tenantId(), intent.deliveryId(), intent.payerActorId(), intent.courierActorId(),
+                        mirror.amount(), mirror.currency()).thenReturn(mirror));
     }
 
     private Mono<EscrowMirror> record(PaymentIntent intent, Escrow escrow, String purpose) {
@@ -312,9 +355,8 @@ public class EscrowService implements IEscrowUseCase {
                     .defaultIfEmpty(target)
                     .flatMap(s -> mirrors.saveEscrow(mirror.with(s != null ? s : target, reason, clock.instant()),
                             false))
-                    .flatMap(saved -> saved.status() == EscrowMirror.Status.RELEASED
-                            && EscrowMirror.DELIVERY.equals(purpose)
-                            ? recordReleased(saved).thenReturn(saved) : Mono.just(saved));
+                    .flatMap(saved -> EscrowMirror.DELIVERY.equals(purpose) ? afterOutcome(saved)
+                            : Mono.just(saved));
         });
     }
 

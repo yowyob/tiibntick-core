@@ -195,6 +195,39 @@ public class DeliveryAnnouncementService
                 });
     }
 
+    private static final org.slf4j.Logger AUDIT = org.slf4j.LoggerFactory.getLogger("tnt.audit.cross-tenant");
+
+    /** The immutable journal of administrator actions, when the administration module is present. */
+    private com.yowyob.tiibntick.common.audit.IAdminActionRecorder adminJournal;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAdminJournal(com.yowyob.tiibntick.common.audit.IAdminActionRecorder adminJournal) {
+        this.adminJournal = adminJournal;
+    }
+
+    @Override
+    @Transactional
+    public Mono<Void> cancelAnnouncementAsPlatformAdmin(UUID announcementId, UUID adminUserId, String reason) {
+        return announcementRepository.findTenantIdOf(announcementId)
+                .switchIfEmpty(Mono.error(new AnnouncementNotFoundException(announcementId)))
+                .flatMap(tenantId -> announcementRepository.findById(tenantId, announcementId)
+                        .switchIfEmpty(Mono.error(new AnnouncementNotFoundException(announcementId)))
+                        .flatMap(announcement -> {
+                            AUDIT.info("TNT_ADMIN {} cancels announcement {} of tenant {}: {}", adminUserId,
+                                    announcementId, tenantId, reason);
+                            String previous = String.valueOf(announcement.getStatus());
+                            announcement.cancel();
+                            return announcementRepository.save(announcement)
+                                    .flatMap(saved -> transitionExecutor.publish(saved))
+                                    .then(adminJournal == null ? Mono.<Void>empty()
+                                            : adminJournal.record(new com.yowyob.tiibntick.common.audit
+                                                    .IAdminActionRecorder.AdminAction(adminUserId,
+                                                    "ANNOUNCEMENT_CANCEL", "ANNOUNCEMENT", announcementId.toString(),
+                                                    tenantId, reason, java.util.Map.of("previousStatus", previous))));
+                        }))
+                .then();
+    }
+
     @Override
     @Transactional
     @RequirePermission(resource = "announcement", action = "update")

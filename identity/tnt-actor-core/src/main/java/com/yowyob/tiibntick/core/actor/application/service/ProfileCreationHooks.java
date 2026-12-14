@@ -43,7 +43,8 @@ public class ProfileCreationHooks {
         }
         return Mono.deferContextual(ctx -> {
             Mono<Void> send = resolveIdentity(actorId)
-                    .map(i -> new IProfileWelcomePort.Welcome(tenantId, actorId, kind, i.displayName(), i.email()))
+                    .flatMap(i -> mailbox().map(box -> new IProfileWelcomePort.Welcome(tenantId, actorId, kind,
+                                    i.displayName(), box.orElse(i.email()))))
                     .defaultIfEmpty(new IProfileWelcomePort.Welcome(tenantId, actorId, kind, null, null))
                     .flatMap(port::welcome)
                     .onErrorResume(e -> {
@@ -53,6 +54,20 @@ public class ProfileCreationHooks {
             send.contextWrite(ctx).subscribe(null, e -> log.warn("Welcome failed for actor {}: {}", actorId, e.getMessage()));
             return Mono.empty();
         });
+    }
+
+    /**
+     * Where the person really reads their mail: the recovery address, else the account address. The account
+     * address is often a login alias (for example user@yowyob.com) that has no mailbox.
+     */
+    private Mono<java.util.Optional<String>> mailbox() {
+        IResolveActorIdentityUseCase use = identity == null ? null : identity.getIfAvailable();
+        if (use == null) {
+            return Mono.just(java.util.Optional.empty());
+        }
+        return use.resolveCurrentMailbox().map(java.util.Optional::of)
+                .defaultIfEmpty(java.util.Optional.empty())
+                .onErrorReturn(java.util.Optional.empty());
     }
 
     private Mono<ActorIdentitySummary> resolveIdentity(UUID actorId) {

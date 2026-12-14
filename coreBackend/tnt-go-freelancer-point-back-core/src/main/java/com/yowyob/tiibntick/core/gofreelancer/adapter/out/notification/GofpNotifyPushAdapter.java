@@ -33,6 +33,25 @@ public class GofpNotifyPushAdapter implements PushNotificationPort {
     private final ISendNotificationUseCase sendNotificationUseCase;
     private final NotifyProperties notifyProperties;
 
+    /** The multi-channel notifier of tnt-notify-core; without it the in-app + push pair below is used. */
+    private com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase notifier;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setNotifier(com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase notifier) {
+        this.notifier = notifier;
+    }
+
+    /** Phone numbers of the users the Go module knows (the Kernel gives no way to read another person's phone). */
+    private com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpUserRepository users;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setUsers(com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpUserRepository users) {
+        this.users = users;
+    }
+
+    /** Label of the Kernel inbox application the Go notifications belong to. */
+    static final String INBOX_APPLICATION = "tiibntick-go";
+
     @Override
     public Mono<Void> sendPushNotification(UUID userId, String title, String message) {
         return sendPushNotification(null, userId, title, message);
@@ -80,6 +99,9 @@ public class GofpNotifyPushAdapter implements PushNotificationPort {
 
     @Override
     public Mono<Void> sendLocalized(UUID tenant, UUID userId, String templateKey, Map<String, Object> params) {
+        if (notifier != null) {
+            return notifyUser(tenant, userId, "IMPORTANT", templateKey, params, null, null, null);
+        }
         String recipientId = userId.toString();
         String tenantId = tenant != null ? tenant.toString() : defaultTenantId();
         Map<String, Object> safe = params != null ? params : Map.of();
@@ -101,5 +123,74 @@ public class GofpNotifyPushAdapter implements PushNotificationPort {
                 })
                 .then();
         return Mono.when(inAppSend, pushSend);
+    }
+
+    @Override
+    public Mono<Void> sendInApp(UUID tenant, UUID userId, String templateKey, Map<String, Object> params) {
+        String recipientId = userId.toString();
+        String tenantId = tenant != null ? tenant.toString() : defaultTenantId();
+        NotificationModel inApp = new NotificationModel(templateKey, FR,
+                params != null ? params : Map.of(), NotificationPriority.NORMAL);
+        return sendNotificationUseCase
+                .send(tenantId, null, recipientId, recipientId, inApp, NotificationChannel.IN_APP_WEBSOCKET)
+                .onErrorResume(e -> {
+                    log.warn("In-app notification {} failed for {}: {}", templateKey, userId, e.getMessage());
+                    return Mono.empty();
+                })
+                .then();
+    }
+
+    @Override
+    public Mono<Void> notifyUser(UUID tenant, UUID userId, String kind, String templateKey,
+                                 Map<String, Object> params, String email, String phone, String pushTemplateKey) {
+        if (notifier == null) {
+            return sendLocalized(tenant, userId, templateKey, params);
+        }
+        var k = com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.Kind.valueOf(kind);
+        String tenantId = tenant != null ? tenant.toString() : defaultTenantId();
+        boolean needsPhone = (k == com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.Kind.CRITICAL
+                || k == com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.Kind.SECRET)
+                && (phone == null || phone.isBlank());
+        // a critical message reaches the person by WhatsApp / SMS too: their phone is the one the Go module holds
+        Mono<String> phoneOf = !needsPhone || users == null ? Mono.justOrEmpty(phone)
+                : users.findByCoreUserId(userId).mapNotNull(u -> u.getPhone())
+                        .filter(ph -> !ph.isBlank()).onErrorResume(e -> Mono.empty());
+        return phoneOf.map(java.util.Optional::of).defaultIfEmpty(java.util.Optional.empty())
+                .flatMap(ph -> notifyWith(k, tenantId, userId, templateKey, params, email, ph.orElse(null),
+                        pushTemplateKey));
+    }
+
+    private Mono<Void> notifyWith(com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.Kind k,
+                                  String tenantId, UUID userId, String templateKey, Map<String, Object> params,
+                                  String email, String phone, String pushTemplateKey) {
+        return notifier.notifyUser(new com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase
+                        .UserNotification(tenantId, null, userId, INBOX_APPLICATION, templateKey,
+                        params != null ? params : Map.of(), k,
+                        new com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.Contact(email, phone),
+                        Map.of("type", templateKey), pushTemplateKey))
+                .doOnNext(sent -> log.debug("Notification {} to {} over {}", templateKey, userId, sent))
+                .onErrorResume(e -> {
+                    log.warn("Notification {} to {} failed: {}", templateKey, userId, e.getMessage());
+                    return Mono.empty();
+                })
+                .then();
+    }
+
+    @Override
+    public Mono<Void> notifyAddress(UUID tenant, String kind, String templateKey, Map<String, Object> params,
+                                    String email, String phone) {
+        if (notifier == null) {
+            return Mono.empty();
+        }
+        var k = com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.Kind.valueOf(kind);
+        String tenantId = tenant != null ? tenant.toString() : defaultTenantId();
+        return notifier.notifyAddress(new com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase
+                        .AddressNotification(tenantId, null, templateKey, params != null ? params : Map.of(), k,
+                        new com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.Contact(email, phone)))
+                .onErrorResume(e -> {
+                    log.warn("Notification {} to an address failed: {}", templateKey, e.getMessage());
+                    return Mono.empty();
+                })
+                .then();
     }
 }

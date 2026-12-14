@@ -102,6 +102,18 @@ public class DeliveryEventNotifier {
                 new Message(GofpNotificationTemplates.DELIVERY_LATE, params, true, true));
     }
 
+    /** Templates of events that cost money or time: also WhatsApp / SMS / e-mail (see {@code INotifyUserUseCase.Kind}). */
+    static final java.util.Set<String> CRITICAL_TEMPLATES = java.util.Set.of(
+            GofpNotificationTemplates.DELIVERY_FAILED, GofpNotificationTemplates.DELIVERY_CANCELLED,
+            GofpNotificationTemplates.DELIVERY_PAUSED, GofpNotificationTemplates.DELIVERY_LATE);
+
+    private Mono<Void> send(UUID tenantId, UUID recipient, Message m) {
+        return CRITICAL_TEMPLATES.contains(m.templateKey())
+                ? pushNotificationPort.notifyUser(tenantId, recipient, "CRITICAL", m.templateKey(), m.params(),
+                        null, null, null)
+                : pushNotificationPort.sendLocalized(tenantId, recipient, m.templateKey(), m.params());
+    }
+
     private Mono<Integer> notify(UUID eventId, UUID deliveryId, UUID tenantId, Message m) {
         if (eventId != null && !handledEvents.add(eventId)) {
             log.debug("Delivery event {} already notified, skipping", eventId);
@@ -127,7 +139,7 @@ public class DeliveryEventNotifier {
                         return Mono.just(recipients);
                     })
                     .flatMap(recipients -> reactor.core.publisher.Flux.fromIterable(recipients)
-                            .flatMap(r -> pushNotificationPort.sendLocalized(tenantId, r, m.templateKey(), m.params())
+                            .flatMap(r -> send(tenantId, r, m)
                                     .onErrorResume(e -> {
                                         log.warn("Notification to {} for delivery {} failed: {}", r, deliveryId, e.getMessage());
                                         return Mono.empty();

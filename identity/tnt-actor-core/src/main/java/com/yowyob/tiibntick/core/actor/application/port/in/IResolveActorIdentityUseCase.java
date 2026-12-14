@@ -29,4 +29,13 @@ public interface IResolveActorIdentityUseCase {
      * another person's address, so a notification can only be addressed to the person making the request.
      */
     Mono<String> resolveCurrentMailbox();
+
+    /**
+     * Where the caller can be reached: {@link #resolveCurrentMailbox() mailbox} and the phone of their account.
+     * Empty when the account cannot be read; never fails a caller. Defaults to the mailbox alone.
+     */
+    default Mono<com.yowyob.tiibntick.core.actor.domain.model.ActorContact> resolveCurrentContact() {
+        return resolveCurrentMailbox()
+                .map(m -> new com.yowyob.tiibntick.core.actor.domain.model.ActorContact(m, null));
+    }
 }

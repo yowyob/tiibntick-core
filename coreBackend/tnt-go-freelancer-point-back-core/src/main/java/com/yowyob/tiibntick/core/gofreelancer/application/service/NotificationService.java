@@ -3,7 +3,6 @@ package com.yowyob.tiibntick.core.gofreelancer.application.service;
 import com.yowyob.tiibntick.core.gofreelancer.adapter.out.kafka.event.MatchingNotificationEvent;
 import com.yowyob.tiibntick.core.gofreelancer.adapter.out.search.document.AnnouncementDocument;
 import com.yowyob.tiibntick.core.gofreelancer.adapter.out.search.document.FreelancerDocument;
-import com.yowyob.tiibntick.core.gofreelancer.application.port.out.EmailPort;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.PushNotificationPort;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpNotificationTemplates;
 import lombok.RequiredArgsConstructor;
@@ -35,13 +34,12 @@ public class NotificationService {
     static final String MATCHING_STREAM_TITLE = "Nouvelle course disponible !";
     static final String MATCHING_STREAM_MESSAGE = "Une course correspond à votre position. Cliquez pour voir les détails.";
 
-    private final EmailPort emailPort;
     private final PushNotificationPort pushNotificationPort;
     private final KafkaEventPublisher kafkaEventPublisher;
 
     /**
-     * Notifies eligible delivery persons about a new announcement match: e-mail and push rendered from the catalog,
-     * plus the Kafka matching event that feeds the live stream. Each recipient is best effort and independent.
+     * Notifies eligible delivery persons about a new announcement match: inbox, live channel and a push when the
+     * person is away (no e-mail: see {@code notifyMatch}), plus the Kafka matching event that feeds the live stream. Each recipient is best effort and independent.
      */
     public Mono<Void> notifyEligibleFreelancers(List<FreelancerDocument> freelancers, AnnouncementDocument announcement) {
         log.info("Notifying {} delivery persons for Announcement {}", freelancers.size(), announcement.getId());
@@ -52,13 +50,11 @@ public class NotificationService {
 
     private Mono<Void> notifyMatch(FreelancerDocument dp, AnnouncementDocument announcement) {
         Map<String, Object> params = Map.of("announcementId", String.valueOf(announcement.getId()));
-        Mono<Void> email = emailPort.sendLocalized(dp.getEmail(), dp.getId(),
-                GofpNotificationTemplates.ANNOUNCEMENT_AVAILABLE, params).onErrorResume(e -> {
-                    log.error("Error sending email to {}: {}", dp.getEmail(), e.getMessage());
-                    return Mono.empty();
-                });
-        Mono<Void> push = pushNotificationPort.sendLocalized(dp.getId(),
-                GofpNotificationTemplates.ANNOUNCEMENT_AVAILABLE, params).onErrorResume(e -> Mono.empty());
+        // One message per course and per person on the cheap channels only: inbox + live, and a mobile push when the
+        // person is away. No e-mail: a new course reaches every eligible courier, a mail each would be a flood.
+        Mono<Void> push = pushNotificationPort.notifyUser(null, dp.getId(), "IMPORTANT",
+                GofpNotificationTemplates.ANNOUNCEMENT_AVAILABLE, params, null, null, null)
+                .onErrorResume(e -> Mono.empty());
 
         try {
             kafkaEventPublisher.publishMatchingNotification(MatchingNotificationEvent.builder()
@@ -70,19 +66,17 @@ public class NotificationService {
         } catch (Exception e) {
             log.error("Error sending Kafka notification for delivery person {}: {}", dp.getId(), e.getMessage());
         }
-        return Mono.when(email, push);
+        return push;
     }
 
     /**
-     * Asks a person to rate a delivery: an e-mail and a push, both rendered from the catalog in the language of
-     * the person's account.
+     * Asks a person to rate a delivery: inbox, live channel and a push when away, rendered from the catalog in the
+     * language of the person's account.
      */
     public Mono<Void> sendEvaluationRequest(UUID personId, String personEmail, String templateKey,
             Map<String, Object> params) {
-        Mono<Void> email = emailPort.sendLocalized(personEmail, personId, templateKey, params)
+        // a rating request is a nudge: inbox + live + a push when away; the e-mail address is no longer used
+        return pushNotificationPort.notifyUser(null, personId, "IMPORTANT", templateKey, params, null, null, null)
                 .onErrorResume(e -> Mono.empty());
-        Mono<Void> push = pushNotificationPort.sendLocalized(personId, templateKey, params)
-                .onErrorResume(e -> Mono.empty());
-        return Mono.when(email, push);
     }
 }

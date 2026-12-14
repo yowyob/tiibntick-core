@@ -112,7 +112,9 @@ public class KernelNotificationClient {
                         if (application != null && !application.isBlank()) b.queryParam("application", application);
                         return b.build();
                     })
-                    .headers(h -> tenantHeaders(h, null, null))
+                    // No tenant headers: the Kernel answers 401 when X-Tenant-Id (the notification system tenant) is not the
+                    // tenant of the caller's own token, and the inbox belongs to the caller whatever the tenant
+                    // (proved on kernel-core-dev, 2026-12-14: 200 without the header, 401 with it).
                     .retrieve()
                     .bodyToFlux(NotificationDeliveryDto.class);
         });
@@ -124,7 +126,7 @@ public class KernelNotificationClient {
             WebClient web = require(kernelUserWebClient, "kernelUserWebClient");
             var responseSpec = web.post()
                     .uri(INBOX_READ_PATH, deliveryId)
-                    .headers(h -> tenantHeaders(h, null, null))
+                    // Same rule as the inbox read: the caller's own token decides the tenant.
                     .retrieve();
             return bodyOrPropagate(responseSpec, NotificationDeliveryDto.class);
         });

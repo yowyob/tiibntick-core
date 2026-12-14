@@ -16,7 +16,7 @@ import java.util.UUID;
 public interface ThirdPartyRatingR2dbcRepository
         extends ReactiveCrudRepository<ThirdPartyRatingEntity, UUID> {
 
-    @Query("SELECT * FROM tnt_tp_ratings WHERE tenant_id = :tenantId AND rated_third_party_id = :ratedThirdPartyId ORDER BY created_at DESC")
+    @Query("SELECT * FROM tnt_tp_ratings WHERE tenant_id = :tenantId AND rated_third_party_id = :ratedThirdPartyId AND moderated_at IS NULL ORDER BY created_at DESC")
     Flux<ThirdPartyRatingEntity> findByTenantIdAndRatedThirdPartyId(UUID tenantId, UUID ratedThirdPartyId);
 
     @Query("SELECT COUNT(*) > 0 FROM tnt_tp_ratings WHERE mission_id = :missionId AND rater_actor_id = :raterActorId")

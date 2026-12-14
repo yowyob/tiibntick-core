@@ -14,9 +14,12 @@ import reactor.core.publisher.Mono;
 @RequirePermission(resource = "gofp-admin", action = "read")
 public class AdminController {
 
+    private final com.yowyob.tiibntick.core.gofreelancer.application.port.in.AdminDirectoryUseCase directory;
+
+    /** Counts by status of couriers, clients and relay points (was an empty 200 before 2026-12-14). */
     @GetMapping("/stats")
     public Mono<ResponseEntity<Object>> getDashboardStats() {
         log.info("Direct Admin get stats");
-        return Mono.just(ResponseEntity.ok().build());
+        return directory.stats().map(m -> ResponseEntity.ok((Object) m));
     }
 }

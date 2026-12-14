@@ -160,4 +160,43 @@ class PlatformAdminAlertsTest {
         verify(inbox, times(1)).sendLocalized(eq(alice), any(), any(), anyMap(), any(), anyMap());
         verify(inbox, never()).sendLocalized(eq(owner), any(), any(), anyMap(), any(), anyMap());
     }
+
+    // ── with the multi-channel notifier (2026-12-14): one critical message per person, no duplicate legacy sends ──
+
+    @Test
+    void withTheNotifierEachPersonGetsOneCriticalMessageAndNothingIsSentTwice() {
+        var notifier = mock(com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.class);
+        when(notifier.notifyUser(any())).thenReturn(Mono.just(java.util.List.of("IN_APP")));
+        when(identity.resolveCurrentMailbox()).thenReturn(Mono.just("owner@gmail.com"));
+        PlatformAdminAlerts a = alerts();
+        a.setNotifier(notifier);
+        PlatformRoleGrant g = grant();
+
+        StepVerifier.create(a.granted(g, owner, new Context(owner, "alice@example.com"))).verifyComplete();
+
+        ArgumentCaptor<com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.UserNotification> c =
+                ArgumentCaptor.forClass(
+                        com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.UserNotification.class);
+        verify(notifier, times(2)).notifyUser(c.capture());
+        assertThat(c.getAllValues()).extracting(n -> n.userId()).containsExactlyInAnyOrder(owner, alice);
+        assertThat(c.getAllValues()).allSatisfy(n -> {
+            assertThat(n.kind()).isEqualTo(
+                    com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.Kind.CRITICAL);
+            assertThat(n.templateKey()).isEqualTo(PlatformAdminAlerts.GRANTED);
+        });
+        assertThat(c.getAllValues().stream().filter(n -> n.userId().equals(alice)).findFirst().orElseThrow()
+                .contact().email()).isEqualTo("alice@example.com");
+        verify(mail, never()).send(any(), any(), any(), any(), any(), any());
+        verify(inbox, never()).sendLocalized(any(), any(), any(), anyMap(), any(), anyMap());
+    }
+
+    @Test
+    void aFailingNotifierNeverBlocksTheGrant() {
+        var notifier = mock(com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.class);
+        when(notifier.notifyUser(any())).thenReturn(Mono.error(new IllegalStateException("kernel down")));
+        PlatformAdminAlerts a = alerts();
+        a.setNotifier(notifier);
+
+        StepVerifier.create(a.revoked(grant(), owner, Context.none())).verifyComplete();
+    }
 }

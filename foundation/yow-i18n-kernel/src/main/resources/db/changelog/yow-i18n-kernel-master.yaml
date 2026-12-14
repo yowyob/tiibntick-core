@@ -30,3 +30,27 @@ databaseChangeLog:
   - include:
       file: db/changelog/changes/i18n-007-seed-platform-admin-alerts.sql
       relativeToChangelogFile: false
+  # Handover codes sent to the owner of the request at the election (in-app + e-mail), fr/en.
+  - include:
+      file: db/changelog/changes/i18n-008-seed-handover-codes.sql
+      relativeToChangelogFile: false
+  # Neutral push text that announces the handover codes without carrying them.
+  - include:
+      file: db/changelog/changes/i18n-009-seed-handover-codes-ready.sql
+      relativeToChangelogFile: false
+  # Delivery code for the recipient of a parcel (WhatsApp / SMS).
+  - include:
+      file: db/changelog/changes/i18n-010-seed-handover-recipient-code.sql
+      relativeToChangelogFile: false
+  # Money notifications of a delivery escrow.
+  - include:
+      file: db/changelog/changes/i18n-011-seed-payment-notifications.sql
+      relativeToChangelogFile: false
+  # Dispute notifications.
+  - include:
+      file: db/changelog/changes/i18n-012-seed-dispute-notifications.sql
+      relativeToChangelogFile: false
+  # Broadcast message of a platform administrator.
+  - include:
+      file: db/changelog/changes/i18n-013-seed-admin-broadcast.sql
+      relativeToChangelogFile: false

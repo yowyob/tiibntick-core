@@ -49,6 +49,15 @@ public interface DeliveryQueryUseCase {
     reactor.core.publisher.Flux<Delivery> findHistoryByTrackingCode(String trackingCode);
 
     /**
+     * A parcel by its tracking code, whether or not a delivery exists yet: a parcel just registered, not yet
+     * taken by a courier, is trackable too (public view shows it as created). Empty by default.
+     */
+    default reactor.core.publisher.Mono<com.yowyob.tiibntick.core.delivery.domain.model.aggregate.Parcel>
+            findParcelByTrackingCode(String trackingCode) {
+        return reactor.core.publisher.Mono.empty();
+    }
+
+    /**
      * Lists all deliveries for a sender.
      */
     Flux<Delivery> findDeliveriesBySender(UUID tenantId, UUID senderId);

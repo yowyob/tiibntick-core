@@ -44,6 +44,13 @@ public interface DeliveryLifecycleUseCase {
     Mono<Delivery> cancelDelivery(CancelDeliveryCommand command);
 
     /**
+     * Cancels a delivery of ANY tenant on behalf of a platform administrator (TNT_ADMIN): support and clean-up of
+     * a delivery its owner can no longer cancel. The reason is mandatory. Same state rules as
+     * {@link #cancelDelivery}; the administrator and the delivery's tenant are written to the audit log.
+     */
+    Mono<Delivery> cancelDeliveryAsPlatformAdmin(java.util.UUID deliveryId, java.util.UUID adminUserId, String reason);
+
+    /**
      * Records the terms agreed for the mission (price, pickup and hand-over windows). No status
      * change. Called once the sender has selected a response, by the caller that owns the product
      * rules for those terms.

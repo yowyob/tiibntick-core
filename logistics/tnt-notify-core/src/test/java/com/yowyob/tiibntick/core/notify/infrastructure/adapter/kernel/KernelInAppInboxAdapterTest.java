@@ -124,8 +124,10 @@ class KernelInAppInboxAdapterTest {
 
         wireMock.verify(getRequestedFor(urlEqualTo("/api/notifications/inbox?application=tiibntick-go"))
                 .withHeader("Authorization", equalTo("Bearer the-user"))
-                .withHeader("X-Tenant-Id", equalTo(TENANT))
-                .withHeader("X-Organization-Id", equalTo(ORG)));
+                // The Kernel answers 401 when X-Tenant-Id is not the tenant of the caller's token: the user's own
+                // token decides (proved on kernel-core-dev, 2026-12-14), so no tenant header is sent.
+                .withoutHeader("X-Tenant-Id")
+                .withoutHeader("X-Organization-Id"));
     }
 
     @Test
@@ -140,7 +142,8 @@ class KernelInAppInboxAdapterTest {
                 .assertNext(m -> assertThat(m.readAt()).isEqualTo(Instant.parse("2026-11-27T12:00:00Z")))
                 .verifyComplete();
         wireMock.verify(postRequestedFor(urlEqualTo("/api/notifications/inbox/" + id + "/read"))
-                .withHeader("Authorization", equalTo("Bearer the-user")));
+                .withHeader("Authorization", equalTo("Bearer the-user"))
+                .withoutHeader("X-Tenant-Id"));
     }
 
     @Test

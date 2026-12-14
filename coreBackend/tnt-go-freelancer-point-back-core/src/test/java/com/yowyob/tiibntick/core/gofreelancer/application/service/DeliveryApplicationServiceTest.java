@@ -188,6 +188,39 @@ class DeliveryApplicationServiceTest {
     }
 
     // ══════════════════════════════════════════════════════════════════════
+    // Announcement published directly in the Core (no Go need): addresses come from the announcement
+    // ══════════════════════════════════════════════════════════════════════
+
+    @Test
+    void trackDelivery_announcementWithoutNeed_usesAnnouncementAddressesInItsOwnTenant() {
+        UUID announcementTenant = UUID.randomUUID();
+        when(tenantContextHolder.currentTenantId()).thenReturn(Mono.just(tenantId));
+        Delivery delivery = delivery();
+        delivery.setDeliveryNeedId(null);
+        when(deliveryRepository.findByAnnouncementId(announcementId)).thenReturn(Mono.just(delivery));
+        var port = org.mockito.Mockito.mock(
+                com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryAnnouncementPort.class);
+        ReflectionTestUtils.setField(service, "announcementPort", port);
+        when(port.tenantOf(announcementId)).thenReturn(Mono.just(announcementTenant));
+        var snapshot = new com.yowyob.tiibntick.core.gofreelancer.application.port.out.dto.AnnouncementSnapshot(
+                announcementId, announcementTenant, UUID.randomUUID(), "t", "d", null, null, null, null, "XAF",
+                "FIXED_PRICE",
+                com.yowyob.tiibntick.common.vo.Address.ofCoordinates(
+                        com.yowyob.tiibntick.common.vo.GeoCoordinates.of(3.866, 11.517), "Douala", "CM"),
+                com.yowyob.tiibntick.common.vo.Address.ofCoordinates(
+                        com.yowyob.tiibntick.common.vo.GeoCoordinates.of(3.900, 11.520), "Douala", "CM"),
+                1.0, null, null, null, null, null, null, null, null, null, null, null, null, null, List.of());
+        when(port.findById(announcementTenant, announcementId)).thenReturn(Mono.just(snapshot));
+        lenient().when(getPresenceUseCase.getPresence(anyString(), anyString())).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.trackDelivery(announcementId))
+                .expectNextMatches(dto -> dto.getPickupLatitude() == 3.866 && dto.getDeliveryLongitude() == 11.520
+                        && dto.getDeliveryNeedId() == null && dto.getStatus() == DeliveryStatus.CREATED)
+                .verifyComplete();
+        verify(announcementRepository, never()).findById(any());
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
     // C3 — cache key includes tenant; two different tenants yield distinct keys
     // ══════════════════════════════════════════════════════════════════════
 

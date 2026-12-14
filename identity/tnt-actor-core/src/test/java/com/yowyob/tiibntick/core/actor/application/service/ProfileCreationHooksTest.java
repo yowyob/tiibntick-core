@@ -47,6 +47,7 @@ class ProfileCreationHooksTest {
     private static IResolveActorIdentityUseCase identityOf(ActorIdentitySummary summary) {
         IResolveActorIdentityUseCase use = mock(IResolveActorIdentityUseCase.class);
         when(use.resolveCurrent()).thenReturn(summary == null ? Mono.empty() : Mono.just(summary));
+        when(use.resolveCurrentMailbox()).thenReturn(Mono.empty());
         return use;
     }
 
@@ -56,6 +57,16 @@ class ProfileCreationHooksTest {
         StepVerifier.create(hooks(identityOf(summary), false).profileCreated(Kind.CLIENT, tenant, actor)).verifyComplete();
         await().atMost(Duration.ofSeconds(3)).untilAsserted(() -> assertThat(sent).hasSize(1));
         assertThat(sent.get(0)).isEqualTo(new Welcome(tenant, actor, Kind.CLIENT, "Jo Mballa", "jo@x.cm"));
+    }
+
+    @Test
+    void welcomeGoesToTheRecoveryMailboxNotTheLoginAlias() {
+        var summary = new ActorIdentitySummary(actor, "Jo Mballa", null, "jo@yowyob.com");
+        var identity = identityOf(summary);
+        when(identity.resolveCurrentMailbox()).thenReturn(Mono.just("jo@gmail.com"));
+        StepVerifier.create(hooks(identity, false).profileCreated(Kind.CLIENT, tenant, actor)).verifyComplete();
+        await().atMost(Duration.ofSeconds(3)).untilAsserted(() -> assertThat(sent).hasSize(1));
+        assertThat(sent.get(0).email()).isEqualTo("jo@gmail.com");
     }
 
     @Test

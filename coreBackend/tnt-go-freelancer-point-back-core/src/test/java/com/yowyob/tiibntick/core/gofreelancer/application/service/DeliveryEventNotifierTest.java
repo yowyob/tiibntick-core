@@ -57,6 +57,7 @@ class DeliveryEventNotifierTest {
         when(announcementRepository.findById(announcementId)).thenReturn(Mono.just(a));
         when(deliveryQueryUseCase.resolveActorIdForDeliveryPerson(tenant, driverProfile)).thenReturn(Mono.just(driverActor));
         when(push.sendLocalized(any(), any(), any(), any())).thenReturn(Mono.empty());
+        when(push.notifyUser(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(Mono.empty());
     }
 
     @Test
@@ -74,8 +75,11 @@ class DeliveryEventNotifierTest {
     void incidentPause_bothParties() {
         StepVerifier.create(notifier.onDeliveryStatusChanged(UUID.randomUUID(), deliveryId, tenant, "PAUSED_BY_INCIDENT", "TNT-42"))
                 .expectNext(2).verifyComplete();
-        verify(push).sendLocalized(eq(tenant), eq(clientActor), eq("notify.gofp.delivery.paused"), any());
-        verify(push).sendLocalized(eq(tenant), eq(driverActor), eq("notify.gofp.delivery.paused"), any());
+        // an incident pause is critical: it also goes out by WhatsApp / SMS / e-mail
+        verify(push).notifyUser(eq(tenant), eq(clientActor), eq("CRITICAL"), eq("notify.gofp.delivery.paused"), any(),
+                any(), any(), any());
+        verify(push).notifyUser(eq(tenant), eq(driverActor), eq("CRITICAL"), eq("notify.gofp.delivery.paused"), any(),
+                any(), any(), any());
     }
 
     @Test
@@ -115,6 +119,6 @@ class DeliveryEventNotifierTest {
                 .thenReturn(Mono.error(new IllegalStateException("no actor")));
         StepVerifier.create(notifier.onDeliveryStatusChanged(UUID.randomUUID(), deliveryId, tenant, "CANCELLED", null))
                 .expectNext(1).verifyComplete();
-        verify(push).sendLocalized(eq(tenant), eq(clientActor), any(), any());
+        verify(push).notifyUser(eq(tenant), eq(clientActor), eq("CRITICAL"), any(), any(), any(), any(), any());
     }
 }

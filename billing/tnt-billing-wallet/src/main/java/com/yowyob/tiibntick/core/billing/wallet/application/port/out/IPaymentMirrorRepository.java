@@ -19,6 +19,9 @@ public interface IPaymentMirrorRepository {
 
     Mono<EscrowMirror> findEscrow(UUID deliveryId, String purpose);
 
+    /** Escrows of every tenant, newest first, for the platform administrators; a {@code null} status means all. */
+    Flux<EscrowMirror> listEscrows(EscrowMirror.Status status, int limit, long offset);
+
     Mono<EscrowMirror> saveEscrow(EscrowMirror escrow, boolean isNew);
 
     Mono<CashCollectionMirror> findCashCollection(UUID deliveryId);

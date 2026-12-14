@@ -58,12 +58,15 @@ class NegotiationChatServiceTest {
         when(announcement.getClientId()).thenReturn(client);
         when(announcement.getResponses()).thenReturn(List.of(a, b));
         when(query.findAnnouncementById(tenant, announcementId)).thenReturn(Mono.just(announcement));
+        when(query.findAnnouncementTenantId(any())).thenReturn(Mono.empty());
+        when(query.findAnnouncementTenantId(announcementId)).thenReturn(Mono.just(tenant));
         when(query.resolveActorIdForDeliveryPerson(tenant, personA)).thenReturn(Mono.just(actorA));
         when(query.resolveActorIdForDeliveryPerson(tenant, personB)).thenReturn(Mono.just(actorB));
         when(users.findByCoreUserId(any())).thenReturn(Mono.empty());
         when(messages.save(any(NegotiationMessage.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
         when(messages.findByAnnouncementIdAndThreadUserIdOrderByCreatedAtAsc(any(), any())).thenReturn(Flux.empty());
         when(push.sendLocalized(any(), any(), any(), any())).thenReturn(Mono.empty());
+        when(push.notifyUser(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(Mono.empty());
         when(messages.markRead(any(), any(), any(), any())).thenReturn(Mono.just(0L));
         when(messages.countUnread(any(), any(), any())).thenReturn(Mono.just(0L));
         when(messages.findFirstByAnnouncementIdAndThreadUserIdOrderByCreatedAtDesc(any(), any())).thenReturn(Mono.empty());
@@ -132,6 +135,28 @@ class NegotiationChatServiceTest {
     }
 
     @Test
+    @DisplayName("a delivery person of another tenant reads and writes the conversation of the client's announcement")
+    void freelancerOfAnotherTenant() {
+        UUID courierTenant = UUID.randomUUID();
+        UUID clientTenant = UUID.randomUUID();
+        UUID announcement2 = UUID.randomUUID();
+        AnnouncementResponse a = mock(AnnouncementResponse.class);
+        when(a.getDeliveryPersonId()).thenReturn(personA);
+        DeliveryAnnouncement ann = mock(DeliveryAnnouncement.class);
+        when(ann.getClientId()).thenReturn(client);
+        when(ann.getResponses()).thenReturn(List.of(a));
+        // the request carries the courier's tenant; the announcement lives in the client's
+        when(tenantHolder.currentTenantId()).thenReturn(Mono.just(courierTenant));
+        when(query.findAnnouncementTenantId(announcement2)).thenReturn(Mono.just(clientTenant));
+        when(query.findAnnouncementById(clientTenant, announcement2)).thenReturn(Mono.just(ann));
+        when(query.resolveActorIdForDeliveryPerson(clientTenant, personA)).thenReturn(Mono.just(actorA));
+
+        StepVerifier.create(service.post(announcement2, actorA, null, "Je suis en route"))
+                .assertNext(m -> assertThat(m.content()).isEqualTo("Je suis en route"))
+                .verifyComplete();
+    }
+
+    @Test
     @DisplayName("an unknown announcement is reported, not treated as allowed")
     void unknownAnnouncement() {
         UUID other = UUID.randomUUID();
@@ -186,14 +211,14 @@ class NegotiationChatServiceTest {
     @DisplayName("the other party gets a push notification, and a push failure never fails the message")
     void postNotifiesTheOtherParty() {
         StepVerifier.create(service.post(announcementId, client, personA, "Bonjour")).expectNextCount(1).verifyComplete();
-        verify(push).sendLocalized(any(), org.mockito.ArgumentMatchers.eq(actorA), any(),
-                org.mockito.ArgumentMatchers.argThat(p -> "Bonjour".equals(p.get("preview"))));
+        verify(push).notifyUser(any(), org.mockito.ArgumentMatchers.eq(actorA), org.mockito.ArgumentMatchers.eq("LIVE"),
+                any(), org.mockito.ArgumentMatchers.argThat(p -> "Bonjour".equals(p.get("preview"))), any(), any(), any());
 
         StepVerifier.create(service.post(announcementId, actorA, null, "Ok")).expectNextCount(1).verifyComplete();
-        verify(push).sendLocalized(any(), org.mockito.ArgumentMatchers.eq(client), any(),
-                org.mockito.ArgumentMatchers.argThat(p -> "Ok".equals(p.get("preview"))));
+        verify(push).notifyUser(any(), org.mockito.ArgumentMatchers.eq(client), org.mockito.ArgumentMatchers.eq("LIVE"),
+                any(), org.mockito.ArgumentMatchers.argThat(p -> "Ok".equals(p.get("preview"))), any(), any(), any());
 
-        when(push.sendLocalized(any(), any(), any(), any())).thenReturn(Mono.error(new IllegalStateException("push down")));
+        when(push.notifyUser(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(Mono.error(new IllegalStateException("push down")));
         StepVerifier.create(service.post(announcementId, client, personA, "Encore")).expectNextCount(1).verifyComplete();
     }
 

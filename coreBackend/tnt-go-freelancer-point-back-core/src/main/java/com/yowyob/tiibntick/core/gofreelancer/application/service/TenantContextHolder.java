@@ -39,7 +39,26 @@ public class TenantContextHolder {
     public Mono<UUID> currentTenantId() {
         return Mono.deferContextual(view -> view.hasKey(TENANT_OVERRIDE)
                 ? Mono.just(view.<UUID>get(TENANT_OVERRIDE))
-                : callerTenantId());
+                : marketPerimeter ? Mono.just(SYSTEM_TENANT) : callerTenantId());
+    }
+
+    /**
+     * Decision D-208 (market perimeter): every Go-Freelancer read and write happens in ONE tenant, the market tenant
+     * ({@link #SYSTEM_TENANT}), whatever the {@code tid} of the caller; the token only identifies the person. Set
+     * {@code tnt.gofreelancer.market-perimeter.enabled=false} to go back to the caller's own tenant (rollback).
+     * Explicit {@link #underTenant} overrides still win.
+     */
+    @org.springframework.beans.factory.annotation.Value("${tnt.gofreelancer.market-perimeter.enabled:true}")
+    private boolean marketPerimeter = true;
+
+    /** Test and wiring hook for {@link #marketPerimeter}. */
+    public void setMarketPerimeter(boolean marketPerimeter) {
+        this.marketPerimeter = marketPerimeter;
+    }
+
+    /** The market tenant (D-208). */
+    public static UUID marketTenant() {
+        return SYSTEM_TENANT;
     }
 
     /**
