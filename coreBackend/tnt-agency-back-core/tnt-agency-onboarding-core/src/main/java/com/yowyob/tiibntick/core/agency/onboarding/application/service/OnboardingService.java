@@ -176,6 +176,11 @@ public class OnboardingService {
     public Mono<AgencyRegistryResponse> approve(UUID tenantId, UUID agencyId, UUID reviewerId) {
         return requireApplication(tenantId, agencyId)
                 .flatMap(app -> {
+                    // Rejouer Approuver après un échec partiel (org Kernel déjà créée, etc.)
+                    if (app.getApplicationStatus() == OnboardingApplication.ApplicationStatus.APPROVED) {
+                        return agencyRegistry.getById(tenantId, agencyId)
+                                .map(AgencyOrgMapper::toAgencyResponse);
+                    }
                     if (!app.isKernelIdentityReady()) {
                         return Mono.error(new TntValidationException(
                                 "Identité Kernel candidat incomplète. "
@@ -183,22 +188,30 @@ public class OnboardingService {
                     }
                     return agencyRegistry.getById(tenantId, agencyId)
                             .map(AgencyOrgMapper::toAgencyResponse)
-                            .flatMap(agency -> agencyRegistry.getSettings(tenantId, agencyId)
-                                    .map(AgencySettingsEntity::getDefaultCurrency)
-                                    .defaultIfEmpty("XAF")
-                                    .flatMap(currency -> onboardingKernel
-                                            .provisionOrganization(new OnboardingKernelPort.ProvisionRequest(
-                                                    agency, app, currency, reviewerId))
-                                            .flatMap(kernel -> agencyRegistry.linkKernelIdentity(
-                                                    tenantId, agencyId,
-                                                    kernel.organizationId(),
-                                                    kernel.businessActorId(),
-                                                    kernel.coreAgencyId())
-                                                    .map(AgencyOrgMapper::toAgencyResponse)
-                                                    .map(saved -> new ApprovalContext(saved, kernel)))
-                                            .switchIfEmpty(Mono.just(new ApprovalContext(agency, null)))
+                            .flatMap(agency -> {
+                                // Org déjà liée : ne pas rappeler /approve Kernel (souvent 409 → IllegalState → 409 UI)
+                                if (agency.kernelOrganizationId() != null) {
+                                    return Mono.just(new ApprovalContext(agency, null))
                                             .flatMap(ctx -> syncPlatformCoreIfNeeded(tenantId, ctx))
-                                            .flatMap(ctx -> continueApproval(tenantId, app, ctx, reviewerId))));
+                                            .flatMap(ctx -> continueApproval(tenantId, app, ctx, reviewerId));
+                                }
+                                return agencyRegistry.getSettings(tenantId, agencyId)
+                                        .map(AgencySettingsEntity::getDefaultCurrency)
+                                        .defaultIfEmpty("XAF")
+                                        .flatMap(currency -> onboardingKernel
+                                                .provisionOrganization(new OnboardingKernelPort.ProvisionRequest(
+                                                        agency, app, currency, reviewerId))
+                                                .flatMap(kernel -> agencyRegistry.linkKernelIdentity(
+                                                        tenantId, agencyId,
+                                                        kernel.organizationId(),
+                                                        kernel.businessActorId(),
+                                                        kernel.coreAgencyId())
+                                                        .map(AgencyOrgMapper::toAgencyResponse)
+                                                        .map(saved -> new ApprovalContext(saved, kernel)))
+                                                .switchIfEmpty(Mono.just(new ApprovalContext(agency, null)))
+                                                .flatMap(ctx -> syncPlatformCoreIfNeeded(tenantId, ctx))
+                                                .flatMap(ctx -> continueApproval(tenantId, app, ctx, reviewerId)));
+                            });
                 });
     }
 
@@ -239,10 +252,34 @@ public class OnboardingService {
         return onboardingRepo.save(OnboardingMapper.toExistingEntity(app))
                 .then(agencyRegistry.activate(tenantId, agencyId))
                 .map(AgencyOrgMapper::toAgencyResponse)
-                .flatMap(agency -> staffMemberService.register(new StaffMemberService.RegisterInput(
+                .flatMap(agency -> ensureAgencyManagerStaff(tenantId, agencyId, app).thenReturn(agency));
+    }
+
+    /** Idempotent : un 2e Approuver ne doit pas planter sur un manager déjà créé. */
+    private Mono<Void> ensureAgencyManagerStaff(
+            UUID tenantId, UUID agencyId, OnboardingApplication app) {
+        String email = app.getOwnerEmail();
+        Mono<Void> register = staffMemberService.register(new StaffMemberService.RegisterInput(
                         tenantId, agencyId, null,
-                        app.getOwnerName(), app.getOwnerPhone(), app.getOwnerEmail(),
-                        StaffRole.AGENCY_MANAGER, false)).thenReturn(agency));
+                        app.getOwnerName(), app.getOwnerPhone(), email,
+                        StaffRole.AGENCY_MANAGER, false))
+                .then()
+                .onErrorResume(e -> {
+                    String msg = e.getMessage() == null ? "" : e.getMessage().toLowerCase();
+                    if (msg.contains("duplicate") || msg.contains("unique")
+                            || msg.contains("conflict") || msg.contains("existe")) {
+                        return Mono.empty();
+                    }
+                    return Mono.error(e);
+                });
+        if (email == null || email.isBlank()) {
+            return register;
+        }
+        return staffMemberService.findByEmail(tenantId, email)
+                .filter(member -> agencyId.equals(member.agencyId()))
+                .map(member -> true)
+                .defaultIfEmpty(false)
+                .flatMap(exists -> Boolean.TRUE.equals(exists) ? Mono.empty() : register);
     }
 
     private Mono<Void> provisionAdminViaCoreIfNeeded(
