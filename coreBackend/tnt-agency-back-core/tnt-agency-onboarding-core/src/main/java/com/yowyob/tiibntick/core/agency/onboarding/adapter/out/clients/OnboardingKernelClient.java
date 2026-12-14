@@ -1,46 +1,51 @@
 package com.yowyob.tiibntick.core.agency.onboarding.adapter.out.clients;
 
+import com.yowyob.tiibntick.core.administration.onboarding.application.port.in.AgencyOnboardingUseCase;
+import com.yowyob.tiibntick.core.administration.onboarding.domain.model.AgencyKernelIdentityRequest;
+import com.yowyob.tiibntick.core.administration.onboarding.domain.model.ApproveAgencyOnboardingRequest;
+import com.yowyob.tiibntick.core.administration.onboarding.domain.model.AssignAgencyOwnerRoleRequest;
 import com.yowyob.tiibntick.core.agency.onboarding.config.AgencyOnboardingProperties;
 import com.yowyob.tiibntick.core.agency.onboarding.domain.OnboardingApplication;
 import com.yowyob.tiibntick.core.agency.org.adapter.in.web.dto.AgencyRegistryResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.security.core.context.ReactiveSecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 /**
- * Platform onboarding gateway — orchestrates Kernel org provisioning via
- * TiiBnTick Core ({@code /api/v1/onboarding/agency/applications/{agencyRef}/**}).
+ * In-process adapter onto {@link AgencyOnboardingUseCase} (platform onboarding
+ * orchestrator in {@code tnt-administration-core}).
+ *
+ * <p>Previously this called {@code POST http://localhost:8080/api/v1/onboarding/...}
+ * via {@code agencyPlatformWebClient}, which re-entered the platform gateway and
+ * required {@code X-Client-Id}/{@code X-Api-Key} with scope {@code ONBOARDING:*} —
+ * a frequent source of 401 on admin approve. Calling the use case in-process skips
+ * that loopback entirely while still forwarding the inbound admin/candidate JWT to
+ * Kernel.
  */
 @Component
 public class OnboardingKernelClient implements OnboardingKernelPort {
 
     private static final Logger log = LoggerFactory.getLogger(OnboardingKernelClient.class);
-    private static final String ONBOARDING_BASE = "/api/v1/onboarding/agency/applications";
     private static final String LOGISTICS_SERVICE = "LOGISTICS";
     private static final String AGENCY_ADMIN_ROLE = "AGENCY_ADMIN";
-    private static final ParameterizedTypeReference<Map<String, Object>> MAP_TYPE =
-            new ParameterizedTypeReference<>() {};
 
-    private final WebClient webClient;
+    private final AgencyOnboardingUseCase agencyOnboarding;
     private final AgencyOnboardingProperties onboardingProperties;
     private final boolean failOnError;
 
     public OnboardingKernelClient(
-            @Qualifier("agencyPlatformWebClient") WebClient webClient,
+            AgencyOnboardingUseCase agencyOnboarding,
             AgencyOnboardingProperties onboardingProperties,
             @Value("${tnt.security.dev-auth:false}") boolean devAuthEnabled) {
-        this.webClient = webClient;
+        this.agencyOnboarding = agencyOnboarding;
         this.onboardingProperties = onboardingProperties;
         this.failOnError = !devAuthEnabled;
     }
@@ -51,27 +56,15 @@ public class OnboardingKernelClient implements OnboardingKernelPort {
         if (ownerName.isBlank()) {
             ownerName = agency.name();
         }
-
-        Map<String, Object> body = new HashMap<>();
-        body.put("ownerName", ownerName);
-        body.put("businessId", organizationCode(agency));
-        body.put("isIndividual", true);
-
-        return webClient.post()
-                .uri(ONBOARDING_BASE + "/{agencyRef}/kernel-identity", agency.id())
-                .bodyValue(body)
-                .retrieve()
-                .bodyToMono(MAP_TYPE)
-                .map(root -> {
-                    Map<String, Object> data = unwrapData(root);
-                    UUID actorId = uuid(data, "kernelBusinessActorId");
-                    if (actorId == null) {
-                        actorId = uuid(data, "id");
-                    }
-                    if (actorId == null) {
+        AgencyKernelIdentityRequest request = new AgencyKernelIdentityRequest(
+                ownerName, organizationCode(agency), true);
+        return currentBearerAuthorization()
+                .flatMap(bearer -> agencyOnboarding.createKernelIdentity(request, bearer))
+                .map(response -> {
+                    if (response.kernelBusinessActorId() == null) {
                         throw new IllegalStateException("Core kernel-identity response missing actor id");
                     }
-                    return actorId;
+                    return response.kernelBusinessActorId();
                 });
     }
 
@@ -82,26 +75,26 @@ public class OnboardingKernelClient implements OnboardingKernelPort {
         UUID tenantId = agency.tenantId();
 
         return resolveBusinessActorId(agency, app)
-                .flatMap(actorId -> approveViaCore(agency, app, actorId, request.defaultCurrency()))
+                .flatMap(actorId -> approveInProcess(agency, app, actorId, request.defaultCurrency()))
                 .onErrorResume(e -> handleProvisionError(tenantId, agency.id(), e));
     }
 
     @Override
-    public Mono<Void> assignAgencyManagerRole(UUID agencyId, UUID tenantId, UUID organizationId,
-                                              UUID ownerUserId, UUID reviewerId) {
-        return webClient.post()
-                .uri(ONBOARDING_BASE + "/{agencyRef}/assign-owner-role", agencyId)
-                .bodyValue(Map.of(
-                        "kernelOrganizationId", organizationId,
-                        "ownerUserId", ownerUserId,
-                        "roleCode", AGENCY_ADMIN_ROLE))
-                .retrieve()
-                .toBodilessEntity()
+    public Mono<Void> assignAgencyManagerRole(
+            UUID agencyId,
+            UUID tenantId,
+            UUID organizationId,
+            UUID ownerUserId,
+            UUID reviewerId) {
+        AssignAgencyOwnerRoleRequest request = new AssignAgencyOwnerRoleRequest(
+                organizationId, ownerUserId, AGENCY_ADMIN_ROLE);
+        return currentBearerAuthorization()
+                .flatMap(bearer -> agencyOnboarding.assignOwnerRole(request, bearer))
                 .then()
                 .onErrorResume(e -> handleError("assignAgencyManagerRole", tenantId, e));
     }
 
-    private Mono<ProvisionResult> approveViaCore(
+    private Mono<ProvisionResult> approveInProcess(
             AgencyRegistryResponse agency,
             OnboardingApplication app,
             UUID actorId,
@@ -114,59 +107,47 @@ public class OnboardingKernelClient implements OnboardingKernelPort {
         if (legalName.isBlank()) {
             legalName = agency.name();
         }
-
         String currency = defaultCurrency != null && !defaultCurrency.isBlank() ? defaultCurrency : "XAF";
 
-        Map<String, Object> body = new HashMap<>();
-        body.put("tenantId", agency.tenantId());
-        body.put("businessActorId", actorId);
-        body.put("code", organizationCode(agency));
-        body.put("service", LOGISTICS_SERVICE);
-        body.put("shortName", agency.name());
-        body.put("longName", legalName);
-        body.put("email", nullToEmpty(app.getOwnerEmail()));
-        body.put("businessRegistrationNumber", nullToEmpty(agency.registrationNumber()));
-        body.put("primaryCurrency", currency);
-        body.put("provisionCommercial", onboardingProperties.isProvisionCommercialServices());
-        body.put("commercialPlanCode", onboardingProperties.getCommercialPlan());
-        body.put("serviceCodes", serviceCodes);
-        body.put("approvalReason", "Approved by TiiBnTick Agency onboarding");
-        body.put("ownerUserId", app.getApplicantUserId());
-        body.put("ownerRoleCode", AGENCY_ADMIN_ROLE);
+        ApproveAgencyOnboardingRequest request = new ApproveAgencyOnboardingRequest(
+                agency.tenantId(),
+                actorId,
+                organizationCode(agency),
+                LOGISTICS_SERVICE,
+                agency.name(),
+                legalName,
+                nullToEmpty(app.getOwnerEmail()),
+                nullToEmpty(agency.registrationNumber()),
+                currency,
+                onboardingProperties.isProvisionCommercialServices(),
+                onboardingProperties.getCommercialPlan(),
+                serviceCodes,
+                "Approved by TiiBnTick Agency onboarding",
+                app.getApplicantUserId(),
+                AGENCY_ADMIN_ROLE);
 
-        return webClient.post()
-                .uri(ONBOARDING_BASE + "/{agencyRef}/approve", agency.id())
-                .bodyValue(body)
-                .retrieve()
-                .bodyToMono(MAP_TYPE)
-                .map(OnboardingKernelClient::parseProvisionResult)
-                .map(result -> {
-                    if (result.businessActorId() == null) {
-                        return new ProvisionResult(
-                                result.organizationId(),
-                                actorId,
-                                result.coreAgencyId(),
-                                result.tntRolesProvisioned(),
-                                result.platformOptionsInitialized(),
-                                result.ownerRoleAssignmentId());
-                    }
-                    return result;
-                });
+        return currentBearerAuthorization()
+                .flatMap(bearer -> agencyOnboarding.approve(request, bearer))
+                .map(response -> new ProvisionResult(
+                        response.kernelOrganizationId(),
+                        response.kernelBusinessActorId() != null
+                                ? response.kernelBusinessActorId()
+                                : actorId,
+                        response.coreAgencyId(),
+                        response.tntRolesProvisioned(),
+                        response.platformOptionsInitialized(),
+                        response.ownerRoleAssignmentId()));
     }
 
-    private static ProvisionResult parseProvisionResult(Map<String, Object> body) {
-        Map<String, Object> data = unwrapData(body);
-        UUID orgId = uuid(data, "kernelOrganizationId");
-        if (orgId == null) {
-            throw new IllegalStateException("Core approve response missing kernelOrganizationId");
-        }
-        return new ProvisionResult(
-                orgId,
-                uuid(data, "kernelBusinessActorId"),
-                uuid(data, "coreAgencyId"),
-                bool(data, "tntRolesProvisioned"),
-                bool(data, "platformOptionsInitialized"),
-                uuid(data, "ownerRoleAssignmentId"));
+    private Mono<String> currentBearerAuthorization() {
+        return ReactiveSecurityContextHolder.getContext()
+                .mapNotNull(ctx -> {
+                    if (ctx.getAuthentication() instanceof JwtAuthenticationToken jwt) {
+                        return "Bearer " + jwt.getToken().getTokenValue();
+                    }
+                    return null;
+                })
+                .defaultIfEmpty("");
     }
 
     private Mono<UUID> resolveBusinessActorId(AgencyRegistryResponse agency, OnboardingApplication app) {
@@ -210,46 +191,5 @@ public class OnboardingKernelClient implements OnboardingKernelPort {
 
     private static String nullToEmpty(String value) {
         return value != null ? value : "";
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> unwrapData(Map<String, Object> root) {
-        if (root == null) {
-            return Map.of();
-        }
-        Object data = root.get("data");
-        if (data instanceof Map<?, ?> nested) {
-            return (Map<String, Object>) nested;
-        }
-        return root;
-    }
-
-    private static UUID uuid(Map<String, Object> node, String field) {
-        if (node == null) {
-            return null;
-        }
-        Object value = node.get(field);
-        if (value == null) {
-            return null;
-        }
-        try {
-            return UUID.fromString(value.toString());
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
-    }
-
-    private static boolean bool(Map<String, Object> node, String field) {
-        if (node == null) {
-            return false;
-        }
-        Object value = node.get(field);
-        if (value instanceof Boolean b) {
-            return b;
-        }
-        if (value != null) {
-            return Boolean.parseBoolean(value.toString());
-        }
-        return false;
     }
 }

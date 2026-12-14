@@ -39,6 +39,11 @@
             <artifactId>tnt-agency-staff-core</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- In-process AgencyOnboardingUseCase (avoid HTTP loopback → gateway 401) -->
+        <dependency>
+            <groupId>com.yowyob.tiibntick.core</groupId>
+            <artifactId>tnt-administration-core</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webflux</artifactId>

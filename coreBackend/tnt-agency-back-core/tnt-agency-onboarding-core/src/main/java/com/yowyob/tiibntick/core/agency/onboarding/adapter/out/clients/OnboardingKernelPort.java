@@ -7,8 +7,8 @@ import reactor.core.publisher.Mono;
 import java.util.UUID;
 
 /**
- * Outbound port — agency onboarding via the TiiBnTick Core gateway
- * ({@code /api/v1/onboarding/agency/**}).
+ * Outbound port — agency onboarding orchestration (Kernel + Core side effects).
+ * Implemented in-process via {@code AgencyOnboardingUseCase}, not via HTTP loopback.
  */
 public interface OnboardingKernelPort {
 
