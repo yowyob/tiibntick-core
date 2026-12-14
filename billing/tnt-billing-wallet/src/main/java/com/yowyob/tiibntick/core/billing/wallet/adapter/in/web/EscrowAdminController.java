@@ -7,7 +7,11 @@ import com.yowyob.tiibntick.core.billing.wallet.domain.policy.EscrowOutcomePolic
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import com.yowyob.tiibntick.core.billing.wallet.domain.exception.WalletSettlementException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -66,6 +71,18 @@ public class EscrowAdminController {
                                             @Parameter(hidden = true) @CurrentUser TntUserIdentity adminUser,
                                             @RequestParam String reason) {
         return admin.settle(deliveryId, EscrowOutcomePolicy.Action.REFUND, adminUser.userId(), reason);
+    }
+
+    /** A refused settlement answers with its own status (404 unknown, 409 already settled, 400 bad input). */
+    @ExceptionHandler(WalletSettlementException.class)
+    public Mono<ProblemDetail> onSettlement(WalletSettlementException ex) {
+        HttpStatus status = HttpStatus.resolve(ex.getHttpStatus());
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(status != null ? status : HttpStatus.CONFLICT,
+                ex.getMessage());
+        pd.setType(URI.create("urn:tiibntick:payment:" + ex.getCode().toLowerCase()));
+        pd.setTitle("Escrow administration refused");
+        pd.setProperty("code", ex.getCode());
+        return Mono.just(pd);
     }
 
     @Operation(summary = "Is the platform wallet configured? (TNT_ADMIN)",

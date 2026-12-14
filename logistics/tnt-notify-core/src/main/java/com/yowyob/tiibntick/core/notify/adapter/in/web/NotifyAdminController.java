@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import reactor.core.publisher.Mono;
+
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +34,7 @@ public class NotifyAdminController {
                     + "the person's e-mail / phone is known, the SMS-after-WhatsApp rule and the deduplication window.")
     @GetMapping("/channel-plan")
     @PreAuthorize("hasRole('TNT_ADMIN')")
-    public Map<String, Object> channelPlan() {
+    public Mono<Map<String, Object>> channelPlan() {
         Map<String, Object> kinds = new LinkedHashMap<>();
         for (Kind kind : Kind.values()) {
             Map<String, Object> k = new LinkedHashMap<>();
@@ -48,6 +50,6 @@ public class NotifyAdminController {
         out.put("kinds", kinds);
         out.put("dedupeSeconds", properties.getDedupeSeconds());
         out.put("note", "Push is skipped for a person seen online in the last 120 s (LIVE, INFO, IMPORTANT).");
-        return out;
+        return Mono.just(out);
     }
 }

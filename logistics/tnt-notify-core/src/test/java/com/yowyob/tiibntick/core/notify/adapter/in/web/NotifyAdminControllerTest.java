@@ -13,7 +13,7 @@ class NotifyAdminControllerTest {
 
     @Test
     void defaultsShowEveryKindAndTheSmsFallbackRule() {
-        Map<String, Object> plan = new NotifyAdminController(new NotifyProperties()).channelPlan();
+        Map<String, Object> plan = new NotifyAdminController(new NotifyProperties()).channelPlan().block();
         Map<String, Object> kinds = (Map<String, Object>) plan.get("kinds");
         assertThat(kinds.keySet()).containsExactly("LIVE", "INFO", "IMPORTANT", "CRITICAL", "SECRET");
         Map<String, Object> critical = (Map<String, Object>) kinds.get("CRITICAL");
@@ -29,7 +29,7 @@ class NotifyAdminControllerTest {
         NotifyProperties p = new NotifyProperties();
         p.setChannels(Map.of("INFO", List.of("IN_APP")));
         p.setDedupeSeconds(0);
-        Map<String, Object> plan = new NotifyAdminController(p).channelPlan();
+        Map<String, Object> plan = new NotifyAdminController(p).channelPlan().block();
         Map<String, Object> info = (Map<String, Object>) ((Map<String, Object>) plan.get("kinds")).get("INFO");
         assertThat((List<String>) info.get("channels")).containsExactly("IN_APP");
         assertThat(info).containsEntry("overridden", true);
