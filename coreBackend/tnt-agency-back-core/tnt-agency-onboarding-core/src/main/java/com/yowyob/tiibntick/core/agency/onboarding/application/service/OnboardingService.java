@@ -138,7 +138,7 @@ public class OnboardingService {
             OnboardingApplication app, UUID tenantId, UUID actorId) {
         Instant now = Instant.now();
         app.linkKernelBusinessActor(actorId, now);
-        return onboardingRepo.save(OnboardingMapper.toEntity(app))
+        return onboardingRepo.save(OnboardingMapper.toExistingEntity(app))
                 .then(agencyRegistry.linkKernelBusinessActor(tenantId, app.getAgencyId(), actorId))
                 .thenReturn(new KernelIdentityResult(
                         app.getAgencyId(), app.getId(),
@@ -236,7 +236,7 @@ public class OnboardingService {
             UUID tenantId, OnboardingApplication app, UUID agencyId, UUID reviewerId) {
         Instant now = Instant.now();
         app.approve(reviewerId, now);
-        return onboardingRepo.save(OnboardingMapper.toEntity(app))
+        return onboardingRepo.save(OnboardingMapper.toExistingEntity(app))
                 .then(agencyRegistry.activate(tenantId, agencyId))
                 .map(AgencyOrgMapper::toAgencyResponse)
                 .flatMap(agency -> staffMemberService.register(new StaffMemberService.RegisterInput(
@@ -290,7 +290,7 @@ public class OnboardingService {
                 .flatMap(app -> {
                     Instant now = Instant.now();
                     app.reject(reason, reviewerId, now);
-                    return onboardingRepo.save(OnboardingMapper.toEntity(app))
+                    return onboardingRepo.save(OnboardingMapper.toExistingEntity(app))
                             .then(agencyRegistry.reject(tenantId, agencyId))
                             .then(toListItem(tenantId, app));
                 });

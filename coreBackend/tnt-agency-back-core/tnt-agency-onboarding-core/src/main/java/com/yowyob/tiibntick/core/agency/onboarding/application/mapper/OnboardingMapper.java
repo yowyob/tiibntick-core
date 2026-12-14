@@ -37,6 +37,17 @@ public final class OnboardingMapper {
         return e;
     }
 
+    /**
+     * Maps a domain aggregate that already exists in DB.
+     * Persistable entities default to {@code isNew=true}; without {@link OnboardingApplicationEntity#markNotNew()},
+     * R2DBC issues INSERT and hits a PK conflict (HTTP 500 on kernel-identity / approve / reject).
+     */
+    public static OnboardingApplicationEntity toExistingEntity(OnboardingApplication app) {
+        OnboardingApplicationEntity e = toEntity(app);
+        e.markNotNew();
+        return e;
+    }
+
     public static OnboardingApplication toDomain(OnboardingApplicationEntity e) {
         return new OnboardingApplication(
                 e.getId(), e.getTenantId(), e.getAgencyId(), e.getApplicantUserId(),
