@@ -12,7 +12,6 @@ import com.yowyob.tiibntick.core.agency.onboarding.adapter.out.persistence.Onboa
 import com.yowyob.tiibntick.core.agency.onboarding.application.mapper.OnboardingMapper;
 import com.yowyob.tiibntick.core.agency.onboarding.domain.OnboardingApplication;
 import com.yowyob.tiibntick.core.agency.org.adapter.in.web.dto.AgencyRegistryResponse;
-import com.yowyob.tiibntick.core.agency.org.adapter.out.persistence.entity.AgencySettingsEntity;
 import com.yowyob.tiibntick.core.agency.org.application.mapper.AgencyOrgMapper;
 import com.yowyob.tiibntick.core.agency.org.application.service.AgencyRegistryService;
 import com.yowyob.tiibntick.core.agency.staff.application.service.StaffMemberService;
@@ -153,10 +152,60 @@ public class OnboardingService {
                     OnboardingApplication app = OnboardingMapper.toDomain(entity);
                     return agencyRegistry.getById(tenantId, app.getAgencyId())
                             .map(AgencyOrgMapper::toAgencyResponse)
-                            .map(agency -> new MyOnboardingStatus(
-                                    app.getId(), app.getAgencyId(), agency.name(),
-                                    app.getApplicationStatus().name(), agency.status(),
-                                    app.getKernelBusinessActorId(), app.isKernelIdentityReady()));
+                            .map(agency -> {
+                                UUID orgId = agency.kernelOrganizationId();
+                                return new MyOnboardingStatus(
+                                        app.getId(), app.getAgencyId(), agency.name(),
+                                        app.getApplicationStatus().name(), agency.status(),
+                                        app.getKernelBusinessActorId(), app.isKernelIdentityReady(),
+                                        orgId, orgId != null);
+                            });
+                });
+    }
+
+    /**
+     * Lie une Organisation Kernel déjà créée (Dev.yowyob) au dossier candidat.
+     * Ne crée pas l'organisation côté Kernel.
+     */
+    @Transactional
+    public Mono<KernelOrganizationResult> linkKernelOrganization(LinkKernelOrganizationInput input) {
+        if (input.kernelOrganizationId() == null) {
+            return Mono.error(new TntValidationException(
+                    "KERNEL_ORGANIZATION_REQUIRED",
+                    "Identifiant d'organisation Kernel requis.",
+                    null));
+        }
+        return requireApplication(input.tenantId(), input.agencyId())
+                .flatMap(app -> {
+                    if (!app.getApplicantUserId().equals(input.applicantUserId())) {
+                        return Mono.error(new TntUnauthorizedException(
+                                "Seul le candidat propriétaire peut lier l'organisation Kernel."));
+                    }
+                    if (!app.isKernelIdentityReady() || app.getKernelBusinessActorId() == null) {
+                        return Mono.error(new TntValidationException(
+                                "BusinessActor Kernel requis avant de lier l'organisation."));
+                    }
+                    return agencyRegistry.getById(input.tenantId(), input.agencyId())
+                            .map(AgencyOrgMapper::toAgencyResponse)
+                            .flatMap(agency -> {
+                                if (input.kernelOrganizationId().equals(agency.kernelOrganizationId())) {
+                                    return Mono.just(new KernelOrganizationResult(
+                                            app.getAgencyId(), app.getId(),
+                                            agency.kernelOrganizationId(),
+                                            app.getKernelBusinessActorId(), true));
+                                }
+                                return agencyRegistry.linkKernelIdentity(
+                                                input.tenantId(),
+                                                input.agencyId(),
+                                                input.kernelOrganizationId(),
+                                                app.getKernelBusinessActorId(),
+                                                agency.coreAgencyId())
+                                        .map(AgencyOrgMapper::toAgencyResponse)
+                                        .map(saved -> new KernelOrganizationResult(
+                                                app.getAgencyId(), app.getId(),
+                                                saved.kernelOrganizationId(),
+                                                app.getKernelBusinessActorId(), true));
+                            });
                 });
     }
 
@@ -189,28 +238,18 @@ public class OnboardingService {
                     return agencyRegistry.getById(tenantId, agencyId)
                             .map(AgencyOrgMapper::toAgencyResponse)
                             .flatMap(agency -> {
-                                // Org déjà liée : ne pas rappeler /approve Kernel (souvent 409 → IllegalState → 409 UI)
-                                if (agency.kernelOrganizationId() != null) {
-                                    return Mono.just(new ApprovalContext(agency, null))
-                                            .flatMap(ctx -> syncPlatformCoreIfNeeded(tenantId, ctx))
-                                            .flatMap(ctx -> continueApproval(tenantId, app, ctx, reviewerId));
+                                // L'organisation Kernel est créée par le candidat (Dev.yowyob) —
+                                // Approuver ne provisionne plus POST /api/organizations.
+                                if (agency.kernelOrganizationId() == null) {
+                                    return Mono.error(new TntValidationException(
+                                            "KERNEL_ORGANIZATION_REQUIRED",
+                                            "Organisation Kernel manquante. Le candidat doit créer "
+                                                    + "et lier son organisation avant approbation.",
+                                            null));
                                 }
-                                return agencyRegistry.getSettings(tenantId, agencyId)
-                                        .map(AgencySettingsEntity::getDefaultCurrency)
-                                        .defaultIfEmpty("XAF")
-                                        .flatMap(currency -> onboardingKernel
-                                                .provisionOrganization(new OnboardingKernelPort.ProvisionRequest(
-                                                        agency, app, currency, reviewerId))
-                                                .flatMap(kernel -> agencyRegistry.linkKernelIdentity(
-                                                        tenantId, agencyId,
-                                                        kernel.organizationId(),
-                                                        kernel.businessActorId(),
-                                                        kernel.coreAgencyId())
-                                                        .map(AgencyOrgMapper::toAgencyResponse)
-                                                        .map(saved -> new ApprovalContext(saved, kernel)))
-                                                .switchIfEmpty(Mono.just(new ApprovalContext(agency, null)))
-                                                .flatMap(ctx -> syncPlatformCoreIfNeeded(tenantId, ctx))
-                                                .flatMap(ctx -> continueApproval(tenantId, app, ctx, reviewerId)));
+                                return Mono.just(new ApprovalContext(agency, null))
+                                        .flatMap(ctx -> syncPlatformCoreIfNeeded(tenantId, ctx))
+                                        .flatMap(ctx -> continueApproval(tenantId, app, ctx, reviewerId));
                             });
                 });
     }
@@ -375,5 +414,14 @@ public class OnboardingService {
     public record MyOnboardingStatus(
             UUID applicationId, UUID agencyId, String agencyName,
             String applicationStatus, String agencyStatus,
-            UUID kernelBusinessActorId, boolean kernelIdentityReady) {}
+            UUID kernelBusinessActorId, boolean kernelIdentityReady,
+            UUID kernelOrganizationId, boolean kernelOrganizationReady) {}
+
+    public record LinkKernelOrganizationInput(
+            UUID tenantId, UUID applicantUserId, UUID agencyId, UUID kernelOrganizationId) {}
+
+    public record KernelOrganizationResult(
+            UUID agencyId, UUID applicationId,
+            UUID kernelOrganizationId, UUID kernelBusinessActorId,
+            boolean readyForAdminApproval) {}
 }

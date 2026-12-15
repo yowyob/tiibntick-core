@@ -70,11 +70,13 @@ public final class OnboardingMapper {
 
     public static OnboardingListItemResponse toListItem(
             OnboardingApplication app, AgencyRegistryResponse agency) {
+        UUID orgId = agency.kernelOrganizationId();
         return new OnboardingListItemResponse(
                 app.getId(), app.getAgencyId(), app.getTenantId(),
                 agency.name(), app.getOwnerName(), app.getOwnerEmail(), app.getOwnerPhone(),
                 app.getApplicationStatus().name(), agency.status(),
                 app.getKernelBusinessActorId(), app.isKernelIdentityReady(),
+                orgId, orgId != null,
                 app.getCreatedAt());
     }
 

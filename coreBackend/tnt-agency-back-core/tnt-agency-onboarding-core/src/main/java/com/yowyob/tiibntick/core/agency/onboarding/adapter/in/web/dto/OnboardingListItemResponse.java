@@ -15,4 +15,6 @@ public record OnboardingListItemResponse(
         String agencyStatus,
         UUID kernelBusinessActorId,
         boolean kernelIdentityReady,
+        UUID kernelOrganizationId,
+        boolean kernelOrganizationReady,
         Instant submittedAt) {}

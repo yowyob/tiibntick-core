@@ -73,6 +73,22 @@ public class OnboardingController {
                 r.agencyId(), r.applicationId(), r.kernelBusinessActorId(), r.readyForAdminApproval())));
     }
 
+    @PostMapping("/api/v1/tenants/{tenantId}/agency-registry/onboarding/applications/{agencyId}/kernel-organization")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Link an existing Kernel organization (created on Dev.yowyob) to the application")
+    public Mono<ApiResponse<KernelOrganizationResponse>> linkKernelOrganization(
+            @PathVariable UUID tenantId,
+            @PathVariable UUID agencyId,
+            @RequestHeader("X-User-Id") UUID userId,
+            @RequestBody LinkKernelOrganizationRequest body) {
+        UUID orgId = body != null ? body.kernelOrganizationId() : null;
+        return onboardingService.linkKernelOrganization(new OnboardingService.LinkKernelOrganizationInput(
+                tenantId, userId, agencyId, orgId
+        )).map(r -> ApiResponse.success(new KernelOrganizationResponse(
+                r.agencyId(), r.applicationId(), r.kernelOrganizationId(),
+                r.kernelBusinessActorId(), r.readyForAdminApproval())));
+    }
+
     @GetMapping("/api/v1/tenants/{tenantId}/agency-registry/onboarding/applications/me")
     @Operation(summary = "Get onboarding status for the authenticated applicant")
     public Mono<ApiResponse<MyOnboardingResponse>> myApplication(
@@ -82,7 +98,8 @@ public class OnboardingController {
                 .map(s -> ApiResponse.success(new MyOnboardingResponse(
                         s.applicationId(), s.agencyId(), s.agencyName(),
                         s.applicationStatus(), s.agencyStatus(),
-                        s.kernelBusinessActorId(), s.kernelIdentityReady())));
+                        s.kernelBusinessActorId(), s.kernelIdentityReady(),
+                        s.kernelOrganizationId(), s.kernelOrganizationReady())));
     }
 
     record SubmitOnboardingRequest(
@@ -113,6 +130,8 @@ public class OnboardingController {
     /** Optional legacy body — when null, ERP creates the actor via Core. */
     record LinkKernelIdentityRequest(UUID kernelBusinessActorId) {}
 
+    record LinkKernelOrganizationRequest(UUID kernelOrganizationId) {}
+
     record SubmitOnboardingResponse(
             UUID agencyId, UUID applicationId, String agencyStatus,
             UUID kernelBusinessActorId, boolean kernelIdentityReady) {}
@@ -121,8 +140,14 @@ public class OnboardingController {
             UUID agencyId, UUID applicationId,
             UUID kernelBusinessActorId, boolean readyForAdminApproval) {}
 
+    record KernelOrganizationResponse(
+            UUID agencyId, UUID applicationId,
+            UUID kernelOrganizationId, UUID kernelBusinessActorId,
+            boolean readyForAdminApproval) {}
+
     record MyOnboardingResponse(
             UUID applicationId, UUID agencyId, String agencyName,
             String applicationStatus, String agencyStatus,
-            UUID kernelBusinessActorId, boolean kernelIdentityReady) {}
+            UUID kernelBusinessActorId, boolean kernelIdentityReady,
+            UUID kernelOrganizationId, boolean kernelOrganizationReady) {}
 }
