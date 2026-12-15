@@ -37,6 +37,12 @@ public class NotifyAdminController {
 
     private ISendNotificationUseCase sender;
     private IInAppInboxUseCase inbox;
+    private com.yowyob.tiibntick.core.notify.infrastructure.adapter.kernel.KernelNotificationClient kernel;
+
+    @Autowired(required = false)
+    public void setKernel(com.yowyob.tiibntick.core.notify.infrastructure.adapter.kernel.KernelNotificationClient kernel) {
+        this.kernel = kernel;
+    }
 
     public NotifyAdminController(NotifyProperties properties) {
         this.properties = properties;
@@ -53,7 +59,10 @@ public class NotifyAdminController {
     }
 
     /** Body of the probe: who receives it, and on which address the e-mail goes. */
-    public record ProbeRequest(java.util.UUID userId, String email, List<String> channels) {
+    public record ProbeRequest(java.util.UUID userId, String email, List<String> channels, Boolean matrix) {
+        public ProbeRequest(java.util.UUID userId, String email, List<String> channels) {
+            this(userId, email, channels, null);
+        }
     }
 
     @Operation(summary = "Channels used by each kind of message (TNT_ADMIN)",
@@ -94,6 +103,9 @@ public class NotifyAdminController {
         if (sender == null || inbox == null) {
             return Mono.error(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "notification layer not wired"));
         }
+        if (Boolean.TRUE.equals(request.matrix())) {
+            return matrix(request);
+        }
         List<String> channels = request.channels() == null || request.channels().isEmpty()
                 ? List.of("IN_APP", "EMAIL") : request.channels();
         String tenant = properties.getKernel().getDefaultTenantId();
@@ -129,5 +141,33 @@ public class NotifyAdminController {
                             "error", String.valueOf(n.getErrorMessage())));
         }
         return call.onErrorResume(e -> Mono.just(Map.of("status", "ERROR", "error", String.valueOf(e.getMessage()))));
+    }
+
+    /**
+     * One e-mail per identity x header combination, to find which one the Kernel accepts (the spec says the API key
+     * alone is enough; the Core adds tenant and organization headers). Needs {@code email}; sends up to 6 e-mails.
+     */
+    private Mono<Map<String, Object>> matrix(ProbeRequest r) {
+        if (kernel == null || r.email() == null || r.email().isBlank()) {
+            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "matrix needs an e-mail and the Kernel client"));
+        }
+        String tenant = properties.getKernel().getDefaultTenantId();
+        String org = properties.getKernel().getDefaultOrganizationId();
+        List<String[]> combos = List.of(
+                new String[]{"API_KEY", "tenant+org"}, new String[]{"API_KEY", "tenant"}, new String[]{"API_KEY", "none"},
+                new String[]{"SERVICE", "tenant+org"}, new String[]{"SERVICE", "tenant"}, new String[]{"SERVICE", "none"});
+        return reactor.core.publisher.Flux.fromIterable(combos)
+                .concatMap(c -> kernel.probeSend("SERVICE".equals(c[0]),
+                                c[1].startsWith("tenant") ? tenant : null, c[1].equals("tenant+org") ? org : null,
+                                new com.yowyob.tiibntick.core.notify.infrastructure.adapter.kernel.dto.SendNotificationRequestDto(
+                                        r.userId(), r.email(), "EMAIL", null, "TiiBnTick - test " + c[0] + " / " + c[1],
+                                        "Test de la sonde : " + c[0] + " avec " + c[1], null, null))
+                        .map(res -> Map.entry(c[0] + " / " + c[1], (Object) res)))
+                .collectList()
+                .map(es -> {
+                    Map<String, Object> out = new LinkedHashMap<>();
+                    es.forEach(e -> out.put(e.getKey(), e.getValue()));
+                    return out;
+                });
     }
 }

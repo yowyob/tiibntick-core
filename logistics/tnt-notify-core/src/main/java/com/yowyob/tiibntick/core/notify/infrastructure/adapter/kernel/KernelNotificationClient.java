@@ -142,6 +142,32 @@ public class KernelNotificationClient {
         return kernelServiceAccountWebClient != null ? kernelServiceAccountWebClient : kernelWebClient;
     }
 
+    /**
+     * Diagnostic send used by the admin probe: one raw POST with the chosen identity ({@code serviceAccount} adds the
+     * service account's Bearer, otherwise only the platform API key) and the chosen tenant / organization headers (a
+     * {@code null} one is not sent). Answers {@code "<http status> <body start>"} and never fails on a refusal, so the
+     * administrator sees exactly what the Kernel answers to each combination.
+     */
+    public Mono<String> probeSend(boolean serviceAccount, String tenantId, String organizationId,
+            SendNotificationRequestDto request) {
+        WebClient web = serviceAccount && kernelServiceAccountWebClient != null ? kernelServiceAccountWebClient
+                : kernelWebClient;
+        return web.post()
+                .uri(DELIVERIES_PATH)
+                .headers(h -> {
+                    if (tenantId != null) {
+                        h.set("X-Tenant-Id", tenantId);
+                    }
+                    if (organizationId != null) {
+                        h.set("X-Organization-Id", organizationId);
+                    }
+                })
+                .bodyValue(request)
+                .exchangeToMono(r -> r.bodyToMono(String.class).defaultIfEmpty("")
+                        .map(b -> r.statusCode().value() + " " + (b.length() > 240 ? b.substring(0, 240) : b)))
+                .onErrorResume(e -> Mono.just("ERROR " + e.getMessage()));
+    }
+
     private static WebClient require(WebClient web, String name) {
         if (web == null) {
             throw new KernelContextMissingException("No " + name + " bean: the Kernel in-app inbox is unavailable");

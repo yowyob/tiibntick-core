@@ -53,4 +53,23 @@ class KernelNotificationEngineAuthTest {
         wireMock.verify(postRequestedFor(urlEqualTo("/api/notifications/deliveries"))
                 .withHeader("Authorization", equalTo("Bearer service-session")));
     }
+
+    @Test
+    void theProbeSendsOnlyTheHeadersItIsGivenAndReportsARefusalInsteadOfFailing() {
+        wireMock.stubFor(post(urlEqualTo("/api/notifications/deliveries")).atPriority(1)
+                .withHeader("X-Organization-Id", com.github.tomakehurst.wiremock.client.WireMock.matching(".*"))
+                .willReturn(aResponse().withStatus(403).withBody("{\"code\":\"ACCESS_DENIED\"}")));
+        WebClient plain = WebClient.builder().baseUrl(wireMock.baseUrl()).build();
+        KernelNotificationClient client = new KernelNotificationClient(plain, new NotifyProperties());
+        SendNotificationRequestDto req = new SendNotificationRequestDto(UUID.randomUUID(), "a@b.c", "EMAIL", null, "s", "b",
+                null, null);
+
+        String refused = client.probeSend(false, TENANT, ORG, req).block();
+        String accepted = client.probeSend(false, null, null, req).block();
+
+        org.assertj.core.api.Assertions.assertThat(refused).startsWith("403").contains("ACCESS_DENIED");
+        org.assertj.core.api.Assertions.assertThat(accepted).startsWith("200");
+        wireMock.verify(postRequestedFor(urlEqualTo("/api/notifications/deliveries"))
+                .withoutHeader("X-Tenant-Id"));
+    }
 }
