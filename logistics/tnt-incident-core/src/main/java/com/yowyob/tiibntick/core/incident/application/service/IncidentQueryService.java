@@ -88,6 +88,10 @@ public class IncidentQueryService implements IQueryIncidentUseCase {
                             query.getFrom() != null ? query.getFrom() : Instant.now().minusSeconds(86400 * 30),
                             query.getTo() != null ? query.getTo() : Instant.now()
                     );
+        } else if (query.isPrivileged() && query.getStatus() != null) {
+            // Support queue: a caller holding incident:manage lists every incident of the tenant in a given
+            // status without naming an agency (e.g. PENDING_AGENCY_ASSIGNMENT, which has no agency by definition).
+            results = incidentRepository.findByTenantIdAndStatus(query.getTenantId(), query.getStatus());
         } else {
             // No agency to filter by — GO/FREELANCER-platform caller listing their own incidents.
             if (query.getRequesterActorId() == null) {

@@ -157,4 +157,40 @@ class IncidentQueryServiceTest {
                 .expectNextCount(2)
                 .verifyComplete();
     }
+
+    @Test
+    @DisplayName("listByAgency() - privileged caller without agency lists the tenant's incidents of a status (support queue)")
+    void listByAgency_privilegedWithoutAgency_listsTenantQueueByStatus() {
+        Incident first = buildIncident(TENANT_ID, REPORTER_ACTOR_ID);
+        Incident second = buildIncident(TENANT_ID, OTHER_ACTOR_ID);
+        when(incidentRepository.findByTenantIdAndStatus(TENANT_ID, first.getStatus()))
+                .thenReturn(Flux.just(first, second));
+
+        ListIncidentsQuery query = ListIncidentsQuery.builder()
+                .tenantId(TENANT_ID).status(first.getStatus())
+                .requesterActorId(UUID.randomUUID()).privileged(true)
+                .build();
+
+        StepVerifier.create(service.listByAgency(query))
+                .expectNextCount(2)
+                .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("listByAgency() - non-privileged caller without agency still only sees their own incidents")
+    void listByAgency_nonPrivilegedWithoutAgency_staysOwnScope() {
+        Incident own = buildIncident(TENANT_ID, REPORTER_ACTOR_ID);
+        when(incidentRepository.findByReportedByActorIdAndCreatedBetween(any(), any(), any(), any()))
+                .thenReturn(Flux.just(own));
+
+        ListIncidentsQuery query = ListIncidentsQuery.builder()
+                .tenantId(TENANT_ID).status(own.getStatus())
+                .requesterActorId(REPORTER_ACTOR_ID).privileged(false)
+                .build();
+
+        StepVerifier.create(service.listByAgency(query))
+                .expectNextCount(1)
+                .verifyComplete();
+        org.mockito.Mockito.verify(incidentRepository, org.mockito.Mockito.never()).findByTenantIdAndStatus(any(), any());
+    }
 }

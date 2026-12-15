@@ -103,8 +103,8 @@ permission explicite (`@RequirePermission`) testée.
 | Médiation d'un litige : démarrer, trancher, escalader en arbitrage | `POST /api/v1/disputes/{disputeId}/mediation/start`, `/rule`, `/escalate` | `dispute:resolve` |
 | Vérifier une preuve de litige | `PUT .../evidence/{evidenceId}/verify` | à vérifier |
 | Résoudre ou escalader un incident | `POST .../incidents/{id}/resolve`, `/escalate` | à vérifier |
-| Approuver, rejeter ou suspendre une annonce de la marketplace | `POST /api/v1/platform/market/listings/{id}/approve`, `/reject`, `/suspend` | client de plateforme |
-| Modérer un avis sur un prestataire | `POST /api/v1/platform/market/reviews/{id}/approve`, `/reject` | client de plateforme |
+| Approuver, rejeter, suspendre, retirer du site ou archiver une annonce de la marketplace | `POST /api/v1/admin/market/listings/{id}/approve`, `/reject?reason=`, `/suspend?reason=`, `/unpublish?reason=` ; `DELETE /api/v1/admin/market/listings/{id}?reason=` | `TNT_ADMIN` (session de l'administrateur, **faite le 2026-12-15**, 7.3 ter). Les routes `POST /api/v1/platform/market/listings/{id}/approve…` restent pour le **client de plateforme** (BFF Market) : la chaîne `/api/v1/platform/**` ignore le jeton d'un administrateur, d'où le 500 constaté depuis la console |
+| Modérer un avis sur un prestataire | `POST /api/v1/admin/market/reviews/{id}/approve`, `/reject?reason=`, `/flag?reason=` | `TNT_ADMIN` (**fait le 2026-12-15**, 7.3 ter) ; routes `/api/v1/platform/market/reviews/**` pour le client de plateforme |
 | Activer ou désactiver une politique de facturation ou un modèle de politique | `PATCH .../billing-policies/{policyId}/activate`, `/deactivate` ; `POST .../templates/admin/{code}/activate` | à vérifier |
 | Vérifier un point d'intérêt géographique | `POST /api/v1/geo/tenants/{tenantId}/pois/{poiId}/verify` | à vérifier |
 | Faire tourner ou révoquer la clé API d'un client de plateforme | `POST /api/v1/admin/api-keys/{keyId}/rotate`, `/revoke` | `platform:clients` (`TNT_ADMIN`) |
@@ -354,6 +354,7 @@ de surcharger ».
 |---|---|---|
 | **File du support TiiBnTick** | un incident bloquant d'une livraison **sans agence** dont l'auto-résolution échoue (aucun remplaçant, aucun relais à portée, reroutage impossible) passe `PENDING_AGENCY_ASSIGNMENT` sans destinataire : la plateforme d'administration doit lister ces incidents (filtre `status = PENDING_AGENCY_ASSIGNMENT`, `agencyId` vide), permettre la prise en charge par un agent support (`agency/handle`, enregistre `IncidentHandlerAssigned`), la désignation d'un remplaçant (`handover/assign-driver`), la proposition puis la résolution | API existante ; écran à faire |
 | Résolution d'un incident bloquant | le gestionnaire choisit l'issue de la livraison (`RESUMED`, `FAILED`, `DISPUTE`) et la partie responsable ; `FAILED` met la livraison en échec et le colis en retour ; le paiement est dégelé sauf `DISPUTE` | API existante |
+| Lister la file du support | `GET /api/v1/incidents?tenantId=…&status=PENDING_AGENCY_ASSIGNMENT` (sans `agencyId`) : avec le droit `incident:manage`, renvoie tous les incidents du tenant dans ce statut (avant : seulement ceux signalés par l'appelant, la file était donc invisible pour un administrateur) ; `tenantId` est obligatoire et doit être celui de la session | implémenté (`IncidentQueryService.listByAgency`, tests `IncidentQueryServiceTest`) ; consommé par les cartes « Incidents » de la console d'administration |
 | Incident `TRANSFERRING_TO_HUB` | aucun signal « colis déposé au relais » ne termine l'incident : le support le résout à la main après le dépôt | à brancher (réception du dépôt par l'inventaire) |
 | Contestations | un livreur qui conteste la résolution proposée renvoie l'incident en `AGENCY_HANDLING` : à afficher en priorité au gestionnaire | API existante |
 | Délai de confirmation automatique d'une résolution (QO-14) | 24 h (`tnt.incident.lifecycle.confirmation-delay`) | propriété de l'application ; à rendre réglable par l'administrateur |
@@ -953,7 +954,8 @@ exige un **motif** (`reason`, 400 sinon) et est écrite au **journal immuable** 
 
 Actions journalisées (`action`) : `DELIVERY_CANCEL`, `ANNOUNCEMENT_CANCEL`, `ESCROW_RELEASE`, `ESCROW_REFUND`,
 `FREELANCER_DELETE`, `CLIENT_DELETE`, `CLIENT_SUSPENDED|REVOKED|ACTIVE`, `BROADCAST`, `RATING_REMOVE`, `CHAT_READ`,
-`CHAT_MESSAGE_REMOVE`. Une écriture au journal qui échoue est tracée (`ADMIN_ACTION_UNRECORDED`) sans annuler l'action déjà faite.
+`CHAT_MESSAGE_REMOVE`, `MARKET_LISTING_*` (`APPROVE`, `REJECT`, `SUSPEND`, `UNPUBLISH`, `ARCHIVE`), `MARKET_REVIEW_*` (`APPROVE`, `REJECT`, `FLAG`),
+`MARKET_OFFER_*`, `MARKET_CAMPAIGN_*`, `MARKET_ORDER_CANCEL`, `MARKET_CONTRACT_TERMINATE`, `MARKET_QUOTE_CANCEL` (7.3 ter). Une écriture au journal qui échoue est tracée (`ADMIN_ACTION_UNRECORDED`) sans annuler l'action déjà faite.
 
 Preuves : `AdminActionJournalIntegrationTest` (Postgres réel : ajout, recherche, ordre, pagination, refus de `UPDATE`/`DELETE`),
 `EscrowAdminServiceTest`, `NotifyAdminControllerTest`, `AdminAccountServiceTest`, `AdminBroadcastServiceTest`,
@@ -963,6 +965,46 @@ Preuves : `AdminActionJournalIntegrationTest` (Postgres réel : ajout, recherche
 Écrans suggérés : « Journal » (filtres acteur / objet / période), « Argent » (séquestres filtrés par statut, boutons
 Libérer / Rembourser avec motif, carte d'état du portefeuille plateforme), « Diffusion », « Modération » (avis, fils de chat).
 
+### 7.3 ter Place de marché Market : routes d'administration avec la session de l'administrateur (implémentées et testées, 2026-12-15)
+
+Constat : les routes `/api/v1/platform/market/**` sont derrière la chaîne de sécurité du **client de plateforme**
+(`X-Client-Id`/`X-Api-Key`), qui ignore le jeton d'un administrateur ; depuis la console d'administration elles répondaient
+500 (aucune identité d'utilisateur). Les routes ci-dessous sont sous la chaîne JWT, réservées à `TNT_ADMIN`
+(`AdminMarketModerationController`, `AdminMarketCommerceController`) et appellent les mêmes cas d'usage.
+
+Règles communes : toutes acceptent `tenantId` (optionnel ; par défaut le tenant de la session, sinon le tenant visé : action
+inter-tenant étroite et auditée, comme D-201/D-207). Tout changement d'état exige `reason` (400 sinon, rien n'est modifié) et
+l'objet doit exister (l'état précédent est lu d'abord). Chaque changement est écrit au journal immuable (4 bis) avec le motif
+et `{previousStatus, newStatus}`, `object_tenant_id` = le tenant visé ; un journal en panne n'annule pas l'action.
+
+| Domaine | Méthode | Route | Effet |
+|---|---|---|---|
+| Annonces | GET | `/api/v1/admin/market/listings/pending-moderation` | file de modération du tenant |
+| Annonces | GET | `/api/v1/admin/market/listings/{id}` · `/listings/by-provider/{providerId}` | une annonce quel que soit son statut ; annonces d'un prestataire |
+| Annonces | POST | `/api/v1/admin/market/listings/{id}/approve` | approuve et publie (slug SEO) — `MARKET_LISTING_APPROVE` |
+| Annonces | POST | `.../listings/{id}/reject?reason=` · `/suspend?reason=` · `/unpublish?reason=` | `MARKET_LISTING_REJECT` · `_SUSPEND` · `_UNPUBLISH` |
+| Annonces | DELETE | `/api/v1/admin/market/listings/{id}?reason=` | archive et retire de l'index de recherche — `MARKET_LISTING_ARCHIVE` |
+| Avis | GET | `/api/v1/admin/market/reviews/pending` · `/reviews/{id}` | file de modération ; un avis |
+| Avis | POST | `.../reviews/{id}/approve` · `/reject?reason=` · `/flag?reason=` | `MARKET_REVIEW_APPROVE` · `_REJECT` · `_FLAG` (remise en modération d'un avis publié) |
+| Offres de service | GET | `/api/v1/admin/market/service-offers/{id}` · `/listings/{listingId}/service-offers` | une offre ; les offres d'une annonce |
+| Offres de service | POST | `.../service-offers/{id}/deactivate?reason=` · `/archive?reason=` | `MARKET_OFFER_DEACTIVATE` · `_ARCHIVE` |
+| Campagnes | GET | `/api/v1/admin/market/campaigns` · `/campaigns/active` · `/campaigns/{id}` | toutes ; actives ; une |
+| Campagnes | POST | `.../campaigns/{id}/pause?reason=` · `/end?reason=` | `MARKET_CAMPAIGN_PAUSE` · `_END` |
+| Commandes | GET | `/api/v1/admin/market/orders/{id}` · `/orders/by-status/{status}` · `/orders/by-client/{clientId}` · `/orders/by-provider/{providerId}` | lectures |
+| Commandes | POST | `/api/v1/admin/market/orders/{id}/cancel?reason=` | annule une commande — `MARKET_ORDER_CANCEL` (décision sur de l'argent : motif obligatoire) |
+| Contrats marchands | GET | `/api/v1/admin/market/contracts/{id}` · `/contracts/by-merchant/{merchantId}` · `/contracts/by-provider/{providerId}` | lectures |
+| Contrats marchands | POST | `/api/v1/admin/market/contracts/{id}/terminate?reason=` | `MARKET_CONTRACT_TERMINATE` |
+| Demandes de devis | GET | `/api/v1/admin/market/quote-requests/{id}` · `/by-client/{clientId}` · `/by-provider/{providerId}` | lectures |
+| Demandes de devis | POST | `/api/v1/admin/market/quote-requests/{id}/cancel?reason=` | annule pour le compte de son client — `MARKET_QUOTE_CANCEL` |
+| Indicateurs | GET | `/api/v1/admin/market/stats/overview` · `/stats/provider/{providerId}` | annonces, commandes, commandes terminées ; commandes et chiffre d'affaires d'un prestataire |
+
+Preuves : `AdminMarketModerationControllerTest` et `AdminMarketCommerceControllerTest` (tenant par défaut ou explicite, motif
+obligatoire sans effet de bord, journal avec statut précédent et nouveau, journal en panne sans conséquence, **chaque route
+gardée par `hasRole('TNT_ADMIN')`**, 13 + 24 routes).
+
+Écrans suggérés : « Marketplace » (file de modération des annonces et des avis avec boutons Approuver / Rejeter / Suspendre +
+motif ; fiche annonce avec offres et avis ; onglets Commandes par statut, Campagnes, Contrats, Devis ; cartes d'indicateurs).
+
 ### 7.4 Lacunes restantes
 
 | # | Capacité | État |
@@ -971,6 +1013,7 @@ Libérer / Rembourser avec motif, carte d'état du portefeuille plateforme), « 
 | L3, L5–L10 | suppression logique, argent, portefeuille plateforme, journal, diffusion, plan des canaux, modération | **faits le 2026-12-14** (7.3 bis) |
 | L4 | arbitrage des litiges et incidents | routes dans `tnt-dispute-core` et `tnt-incident-core` (5.3 / 5.4) |
 | L11 | suppression d'une annonce | pas de route : l'état `CANCELLED` est le terme (traçabilité comptable) |
+| — | place de marché Market : routes d'administration avec la session de l'administrateur | **faites le 2026-12-15** (7.3 ter) ; reste : lecture croisée de tous les tenants en une requête (aujourd'hui un `tenantId` à la fois) |
 | — | suppression d'un **point relais** par l'administrateur | non faite : `revoke` existe (`/relay-points/{id}/revoke`) ; sa suppression logique reste à décider |
 | — | modération des avis du module Go (`IRateActorUseCase`, acteur) | non faite : seul le registre d'avis de `tnt-tp-core` est modérable ; le module acteur garde ses propres moyennes |
 
