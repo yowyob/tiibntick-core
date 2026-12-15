@@ -1,7 +1,17 @@
 package com.yowyob.tiibntick.core.notify.adapter.in.web;
 
 import com.yowyob.tiibntick.core.notify.config.NotifyProperties;
+import com.yowyob.tiibntick.core.notify.application.port.in.IInAppInboxUseCase;
+import com.yowyob.tiibntick.core.notify.application.port.in.ISendNotificationUseCase;
+import com.yowyob.tiibntick.core.notify.domain.enums.DeliveryStatus;
+import com.yowyob.tiibntick.core.notify.domain.model.Notification;
 import org.junit.jupiter.api.Test;
+import reactor.core.publisher.Mono;
+import java.util.UUID;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Map;
@@ -34,5 +44,25 @@ class NotifyAdminControllerTest {
         assertThat((List<String>) info.get("channels")).containsExactly("IN_APP");
         assertThat(info).containsEntry("overridden", true);
         assertThat(plan).containsEntry("dedupeSeconds", 0L);
+    }
+
+    @Test
+    void theProbeReportsTheRealOutcomeOfEachChannelInsteadOfSwallowingIt() {
+        ISendNotificationUseCase sender = mock(ISendNotificationUseCase.class);
+        IInAppInboxUseCase inbox = mock(IInAppInboxUseCase.class);
+        when(inbox.send(any(), any(), any(), any(), any())).thenReturn(Mono.error(new IllegalStateException("inbox down")));
+        Notification failed = mock(Notification.class);
+        when(failed.getStatus()).thenReturn(DeliveryStatus.FAILED);
+        when(failed.getErrorMessage()).thenReturn("403 Forbidden");
+        when(sender.send(any(), any(), any(), any(), any(), eq(com.yowyob.tiibntick.core.notify.domain.enums.NotificationChannel.EMAIL)))
+                .thenReturn(Mono.just(failed));
+        NotifyAdminController controller = new NotifyAdminController(new NotifyProperties());
+        controller.setSender(sender);
+        controller.setInbox(inbox);
+
+        Map<String, Object> out = controller.probe(new NotifyAdminController.ProbeRequest(UUID.randomUUID(), "me@x.y", null)).block();
+
+        assertThat((Map<String, Object>) out.get("IN_APP")).containsEntry("status", "ERROR").containsEntry("error", "inbox down");
+        assertThat((Map<String, Object>) out.get("EMAIL")).containsEntry("status", "FAILED").containsEntry("error", "403 Forbidden");
     }
 }

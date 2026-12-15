@@ -7,8 +7,18 @@ import com.yowyob.tiibntick.core.notify.config.NotifyProperties;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.security.access.prepost.PreAuthorize;
+import com.yowyob.tiibntick.core.notify.application.port.in.IInAppInboxUseCase;
+import com.yowyob.tiibntick.core.notify.application.port.in.ISendNotificationUseCase;
+import com.yowyob.tiibntick.core.notify.domain.enums.NotificationChannel;
+import com.yowyob.tiibntick.core.notify.domain.enums.NotificationPriority;
+import com.yowyob.tiibntick.core.notify.domain.vo.NotificationModel;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.RestController;
 
 import reactor.core.publisher.Mono;
@@ -25,8 +35,25 @@ public class NotifyAdminController {
 
     private final NotifyProperties properties;
 
+    private ISendNotificationUseCase sender;
+    private IInAppInboxUseCase inbox;
+
     public NotifyAdminController(NotifyProperties properties) {
         this.properties = properties;
+    }
+
+    @Autowired(required = false)
+    public void setSender(ISendNotificationUseCase sender) {
+        this.sender = sender;
+    }
+
+    @Autowired(required = false)
+    public void setInbox(IInAppInboxUseCase inbox) {
+        this.inbox = inbox;
+    }
+
+    /** Body of the probe: who receives it, and on which address the e-mail goes. */
+    public record ProbeRequest(java.util.UUID userId, String email, List<String> channels) {
     }
 
     @Operation(summary = "Channels used by each kind of message (TNT_ADMIN)",
@@ -51,5 +78,56 @@ public class NotifyAdminController {
         out.put("dedupeSeconds", properties.getDedupeSeconds());
         out.put("note", "Push is skipped for a person seen online in the last 120 s (LIVE, INFO, IMPORTANT).");
         return Mono.just(out);
+    }
+
+    @Operation(summary = "Send one test message per channel and report what each channel really did (TNT_ADMIN)",
+            description = "The business flows swallow channel failures (a broadcast counts \"sent\" even if the Kernel refused "
+                    + "the message). This probe does not: for each requested channel (IN_APP, EMAIL, PUSH_FCM, WHATSAPP, "
+                    + "SMS_LOCAL; default IN_APP and EMAIL) it answers the delivery status or the exact error. E-mail, "
+                    + "WhatsApp and SMS need `email` / a phone in `email` as destination.")
+    @PostMapping("/probe")
+    @PreAuthorize("hasRole('TNT_ADMIN')")
+    public Mono<Map<String, Object>> probe(@RequestBody ProbeRequest request) {
+        if (request == null || request.userId() == null) {
+            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "userId is mandatory"));
+        }
+        if (sender == null || inbox == null) {
+            return Mono.error(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "notification layer not wired"));
+        }
+        List<String> channels = request.channels() == null || request.channels().isEmpty()
+                ? List.of("IN_APP", "EMAIL") : request.channels();
+        String tenant = properties.getKernel().getDefaultTenantId();
+        NotificationModel model = new NotificationModel("notify.admin.broadcast", "fr-CM",
+                Map.of("title", "Test TiiBnTick", "message", "Message de contrôle de l'administrateur."),
+                NotificationPriority.NORMAL);
+        return reactor.core.publisher.Flux.fromIterable(channels)
+                .concatMap(ch -> probeOne(ch, tenant, request, model)
+                        .map(result -> Map.entry(ch, result)))
+                .collectList()
+                .map(entries -> {
+                    Map<String, Object> out = new LinkedHashMap<>();
+                    entries.forEach(e -> out.put(e.getKey(), e.getValue()));
+                    return out;
+                });
+    }
+
+    private Mono<Object> probeOne(String channel, String tenant, ProbeRequest r, NotificationModel model) {
+        Mono<Object> call;
+        if ("IN_APP".equals(channel)) {
+            call = inbox.send(r.userId(), "TNT_PROBE", "Test TiiBnTick", "Message de contrôle de l'administrateur.", null)
+                    .map(m -> (Object) Map.of("status", "WRITTEN", "messageId", String.valueOf(m.id())));
+        } else {
+            NotificationChannel nc;
+            try {
+                nc = NotificationChannel.valueOf(channel);
+            } catch (IllegalArgumentException e) {
+                return Mono.just(Map.of("status", "UNKNOWN_CHANNEL"));
+            }
+            call = sender.send(tenant, null, r.userId().toString(), r.email() != null ? r.email() : r.userId().toString(),
+                            model, nc)
+                    .map(n -> (Object) Map.of("status", String.valueOf(n.getStatus()),
+                            "error", String.valueOf(n.getErrorMessage())));
+        }
+        return call.onErrorResume(e -> Mono.just(Map.of("status", "ERROR", "error", String.valueOf(e.getMessage()))));
     }
 }

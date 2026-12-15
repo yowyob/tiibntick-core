@@ -132,6 +132,16 @@ public class KernelNotificationClient {
         });
     }
 
+    /**
+     * The client for the Kernel notification engine ({@code /api/notifications/deliveries|templates|...}). The engine
+     * refuses a call that carries only the platform API key (live, 2026-12-15: 403 on every send, so no e-mail,
+     * WhatsApp or SMS ever left): it needs the platform service account's session, as the in-app writes already used.
+     * Without that bean (tests, a server with no service account) the plain client is kept.
+     */
+    private WebClient engine() {
+        return kernelServiceAccountWebClient != null ? kernelServiceAccountWebClient : kernelWebClient;
+    }
+
     private static WebClient require(WebClient web, String name) {
         if (web == null) {
             throw new KernelContextMissingException("No " + name + " bean: the Kernel in-app inbox is unavailable");
@@ -144,7 +154,7 @@ public class KernelNotificationClient {
     public Mono<NotificationDeliveryDto> send(String tenantId, String organizationId,
             SendNotificationRequestDto request) {
         return Mono.defer(() -> {
-            var responseSpec = kernelWebClient.post()
+            var responseSpec = engine().post()
                     .uri(DELIVERIES_PATH)
                     .headers(h -> tenantHeaders(h, tenantId, organizationId))
                     .bodyValue(request)
@@ -155,7 +165,7 @@ public class KernelNotificationClient {
 
     public Flux<NotificationDeliveryDto> listDeliveries(String tenantId, String organizationId) {
         return Flux.defer(() -> {
-            var responseSpec = kernelWebClient.get()
+            var responseSpec = engine().get()
                     .uri(DELIVERIES_PATH)
                     .headers(h -> tenantHeaders(h, tenantId, organizationId))
                     .retrieve();
@@ -169,7 +179,7 @@ public class KernelNotificationClient {
     public Mono<NotificationPreferenceDto> savePreference(String tenantId, String organizationId,
             SavePreferenceRequestDto request) {
         return Mono.defer(() -> {
-            var responseSpec = kernelWebClient.post()
+            var responseSpec = engine().post()
                     .uri(PREFERENCES_PATH)
                     .headers(h -> tenantHeaders(h, tenantId, organizationId))
                     .bodyValue(request)
@@ -180,7 +190,7 @@ public class KernelNotificationClient {
 
     public Flux<NotificationPreferenceDto> listPreferences(String tenantId, String organizationId, String userId) {
         return Flux.defer(() -> {
-            var responseSpec = kernelWebClient.get()
+            var responseSpec = engine().get()
                     .uri(PREFERENCES_BY_USER_PATH, userId)
                     .headers(h -> tenantHeaders(h, tenantId, organizationId))
                     .retrieve();
@@ -193,7 +203,7 @@ public class KernelNotificationClient {
 
     public Flux<NotificationProviderDto> listProviders(String tenantId, String organizationId) {
         return Flux.defer(() -> {
-            var responseSpec = kernelWebClient.get()
+            var responseSpec = engine().get()
                     .uri(PROVIDERS_PATH)
                     .headers(h -> tenantHeaders(h, tenantId, organizationId))
                     .retrieve();
@@ -205,7 +215,7 @@ public class KernelNotificationClient {
     public Mono<NotificationProviderDto> saveProvider(String tenantId, String organizationId,
             SaveProviderRequestDto request) {
         return Mono.defer(() -> {
-            var responseSpec = kernelWebClient.post()
+            var responseSpec = engine().post()
                     .uri(PROVIDERS_PATH)
                     .headers(h -> tenantHeaders(h, tenantId, organizationId))
                     .bodyValue(request)
@@ -218,7 +228,7 @@ public class KernelNotificationClient {
 
     public Flux<NotificationReminderDto> listReminders(String tenantId, String organizationId) {
         return Flux.defer(() -> {
-            var responseSpec = kernelWebClient.get()
+            var responseSpec = engine().get()
                     .uri(REMINDERS_PATH)
                     .headers(h -> tenantHeaders(h, tenantId, organizationId))
                     .retrieve();
@@ -230,7 +240,7 @@ public class KernelNotificationClient {
     public Mono<NotificationReminderDto> saveReminder(String tenantId, String organizationId,
             SaveReminderRequestDto request) {
         return Mono.defer(() -> {
-            var responseSpec = kernelWebClient.post()
+            var responseSpec = engine().post()
                     .uri(REMINDERS_PATH)
                     .headers(h -> tenantHeaders(h, tenantId, organizationId))
                     .bodyValue(request)
@@ -243,7 +253,7 @@ public class KernelNotificationClient {
 
     public Flux<NotificationTemplateDto> listTemplates(String tenantId, String organizationId) {
         return Flux.defer(() -> {
-            var responseSpec = kernelWebClient.get()
+            var responseSpec = engine().get()
                     .uri(TEMPLATES_PATH)
                     .headers(h -> tenantHeaders(h, tenantId, organizationId))
                     .retrieve();
@@ -255,7 +265,7 @@ public class KernelNotificationClient {
     public Mono<NotificationTemplateDto> saveTemplate(String tenantId, String organizationId,
             SaveTemplateRequestDto request) {
         return Mono.defer(() -> {
-            var responseSpec = kernelWebClient.post()
+            var responseSpec = engine().post()
                     .uri(TEMPLATES_PATH)
                     .headers(h -> tenantHeaders(h, tenantId, organizationId))
                     .bodyValue(request)
