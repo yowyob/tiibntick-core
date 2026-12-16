@@ -130,6 +130,10 @@
         </dependency>
         <dependency>
             <groupId>com.yowyob.tiibntick.core</groupId>
+            <artifactId>tnt-chat-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.yowyob.tiibntick.core</groupId>
             <artifactId>tnt-trust-core</artifactId>
         </dependency>
 

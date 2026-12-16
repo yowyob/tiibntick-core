@@ -71,6 +71,7 @@ class DisputeThreadAccessTest {
     }
 
     private void visibleTo(String requester, boolean privileged, Dispute d) {
+        when(queries.findTenantId(any())).thenReturn(Mono.just(TENANT.toString()));
         when(queries.getDispute(any(GetDisputeQuery.class))).thenAnswer(inv -> {
             GetDisputeQuery q = inv.getArgument(0);
             boolean ok = q.privileged() || requester.equals(q.requesterId());

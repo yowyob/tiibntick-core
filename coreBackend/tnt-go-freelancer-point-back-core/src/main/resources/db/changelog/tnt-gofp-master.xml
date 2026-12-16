@@ -519,4 +519,14 @@
 
     <include file="db/changelog/changes/rv-l1.xml" relativeToChangelogFile="false"/>
 
+    <!-- The negotiation chat moved to tnt-chat-core (its master changelog runs before this one in tnt-core-master).
+         Non-numeric id on purpose: it cannot collide with the NNN series. The legacy table is kept. -->
+    <changeSet id="cc1-migrate-negotiation-messages-to-chat" author="TiiBnTickTeam" labels="chat-core">
+        <preConditions onFail="HALT" onFailMessage="tnt-chat-core schema is missing: tnt-chat-master.yaml must run before tnt-gofp-master.xml">
+            <tableExists tableName="tnt_chat_messages"/>
+        </preConditions>
+        <sqlFile path="db/changelog/20261216_migrate_negotiation_messages_to_chat.sql"
+                 relativeToChangelogFile="false"/>
+    </changeSet>
+
 </databaseChangeLog>

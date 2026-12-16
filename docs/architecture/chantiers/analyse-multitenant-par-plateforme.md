@@ -124,3 +124,28 @@ Option B retenue et réalisée (voir D-208) : tenant marché = tenant système, 
 - pour rejouer : supprimer la ligne de `gofp_startup_jobs` ; la tâche est idempotente.
 
 Reste à décider (section 7) : organisation par point relais, tenant par agence, option C (suppression de `tenant_id`).
+
+## 9. Suite pour Go-Freelancer : plus aucune dépendance au tenant de la requête (2026-12-16)
+
+Directive du mainteneur : le multi-tenant ne doit plus concerner les fonctions métier de Go-Freelancer, et les livraisons
+se font sans problème de tenant. Après D-208 (tenant constant du périmètre marché), ce lot retire la dernière dépendance :
+**le tenant du jeton ou de la requête**.
+
+- **Principe** : une ligne Go (annonce, réponse, livraison) est retrouvée **par son identifiant**. Le tenant à
+  passer aux fonctions de `tnt-delivery-core`, qui prennent un tenant en paramètre, est celui **de la ligne** (résolu par
+  `findDeliveryTenantId` / `findAnnouncementTenantId`) ; à défaut, `TenantContextHolder.marketTenant()`.
+- **Code** : `DeliveryLifecyclePortAdapter`, `DeliveryAnnouncementPortAdapter`, `CoreDeliveryAssignmentAdapter`,
+  `CoreDisputeParticipationAdapter` ; `tnt-delivery-core` reste purement piloté par son paramètre (aucun changement de contrat).
+- **Chat** : la politique de participation de la négociation (`NegotiationParticipationPolicy`) retrouve l'annonce par son
+  identifiant ; le module `tnt-chat-core` n'a pas de tenant du tout (D-209).
+- **Preuves** : `DeliveryLifecycleIsTenantFreeTest`, `RowsAreFoundByIdWhateverTheTenantIntegrationTest` (Postgres réel :
+  une ligne d'un autre tenant est retrouvée et pilotée), `NegotiationParticipationPolicyTest`.
+- **Litiges et incidents (D-210)** : `ef9cce04` n'avait rendu sans tenant que la vérification de participation de Go
+  (`CoreDisputeParticipationAdapter`) ; les routes et le stockage de `tnt-dispute-core` et tout `tnt-incident-core` restaient
+  limités au tenant du jeton. C'est corrigé : un litige ou un incident est **enregistré sous le tenant de la livraison**
+  (`resolveTenant`, `findMissionTenantId`), puis **atteint par identité** : ses parties (demandeur, défendeur, déclarant) le
+  lisent et agissent dessus quel que soit le tenant de leur jeton ; un gestionnaire de tenant reste dans son tenant ; un
+  administrateur de plateforme voit tous les tenants. Règle partagée : `DisputeTenantScope` (litiges), `IncidentRequesterContext`
+  + `IncidentQueryService.assertAccessible` (incidents). Les listes « les miennes » couvrent tous les tenants.
+- **Limite assumée** : les fonctions de `tnt-delivery-core` gardent leur paramètre de tenant (Agency et Market en ont besoin) ;
+  c'est Go qui ne le fournit plus depuis la requête.

@@ -107,6 +107,34 @@ public class DisputeRepositoryAdapter implements IDisputeRepository {
     }
 
     @Override
+    public Mono<Dispute> findById(DisputeId id) {
+        return disputeRepo.findById(id.getValue())
+                .flatMap(entity -> loadFullDispute(entity.getId(), entity.getTenantId(),
+                        DisputePersistenceMapper.toDomain(entity, List.of())));
+    }
+
+    @Override
+    public Mono<Dispute> findByReference(String reference) {
+        return disputeRepo.findFirstByReference(reference)
+                .flatMap(entity -> loadFullDispute(entity.getId(), entity.getTenantId(),
+                        DisputePersistenceMapper.toDomain(entity, List.of())));
+    }
+
+    @Override
+    public Flux<Dispute> findActiveByClaimantId(String claimantId) {
+        return disputeRepo.findByClaimantIdAndStatusNot(claimantId, DisputeStatus.CLOSED_RESOLVED.name())
+                .flatMap(entity -> loadEvidencesOnly(entity.getId(), entity.getTenantId(),
+                        DisputePersistenceMapper.toDomain(entity, List.of())));
+    }
+
+    @Override
+    public reactor.core.publisher.Flux<Dispute> findByFreelancerOrgId(String freelancerOrgId, String status) {
+        return disputeRepo.findByRespondentOrgId(freelancerOrgId, status)
+                .flatMap(entity -> loadEvidencesOnly(entity.getId(), entity.getTenantId(),
+                        DisputePersistenceMapper.toDomain(entity, List.of())));
+    }
+
+    @Override
     public Flux<Dispute> findAll(ListDisputesQuery query) {
         long offset = (long) query.page() * query.size();
         return disputeRepo.findAllFiltered(
@@ -119,6 +147,7 @@ public class DisputeRepositoryAdapter implements IDisputeRepository {
                         query.missionIdFilter(),
                         query.from(),
                         query.to(),
+                        query.likePattern(),
                         query.size(),
                         offset)
                 .flatMap(entity -> loadEvidencesOnly(entity.getId(), entity.getTenantId(),
@@ -133,7 +162,8 @@ public class DisputeRepositoryAdapter implements IDisputeRepository {
                 query.priorityFilter() != null ? query.priorityFilter().name() : null,
                 query.categoryFilter() != null ? query.categoryFilter().name() : null,
                 query.claimantIdFilter(),
-                query.respondentIdFilter());
+                query.respondentIdFilter(),
+                query.likePattern());
     }
 
     @Override

@@ -40,6 +40,21 @@ public interface IDisputeRepository {
     Mono<Dispute> findByIdAndTenantId(DisputeId id, String tenantId);
 
     /**
+     * A dispute by its own identity, whatever the tenant of the caller. The access rule (a party, or a manager of the
+     * dispute's tenant, or a platform administrator) is applied by the query service, never by the storage.
+     */
+    Mono<Dispute> findById(DisputeId id);
+
+    /** A dispute by its reference, whatever the tenant of the caller (same access rule as {@link #findById}). */
+    Mono<Dispute> findByReference(String reference);
+
+    /** The open disputes a claimant filed, in any tenant (a person's own disputes follow them). */
+    Flux<Dispute> findActiveByClaimantId(String claimantId);
+
+    /** The disputes against a freelancer organisation, in any tenant. */
+    Flux<Dispute> findByFreelancerOrgId(String freelancerOrgId, String status);
+
+    /**
      * Finds a dispute by reference code (human-readable).
      *
      * @param reference the dispute reference, e.g. {@code DSP-202601-00042}

@@ -17,7 +17,11 @@ import java.util.UUID;
 
 @Data @Builder @AllArgsConstructor @NoArgsConstructor
 public class ReportIncidentRequest {
-    @NotNull UUID tenantId;
+    /**
+     * Optional and never decisive: the incident is recorded under the tenant of the delivery it is about (found from the
+     * delivery alone), so a Go courier does not give one.
+     */
+    UUID tenantId;
     /** Null for GO/FREELANCER-platform missions, which have no owning agency. */
     UUID agencyId;
     @NotNull UUID missionId;

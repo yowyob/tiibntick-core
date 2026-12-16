@@ -96,16 +96,70 @@ class IncidentQueryServiceTest {
     }
 
     @Test
-    @DisplayName("getById() - caller from another tenant cannot read the incident, even the reporter")
+    @DisplayName("getById() - a manager of another tenant cannot read the incident")
     void getById_crossTenant_isHidden() {
         Incident incident = buildIncident(TENANT_ID, REPORTER_ACTOR_ID);
         when(incidentRepository.findById(any())).thenReturn(Mono.just(incident));
 
-        IncidentRequesterContext ctx = new IncidentRequesterContext(REPORTER_ACTOR_ID, OTHER_TENANT_ID, true);
+        IncidentRequesterContext ctx = new IncidentRequesterContext(OTHER_ACTOR_ID, OTHER_TENANT_ID, true);
 
         StepVerifier.create(service.getById(incident.getId(), ctx))
                 .expectErrorMatches(e -> e instanceof ResponseStatusException rse
                         && rse.getStatusCode().value() == 404)
+                .verify();
+    }
+
+    @Test
+    @DisplayName("getById() - the reporter reaches their own incident whatever the tenant of their token")
+    void getById_reporter_isTenantFree() {
+        Incident incident = buildIncident(TENANT_ID, REPORTER_ACTOR_ID);
+        when(incidentRepository.findById(any())).thenReturn(Mono.just(incident));
+
+        StepVerifier.create(service.getById(incident.getId(),
+                        new IncidentRequesterContext(REPORTER_ACTOR_ID, OTHER_TENANT_ID, false)))
+                .expectNextCount(1).verifyComplete();
+        StepVerifier.create(service.getById(incident.getId(),
+                        new IncidentRequesterContext(REPORTER_ACTOR_ID, null, false)))
+                .expectNextCount(1).verifyComplete();
+    }
+
+    @Test
+    @DisplayName("getById() - a platform administrator reads every tenant; an unprivileged non-reporter still cannot")
+    void getById_platformWide() {
+        Incident incident = buildIncident(TENANT_ID, REPORTER_ACTOR_ID);
+        when(incidentRepository.findById(any())).thenReturn(Mono.just(incident));
+
+        StepVerifier.create(service.getById(incident.getId(),
+                        new IncidentRequesterContext(OTHER_ACTOR_ID, OTHER_TENANT_ID, true, true)))
+                .expectNextCount(1).verifyComplete();
+        StepVerifier.create(service.getById(incident.getId(),
+                        new IncidentRequesterContext(OTHER_ACTOR_ID, OTHER_TENANT_ID, false, true)))
+                .expectErrorMatches(e -> e instanceof ResponseStatusException rse
+                        && rse.getStatusCode().value() == 404)
+                .verify();
+    }
+
+    @Test
+    @DisplayName("listByAgency() - a participant lists the incidents they reported across tenants, and only theirs")
+    void listOwnIncidents_isTenantFree() {
+        Incident mine = buildIncident(TENANT_ID, REPORTER_ACTOR_ID);
+        Incident other = buildIncident(OTHER_TENANT_ID, OTHER_ACTOR_ID);
+        when(incidentRepository.findByReportedByActorIdAndCreatedBetween(any(), any(), any()))
+                .thenReturn(reactor.core.publisher.Flux.just(mine, other));
+
+        StepVerifier.create(service.listByAgency(com.yowyob.tiibntick.core.incident.application.query.ListIncidentsQuery
+                        .builder().tenantId(null).requesterActorId(REPORTER_ACTOR_ID).privileged(false).build()))
+                .expectNext(mine)
+                .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("listByAgency() - an agency or manager listing still needs a tenant")
+    void listAgency_needsTenant() {
+        StepVerifier.create(service.listByAgency(com.yowyob.tiibntick.core.incident.application.query.ListIncidentsQuery
+                        .builder().tenantId(null).agencyId(UUID.randomUUID()).requesterActorId(REPORTER_ACTOR_ID)
+                        .privileged(true).build()))
+                .expectErrorMatches(e -> e instanceof ResponseStatusException rse && rse.getStatusCode().value() == 403)
                 .verify();
     }
 

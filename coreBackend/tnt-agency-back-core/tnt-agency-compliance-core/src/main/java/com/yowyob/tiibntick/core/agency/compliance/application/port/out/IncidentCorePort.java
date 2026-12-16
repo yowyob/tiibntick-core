@@ -31,8 +31,14 @@ public interface IncidentCorePort {
             UUID agencyId,
             String status,
             int page,
-            int size
-    ) {}
+            int size,
+            String q
+    ) {
+        /** A listing without a search text. */
+        public ListIncidentsRequest(UUID tenantId, UUID agencyId, String status, int page, int size) {
+            this(tenantId, agencyId, status, page, size, null);
+        }
+    }
 
     record IncidentView(UUID id, String status, String reference) {}
 

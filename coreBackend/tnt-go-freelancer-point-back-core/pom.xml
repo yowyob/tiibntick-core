@@ -224,6 +224,11 @@
             <groupId>com.yowyob.tiibntick.core</groupId>
             <artifactId>tnt-notify-core</artifactId>
         </dependency>
+        <!-- Chat Core: the negotiation conversation is a chat context; gofp supplies who may take part -->
+        <dependency>
+            <groupId>com.yowyob.tiibntick.core</groupId>
+            <artifactId>tnt-chat-core</artifactId>
+        </dependency>
 
         <!-- Realtime Core: GPS ping pipeline (Kalman ETA, Geofences, SSE/WebSocket broadcast) -->
         <dependency>

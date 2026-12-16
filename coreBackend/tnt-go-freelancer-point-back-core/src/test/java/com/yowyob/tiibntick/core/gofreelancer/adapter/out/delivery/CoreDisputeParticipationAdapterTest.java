@@ -3,6 +3,7 @@ package com.yowyob.tiibntick.core.gofreelancer.adapter.out.delivery;
 import com.yowyob.tiibntick.core.delivery.application.port.in.DeliveryQueryUseCase;
 import com.yowyob.tiibntick.core.delivery.domain.exception.DeliveryNotFoundException;
 import com.yowyob.tiibntick.core.delivery.domain.model.aggregate.Delivery;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Mono;
@@ -10,6 +11,7 @@ import reactor.test.StepVerifier;
 
 import java.util.UUID;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -23,6 +25,11 @@ class CoreDisputeParticipationAdapterTest {
     private final UUID sender = UUID.randomUUID();
     private final UUID person = UUID.randomUUID();
     private final UUID driverActor = UUID.randomUUID();
+
+    @BeforeEach
+    void noRecordedTenantByDefault() {
+        when(query.findDeliveryTenantId(any())).thenReturn(Mono.empty());
+    }
 
     private void delivery(String orgId, UUID deliveryPerson) {
         Delivery d = Delivery.builder().id(mission).tenantId(tenant).senderId(sender)
@@ -71,5 +78,16 @@ class CoreDisputeParticipationAdapterTest {
                 .expectNext(true).verifyComplete();
         StepVerifier.create(adapter.isParticipant(tenant.toString(), null, UUID.randomUUID().toString(), null))
                 .expectNext(true).verifyComplete();
+    }
+
+    @Test
+    @DisplayName("a mission living in another tenant than the caller's token is judged in ITS tenant")
+    void missionOfAnotherTenant() {
+        UUID missionTenant = UUID.randomUUID();
+        Delivery d = Delivery.builder().id(mission).tenantId(missionTenant).senderId(sender).build();
+        when(query.findDeliveryTenantId(mission)).thenReturn(Mono.just(missionTenant));
+        when(query.findDeliveryById(missionTenant, mission)).thenReturn(Mono.just(d));
+        StepVerifier.create(ask(sender, null)).expectNext(true).verifyComplete();
+        StepVerifier.create(ask(UUID.randomUUID(), null)).expectNext(false).verifyComplete();
     }
 }

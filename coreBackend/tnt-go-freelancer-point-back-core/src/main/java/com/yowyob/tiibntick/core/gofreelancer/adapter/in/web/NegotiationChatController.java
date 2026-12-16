@@ -2,14 +2,15 @@ package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
-import com.yowyob.tiibntick.core.gofreelancer.application.service.NegotiationChatHub.ChatEvent;
-import com.yowyob.tiibntick.core.gofreelancer.application.service.NegotiationChatService;
-import com.yowyob.tiibntick.core.gofreelancer.application.service.NegotiationChatService.ChatMessage;
-import com.yowyob.tiibntick.core.gofreelancer.application.service.NegotiationChatService.ChatThread;
+import com.yowyob.tiibntick.core.chat.application.port.in.ChatUseCase;
+import com.yowyob.tiibntick.core.chat.application.service.ChatEvent;
+import com.yowyob.tiibntick.core.chat.application.service.ChatMessageView;
+import com.yowyob.tiibntick.core.chat.application.service.ChatThreadView;
+import com.yowyob.tiibntick.core.gofreelancer.adapter.out.chat.NegotiationParticipationPolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,9 +29,12 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Negotiation conversation of an announcement under {@code /api/announcements/{id}/chat}.
- * The client names the delivery person with {@code deliveryPersonId}; a delivery person always gets
- * their own conversation. Every endpoint checks participation in the service.
+ * Negotiation conversation of an announcement under {@code /api/announcements/{id}/chat}: the Go-shaped face of the
+ * generic chat ({@code tnt-chat-core}, context {@value NegotiationParticipationPolicy#CONTEXT_TYPE}). The client
+ * names the delivery person with {@code deliveryPersonId}; a delivery person always gets their own conversation.
+ * Participation is the {@link NegotiationParticipationPolicy}; everything else — storage, live events, read receipts,
+ * notifications, moderation — is the chat module's. The richer chat features (files, reactions, pins, edits…) are on
+ * {@code /api/v1/chat/NEGOTIATION/{announcementId}/…}.
  */
 @RestController
 @RequestMapping("/api/announcements/{announcementId}/chat")
@@ -50,12 +54,13 @@ public class NegotiationChatController {
 
     public record ReadResponse(long marked) {}
 
-    /** Live event: {@code type} is message | read | typing. */
+    /** Live event: {@code type} is message | read | typing | edited | removed | reaction | pinned | closed | reopened. */
     public record EventResponse(String type, MessageResponse message, UUID actorId, Instant readAt) {}
 
     static final Duration HEARTBEAT = Duration.ofSeconds(25);
+    private static final String TYPE = NegotiationParticipationPolicy.CONTEXT_TYPE;
 
-    private final NegotiationChatService chat;
+    private final ChatUseCase chat;
 
     private static UUID caller(TntSecurityContext ctx) {
         if (ctx == null || ctx.userId() == null) {
@@ -64,21 +69,21 @@ public class NegotiationChatController {
         return ctx.userId();
     }
 
-    static MessageResponse toResponse(ChatMessage m) {
+    static MessageResponse toResponse(ChatMessageView m) {
         if (m == null) {
             return null;
         }
-        return new MessageResponse(m.id(), m.announcementId(), m.senderId(), m.content(), m.createdAt(), m.readAt(),
+        return new MessageResponse(m.id(), m.contextId(), m.senderId(), m.content(), m.createdAt(), m.readAt(),
                 new Sender(m.senderId(), m.senderFirstName() != null ? m.senderFirstName() : "",
                         m.senderLastName() != null ? m.senderLastName() : "",
-                        NegotiationChatService.FREELANCER.equals(m.senderRole()) ? "LIVREUR" : "CLIENT"));
+                        NegotiationParticipationPolicy.FREELANCER.equals(m.senderRole()) ? "LIVREUR" : "CLIENT"));
     }
 
     @GetMapping
     public Flux<MessageResponse> list(@PathVariable UUID announcementId,
                                       @RequestParam(required = false) UUID deliveryPersonId,
                                       @CurrentUser(required = false) TntSecurityContext ctx) {
-        return Flux.defer(() -> chat.list(announcementId, caller(ctx), deliveryPersonId))
+        return Flux.defer(() -> chat.list(TYPE, announcementId, caller(ctx), deliveryPersonId))
                 .map(NegotiationChatController::toResponse);
     }
 
@@ -88,7 +93,7 @@ public class NegotiationChatController {
                                       @RequestParam(required = false) UUID deliveryPersonId,
                                       @RequestBody PostMessageRequest request,
                                       @CurrentUser(required = false) TntSecurityContext ctx) {
-        return Mono.defer(() -> chat.post(announcementId, caller(ctx), deliveryPersonId, request.content()))
+        return Mono.defer(() -> chat.post(TYPE, announcementId, caller(ctx), deliveryPersonId, request.content()))
                 .map(NegotiationChatController::toResponse);
     }
 
@@ -97,7 +102,8 @@ public class NegotiationChatController {
     public Mono<ReadResponse> read(@PathVariable UUID announcementId,
                                    @RequestParam(required = false) UUID deliveryPersonId,
                                    @CurrentUser(required = false) TntSecurityContext ctx) {
-        return Mono.defer(() -> chat.markRead(announcementId, caller(ctx), deliveryPersonId)).map(ReadResponse::new);
+        return Mono.defer(() -> chat.markRead(TYPE, announcementId, caller(ctx), deliveryPersonId))
+                .map(ReadResponse::new);
     }
 
     /** Ephemeral "is typing" signal. */
@@ -106,15 +112,15 @@ public class NegotiationChatController {
     public Mono<Void> typing(@PathVariable UUID announcementId,
                              @RequestParam(required = false) UUID deliveryPersonId,
                              @CurrentUser(required = false) TntSecurityContext ctx) {
-        return Mono.defer(() -> chat.typing(announcementId, caller(ctx), deliveryPersonId));
+        return Mono.defer(() -> chat.typing(TYPE, announcementId, caller(ctx), deliveryPersonId));
     }
 
     /** Conversations of the caller on this announcement, with the last message and the unread count. */
     @GetMapping("/threads")
     public Flux<ThreadResponse> threads(@PathVariable UUID announcementId,
                                         @CurrentUser(required = false) TntSecurityContext ctx) {
-        return Flux.defer(() -> chat.threads(announcementId, caller(ctx)))
-                .map((ChatThread t) -> new ThreadResponse(t.deliveryPersonId(), toResponse(t.lastMessage()), t.unread()));
+        return Flux.defer(() -> chat.threads(TYPE, announcementId, caller(ctx)))
+                .map((ChatThreadView t) -> new ThreadResponse(t.key(), toResponse(t.lastMessage()), t.unread()));
     }
 
     /**
@@ -126,7 +132,7 @@ public class NegotiationChatController {
             @PathVariable UUID announcementId,
             @RequestParam(required = false) UUID deliveryPersonId,
             @CurrentUser(required = false) TntSecurityContext ctx) {
-        return Mono.defer(() -> chat.openStream(announcementId, caller(ctx), deliveryPersonId))
+        return Mono.defer(() -> chat.openStream(TYPE, announcementId, caller(ctx), deliveryPersonId))
                 .map(live -> {
                     Flux<ServerSentEvent<EventResponse>> events = live
                             .map((ChatEvent e) -> ServerSentEvent.<EventResponse>builder(

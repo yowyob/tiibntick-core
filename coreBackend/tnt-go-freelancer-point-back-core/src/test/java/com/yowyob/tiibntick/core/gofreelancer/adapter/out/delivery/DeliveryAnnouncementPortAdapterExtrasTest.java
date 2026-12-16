@@ -55,7 +55,9 @@ class DeliveryAnnouncementPortAdapterExtrasTest {
 
     @BeforeEach
     void setUp() {
-        adapter = new DeliveryAnnouncementPortAdapter(useCase, mock(DeliveryQueryUseCase.class), lookup);
+        DeliveryQueryUseCase query = mock(DeliveryQueryUseCase.class);
+        when(query.findAnnouncementTenantId(any())).thenReturn(Mono.empty());
+        adapter = new DeliveryAnnouncementPortAdapter(useCase, query, lookup);
     }
 
     private AnnouncementExtras fullExtras(String urgency) {

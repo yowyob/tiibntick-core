@@ -3,13 +3,15 @@ package com.yowyob.tiibntick.core.delivery.adapter.in.web;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
 import com.yowyob.tiibntick.core.delivery.application.port.in.DeliveryLifecycleUseCase;
+import com.yowyob.tiibntick.core.delivery.application.port.in.MarketAdminUseCase;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -17,6 +19,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -29,37 +33,39 @@ import java.util.UUID;
 public class DeliveryAdminController {
 
     private final DeliveryLifecycleUseCase lifecycle;
-    private final com.yowyob.tiibntick.core.delivery.application.port.in.MarketAdminUseCase market;
+    private final MarketAdminUseCase market;
 
-    public DeliveryAdminController(DeliveryLifecycleUseCase lifecycle,
-                                   com.yowyob.tiibntick.core.delivery.application.port.in.MarketAdminUseCase market) {
+    public DeliveryAdminController(DeliveryLifecycleUseCase lifecycle, MarketAdminUseCase market) {
         this.lifecycle = lifecycle;
         this.market = market;
     }
 
     @Operation(summary = "Deliveries of every tenant (TNT_ADMIN)",
-            description = "Newest first, 100 per page at most. Every filter is optional.")
+            description = "Newest first, 100 per page at most, X-Total-Count = total behind the filters. Every filter "
+                    + "is optional. trackingCode is the parcel's code (exact, any case); q also searches it "
+                    + "partially, with the recipient, the phone and the cities.")
     @GetMapping
     @PreAuthorize("hasRole('TNT_ADMIN')")
-    public Mono<java.util.List<java.util.Map<String, Object>>> list(
+    public Mono<ResponseEntity<List<Map<String, Object>>>> list(
             @RequestParam(required = false) String status, @RequestParam(required = false) UUID tenantId,
             @RequestParam(required = false) UUID senderId, @RequestParam(required = false) UUID deliveryPersonId,
-            @RequestParam(required = false) String trackingCode,
+            @RequestParam(required = false) String trackingCode, @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        return market.deliveries(status, tenantId, senderId, deliveryPersonId, trackingCode, page, size);
+        return market.deliveries(status, tenantId, senderId, deliveryPersonId, trackingCode, q, page, size)
+                .map(AdminPages::ok);
     }
 
     @Operation(summary = "One delivery of any tenant (TNT_ADMIN)")
     @GetMapping("/{deliveryId}")
     @PreAuthorize("hasRole('TNT_ADMIN')")
-    public Mono<java.util.Map<String, Object>> get(@PathVariable UUID deliveryId) {
+    public Mono<Map<String, Object>> get(@PathVariable UUID deliveryId) {
         return market.delivery(deliveryId);
     }
 
     @Operation(summary = "Counts of announcements and deliveries by status, all tenants (TNT_ADMIN)")
     @GetMapping("/stats")
     @PreAuthorize("hasRole('TNT_ADMIN')")
-    public Mono<java.util.Map<String, Object>> stats() {
+    public Mono<Map<String, Object>> stats() {
         return market.stats();
     }
 

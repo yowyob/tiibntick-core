@@ -68,7 +68,13 @@ public class PlatformClientRepositoryAdapter implements IPlatformClientRepositor
 
     @Override
     public Flux<PlatformClient> findPage(String platformCode, Environment environment, ClientStatus status, int page, int size) {
-        Query q = query(criteria(platformCode, environment, status))
+        return findPage(platformCode, environment, status, null, page, size);
+    }
+
+    @Override
+    public Flux<PlatformClient> findPage(String platformCode, Environment environment, ClientStatus status, String text,
+            int page, int size) {
+        Query q = query(criteria(platformCode, environment, status, text))
                 .sort(org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "created_at"))
                 .offset((long) page * size)
                 .limit(size);
@@ -77,11 +83,23 @@ public class PlatformClientRepositoryAdapter implements IPlatformClientRepositor
 
     @Override
     public Mono<Long> count(String platformCode, Environment environment, ClientStatus status) {
-        return template.count(query(criteria(platformCode, environment, status)), PlatformClientEntity.class);
+        return count(platformCode, environment, status, null);
     }
 
-    private Criteria criteria(String platformCode, Environment environment, ClientStatus status) {
+    @Override
+    public Mono<Long> count(String platformCode, Environment environment, ClientStatus status, String text) {
+        return template.count(query(criteria(platformCode, environment, status, text)), PlatformClientEntity.class);
+    }
+
+    private Criteria criteria(String platformCode, Environment environment, ClientStatus status, String text) {
         Criteria criteria = Criteria.empty();
+        if (text != null && !text.isBlank()) {
+            // case-insensitive substring on name, platform code and client id; % _ \ are looked for as such
+            String like = "%" + text.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+            criteria = criteria.and(where("name").like(like).ignoreCase(true)
+                    .or(where("platform_code").like(like).ignoreCase(true))
+                    .or(where("client_id").like(like).ignoreCase(true)));
+        }
         if (platformCode != null && !platformCode.isBlank()) {
             criteria = criteria.and(where("platform_code").is(platformCode));
         }

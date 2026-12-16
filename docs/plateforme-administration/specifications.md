@@ -83,6 +83,8 @@ voir `agency-et-modules.md`.
 
 ### 2.3 Agences (onboarding et registre)
 
+> Inventaire complet des routes d'administration d'Agency, de Point et de Market : **7.3 quater** (et 7.3 ter pour Market).
+
 | Étape | Route | Garde |
 |---|---|---|
 | Approuver une candidature d'agence (plateforme) | `POST /api/v1/onboarding/agency/applications/{agencyRef}/approve` (+ `/kernel-identity`, `/provision`, `/assign-owner-role`) | chaîne client de plateforme (`X-Client-Id`/`X-Api-Key`) |
@@ -959,7 +961,7 @@ Actions journalisées (`action`) : `DELIVERY_CANCEL`, `ANNOUNCEMENT_CANCEL`, `ES
 
 Preuves : `AdminActionJournalIntegrationTest` (Postgres réel : ajout, recherche, ordre, pagination, refus de `UPDATE`/`DELETE`),
 `EscrowAdminServiceTest`, `NotifyAdminControllerTest`, `AdminAccountServiceTest`, `AdminBroadcastServiceTest`,
-`AdminChatModerationServiceTest`, `RatingModerationIntegrationTest` (Postgres réel : moyenne recalculée, double retrait refusé),
+`ChatModerationServiceTest` (ex-`AdminChatModerationServiceTest`), `RatingModerationIntegrationTest` (Postgres réel : moyenne recalculée, double retrait refusé),
 `DeliveryLifecycleServiceTest` (annulation journalisée).
 
 Écrans suggérés : « Journal » (filtres acteur / objet / période), « Argent » (séquestres filtrés par statut, boutons
@@ -1005,14 +1007,213 @@ gardée par `hasRole('TNT_ADMIN')`**, 13 + 24 routes).
 Écrans suggérés : « Marketplace » (file de modération des annonces et des avis avec boutons Approuver / Rejeter / Suspendre +
 motif ; fiche annonce avec offres et avis ; onglets Commandes par statut, Campagnes, Contrats, Devis ; cartes d'indicateurs).
 
+### 7.3 quater Plateformes Agency, Point et Market : inventaire complet des routes d'administration (audit du code, 2026-12-15)
+
+Inventaire fait **depuis le code** (tous les contrôleurs des modules `tnt-agency-*`, `tnt-go-freelancer-point-back-core`,
+`tnt-geo-core`, `tnt-market-back-core`, `tnt-administration-core`), pas depuis la mémoire : sont retenues toutes les routes
+qui **décident** (approuver, rejeter, suspendre, réactiver, révoquer, activer, archiver, clore, valider, payer, contester,
+annuler, résilier, renouveler, régler, rattacher, rejouer) ou qui **supervisent** (listes, tableaux de bord, rapports).
+Sont exclues les routes de libre-service d'un utilisateur final et les routes opérationnelles (dépôt / retrait de colis,
+position du livreur, synchronisation hors ligne, suivi public, boîte de notifications d'agence, soumission d'une demande de
+client). La colonne « Garde » dit ce que le code impose **réellement** aujourd'hui.
+
+#### Agency (`/api/v1/tenants/{tenantId}/agency-registry`, noté `~` ci-dessous)
+
+> **Observation sur les gardes (2026-12-15, nuancée le 2026-12-16)** : les routes d'Agency décrites ci-dessous portent
+> `@PreAuthorize("isAuthenticated()")` en écriture et aucune garde de méthode en lecture, et le `tenantId` du chemin n'est
+> pas comparé au jeton. Ce n'est **pas** présenté ici comme un défaut avéré : la décision revient au développeur
+> responsable d'Agency (consigne du mainteneur du 2026-12-16), qui sait si cette garde est voulue (contrôle fait en amont,
+> par le BFF d'Agency) ou à renforcer. Le cœur n'y touche pas. La colonne « Garde du code » reste un simple relevé.
+
+**Candidature, agrément et vie de l'agence**
+
+| Méthode | Route | Effet | Garde du code |
+|---|---|---|---|
+| GET | `~/admin/onboarding/requests`, `~/admin/onboarding/requests/{agencyId}` · variante sans tenant dans le chemin : `/api/v1/agency-registry/admin/onboarding/requests[/{agencyId}]` (tenant par `X-Tenant-Id`) | file des candidatures en attente ; détail | `isAuthenticated()` ⚠ |
+| PATCH | `~/admin/onboarding/requests/{agencyId}/approve`, `/reject` (même variante `X-Tenant-Id`) | approuve (active l'agence, enregistre le gérant) ou rejette | `isAuthenticated()` ⚠ |
+| POST | `/api/v1/onboarding/agency/applications/{agencyRef}/approve` (orchestration en un appel) · étapes : `…/kernel-identity`, `…/provision`, `…/assign-owner-role` | crée et approuve l'organisation Kernel, abonne aux services, attribue le rôle propriétaire | chaîne **client de plateforme** (`X-Client-Id`/`X-Api-Key`) ; appelle le Kernel avec le compte de service (voir « Compte de service » ci-dessous) |
+| GET | `~/agencies`, `~/agencies/{agencyId}`, `~/agencies/{agencyId}/settings` | registre des agences ; fiche ; réglages | aucune garde de méthode |
+| POST | `~/agencies` | enregistre une agence | `isAuthenticated()` ⚠ |
+| PATCH | `~/agencies/{agencyId}/activate`, `/suspend` | active / suspend l'agence | `isAuthenticated()` ⚠ |
+| PATCH | `~/agencies/{agencyId}/profile`, `/settings` | profil ; réglages | `isAuthenticated()` ⚠ |
+| POST | `~/agencies/{agencyId}/sync-platform-core`, `/ensure-kernel-organization` | rattache l'agence au cœur de plateforme ; garantit le lien avec l'organisation Kernel avant une opération sensible | `isAuthenticated()` ⚠ |
+
+**Antennes, hubs relais d'agence et personnel**
+
+| Méthode | Route | Effet | Garde du code |
+|---|---|---|---|
+| GET | `~/agencies/{agencyId}/branches`, `~/branches/{branchId}` | antennes | aucune |
+| POST · PATCH · DELETE | `~/agencies/{agencyId}/branches` · `~/branches/{branchId}` · `~/branches/{branchId}/manager` (PATCH assigne, DELETE retire) · `~/branches/{branchId}/status` · `DELETE ~/branches/{branchId}` (ferme) | crée, modifie, affecte le responsable, change le statut, ferme une antenne | `isAuthenticated()` ⚠ |
+| GET | `~/agencies/{agencyId}/hubs`, `~/hubs/{hubId}`, `~/hubs/{hubId}/occupancy`, `~/hubs/{hubId}/parcels`, `~/hub-operators/{operatorUserId}/hub` (hub d'un gérant) | hubs relais de l'agence, occupation, colis présents | aucune (la dernière : `isAuthenticated()`) |
+| POST · PATCH | `~/agencies/{agencyId}/hubs` · `~/hubs/{hubId}` · `~/hubs/{hubId}/branch` · `~/hubs/{hubId}/status` (ouvre / ferme) · `~/hubs/{hubId}/operator` | crée, configure, rattache à une antenne, ouvre ou ferme, désigne le gérant | `isAuthenticated()` ⚠ |
+| POST | `~/hub-handoffs/{handoffId}/approve`, `/reject` ; `GET ~/hubs/{hubId}/handoffs`, `/handoffs/pending` | le gérant du hub valide ou refuse un transfert ; file des transferts | `isAuthenticated()` ⚠ |
+| POST | `~/hubs/expired/process` | rattrape les colis expirés d'un tenant | `isAuthenticated()` ⚠ |
+| POST | `~/agencies/{agencyId}/hubs/{hubId}/operators` | crée le compte du gérant de hub, envoie ses accès | `isAuthenticated()` ⚠ |
+| GET · POST · PATCH | `~/agencies/{agencyId}/staff` (liste, enregistre un membre : crée son accès Kernel et lui écrit) · `~/staff/{memberId}` (modifie) · `~/staff/{memberId}/suspend`, `/reactivate` | personnel administratif | écritures `isAuthenticated()` ⚠ |
+
+**Livreurs, contrats, freelances et flotte**
+
+| Méthode | Route | Effet | Garde du code |
+|---|---|---|---|
+| GET | `~/agencies/{agencyId}/deliverers`, `~/deliverers/{delivererId}`, `~/agencies/{agencyId}/contracts`, `~/deliverers/{delivererId}/contracts[/active]`, `~/agencies/{agencyId}/freelancers` | annuaire des livreurs, contrats, freelances de l'agence | aucune |
+| POST · PATCH | `~/agencies/{agencyId}/deliverers` (enregistre, crée l'accès Kernel) · `~/deliverers/{delivererId}/branch` · `~/deliverers/{delivererId}/suspend`, `/reactivate` | livreurs d'agence | `isAuthenticated()` ⚠ |
+| POST · PATCH · DELETE | `~/deliverers/{delivererId}/contracts` · `~/contracts/{contractId}/remuneration` · `~/contracts/{contractId}/renew` · `DELETE ~/deliverers/{delivererId}/contracts/active` (met fin) | contrats de livreur | `isAuthenticated()` ⚠ |
+| POST · PATCH | `~/agencies/{agencyId}/freelancers` (associe un freelance) · `~/freelancers/associations/{associationId}/end`, `/pause`, `/cancel` | association agence ↔ freelance | `isAuthenticated()` ⚠ |
+| POST · PATCH · PUT | `~/agencies/{agencyId}/vehicles` · `~/vehicles/{vehicleId}/assign`, `/unassign`, `/maintenance`, `/maintenance/return`, `/retire` · `…/core-link`, `…/fleetman-link` · `PUT ~/agencies/{agencyId}/fleetman-link` | flotte locale et liens avec le cœur et FleetMan ; GET `~/vehicles/{vehicleId}`, `~/agencies/{agencyId}/vehicles`, `~/agencies/{agencyId}/fleetman-link` sans garde | écritures `isAuthenticated()` ⚠ |
+
+**Demandes clients, missions, argent, conformité et supervision**
+
+| Méthode | Route | Effet | Garde du code |
+|---|---|---|---|
+| GET | `~/agencies/{agencyId}/intake-requests` | demandes en attente pour le personnel | aucune |
+| POST | `~/intake-requests/{intakeId}/approve`, `/reject` ; `~/agencies/{agencyId}/intake-requests/walk-in` (dépose et approuve en un appel, au guichet) | approuve (crée la mission, affecte, dépose au hub) ou rejette une demande client | `isAuthenticated()` ⚠ |
+| GET · POST · PATCH | `~/agencies/{agencyId}/missions` (liste ; crée) · `~/missions/{missionId}` · `~/missions/{missionId}/assign`, `/reassign`, `/cancel`, `/reschedule` | missions d'agence | écritures `isAuthenticated()` ⚠ |
+| POST · PATCH | `~/agencies/{agencyId}/billing-policies` · `~/billing-policies/{policyId}/activate`, `/archive` ; GET `~/agencies/{agencyId}/billing-policies`, `~/billing-policies/{policyId}` | politiques de facturation de l'agence | écritures `isAuthenticated()` ⚠ |
+| POST · GET | `~/missions/{missionId}/invoice` (émet) · `~/agencies/{agencyId}/invoices`, `~/invoices/{invoiceId}`, `/download` | factures de mission | émission `isAuthenticated()` ⚠ |
+| POST · PATCH · GET | `~/commissions` (crée) · `~/commissions/{commissionId}/validate` (`CALCULATED` → `VALIDATED`), `/pay` (**déclenche le paiement depuis le portefeuille**), `/dispute` ; GET `~/agencies/{agencyId}/commissions`, `~/deliverers/{delivererId}/commissions`, `~/commissions/{commissionId}` | commissions : décision sur de l'argent | écritures `isAuthenticated()` ⚠ ; **`/pay` mérite un motif et une entrée au journal (4 bis)** |
+| GET | `~/agencies/{agencyId}/disputes[/{disputeId}]`, `~/agencies/{agencyId}/incidents[/{incidentId}]` | litiges clients et incidents de livraison de l'agence | aucune |
+| GET | `~/agencies/{agencyId}/dashboard`, `~/branches/{branchId}/dashboard`, `~/agencies/{agencyId}/reports`, `~/hubs/{hubId}/reports` | tableaux de bord et rapports | aucune |
+
+**Routes d'Agency volontairement exclues** (libre-service ou opérationnelles, aucune décision d'administration) :
+`~/onboarding/applications` (dépôt, `/kernel-identity`, `/me`), `~/tracking/{code}` et `~/hubs/{hubId}/tracking/{code}`,
+`~/agencies/{agencyId}/sync/*` et `~/sync/schema/duckdb`, `~/agencies/{agencyId}/intake-context`, `~/intake-requests` (soumission) et
+`/api/v1/agency-registry/intake-requests/{reference}`, `~/billing/estimate`, `~/agencies/{agencyId}/claims`,
+`~/agencies/{agencyId}/notifications*` et `~/notifications/{id}/read`, `~/deliverers/{id}/location` et `/availability`,
+`~/missions/{id}/pickup`, `/deliver`, `/deposit-hub`, `/anomaly` (gestes du livreur), `~/hubs/{hubId}/handoffs` (création),
+`/handoffs/claim-client-withdraw`, `~/hub-handoffs/{id}/confirm-client`, `~/hubs/{hubId}/parcels/deposit`,
+`~/hub-parcels/{code}/withdraw`.
+
+Compte de service : l'approbation d'agence appelle le Kernel avec le compte de service (`tnt-service`), pas avec le jeton de
+l'administrateur (le Kernel refuse `organizations.create` à un jeton d'administrateur). Tant que ce compte n'a pas les droits,
+`organizations.create` répond `ACCESS_DENIED` ; voir 7.5 bis.
+
+#### Point (points relais Go-Freelancer et hubs relais du cœur)
+
+Les routes réservées à l'administrateur sont déjà décrites en 2.1 / 2.4 (suspension, réactivation, révocation, approbation,
+tarif). Compléments relevés dans le code :
+
+| Méthode | Route | Effet | Garde du code |
+|---|---|---|---|
+| GET | `/api/v1/admin/tnt-go-freelancer/relay-points`, `/relay-points/{id}` | liste et fiche (statut, capacité, colis tenus, places libres) | `gofp-admin:read` |
+| PUT | `/api/v1/admin/tnt-go-freelancer/relay-points/{id}/suspend`, `/activate`, `/revoke` | suspend, réactive, révoque (motif obligatoire) | `gofp-admin:manage` ; `relay:revoke` pour `/revoke` |
+| PATCH | `/api/v1/gofp/relay-point-profiles/{id}/status?status=APPROVED\|REJECTED\|SUSPENDED` | approbation d'un relais en attente (seule route d'approbation) | `gofp-admin:manage` |
+| GET | `/api/v1/gofp/relay-point-profiles`, `/by-status/{status}` | liste complète ; liste par statut (ex. `PENDING`) | personnel (`TNT_ADMIN`, `SUPPORT_AGENT`) |
+| GET | `/api/v1/gofp/relay-point-profiles/{id}`, `/by-core-relay-point/{coreRelayPointId}` | fiche du relais | propriétaire ou personnel |
+| DELETE | `/api/v1/gofp/relay-point-profiles/{id}` | suppression d'un profil de relais | personnel |
+| PATCH | `/api/v1/gofp/relay-point-profiles/{id}/storage` · `/active` | dimensions du local ; ouvrir / mettre en pause | propriétaire ou personnel |
+| POST | `/api/v1/gofp/relay-point-profiles/by-core-relay-point/{coreRelayPointId}/sync-owner-contact` | recopie téléphone, courriel, nom du propriétaire dans le profil | propriétaire ou personnel |
+| GET · PUT | `/api/v1/gofp/relay-point-profiles/{id}/pricing` | tarif de stockage (D-196) | propriétaire, `TNT_ADMIN` ou `SUPPORT_AGENT` |
+| GET · POST · DELETE | `/api/relay-points/{relayPointId}/subscription` (lecture ; **abonne : personnel seulement** ; résilie : propriétaire ou personnel), `/subscription/eligible` | abonnement du relais aux services | voir colonne Effet |
+| GET | `/api/v1/geo/tenants/{tenantId}/hubs/{hubId}` | fiche d'un hub du cœur | rôles livreur, relais, `AGENCY_MANAGER`, `TNT_ADMIN` |
+| PATCH | `/api/v1/geo/tenants/{tenantId}/hubs/{hubId}/occupancy` | correction manuelle de l'occupation | `RELAY_OPERATOR`, `AGENCY_MANAGER`, `TNT_ADMIN` |
+| POST | `/api/v1/geo/tenants/{tenantId}/hubs/{hubId}/approve`, `/reject`, `/suspend`, `/reactivate`, `/revoke` | agrément du hub du cœur (D-141) | `relay:approve` ; `relay:revoke` |
+
+Les hubs relais **d'une agence** (créés par `~/agencies/{agencyId}/hubs`) se pilotent par les routes Agency ci-dessus ; leur
+agrément de plateforme passe par les routes `geo` de ce tableau.
+
+#### Market
+
+Toutes les routes d'administration de la place de marché (annonces, avis, offres de service, campagnes, commandes, contrats
+marchands, demandes de devis, indicateurs) sont en **7.3 ter** (37 routes, `TNT_ADMIN`, avec la session de l'administrateur).
+Les routes `/api/v1/platform/market/**` restent celles du **client de plateforme** (le BFF Market) : elles ne servent pas la
+console d'administration.
+
+#### 7.5 bis État du compte de service et du role-sync (constat du 2026-12-15)
+
+Quatre entrées `DEAD` du role-sync (`ASSIGN_ROLE`, lisibles par `GET /api/v1/admin/role-sync-outbox/dead`) tiennent l'état de
+santé du Core à `DEGRADED` : trois `401 GET /api/roles` (tenants `af1f5fb6…`, `fbd90da6…`) et une `Connection refused`
+(redémarrage du Kernel). Même cause probable que le blocage de l'approbation d'agence (`ACCESS_DENIED` sur
+`organizations.create`) et des e-mails (401 sur `/api/notifications/deliveries`) : le compte de service se connecte dans le
+tenant `0000…0001` et n'a pas les droits de plateforme. Action côté Kernel (Savio) : voir le registre des décisions du
+2026-12-15. Après correction, rejouer ou clore les entrées : `POST /api/v1/admin/role-sync-outbox/dead/supersede`.
+
+### 7.3 quinquies Demande du 2026-12-16 : colis, recherche, listes de sélection, vues tous espaces, chat (implémentées et testées)
+
+Règles communes de toutes les routes ci-dessous : préfixe `/api/v1/admin/**`, rôle `TNT_ADMIN`, **tous les espaces** avec un
+filtre `tenantId` facultatif, pagination `page` (0) / `size` (20, **100 au plus**), clés en `snake_case`, total derrière
+les filtres dans l'en-tête **`X-Total-Count`**, texte libre `q` insensible à la casse, partiel, `%` et `_` cherchés comme
+des caractères. Une écriture exige un `reason` et est inscrite au journal (4 bis). Réponse au développeur de la console :
+`echanges-core-admin/reponse-core-admin-2026-12-16.md`.
+
+**Colis (D-136 : le code de suivi appartient au colis)** — module `tnt-delivery-core`, `ParcelAdminController`
+
+| Méthode | Chemin | Effet |
+|---|---|---|
+| GET | `/api/v1/admin/parcels?status&trackingCode&q&tenantId&custodyHubId&disputed&page&size` | liste des colis de tous les espaces, total en `X-Total-Count` |
+| GET | `/api/v1/admin/parcels/{parcelId}` | fiche : colis, livraisons, **incidents**, **litiges**, `allowed_actions` |
+| GET | `/api/v1/admin/parcels/stats` | compteurs par statut |
+| GET | `/api/v1/admin/parcels/support-queue?type=` | file du support : `RETURN_BLOCKED` (retours échoués au plafond), `RETURN_GUARANTEE` (garantie non traitée ou échouée ; total approximatif), `UNPUBLISHED_RETURN_DRAFT` (5.5.1) |
+| POST | `/api/v1/admin/parcels/{parcelId}/actions/{action}` (corps `{"reason"}`, motif obligatoire) | `order_return`, `declare_lost`, `declare_damaged` : ce sont les décisions de l'arbitrage d'un litige, la route répond donc **409 `RESOLVE_THROUGH_DISPUTE`** avec le litige à trancher ; `allowed_actions` de la fiche dit ce qui est permis |
+
+Les livraisons et annonces d'administration lisent le code de suivi **par le colis** (filtre `trackingCode` insensible à la casse).
+Point resté ouvert : les retours **bloqués** (destruction, don) n'ont aucun statut de colis ; décision produit à prendre (réponse du 2026-12-16).
+
+**Listes de sélection (tous espaces)**
+
+| Chemin | Filtres | Contenu |
+|---|---|---|
+| `GET /api/v1/admin/roles/assignments` | `userId`, `roleCode`, `tenantId` | attributions de rôles |
+| `GET /api/v1/admin/freelancer-orgs` | `q`, `status`, `kycStatus`, `tenantId` | organisations de freelances |
+| `GET /api/v1/admin/tenants` | `q` | espaces |
+| `GET /api/v1/admin/users` | `q` | utilisateurs (noms lisibles) |
+| `GET /api/v1/tnt-tp/kyc` | `status`, `tenantId`, `thirdPartyId`, `q` | dossiers KYC (clé de stockage jamais exposée) |
+| `GET /api/v1/admin/ratings` | `q`, `tenantId`, `ratedId`, `subjectKind` | avis |
+| `GET /api/v1/admin/geo/hubs` · `/pois` | `q`, `tenantId`, `status` (hubs) · `verified` (points d'intérêt) | hubs et points d'intérêt |
+| `GET /api/v1/admin/market/providers` | `q`, `status`, `providerType`, `tenantId` | prestataires de la place de marché |
+
+**Vues tous espaces** : `GET /api/v1/admin/agencies` (registre des agences ; `q`, `status`, `type`, `tenantId`), `GET /api/v1/admin/disputes` (filtres `status`,
+`priority`, `category`, `tenantId`, `q` = référence ou code de suivi), `GET /api/v1/admin/incidents` (`status`, `severity`, `tenantId`, `agencyId`, `q`). Les listes Go
+(`freelancers`, `clients`, `relay-points`) gagnent `q` et `X-Total-Count` ; **les clés des listes Go déjà publiées restent en
+`camelCase`**, la ville n'y est pas cherchable. Le registre des clients de plateforme (`/api/v1/admin/platform-clients`) gagne `q`.
+
+**Go-Freelancer hors multi-tenant (2026-12-16)** : les fonctions métier Go (annonces, réponses, livraisons) retrouvent
+leur ligne **par son identifiant**, sans tenant dans la requête ; le tenant de la ligne est celui du périmètre marché
+(décision D-208, `TenantContextHolder.marketTenant()`). Aucune route nouvelle ; un administrateur voit ces objets dans les
+listes tous espaces ci-dessus.
+
+**Litiges et incidents sans tenant pour Go (D-210)** : un litige ou un incident est **enregistré sous le tenant de la livraison**
+(trouvé par l'identifiant de la livraison seule) ; ses parties (demandeur et défendeur d'un litige, déclarant d'un incident)
+le lisent et agissent dessus **quel que soit le tenant de leur jeton** (le tenant du corps de la requête n'a plus d'effet).
+Un gestionnaire (`dispute:resolve`, `incident:manage`) reste limité au tenant de son jeton. **Un administrateur de
+plateforme (`tnt:platform:admin`) lit et agit sur tous les tenants** : détail d'un litige ou d'un incident, médiation, arbitrage,
+clôture, preuves ; les routes `GET /api/v1/admin/disputes` et `/incidents` listent déjà tous les espaces. La liste « mes litiges »
+et « mes incidents » (sans `tenantId`) couvre tous les tenants de la personne ; `GET /api/v1/incidents` accepte désormais
+`tenantId` facultatif pour un participant, obligatoire pour une liste d'agence ou une file de support.
+
+**Chat — module `tnt-chat-core` (nouveau, couche L3)** — conversations rattachées à un contexte métier
+(`contextType` + `contextId`), fil (`threadId`), messages texte et pièces jointes (références, jamais d'octets), réponses,
+modification (15 min), réactions, épingles, accusés de lecture, « en train d'écrire », temps réel SSE, muet, archivage,
+blocage, signalement, limite de débit (30 messages par minute), messages système, filtre de contenu, recherche et pagination
+d'historique. Le produit (Go, plus tard Agency, Point relais…) fournit seulement qui peut participer
+(`ChatParticipationPolicy`), les noms (`ChatAuthorDirectory`), la notification (`ChatNotifier`) ; un **service de chat externe**
+se branche derrière `ChatProviderPort` (et `ChatStore`) sans changer les coreBackends. Réglages `tnt.chat.*`.
+Les anciens messages de négociation Go sont **copiés** (mêmes identifiants) dans les tables du chat par le changeset
+`cc1-migrate-negotiation-messages-to-chat` ; la table `gofp_negotiation_messages` est **conservée** (suppression = décision du mainteneur).
+
+| Méthode | Chemin | Effet |
+|---|---|---|
+| GET | `/api/v1/admin/chat/stats` | compteurs : conversations (ouvertes, closes), messages (24 h, retirés), signalements ouverts |
+| GET | `/api/v1/admin/chat/conversations?status&contextType&contextId&userId&q&page&size` | conversations de tous les contextes ; `q` cherche les identifiants, **jamais le texte des messages** |
+| GET | `/api/v1/admin/chat/conversations/{id}/messages?reason=` | lecture **auditée** (`CHAT_READ`) |
+| POST | `/api/v1/admin/chat/conversations/{id}/close?reason=` · `/reopen?reason=` | clore (plus d'écriture) ou rouvrir ; `CHAT_CLOSE`, `CHAT_REOPEN` |
+| DELETE | `/api/v1/admin/chat/messages/{id}?reason=` | retire le texte, la ligne reste ; texte d'origine au journal (`CHAT_MESSAGE_REMOVE`) |
+| GET | `/api/v1/admin/chat/reports?status&reporterId&q` | signalements de messages, ouverts d'abord |
+| POST | `/api/v1/admin/chat/reports/{id}/resolve?removeMessage=&reason=` | statuer : retirer le message (RESOLVED) ou rejeter (DISMISSED) ; `CHAT_REPORT_RESOLVE` |
+
+Les routes Go d'origine restent : `GET /api/v1/admin/tnt-go-freelancer/chats/{announcementId}/{threadUserId}?reason=` et
+`DELETE /api/v1/admin/tnt-go-freelancer/chat-messages/{id}?reason=` (mêmes codes de journal, même forme de ligne).
+Preuves : `ChatServiceTest`, `ChatModerationServiceTest`, `ChatHubTest`, `ChatControllerTest`, `ChatCoreWiringTest`,
+`ChatPostgresIntegrationTest` (Postgres réel), `NegotiationChatMigrationIntegrationTest`, `NegotiationParticipationPolicyTest`.
+
 ### 7.4 Lacunes restantes
 
 | # | Capacité | État |
 |---|---|---|
-| L1, L2 | tableau de bord et listes Go | faits (7.3) ; reste : abonnements actifs, revenus de commission, recherche texte `q`, pagination SQL |
+| L1, L2 | tableau de bord et listes Go | faits (7.3) ; recherche texte `q` et total `X-Total-Count` faits le 2026-12-16 (7.3 quinquies) ; reste : abonnements actifs, revenus de commission |
 | L3, L5–L10 | suppression logique, argent, portefeuille plateforme, journal, diffusion, plan des canaux, modération | **faits le 2026-12-14** (7.3 bis) |
 | L4 | arbitrage des litiges et incidents | routes dans `tnt-dispute-core` et `tnt-incident-core` (5.3 / 5.4) |
 | L11 | suppression d'une annonce | pas de route : l'état `CANCELLED` est le terme (traçabilité comptable) |
+| — | **Agency** : gardes des routes (`isAuthenticated()` ou rien), vérification du tenant du jeton, journal et motif sur `commissions/{id}/pay` | **laissé au développeur responsable d'Agency** (le cœur n'y touche pas, 2026-12-16) ; relevé en 7.3 quater |
 | — | place de marché Market : routes d'administration avec la session de l'administrateur | **faites le 2026-12-15** (7.3 ter) ; reste : lecture croisée de tous les tenants en une requête (aujourd'hui un `tenantId` à la fois) |
 | — | suppression d'un **point relais** par l'administrateur | non faite : `revoke` existe (`/relay-points/{id}/revoke`) ; sa suppression logique reste à décider |
 | — | modération des avis du module Go (`IRateActorUseCase`, acteur) | non faite : seul le registre d'avis de `tnt-tp-core` est modérable ; le module acteur garde ses propres moyennes |

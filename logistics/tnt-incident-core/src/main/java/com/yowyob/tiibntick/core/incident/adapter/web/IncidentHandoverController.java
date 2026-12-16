@@ -33,8 +33,7 @@ public class IncidentHandoverController {
     private final com.yowyob.tiibntick.core.incident.application.service.IncidentAutoResolutionService autoResolution;
 
     private IncidentRequesterContext contextOf(TntUserIdentity identity) {
-        return new IncidentRequesterContext(
-                identity.actorId(), identity.tenantId(), identity.hasPermission("incident", "manage"));
+        return IncidentAccess.contextOf(identity);
     }
 
     @PostMapping("/assign-driver")

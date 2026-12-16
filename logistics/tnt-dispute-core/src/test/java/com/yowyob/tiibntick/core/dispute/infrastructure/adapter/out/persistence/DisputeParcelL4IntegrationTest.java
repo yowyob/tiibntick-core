@@ -367,6 +367,56 @@ class DisputeParcelL4IntegrationTest {
         }
     }
 
+    @Autowired CoreParcelDisputeAdapter parcelPort;
+
+    @Test
+    @DisplayName("tenant-free: a dispute is stored under the delivery's tenant and its parties find it by identity")
+    void partiesReachTheDisputeWithoutTenant() {
+        com.yowyob.tiibntick.core.dispute.application.service.DisputeQueryService queries =
+                new com.yowyob.tiibntick.core.dispute.application.service.DisputeQueryService(repository);
+        Delivery delivery = deliveryInTransit();
+        String deliveryId = delivery.getId().toString();
+
+        // the delivery's own tenant is found from the delivery alone
+        assertThat(parcelPort.resolveTenant(deliveryId).block()).isEqualTo(TENANT.toString());
+        assertThat(parcelPort.resolveTenant(UUID.randomUUID().toString()).block()).isNull();
+
+        Dispute d = disputes.openDispute(open(DisputeCause.PACKAGE_DAMAGED, null, deliveryId)).block();
+        assertThat(d.getTenantId()).isEqualTo(TENANT.toString());
+        String foreignTenant = UUID.randomUUID().toString();
+
+        // the claimant (a Go client: no tenant to give) reads it by id and by reference, and lists it
+        assertThat(queries.getDispute(new com.yowyob.tiibntick.core.dispute.application.query.GetDisputeQuery(
+                d.getId(), null, CLAIMANT, false)).block().getReference()).isEqualTo(d.getReference());
+        assertThat(queries.getByReference(d.getReference().getValue(), null, CLAIMANT, false).block().getId())
+                .isEqualTo(d.getId());
+        var own = queries.listDisputes(new com.yowyob.tiibntick.core.dispute.application.query.ListDisputesQuery(
+                null, CLAIMANT, null, null, null, null, null, null, null, null, 0, 20, false)).block();
+        assertThat(own.content()).extracting(x -> x.getId().getValue()).contains(d.getId().getValue());
+        assertThat(queries.getDisputesByClaimant(CLAIMANT, null, CLAIMANT, false).collectList().block())
+                .extracting(x -> x.getId().getValue()).contains(d.getId().getValue());
+
+        // a stranger sees nothing; a manager of another tenant sees nothing; a manager of the tenant, and a platform
+        // administrator (no tenant limit), see it
+        String stranger = UUID.randomUUID().toString();
+        assertThatThrownBy(() -> queries.getDispute(new com.yowyob.tiibntick.core.dispute.application.query.GetDisputeQuery(
+                d.getId(), null, stranger, false)).block())
+                .isInstanceOf(com.yowyob.tiibntick.core.dispute.domain.exception.DisputeNotFoundException.class);
+        assertThatThrownBy(() -> queries.getDispute(new com.yowyob.tiibntick.core.dispute.application.query.GetDisputeQuery(
+                d.getId(), foreignTenant, stranger, true)).block())
+                .isInstanceOf(com.yowyob.tiibntick.core.dispute.domain.exception.DisputeNotFoundException.class);
+        assertThat(queries.getDispute(new com.yowyob.tiibntick.core.dispute.application.query.GetDisputeQuery(
+                d.getId(), TENANT.toString(), stranger, true)).block()).isNotNull();
+        assertThat(queries.getDispute(new com.yowyob.tiibntick.core.dispute.application.query.GetDisputeQuery(
+                d.getId(), null, stranger, true)).block()).isNotNull();
+        assertThat(queries.findTenantId(d.getId()).block()).isEqualTo(TENANT.toString());
+
+        // a stranger's own listing does not contain it
+        var theirs = queries.listDisputes(new com.yowyob.tiibntick.core.dispute.application.query.ListDisputesQuery(
+                null, stranger, null, null, null, null, null, null, null, null, 0, 20, false)).block();
+        assertThat(theirs.content()).isEmpty();
+    }
+
     // ── helpers ───────────────────────────────────────────────────────────────────────────────
 
     static final String CLAIMANT = UUID.randomUUID().toString();
@@ -568,8 +618,17 @@ class DisputeParcelL4IntegrationTest {
         }
 
         @Bean
-        CoreParcelDisputeAdapter parcelPort(ParcelDisputeService parcels, ParcelUseCase query) {
-            return new CoreParcelDisputeAdapter(parcels, query);
+        com.yowyob.tiibntick.core.delivery.application.service.DeliveryQueryService deliveryQuery(
+                DeliveryRepositoryAdapter deliveries, DeliveryAnnouncementRepositoryAdapter announcements,
+                DeliveryPersonRepositoryAdapter persons) {
+            return new com.yowyob.tiibntick.core.delivery.application.service.DeliveryQueryService(
+                    deliveries, announcements, persons);
+        }
+
+        @Bean
+        CoreParcelDisputeAdapter parcelPort(ParcelDisputeService parcels, ParcelUseCase query,
+                                            com.yowyob.tiibntick.core.delivery.application.service.DeliveryQueryService deliveryQuery) {
+            return new CoreParcelDisputeAdapter(parcels, query, deliveryQuery);
         }
 
         @Bean

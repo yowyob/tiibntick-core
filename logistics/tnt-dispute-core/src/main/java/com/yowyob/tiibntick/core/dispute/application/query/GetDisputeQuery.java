@@ -22,6 +22,5 @@ public record GetDisputeQuery(
 ) {
     public GetDisputeQuery {
         Objects.requireNonNull(disputeId, "disputeId is required");
-        Objects.requireNonNull(tenantId, "tenantId is required");
     }
 }

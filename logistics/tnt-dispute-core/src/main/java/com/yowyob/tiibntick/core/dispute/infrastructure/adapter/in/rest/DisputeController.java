@@ -89,12 +89,13 @@ public class DisputeController {
     }
 
     /** A non-mediator may only open a dispute on a mission they took part in. */
-    private <T> Mono<T> ifParticipant(TntUserIdentity currentUser, String missionId, java.util.function.Supplier<Mono<T>> action) {
+    private <T> Mono<T> ifParticipant(TntUserIdentity currentUser, String tenant, String missionId,
+                                      java.util.function.Supplier<Mono<T>> action) {
         if (isPrivileged(currentUser)) {
             return action.get();
         }
         String org = currentUser.organizationId() != null ? currentUser.organizationId().toString() : null;
-        return participation.isParticipant(currentUser.tenantId().toString(), missionId,
+        return participation.isParticipant(tenant, missionId,
                         currentUser.actorId().toString(), org)
                 .flatMap(ok -> ok ? action.get() : Mono.error(TntRoleException.forbidden("dispute", "create")));
     }
@@ -108,6 +109,12 @@ public class DisputeController {
      */
     <T> Mono<T> ifClaimantMayOpen(TntUserIdentity currentUser, ClaimantType claimantType, String packageId,
                                   String missionId, java.util.function.Supplier<Mono<T>> action) {
+        return ifClaimantMayOpen(currentUser, currentUser.tenantId().toString(), claimantType, packageId, missionId,
+                action);
+    }
+
+    <T> Mono<T> ifClaimantMayOpen(TntUserIdentity currentUser, String tenant, ClaimantType claimantType,
+                                  String packageId, String missionId, java.util.function.Supplier<Mono<T>> action) {
         if (isPrivileged(currentUser)) {
             return action.get();
         }
@@ -115,16 +122,15 @@ public class DisputeController {
             return Mono.error(TntRoleException.forbidden("dispute", "create"));
         }
         if (parcels == null || claimantType == ClaimantType.AGENCY_MANAGER) {
-            return ifParticipant(currentUser, missionId, action);
+            return ifParticipant(currentUser, tenant, missionId, action);
         }
-        String tenant = currentUser.tenantId().toString();
         String actor = currentUser.actorId() != null ? currentUser.actorId().toString() : null;
         String org = currentUser.organizationId() != null ? currentUser.organizationId().toString() : null;
         return parcels.resolveParcel(tenant, packageId, missionId)
                 .flatMap(parcelId -> parcels.parties(tenant, parcelId))
                 .map(parties -> java.util.Optional.of(isParty(parties, claimantType, actor, org)))
                 .defaultIfEmpty(java.util.Optional.empty())
-                .flatMap(verdict -> verdict.isEmpty() ? ifParticipant(currentUser, missionId, action)
+                .flatMap(verdict -> verdict.isEmpty() ? ifParticipant(currentUser, tenant, missionId, action)
                         : verdict.get() ? action.get()
                         : Mono.error(TntRoleException.forbidden("dispute", "create")));
     }
@@ -142,7 +148,36 @@ public class DisputeController {
     }
 
     private boolean isPrivileged(TntUserIdentity currentUser) {
-        return currentUser.hasPermission("dispute", "resolve");
+        return DisputeTenantScope.isPrivileged(currentUser);
+    }
+
+    private boolean isPlatformAdmin(TntUserIdentity currentUser) {
+        return DisputeTenantScope.isPlatformAdmin(currentUser);
+    }
+
+    private String readScope(TntUserIdentity currentUser) {
+        return DisputeTenantScope.readScope(currentUser);
+    }
+
+    private String orgScope(TntUserIdentity currentUser) {
+        return DisputeTenantScope.orgScope(currentUser);
+    }
+
+    private Mono<String> commandTenant(TntUserIdentity currentUser, String disputeId) {
+        return DisputeTenantScope.commandTenant(currentUser, queryUseCase, disputeId);
+    }
+
+    /**
+     * The tenant a new dispute is stored under: the one of the delivery it is about, so that its parties find it
+     * whatever their token. A tenant's manager keeps their own tenant; with no delivery to resolve, so does anyone.
+     */
+    private Mono<String> openTenant(TntUserIdentity currentUser, String missionId) {
+        String own = currentUser.tenantId().toString();
+        if (parcels == null || missionId == null || missionId.isBlank()
+                || (isPrivileged(currentUser) && !isPlatformAdmin(currentUser))) {
+            return Mono.just(own);
+        }
+        return parcels.resolveTenant(missionId).defaultIfEmpty(own);
     }
 
     /** Non-privileged callers may only act as themselves — reject impersonation attempts. */
@@ -174,10 +209,12 @@ public class DisputeController {
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @RequestBody DisputeRequests.OpenDisputeRequest request) {
         assertActingAsSelf(currentUser, request.claimantId());
-        String tenantId = currentUser.tenantId().toString();
-        OpenDisputeCommand command = DisputeRestMapper.toCommand(request, tenantId);
-        return ifClaimantMayOpen(currentUser, command.claimantType(), command.packageId(), command.missionId(),
-                () -> commandUseCase.openDispute(command))
+        return openTenant(currentUser, request.missionId())
+                .flatMap(tenantId -> {
+                    OpenDisputeCommand command = DisputeRestMapper.toCommand(request, tenantId);
+                    return ifClaimantMayOpen(currentUser, tenantId, command.claimantType(), command.packageId(),
+                            command.missionId(), () -> commandUseCase.openDispute(command));
+                })
                 .map(DisputeRestMapper::toOpenedResponse);
     }
 
@@ -190,7 +227,7 @@ public class DisputeController {
     public Mono<DisputeResponses.DisputeDetailResponse> getDispute(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String id) {
-        String tenantId = currentUser.tenantId().toString();
+        String tenantId = readScope(currentUser);
         String requesterId = currentUser.actorId() != null ? currentUser.actorId().toString() : null;
         boolean privileged = isPrivileged(currentUser);
         return queryUseCase.getDispute(new GetDisputeQuery(DisputeId.of(id), tenantId, requesterId, privileged))
@@ -207,7 +244,7 @@ public class DisputeController {
     public Mono<DisputeResponses.DisputeDetailResponse> getByReference(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String reference) {
-        String tenantId = currentUser.tenantId().toString();
+        String tenantId = readScope(currentUser);
         String requesterId = currentUser.actorId() != null ? currentUser.actorId().toString() : null;
         boolean privileged = isPrivileged(currentUser);
         return queryUseCase.getByReference(reference, tenantId, requesterId, privileged)
@@ -230,9 +267,10 @@ public class DisputeController {
             @RequestParam(required = false) String missionId,
             @RequestParam(required = false) String from,
             @RequestParam(required = false) String to,
+            @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        String tenantId = currentUser.tenantId().toString();
+        String tenantId = readScope(currentUser);
         String requesterId = currentUser.actorId() != null ? currentUser.actorId().toString() : null;
 
         ListDisputesQuery query = new ListDisputesQuery(
@@ -248,7 +286,8 @@ public class DisputeController {
                 to != null ? LocalDateTime.parse(to) : null,
                 page,
                 size,
-                isPrivileged(currentUser));
+                isPrivileged(currentUser),
+                q);
 
 
         return queryUseCase.listDisputes(query)
@@ -270,7 +309,7 @@ public class DisputeController {
     public Flux<DisputeResponses.DisputeSummaryResponse> getByClaimant(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String claimantId) {
-        String tenantId = currentUser.tenantId().toString();
+        String tenantId = readScope(currentUser);
         String requesterId = currentUser.actorId() != null ? currentUser.actorId().toString() : null;
         return queryUseCase.getDisputesByClaimant(claimantId, tenantId, requesterId, isPrivileged(currentUser))
                 .map(DisputeRestMapper::toSummaryResponse);
@@ -286,8 +325,8 @@ public class DisputeController {
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String id,
             @RequestBody DisputeRequests.AssignMediatorRequest request) {
-        String tenantId = currentUser.tenantId().toString();
-        return commandUseCase.assignMediator(DisputeRestMapper.toCommand(request, id, tenantId))
+        return commandTenant(currentUser, id)
+                .flatMap(tenantId -> commandUseCase.assignMediator(DisputeRestMapper.toCommand(request, id, tenantId)))
                 .map(d -> DisputeRestMapper.toDetailResponse(d, true));
     }
 
@@ -303,19 +342,19 @@ public class DisputeController {
             @PathVariable String id,
             @RequestBody DisputeRequests.AddCommentRequest request) {
         assertActingAsSelf(currentUser, request.authorId());
-        String tenantId = currentUser.tenantId().toString();
         boolean privileged = isPrivileged(currentUser);
         // A party may only write on a dispute it can see, as its own side, never as an internal note.
         Mono<DisputeRequests.AddCommentRequest> safeRequest = privileged
                 ? Mono.just(request)
-                : queryUseCase.getDispute(new GetDisputeQuery(DisputeId.of(id), tenantId, request.authorId(), false))
+                : queryUseCase.getDispute(new GetDisputeQuery(DisputeId.of(id), null, request.authorId(), false))
                         .map(d -> new DisputeRequests.AddCommentRequest(
                                 request.authorId(),
                                 request.authorId().equals(d.getClaimantId()) ? "CLAIMANT" : "RESPONDENT",
                                 request.content(),
                                 false));
         return safeRequest
-                .flatMap(r -> commandUseCase.addComment(DisputeRestMapper.toCommand(r, id, tenantId)))
+                .flatMap(r -> commandTenant(currentUser, id)
+                        .flatMap(tenantId -> commandUseCase.addComment(DisputeRestMapper.toCommand(r, id, tenantId))))
                 .map(d -> DisputeRestMapper.toDetailResponse(d, privileged));
     }
 
@@ -330,8 +369,8 @@ public class DisputeController {
             @PathVariable String id,
             @RequestBody DisputeRequests.WithdrawDisputeRequest request) {
         assertActingAsSelf(currentUser, request.claimantId());
-        String tenantId = currentUser.tenantId().toString();
-        return commandUseCase.withdrawDispute(DisputeRestMapper.toCommand(request, id, tenantId))
+        return commandTenant(currentUser, id)
+                .flatMap(tenantId -> commandUseCase.withdrawDispute(DisputeRestMapper.toCommand(request, id, tenantId)))
                 .map(DisputeRestMapper::toDetailResponse);
     }
 
@@ -345,12 +384,12 @@ public class DisputeController {
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String id,
             @RequestBody DisputeRequests.CloseDisputeRequest request) {
-        String tenantId = currentUser.tenantId().toString();
         // the closure is attributed to the authenticated mediator, never to a name taken from the payload
         String closedBy = currentUser.actorId() != null ? currentUser.actorId().toString() : request.closedBy();
         DisputeRequests.CloseDisputeRequest attributed =
                 new DisputeRequests.CloseDisputeRequest(request.closureType(), request.summary(), closedBy);
-        return commandUseCase.closeDispute(DisputeRestMapper.toCommand(attributed, id, tenantId))
+        return commandTenant(currentUser, id)
+                .flatMap(tenantId -> commandUseCase.closeDispute(DisputeRestMapper.toCommand(attributed, id, tenantId)))
                 .map(d -> DisputeRestMapper.toDetailResponse(d, true));
     }
 
@@ -364,8 +403,9 @@ public class DisputeController {
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String id,
             @RequestBody DisputeRequests.ProcessCompensationRequest request) {
-        String tenantId = currentUser.tenantId().toString();
-        return commandUseCase.processCompensation(DisputeRestMapper.toCommand(request, id, tenantId))
+        return commandTenant(currentUser, id)
+                .flatMap(tenantId -> commandUseCase.processCompensation(
+                        DisputeRestMapper.toCommand(request, id, tenantId)))
                 .map(d -> DisputeRestMapper.toDetailResponse(d, true));
     }
 
@@ -384,8 +424,8 @@ public class DisputeController {
         if (!isPrivileged(currentUser)) {
             throw TntRoleException.forbidden("dispute", "resolve");
         }
-        String tenantId = currentUser.tenantId().toString();
-        return commandUseCase.payCompensation(DisputeId.of(id), tenantId)
+        return commandTenant(currentUser, id)
+                .flatMap(tenantId -> commandUseCase.payCompensation(DisputeId.of(id), tenantId))
                 .map(d -> DisputeRestMapper.toDetailResponse(d, true));
     }
     // ── : FreelancerOrg dispute endpoints ─────────────────────────────────
@@ -403,13 +443,15 @@ public class DisputeController {
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @RequestBody OpenDisputeAgainstFreelancerOrgCommand cmd) {
         assertActingAsSelf(currentUser, cmd.claimantId());
-        String tenantId = currentUser.tenantId().toString();
-        OpenDisputeAgainstFreelancerOrgCommand tenantSafeCmd = new OpenDisputeAgainstFreelancerOrgCommand(
-                tenantId, cmd.claimantId(), cmd.claimantType(), cmd.freelancerOrgId(), cmd.freelancerOrgOwnerId(),
-                cmd.impliedSubDelivererId(), cmd.cause(), cmd.category(), cmd.priority(), cmd.missionId(),
-                cmd.packageId(), cmd.trackingCode(), cmd.description());
-        return ifClaimantMayOpen(currentUser, cmd.claimantType(), cmd.packageId(), cmd.missionId(),
-                        () -> commandUseCase.openAgainstFreelancerOrg(tenantSafeCmd))
+        return openTenant(currentUser, cmd.missionId())
+                .flatMap(tenantId -> {
+                    OpenDisputeAgainstFreelancerOrgCommand tenantSafeCmd = new OpenDisputeAgainstFreelancerOrgCommand(
+                            tenantId, cmd.claimantId(), cmd.claimantType(), cmd.freelancerOrgId(),
+                            cmd.freelancerOrgOwnerId(), cmd.impliedSubDelivererId(), cmd.cause(), cmd.category(),
+                            cmd.priority(), cmd.missionId(), cmd.packageId(), cmd.trackingCode(), cmd.description());
+                    return ifClaimantMayOpen(currentUser, tenantId, cmd.claimantType(), cmd.packageId(),
+                            cmd.missionId(), () -> commandUseCase.openAgainstFreelancerOrg(tenantSafeCmd));
+                })
                 .map(DisputeRestMapper::toDetailResponse);
     }
 
@@ -424,7 +466,7 @@ public class DisputeController {
             @PathVariable String orgId,
             @RequestParam(required = false) String status) {
         assertOrgAccess(currentUser, orgId);
-        String tenantId = currentUser.tenantId().toString();
+        String tenantId = orgScope(currentUser);
         return queryUseCase.findDisputesByFreelancerOrg(orgId, status, tenantId)
                 .map(DisputeRestMapper::toSummaryResponse);
     }
@@ -439,7 +481,7 @@ public class DisputeController {
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String orgId) {
         assertOrgAccess(currentUser, orgId);
-        String tenantId = currentUser.tenantId().toString();
+        String tenantId = orgScope(currentUser);
         return queryUseCase.getDisputeStatsByOrg(orgId, tenantId)
                 .map(DisputeRestMapper::toStatsResponse);
     }

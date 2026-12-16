@@ -16,15 +16,24 @@ public interface AdminDirectoryUseCase {
     /** Counts by status of couriers, clients and relay points. */
     Mono<Map<String, Object>> stats();
 
-    Mono<List<Map<String, Object>>> freelancers(String status, int page, int size);
+    /** One page of an administrator's list: the rows and the total behind the filters ({@code X-Total-Count}). */
+    record Page(List<Map<String, Object>> items, long total) {
+    }
+
+    /**
+     * @param q free text, case-insensitive: name (commercial or personal), e-mail and phone of the person (the owner
+     *          for a relay point); a relay point is also found by its name. The city is not searched here: addresses
+     *          are not held by Go-Freelancer.
+     */
+    Mono<Page> freelancers(String status, String q, int page, int size);
 
     Mono<Map<String, Object>> freelancer(UUID id);
 
-    Mono<List<Map<String, Object>>> clients(String status, int page, int size);
+    Mono<Page> clients(String status, String q, int page, int size);
 
     Mono<Map<String, Object>> client(UUID id);
 
-    Mono<List<Map<String, Object>>> relayPoints(String status, int page, int size);
+    Mono<Page> relayPoints(String status, String q, int page, int size);
 
     Mono<Map<String, Object>> relayPoint(UUID id);
 }

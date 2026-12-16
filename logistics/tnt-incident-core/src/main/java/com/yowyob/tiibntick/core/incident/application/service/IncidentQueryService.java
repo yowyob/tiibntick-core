@@ -42,15 +42,17 @@ public class IncidentQueryService implements IQueryIncidentUseCase {
     private final IIncidentBlockchainRepository blockchainRepository;
 
     /**
-     * Enforces tenant isolation (unconditional) and, for non-privileged callers,
-     * actor-level ownership (must be the incident's own reporter) — 404 either way,
-     * so a caller can't distinguish "doesn't exist" from "not yours to see."
+     * Who may reach an incident: its reporter, always (it is theirs by identity, whatever the tenant of their token, so
+     * a Go courier never has to know a tenant); a caller holding {@code incident:manage} within their own tenant; a
+     * platform administrator in every tenant. 404 otherwise, so a caller can't distinguish "doesn't exist" from "not
+     * yours to see".
      */
     private Mono<Incident> assertAccessible(Incident incident, IncidentRequesterContext requester) {
         boolean tenantMatches = requester.tenantId() != null && requester.tenantId().equals(incident.getTenantId());
         boolean owns = incident.getReportedByActorId() != null
                 && incident.getReportedByActorId().equals(requester.actorId());
-        if (!tenantMatches || (!requester.privileged() && !owns)) {
+        boolean manages = requester.privileged() && (requester.platformWide() || tenantMatches);
+        if (!owns && !manages) {
             return Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
                     "Incident not found: " + incident.getId()));
         }
@@ -76,7 +78,10 @@ public class IncidentQueryService implements IQueryIncidentUseCase {
     @Override
     @RequirePermission(resource = "incident", action = "read")
     public Flux<Incident> listByAgency(ListIncidentsQuery query) {
-        if (query.getTenantId() == null) {
+        // Only a participant's own incidents (no agency, no manager queue) may span tenants: they are found by who
+        // reported them. Anything that lists an agency or a tenant's queue needs the tenant.
+        boolean ownIncidentsOnly = query.getAgencyId() == null && !(query.isPrivileged() && query.getStatus() != null);
+        if (query.getTenantId() == null && !(ownIncidentsOnly && query.getRequesterActorId() != null)) {
             return Flux.error(new ResponseStatusException(HttpStatus.FORBIDDEN, "tenantId is required"));
         }
         Flux<Incident> results;
@@ -98,17 +103,18 @@ public class IncidentQueryService implements IQueryIncidentUseCase {
                 return Flux.error(new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "agencyId or an authenticated actor is required"));
             }
-            results = incidentRepository.findByReportedByActorIdAndCreatedBetween(
-                    query.getRequesterActorId(), query.getTenantId(),
-                    query.getFrom() != null ? query.getFrom() : Instant.now().minusSeconds(86400 * 30),
-                    query.getTo() != null ? query.getTo() : Instant.now()
-            );
+            Instant from = query.getFrom() != null ? query.getFrom() : Instant.now().minusSeconds(86400 * 30);
+            Instant to = query.getTo() != null ? query.getTo() : Instant.now();
+            results = query.getTenantId() == null
+                    ? incidentRepository.findByReportedByActorIdAndCreatedBetween(query.getRequesterActorId(), from, to)
+                    : incidentRepository.findByReportedByActorIdAndCreatedBetween(
+                            query.getRequesterActorId(), query.getTenantId(), from, to);
             if (query.getStatus() != null) {
                 results = results.filter(inc -> query.getStatus().equals(inc.getStatus()));
             }
         }
         return results
-                .filter(inc -> query.getTenantId().equals(inc.getTenantId()))
+                .filter(inc -> query.getTenantId() == null || query.getTenantId().equals(inc.getTenantId()))
                 .filter(inc -> query.isPrivileged()
                         || (inc.getReportedByActorId() != null && inc.getReportedByActorId().equals(query.getRequesterActorId())));
     }

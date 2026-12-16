@@ -55,7 +55,7 @@ class DisputeQueryServiceTest {
     @DisplayName("getDispute() - non-privileged claimant can read their own dispute")
     void getDispute_ownDispute_nonPrivileged_isVisible() {
         Dispute dispute = buildDispute("actor-self", "actor-other");
-        when(repository.findByIdAndTenantId(any(), any())).thenReturn(Mono.just(dispute));
+        when(repository.findById(any())).thenReturn(Mono.just(dispute));
 
         GetDisputeQuery query = new GetDisputeQuery(dispute.getId(), "tenant-01", "actor-self", false);
 
@@ -68,7 +68,7 @@ class DisputeQueryServiceTest {
     @DisplayName("getDispute() - non-privileged caller cannot read someone else's dispute")
     void getDispute_foreignDispute_nonPrivileged_isHidden() {
         Dispute dispute = buildDispute("actor-claimant", "actor-respondent");
-        when(repository.findByIdAndTenantId(any(), any())).thenReturn(Mono.just(dispute));
+        when(repository.findById(any())).thenReturn(Mono.just(dispute));
 
         GetDisputeQuery query = new GetDisputeQuery(dispute.getId(), "tenant-01", "unrelated-actor", false);
 
@@ -81,7 +81,7 @@ class DisputeQueryServiceTest {
     @DisplayName("getDispute() - non-privileged respondent can read a dispute filed against them")
     void getDispute_asRespondent_nonPrivileged_isVisible() {
         Dispute dispute = buildDispute("actor-claimant", "actor-self");
-        when(repository.findByIdAndTenantId(any(), any())).thenReturn(Mono.just(dispute));
+        when(repository.findById(any())).thenReturn(Mono.just(dispute));
 
         GetDisputeQuery query = new GetDisputeQuery(dispute.getId(), "tenant-01", "actor-self", false);
 
@@ -94,7 +94,7 @@ class DisputeQueryServiceTest {
     @DisplayName("getDispute() - privileged caller (mediator/admin) can read any dispute")
     void getDispute_privilegedCaller_seesAnyDispute() {
         Dispute dispute = buildDispute("actor-claimant", "actor-respondent");
-        when(repository.findByIdAndTenantId(any(), any())).thenReturn(Mono.just(dispute));
+        when(repository.findById(any())).thenReturn(Mono.just(dispute));
 
         GetDisputeQuery query = new GetDisputeQuery(dispute.getId(), "tenant-01", "mediator-1", true);
 

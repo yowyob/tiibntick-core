@@ -50,6 +50,11 @@ public class DeliveryStatusPortAdapter implements IDeliveryStatusPort {
     private final DeliveryTransitionExecutor transitionExecutor;
     private final com.yowyob.tiibntick.core.delivery.application.port.in.DeliveryQueryUseCase deliveryQuery;
 
+    @Override
+    public Mono<UUID> findMissionTenantId(UUID deliveryId) {
+        return deliveryId == null ? Mono.empty() : deliveryQuery.findDeliveryTenantId(deliveryId);
+    }
+
     /** Row D13. */
     @Override
     @Transactional

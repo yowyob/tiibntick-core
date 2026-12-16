@@ -25,6 +25,8 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
+import com.yowyob.tiibntick.core.delivery.application.port.out.MarketAdminQueryPort;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -123,16 +125,22 @@ class MarketAdminQueryIntegrationTest {
     }
 
     @Test
-    @DisplayName("announcements of every tenant, newest first; filters narrow, paging cuts")
+    @DisplayName("announcements of every tenant, newest first; filters narrow, paging cuts, q searches")
     void announcements() {
-        assertThat(adapter.listAnnouncements(null, null, null, 10, 0).map(r -> r.get("id")).collectList().block())
+        assertThat(adapter.listAnnouncements(null, null, null, null, 10, 0).map(r -> r.get("id")).collectList().block())
                 .containsExactly(ANN_B, ANN_A);
-        assertThat(adapter.listAnnouncements("PUBLISHED", null, null, 10, 0).map(r -> r.get("id")).collectList()
+        assertThat(adapter.listAnnouncements("PUBLISHED", null, null, null, 10, 0).map(r -> r.get("id")).collectList()
                 .block()).containsExactly(ANN_A);
-        assertThat(adapter.listAnnouncements(null, TENANT_B, null, 10, 0).map(r -> r.get("id")).collectList().block())
-                .containsExactly(ANN_B);
-        assertThat(adapter.listAnnouncements(null, null, null, 1, 1).map(r -> r.get("id")).collectList().block())
+        assertThat(adapter.listAnnouncements(null, TENANT_B, null, null, 10, 0).map(r -> r.get("id")).collectList()
+                .block()).containsExactly(ANN_B);
+        assertThat(adapter.listAnnouncements(null, null, null, null, 1, 1).map(r -> r.get("id")).collectList().block())
                 .containsExactly(ANN_A);
+        assertThat(adapter.countAnnouncements(null, null, null, null).block()).isEqualTo(2L);
+        assertThat(adapter.countAnnouncements("PUBLISHED", null, null, null).block()).isEqualTo(1L);
+        // q: the title and the cities, any case, partial
+        assertThat(adapter.listAnnouncements(null, null, null, "douala", 10, 0).collectList().block()).hasSize(2);
+        assertThat(adapter.listAnnouncements(null, null, null, "zzz", 10, 0).collectList().block()).isEmpty();
+        assertThat(adapter.countAnnouncements(null, null, null, "YAOUN").block()).isEqualTo(2L);
         Map<String, Object> one = adapter.getAnnouncement(ANN_A).block();
         assertThat(one).containsEntry("tenant_id", TENANT_A).containsEntry("status", "PUBLISHED");
         assertThat(adapter.getAnnouncement(UUID.randomUUID()).block()).isNull();
@@ -141,14 +149,138 @@ class MarketAdminQueryIntegrationTest {
     @Test
     @DisplayName("deliveries of every tenant, filtered by status, tracking code and sender")
     void deliveries() {
-        assertThat(adapter.listDeliveries(null, null, null, null, null, 10, 0).map(r -> r.get("id")).collectList()
-                .block()).containsExactly(DEL_B, DEL_A);
-        assertThat(adapter.listDeliveries("PICKED_UP", null, null, null, null, 10, 0).map(r -> r.get("id"))
+        // other tests of the class add deliveries of their own: the two seeded ones are looked at by identity
+        assertThat(adapter.listDeliveries(null, null, null, null, null, null, 100, 0).map(r -> r.get("id"))
+                .filter(id -> id.equals(DEL_A) || id.equals(DEL_B)).collectList().block())
+                .containsExactly(DEL_B, DEL_A);
+        assertThat(adapter.listDeliveries("PICKED_UP", null, null, null, null, null, 10, 0).map(r -> r.get("id"))
                 .collectList().block()).containsExactly(DEL_A);
-        assertThat(adapter.listDeliveries(null, null, null, null, "TNT-B", 10, 0).map(r -> r.get("id")).collectList()
-                .block()).containsExactly(DEL_B);
-        assertThat(adapter.listDeliveries(null, null, CLIENT, null, null, 10, 0).collectList().block()).hasSize(2);
+        assertThat(adapter.listDeliveries(null, null, null, null, "TNT-B", null, 10, 0).map(r -> r.get("id"))
+                .collectList().block()).containsExactly(DEL_B);
+        assertThat(adapter.listDeliveries(null, TENANT_A, CLIENT, null, null, null, 100, 0).map(r -> r.get("id"))
+                .collectList().block()).contains(DEL_A).doesNotContain(DEL_B);
+        assertThat(adapter.countDeliveries("DELIVERED", null, CLIENT, null, null, null).block()).isEqualTo(1L);
         assertThat(adapter.getDelivery(DEL_A).block()).containsEntry("tracking_code", "TNT-A");
+    }
+
+    @Test
+    @DisplayName("P0-1: a delivery with no code of its own shows and finds the code of its parcel")
+    void theTrackingCodeIsTheParcels() throws Exception {
+        UUID parcel = UUID.randomUUID(), delivery = UUID.randomUUID();
+        try (Connection conn = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
+            parcel(conn, parcel);
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE tnt_parcels SET tracking_code = 'TNT-20261216-ABCD2345', designation = 'Sac de riz' "
+                            + "WHERE id = ?")) {
+                ps.setObject(1, parcel);
+                ps.executeUpdate();
+            }
+            delivery(conn, delivery, TENANT_A, parcel, "ASSIGNED", null, Instant.parse("2026-12-16T08:00:00Z"));
+        }
+        // shown
+        assertThat(adapter.getDelivery(delivery).block()).containsEntry("tracking_code", "TNT-20261216-ABCD2345");
+        assertThat(adapter.listDeliveries(null, null, null, null, null, null, 10, 0)
+                .filter(r -> delivery.equals(r.get("id"))).blockFirst())
+                .containsEntry("tracking_code", "TNT-20261216-ABCD2345");
+        // found, whatever the case and the blanks
+        for (String typed : new String[] {"TNT-20261216-ABCD2345", "  tnt-20261216-abcd2345 "}) {
+            assertThat(adapter.listDeliveries(null, null, null, null, typed, null, 10, 0).map(r -> r.get("id"))
+                    .collectList().block()).containsExactly(delivery);
+            assertThat(adapter.countDeliveries(null, null, null, null, typed, null).block()).isEqualTo(1L);
+        }
+        // partial search finds it too
+        assertThat(adapter.listDeliveries(null, null, null, null, null, "abcd23", 10, 0).map(r -> r.get("id"))
+                .collectList().block()).containsExactly(delivery);
+        // a legacy code printed before D-136 still resolves, and the parcel's code wins when both exist
+        assertThat(adapter.listDeliveries(null, null, null, null, "tnt-b", null, 10, 0).map(r -> r.get("id"))
+                .collectList().block()).containsExactly(DEL_B);
+        assertThat(adapter.listDeliveries(null, null, null, null, null, "sac", 10, 0).collectList().block()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("q treats % and _ as plain characters")
+    void theSearchEscapesWildcards() {
+        assertThat(adapter.listAnnouncements(null, null, null, "%", 10, 0).collectList().block()).isEmpty();
+        assertThat(adapter.listAnnouncements(null, null, null, "D_uala", 10, 0).collectList().block()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("P0-2: parcels read through their current or latest delivery; filters, detail, deliveries")
+    void parcels() throws Exception {
+        UUID p = UUID.randomUUID(), older = UUID.randomUUID(), newer = UUID.randomUUID(), dispute = UUID.randomUUID();
+        try (Connection conn = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
+            parcel(conn, p);
+            try (PreparedStatement ps = conn.prepareStatement("UPDATE tnt_parcels SET tracking_code = "
+                    + "'TNT-20261216-PARC0001', designation = 'Ordinateur', status = 'UNDER_DISPUTE', "
+                    + "open_dispute_id = ?, failed_return_count = 2 WHERE id = ?")) {
+                ps.setObject(1, dispute);
+                ps.setObject(2, p);
+                ps.executeUpdate();
+            }
+            delivery(conn, older, TENANT_A, p, "DELIVERY_ATTEMPT_FAILED", null, Instant.parse("2026-12-10T08:00:00Z"));
+            delivery(conn, newer, TENANT_B, p, "ASSIGNED", null, Instant.parse("2026-12-12T08:00:00Z"));
+        }
+        MarketAdminQueryPort.ParcelFilter byCode = new MarketAdminQueryPort.ParcelFilter(null, " tnt-20261216-parc0001",
+                null, null, null, null, null);
+        Map<String, Object> row = adapter.listParcels(byCode, 10, 0).blockFirst();
+        assertThat(row).containsEntry("id", p).containsEntry("designation", "Ordinateur")
+                .containsEntry("status", "UNDER_DISPUTE").containsEntry("open_dispute_id", dispute)
+                // no tenant column on the parcel: the latest delivery gives it, and the row is not duplicated
+                .containsEntry("tenant_id", TENANT_B).containsEntry("delivery_status", "ASSIGNED");
+        assertThat(adapter.countParcels(byCode).block()).isEqualTo(1L);
+        assertThat(adapter.countParcels(new MarketAdminQueryPort.ParcelFilter(null, null, "ordi", TENANT_B, null,
+                true, null)).block()).isEqualTo(1L);
+        assertThat(adapter.countParcels(new MarketAdminQueryPort.ParcelFilter(null, null, "ordi", TENANT_A, null,
+                null, null)).block()).isZero();
+        assertThat(adapter.countParcels(new MarketAdminQueryPort.ParcelFilter(null, null, null, null, null, false,
+                null)).block()).isGreaterThanOrEqualTo(2L);
+        Map<String, Object> detail = adapter.getParcel(p).block();
+        assertThat(detail).containsKeys("description", "photo_url", "return_cost_payer", "closed_reason", "width_cm");
+        assertThat(adapter.deliveriesOfParcel(p).map(r -> r.get("id")).collectList().block())
+                .containsExactly(newer, older);
+        assertThat(adapter.countParcelsByStatus().block()).containsEntry("UNDER_DISPUTE", 1L);
+        assertThat(adapter.getParcel(UUID.randomUUID()).block()).isNull();
+    }
+
+    @Test
+    @DisplayName("support queue: a return blocked at the limit; guarantee not handled; unpublished return drafts")
+    void supportQueue() throws Exception {
+        UUID blocked = UUID.randomUUID(), fine = UUID.randomUUID(), withGuaranteeProblem = UUID.randomUUID();
+        try (Connection conn = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
+            parcel(conn, blocked);
+            parcel(conn, fine);
+            parcel(conn, withGuaranteeProblem);
+            try (PreparedStatement ps = conn.prepareStatement("UPDATE tnt_parcels SET status = 'RETURN_REQUESTED', "
+                    + "failed_return_count = ? WHERE id = ?")) {
+                ps.setInt(1, 3);
+                ps.setObject(2, blocked);
+                ps.executeUpdate();
+                ps.setInt(1, 1);
+                ps.setObject(2, fine);
+                ps.executeUpdate();
+            }
+            UUID d = UUID.randomUUID();
+            delivery(conn, d, TENANT_A, withGuaranteeProblem, "AT_RELAY_HUB", null, Instant.parse("2026-12-11T08:00:00Z"));
+            try (PreparedStatement ps = conn.prepareStatement("UPDATE tnt_deliveries SET return_guarantee_status = "
+                    + "'NOT_HANDLED', return_guarantee_reason = 'SENDER_NOT_PAYING_BY_WALLET' WHERE id = ?")) {
+                ps.setObject(1, d);
+                ps.executeUpdate();
+            }
+        }
+        MarketAdminQueryPort.ParcelFilter limit3 = new MarketAdminQueryPort.ParcelFilter(null, null, null, null, null,
+                null, 3);
+        assertThat(adapter.listParcels(limit3, 10, 0).map(r -> r.get("id")).collectList().block())
+                .containsExactly(blocked);
+        assertThat(adapter.countBlockedReturns(3).block()).isEqualTo(1L);
+        assertThat(adapter.countBlockedReturns(2).block()).isEqualTo(1L);
+        assertThat(adapter.countBlockedReturns(1).block()).isEqualTo(2L);
+        assertThat(adapter.returnGuaranteeQueue(10, 0).collectList().block()).hasSize(1).first()
+                .satisfies(r -> assertThat(r).containsEntry("return_guarantee_status", "NOT_HANDLED")
+                        .containsEntry("return_guarantee_reason", "SENDER_NOT_PAYING_BY_WALLET"));
+        assertThat(adapter.unpublishedReturnDrafts(10, 0).collectList().block()).isEmpty();
     }
 
     @Test

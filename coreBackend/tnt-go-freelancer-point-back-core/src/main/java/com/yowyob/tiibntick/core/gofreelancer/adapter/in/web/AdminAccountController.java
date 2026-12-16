@@ -4,7 +4,8 @@ import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.gofreelancer.application.service.AdminAccountService;
 import com.yowyob.tiibntick.core.gofreelancer.application.service.AdminBroadcastService;
-import com.yowyob.tiibntick.core.gofreelancer.application.service.AdminChatModerationService;
+import com.yowyob.tiibntick.core.chat.application.service.ChatModerationService;
+import com.yowyob.tiibntick.core.gofreelancer.adapter.out.chat.NegotiationParticipationPolicy;
 import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -36,10 +37,10 @@ public class AdminAccountController {
     private final AdminAccountService accounts;
     private final AdminBroadcastService broadcasts;
 
-    private final AdminChatModerationService chats;
+    private final ChatModerationService chats;
 
     public AdminAccountController(AdminAccountService accounts, AdminBroadcastService broadcasts,
-                                  AdminChatModerationService chats) {
+                                  ChatModerationService chats) {
         this.accounts = accounts;
         this.broadcasts = broadcasts;
         this.chats = chats;
@@ -51,7 +52,7 @@ public class AdminAccountController {
     public Mono<List<Map<String, Object>>> readChat(@PathVariable UUID announcementId, @PathVariable UUID threadUserId,
                                                     @RequestParam String reason,
                                                     @Parameter(hidden = true) @CurrentUser(required = false) TntSecurityContext ctx) {
-        return chats.readThread(announcementId, threadUserId, adminId(ctx), reason);
+        return chats.readThread(NegotiationParticipationPolicy.CONTEXT_TYPE, announcementId, threadUserId, adminId(ctx), reason);
     }
 
     @Operation(summary = "Remove a chat message",

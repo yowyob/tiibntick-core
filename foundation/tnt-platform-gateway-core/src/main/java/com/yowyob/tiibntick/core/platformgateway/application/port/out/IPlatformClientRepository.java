@@ -25,5 +25,11 @@ public interface IPlatformClientRepository {
 
     Flux<PlatformClient> findPage(String platformCode, Environment environment, ClientStatus status, int page, int size);
 
+    /** Same, narrowed by free text ({@code q}) searched in the name, the platform code and the client id. */
+    Flux<PlatformClient> findPage(String platformCode, Environment environment, ClientStatus status, String q, int page,
+            int size);
+
+    Mono<Long> count(String platformCode, Environment environment, ClientStatus status, String q);
+
     Mono<Long> count(String platformCode, Environment environment, ClientStatus status);
 }

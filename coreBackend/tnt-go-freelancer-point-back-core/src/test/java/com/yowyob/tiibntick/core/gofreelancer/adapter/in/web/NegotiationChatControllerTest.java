@@ -2,10 +2,10 @@ package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
-import com.yowyob.tiibntick.core.gofreelancer.application.service.NegotiationChatHub.ChatEvent;
-import com.yowyob.tiibntick.core.gofreelancer.application.service.NegotiationChatService;
-import com.yowyob.tiibntick.core.gofreelancer.application.service.NegotiationChatService.ChatMessage;
-import com.yowyob.tiibntick.core.gofreelancer.application.service.NegotiationChatService.ChatThread;
+import com.yowyob.tiibntick.core.chat.application.port.in.ChatUseCase;
+import com.yowyob.tiibntick.core.chat.application.service.ChatEvent;
+import com.yowyob.tiibntick.core.chat.application.service.ChatMessageView;
+import com.yowyob.tiibntick.core.chat.application.service.ChatThreadView;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;
@@ -38,7 +38,8 @@ class NegotiationChatControllerTest {
     private final UUID announcement = UUID.randomUUID();
     private final UUID caller = UUID.randomUUID();
     private final UUID person = UUID.randomUUID();
-    private final NegotiationChatService service = mock(NegotiationChatService.class);
+    private static final String T = "NEGOTIATION";
+    private final ChatUseCase service = mock(ChatUseCase.class);
 
     /** Resolves {@code @CurrentUser TntSecurityContext} from a header so a test can be anonymous. */
     private WebTestClient client() {
@@ -67,15 +68,16 @@ class NegotiationChatControllerTest {
         }
     }
 
-    private ChatMessage message(String text, String role, Instant readAt) {
-        return new ChatMessage(UUID.randomUUID(), announcement, caller, role, "Jo", "Driver", text,
-                Instant.parse("2030-01-01T10:00:00Z"), readAt);
+    private ChatMessageView message(String text, String role, Instant readAt) {
+        return new ChatMessageView(UUID.randomUUID(), T, announcement, UUID.randomUUID(), caller, role, "Jo", "Driver",
+                text, Instant.parse("2030-01-01T10:00:00Z"), readAt, false, "TEXT", null, null, false,
+                java.util.List.of(), java.util.Map.of());
     }
 
     @Test
     @DisplayName("GET lists the thread with the sender shaped for the screen")
     void list() {
-        when(service.list(announcement, caller, person)).thenReturn(Flux.just(message("Bonjour", "FREELANCER", null)));
+        when(service.list(T, announcement, caller, person)).thenReturn(Flux.just(message("Bonjour", "FREELANCER", null)));
         client().get().uri("/api/announcements/{a}/chat?deliveryPersonId={p}", announcement, person)
                 .header("X-Test-User", caller.toString()).exchange()
                 .expectStatus().isOk()
@@ -89,26 +91,26 @@ class NegotiationChatControllerTest {
     @Test
     @DisplayName("POST stores the text only: the author is the caller whatever the body claims")
     void postUsesTheCaller() {
-        when(service.post(eq(announcement), eq(caller), eq(person), eq("Salut"))).thenReturn(Mono.just(message("Salut", "CLIENT", null)));
+        when(service.post(eq(T), eq(announcement), eq(caller), eq(person), eq("Salut"))).thenReturn(Mono.just(message("Salut", "CLIENT", null)));
         client().post().uri("/api/announcements/{a}/chat?deliveryPersonId={p}", announcement, person)
                 .header("X-Test-User", caller.toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"content\":\"Salut\",\"senderId\":\"" + UUID.randomUUID() + "\",\"senderRole\":\"CLIENT\"}")
                 .exchange().expectStatus().isCreated()
                 .expectBody().jsonPath("$.sender.userType").isEqualTo("CLIENT");
-        verify(service).post(announcement, caller, person, "Salut");
+        verify(service).post(T, announcement, caller, person, "Salut");
     }
 
     @Test
     @DisplayName("an anonymous caller and a refused participant both get 403")
     void forbidden() {
         client().get().uri("/api/announcements/{a}/chat", announcement).exchange().expectStatus().isForbidden();
-        when(service.list(any(), any(), any())).thenReturn(Flux.error(new AccessDeniedException("no")));
+        when(service.list(any(), any(), any(), any())).thenReturn(Flux.error(new AccessDeniedException("no")));
         client().get().uri("/api/announcements/{a}/chat", announcement)
                 .header("X-Test-User", caller.toString()).exchange().expectStatus().isForbidden();
         client().get().uri("/api/announcements/{a}/chat/stream", announcement).accept(MediaType.TEXT_EVENT_STREAM)
                 .exchange().expectStatus().isForbidden();
-        when(service.openStream(any(), any(), any())).thenReturn(Mono.error(new AccessDeniedException("no")));
+        when(service.openStream(any(), any(), any(), any())).thenReturn(Mono.error(new AccessDeniedException("no")));
         client().get().uri("/api/announcements/{a}/chat/stream", announcement).accept(MediaType.TEXT_EVENT_STREAM)
                 .header("X-Test-User", caller.toString()).exchange().expectStatus().isForbidden();
     }
@@ -116,10 +118,10 @@ class NegotiationChatControllerTest {
     @Test
     @DisplayName("read, typing and threads are wired to the service")
     void readTypingThreads() {
-        when(service.markRead(announcement, caller, person)).thenReturn(Mono.just(2L));
-        when(service.typing(announcement, caller, person)).thenReturn(Mono.empty());
-        when(service.threads(announcement, caller)).thenReturn(Flux.just(
-                new ChatThread(person, person, message("15h ?", "FREELANCER", null), 3)));
+        when(service.markRead(T, announcement, caller, person)).thenReturn(Mono.just(2L));
+        when(service.typing(T, announcement, caller, person)).thenReturn(Mono.empty());
+        when(service.threads(T, announcement, caller)).thenReturn(Flux.just(
+                new ChatThreadView(person, person, message("15h ?", "FREELANCER", null), 3)));
 
         client().post().uri("/api/announcements/{a}/chat/read?deliveryPersonId={p}", announcement, person)
                 .header("X-Test-User", caller.toString()).exchange()
@@ -136,7 +138,7 @@ class NegotiationChatControllerTest {
     @Test
     @DisplayName("the stream is text/event-stream, opens with a comment and carries named events")
     void stream() {
-        when(service.openStream(announcement, caller, person)).thenReturn(Mono.just(Flux.just(
+        when(service.openStream(T, announcement, caller, person)).thenReturn(Mono.just(Flux.just(
                 ChatEvent.message(message("Coucou", "CLIENT", null)),
                 ChatEvent.typing(person))));
 

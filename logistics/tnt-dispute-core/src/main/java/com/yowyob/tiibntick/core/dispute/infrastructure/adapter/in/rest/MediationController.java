@@ -36,9 +36,21 @@ import reactor.core.publisher.Mono;
 public class MediationController {
 
     private final IDisputeCommandUseCase commandUseCase;
+    private final com.yowyob.tiibntick.core.dispute.application.port.inbound.IDisputeQueryUseCase queryUseCase;
 
     public MediationController(IDisputeCommandUseCase commandUseCase) {
+        this(commandUseCase, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public MediationController(IDisputeCommandUseCase commandUseCase,
+                               com.yowyob.tiibntick.core.dispute.application.port.inbound.IDisputeQueryUseCase queryUseCase) {
         this.commandUseCase = commandUseCase;
+        this.queryUseCase = queryUseCase;
+    }
+
+    private Mono<String> tenantOf(TntUserIdentity currentUser, String disputeId) {
+        return DisputeTenantScope.commandTenant(currentUser, queryUseCase, disputeId);
     }
 
     // =========================================================================
@@ -52,10 +64,10 @@ public class MediationController {
     public Mono<DisputeResponses.DisputeDetailResponse> startMediation(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String disputeId) {
-        String tenantId = currentUser.tenantId().toString();
         String mediatorId = currentUser.actorId() != null ? currentUser.actorId().toString() : null;
-        return commandUseCase.startMediation(
-                        new StartMediationCommand(DisputeId.of(disputeId), tenantId, mediatorId))
+        return tenantOf(currentUser, disputeId)
+                .flatMap(tenantId -> commandUseCase.startMediation(
+                        new StartMediationCommand(DisputeId.of(disputeId), tenantId, mediatorId)))
                 .map(d -> DisputeRestMapper.toDetailResponse(d, true));
     }
 
@@ -71,9 +83,10 @@ public class MediationController {
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String disputeId,
             @RequestBody DisputeRequests.RuleDisputeRequest request) {
-        String tenantId = currentUser.tenantId().toString();
         String ruledBy = currentUser.actorId() != null ? currentUser.actorId().toString() : null;
-        return commandUseCase.ruleDispute(DisputeRestMapper.toCommand(request, disputeId, tenantId, ruledBy))
+        return tenantOf(currentUser, disputeId)
+                .flatMap(tenantId -> commandUseCase.ruleDispute(
+                        DisputeRestMapper.toCommand(request, disputeId, tenantId, ruledBy)))
                 .map(d -> DisputeRestMapper.toDetailResponse(d, true));
     }
 
@@ -89,12 +102,13 @@ public class MediationController {
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String disputeId,
             @RequestBody DisputeRequests.EscalateDisputeRequest request) {
-        String tenantId = currentUser.tenantId().toString();
         // the escalation is attributed to the authenticated mediator, never to a name taken from the payload
         String escalatedBy = currentUser.actorId() != null ? currentUser.actorId().toString() : request.escalatedBy();
         DisputeRequests.EscalateDisputeRequest attributed =
                 new DisputeRequests.EscalateDisputeRequest(escalatedBy, request.reason(), request.assignedTo());
-        return commandUseCase.escalateDispute(DisputeRestMapper.toCommand(attributed, disputeId, tenantId))
+        return tenantOf(currentUser, disputeId)
+                .flatMap(tenantId -> commandUseCase.escalateDispute(
+                        DisputeRestMapper.toCommand(attributed, disputeId, tenantId)))
                 .map(d -> DisputeRestMapper.toDetailResponse(d, true));
     }
 }

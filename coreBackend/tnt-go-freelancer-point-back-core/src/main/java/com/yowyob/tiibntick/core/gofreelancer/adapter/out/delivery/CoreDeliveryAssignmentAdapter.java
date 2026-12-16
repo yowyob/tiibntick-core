@@ -24,7 +24,9 @@ public class CoreDeliveryAssignmentAdapter implements IDeliveryAssignmentPort {
 
     @Override
     public Mono<Boolean> isDeliveryAssignedTo(UUID tenantId, UUID missionId, UUID userId) {
-        return deliveryQuery.findDeliveryById(tenantId, missionId)
+        // The mission is judged where it lives, not in the tenant of the caller's token (tenant-free Go, D-208).
+        return deliveryQuery.findDeliveryTenantId(missionId).defaultIfEmpty(tenantId)
+                .flatMap(tenant -> deliveryQuery.findDeliveryById(tenant, missionId)
                 .flatMap(delivery -> {
                     UUID person = delivery.getDeliveryPersonId();
                     if (person == null) {
@@ -33,14 +35,14 @@ public class CoreDeliveryAssignmentAdapter implements IDeliveryAssignmentPort {
                     if (person.equals(userId)) {
                         return Mono.just(true);
                     }
-                    return deliveryQuery.resolveActorIdForDeliveryPerson(tenantId, person)
+                    return deliveryQuery.resolveActorIdForDeliveryPerson(tenant, person)
                             .map(userId::equals)
                             .onErrorResume(e -> {
                                 log.warn("Cannot resolve the actor of delivery person {} (mission {}): {}",
                                         person, missionId, e.getMessage());
                                 return Mono.just(false);
                             });
-                })
+                }))
                 .onErrorResume(DeliveryNotFoundException.class, notOurs -> Mono.just(true));
     }
 }

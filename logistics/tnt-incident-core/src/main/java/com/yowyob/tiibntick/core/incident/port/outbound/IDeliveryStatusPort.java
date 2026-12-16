@@ -25,6 +25,14 @@ public interface IDeliveryStatusPort {
      */
     Mono<Void> markIncidentReported(UUID deliveryId, UUID incidentId);
 
+    /**
+     * The tenant a delivery really belongs to, by its identity alone (empty when there is no such delivery). An incident
+     * is recorded under it, so that the courier who declares it (a Go courier included) never has to know a tenant.
+     */
+    default Mono<UUID> findMissionTenantId(UUID deliveryId) {
+        return Mono.empty();
+    }
+
     /** Row D15: a blocking incident pauses the delivery ({@code PAUSED_BY_INCIDENT}). */
     Mono<Void> pauseDelivery(UUID deliveryId, UUID incidentId);
 

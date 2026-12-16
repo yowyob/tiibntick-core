@@ -43,6 +43,12 @@ public interface PlatformClientAdminUseCase {
 
     Mono<Long> countClients(String platformCode, Environment environment, ClientStatus status);
 
+    /** @param q free text searched in the name, the platform code and the client id; {@code null} for none */
+    Flux<PlatformClient> listClients(String platformCode, Environment environment, ClientStatus status, String q,
+            int page, int size);
+
+    Mono<Long> countClients(String platformCode, Environment environment, ClientStatus status, String q);
+
     Mono<PlatformClient> getClient(UUID clientId);
 
     Mono<PlatformClient> updateClient(UUID clientId, String name, String description, String contactEmail,

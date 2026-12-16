@@ -15,6 +15,7 @@ import com.yowyob.tiibntick.core.delivery.application.port.in.command.StartTrans
 import com.yowyob.tiibntick.core.delivery.domain.model.aggregate.Delivery;
 import com.yowyob.tiibntick.core.delivery.domain.model.enums.DeliveryStatus;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryLifecyclePort;
+import com.yowyob.tiibntick.core.gofreelancer.application.service.TenantContextHolder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
@@ -37,6 +38,17 @@ public class DeliveryLifecyclePortAdapter implements IDeliveryLifecyclePort {
     private final DeliveryLifecycleUseCase lifecycle;
     private final DeliveryQueryUseCase query;
 
+    /**
+     * A delivery is addressed by its own id, which is unique across the platform: the tenant the caller computed (the
+     * market tenant, D-208) only decides where a NEW row goes. For a delivery that already exists, its real tenant
+     * wins, so a row left in another tenant (older data, a mission mirrored from an agency) is still found and driven
+     * instead of answering « not found ».
+     */
+    private Mono<UUID> tenantFor(UUID passed, UUID deliveryId) {
+        UUID fallback = passed != null ? passed : TenantContextHolder.marketTenant();
+        return query.findDeliveryTenantId(deliveryId).defaultIfEmpty(fallback);
+    }
+
     @Override
     public Mono<UUID> tenantOf(UUID deliveryId) {
         return query.findDeliveryTenantId(deliveryId);
@@ -44,7 +56,8 @@ public class DeliveryLifecyclePortAdapter implements IDeliveryLifecyclePort {
 
     @Override
     public Mono<CoreDeliveryState> findState(UUID tenantId, UUID deliveryId) {
-        return query.findDeliveryById(tenantId, deliveryId).map(DeliveryLifecyclePortAdapter::toState);
+        return tenantFor(tenantId, deliveryId).flatMap(t -> query.findDeliveryById(t, deliveryId))
+                .map(DeliveryLifecyclePortAdapter::toState);
     }
 
     @Override
@@ -59,8 +72,8 @@ public class DeliveryLifecyclePortAdapter implements IDeliveryLifecyclePort {
 
     @Override
     public Flux<CoreDeliveryState> findByDeliveryPerson(UUID tenantId, UUID deliveryPersonId) {
-        return query.findDeliveriesByDeliveryPerson(tenantId, deliveryPersonId)
-                .map(DeliveryLifecyclePortAdapter::toState);
+        // A courier's missions are the courier's, whatever the tenant each one was created in.
+        return findByDeliveryPersonAnyTenant(deliveryPersonId);
     }
 
     @Override
@@ -90,7 +103,9 @@ public class DeliveryLifecyclePortAdapter implements IDeliveryLifecyclePort {
     public Mono<Long> countDelivered(UUID tenantId, Collection<UUID> deliveryPersonIds) {
         return Flux.fromIterable(deliveryPersonIds)
                 .distinct()
-                .flatMap(id -> query.countDeliveriesByDeliveryPersonAndStatus(tenantId, id, DeliveryStatus.DELIVERED))
+                .flatMap(id -> query.findDeliveriesByDeliveryPersonAnyTenant(id)
+                        .filter(d -> d.getStatus() == DeliveryStatus.DELIVERED)
+                        .count())
                 .reduce(0L, Long::sum);
     }
 
@@ -99,60 +114,65 @@ public class DeliveryLifecyclePortAdapter implements IDeliveryLifecyclePort {
                                                      String currency, Instant pickupWindowStart,
                                                      Instant pickupWindowEnd, Instant deliveryWindowStart,
                                                      Instant deliveryWindowEnd) {
-        return lifecycle.recordAgreedTerms(new RecordAgreedTermsCommand(tenantId, deliveryId, amount, currency,
-                        pickupWindowStart, pickupWindowEnd, deliveryWindowStart, deliveryWindowEnd))
+        return tenantFor(tenantId, deliveryId).flatMap(t -> lifecycle.recordAgreedTerms(
+                        new RecordAgreedTermsCommand(t, deliveryId, amount, currency, pickupWindowStart,
+                                pickupWindowEnd, deliveryWindowStart, deliveryWindowEnd)))
                 .map(DeliveryLifecyclePortAdapter::toState);
     }
 
     @Override
     public Mono<CoreDeliveryState> confirmPickup(UUID tenantId, UUID deliveryId, UUID deliveryPersonId) {
-        return lifecycle.confirmPickup(new ConfirmPickupCommand(tenantId, deliveryId, deliveryPersonId))
+        return tenantFor(tenantId, deliveryId)
+                .flatMap(t -> lifecycle.confirmPickup(new ConfirmPickupCommand(t, deliveryId, deliveryPersonId)))
                 .map(DeliveryLifecyclePortAdapter::toState);
     }
 
     @Override
     public Mono<CoreDeliveryState> startOrResumeTransit(UUID tenantId, UUID deliveryId, UUID deliveryPersonId) {
-        return query.findDeliveryById(tenantId, deliveryId)
-                .flatMap(current -> current.getStatus() == DeliveryStatus.AT_RELAY_HUB
-                        ? lifecycle.resumeFromRelayHub(
-                                new ResumeFromRelayHubCommand(tenantId, deliveryId, deliveryPersonId))
-                        : lifecycle.startTransit(
-                                new StartTransitCommand(tenantId, deliveryId, deliveryPersonId, null)))
+        return tenantFor(tenantId, deliveryId).flatMap(t -> query.findDeliveryById(t, deliveryId)
+                        .flatMap(current -> current.getStatus() == DeliveryStatus.AT_RELAY_HUB
+                                ? lifecycle.resumeFromRelayHub(
+                                        new ResumeFromRelayHubCommand(t, deliveryId, deliveryPersonId))
+                                : lifecycle.startTransit(
+                                        new StartTransitCommand(t, deliveryId, deliveryPersonId, null))))
                 .map(DeliveryLifecyclePortAdapter::toState);
     }
 
     @Override
     public Mono<CoreDeliveryState> depositAtRelayHub(UUID tenantId, UUID deliveryId, UUID deliveryPersonId,
                                                      UUID relayHubId, Integer requestedStorageDays) {
-        return lifecycle.depositAtRelayHub(new DepositAtRelayHubCommand(tenantId, deliveryId, deliveryPersonId,
-                        relayHubId, null, requestedStorageDays))
+        return tenantFor(tenantId, deliveryId).flatMap(t -> lifecycle.depositAtRelayHub(
+                        new DepositAtRelayHubCommand(t, deliveryId, deliveryPersonId, relayHubId, null,
+                                requestedStorageDays)))
                 .map(DeliveryLifecyclePortAdapter::toState);
     }
 
     @Override
     public Mono<CoreDeliveryState> startFinalLeg(UUID tenantId, UUID deliveryId, UUID deliveryPersonId) {
-        return lifecycle.startFinalLeg(new StartFinalLegCommand(tenantId, deliveryId, deliveryPersonId))
+        return tenantFor(tenantId, deliveryId)
+                .flatMap(t -> lifecycle.startFinalLeg(new StartFinalLegCommand(t, deliveryId, deliveryPersonId)))
                 .map(DeliveryLifecyclePortAdapter::toState);
     }
 
     @Override
     public Mono<CoreDeliveryState> complete(UUID tenantId, UUID deliveryId, UUID deliveryPersonId) {
-        return lifecycle.completeDelivery(new CompleteDeliveryCommand(
-                        tenantId, deliveryId, deliveryPersonId, null, null, null, null, null))
+        return tenantFor(tenantId, deliveryId).flatMap(t -> lifecycle.completeDelivery(new CompleteDeliveryCommand(
+                        t, deliveryId, deliveryPersonId, null, null, null, null, null)))
                 .map(DeliveryLifecyclePortAdapter::toState);
     }
 
     @Override
     public Mono<CoreDeliveryState> recordFailedAttempt(UUID tenantId, UUID deliveryId, UUID deliveryPersonId,
                                                        DeliveryFailureReason reason) {
-        return lifecycle.recordFailedAttempt(
-                        new RecordFailedAttemptCommand(tenantId, deliveryId, deliveryPersonId, reason))
+        return tenantFor(tenantId, deliveryId).flatMap(t -> lifecycle.recordFailedAttempt(
+                        new RecordFailedAttemptCommand(t, deliveryId, deliveryPersonId, reason)))
                 .map(DeliveryLifecyclePortAdapter::toState);
     }
 
     @Override
     public Mono<CoreDeliveryState> cancel(UUID tenantId, UUID deliveryId, UUID requesterId, String reason) {
-        return lifecycle.cancelDelivery(new CancelDeliveryCommand(tenantId, deliveryId, requesterId, reason))
+        return tenantFor(tenantId, deliveryId)
+                .flatMap(t -> lifecycle.cancelDelivery(new CancelDeliveryCommand(t, deliveryId, requesterId, reason)))
                 .map(DeliveryLifecyclePortAdapter::toState);
     }
 

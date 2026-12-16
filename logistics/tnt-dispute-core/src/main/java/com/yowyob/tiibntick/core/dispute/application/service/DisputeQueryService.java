@@ -7,6 +7,7 @@ import com.yowyob.tiibntick.core.dispute.application.query.GetDisputeQuery;
 import com.yowyob.tiibntick.core.dispute.application.query.ListDisputesQuery;
 import com.yowyob.tiibntick.core.dispute.domain.exception.DisputeNotFoundException;
 import com.yowyob.tiibntick.core.dispute.domain.model.Dispute;
+import com.yowyob.tiibntick.core.dispute.domain.model.DisputeId;
 import com.yowyob.tiibntick.core.dispute.domain.model.DisputeStats;
 import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import org.slf4j.Logger;
@@ -35,15 +36,20 @@ public class DisputeQueryService implements IDisputeQueryUseCase {
     }
 
     /**
-     * A non-privileged caller (no {@code dispute:resolve}) may only see disputes where they
-     * are the claimant or the respondent.
+     * A party of the dispute (claimant or respondent) always sees it, whatever the tenant of their token: a dispute is
+     * theirs by identity. A caller with {@code dispute:resolve} sees the disputes of the tenant they were given
+     * ({@code scopeTenantId}); a {@code null} scope is a platform administrator's, who sees every tenant.
      */
-    private boolean isVisible(Dispute dispute, String requesterId, boolean privileged) {
-        if (privileged) {
+    private boolean isVisible(Dispute dispute, String requesterId, boolean privileged, String scopeTenantId) {
+        if (requesterId != null
+                && (requesterId.equals(dispute.getClaimantId()) || requesterId.equals(dispute.getRespondentId()))) {
             return true;
         }
-        return requesterId != null
-                && (requesterId.equals(dispute.getClaimantId()) || requesterId.equals(dispute.getRespondentId()));
+        return privileged && (scopeTenantId == null || scopeTenantId.equals(dispute.getTenantId()));
+    }
+
+    private boolean isVisible(Dispute dispute, String requesterId, boolean privileged) {
+        return isVisible(dispute, requesterId, privileged, dispute.getTenantId());
     }
 
     @Override
@@ -51,9 +57,9 @@ public class DisputeQueryService implements IDisputeQueryUseCase {
     public Mono<Dispute> getDispute(final GetDisputeQuery query) {
         Objects.requireNonNull(query, "GetDisputeQuery must not be null");
         log.debug("Fetching dispute id={} for tenant={}", query.disputeId(), query.tenantId());
-        return repository.findByIdAndTenantId(query.disputeId(), query.tenantId())
+        return repository.findById(query.disputeId())
                 .switchIfEmpty(Mono.error(new DisputeNotFoundException(query.disputeId())))
-                .filter(dispute -> isVisible(dispute, query.requesterId(), query.privileged()))
+                .filter(dispute -> isVisible(dispute, query.requesterId(), query.privileged(), query.tenantId()))
                 .switchIfEmpty(Mono.error(new DisputeNotFoundException(query.disputeId())));
     }
 
@@ -109,7 +115,7 @@ public class DisputeQueryService implements IDisputeQueryUseCase {
         return repository.findAll(new ListDisputesQuery(
                 base.tenantId(), base.requesterId(), base.statusFilter(), base.priorityFilter(),
                 base.categoryFilter(), claimant, respondent, base.missionIdFilter(),
-                base.from(), base.to(), 0, OWN_DISPUTES_LIMIT, false));
+                base.from(), base.to(), 0, OWN_DISPUTES_LIMIT, false, base.q()));
     }
 
     @Override
@@ -117,9 +123,16 @@ public class DisputeQueryService implements IDisputeQueryUseCase {
     public Flux<Dispute> getDisputesByClaimant(final String claimantId, final String tenantId,
                                                 final String requesterId, final boolean privileged) {
         Objects.requireNonNull(claimantId, "claimantId must not be null");
-        Objects.requireNonNull(tenantId, "tenantId must not be null");
-        return repository.findActiveByClaimantId(claimantId, tenantId)
-                .filter(dispute -> isVisible(dispute, requesterId, privileged));
+        // Without a tenant scope (a participant, a platform administrator) the claimant's disputes of every tenant.
+        Flux<Dispute> disputes = tenantId == null
+                ? repository.findActiveByClaimantId(claimantId)
+                : repository.findActiveByClaimantId(claimantId, tenantId);
+        return disputes.filter(dispute -> isVisible(dispute, requesterId, privileged, tenantId));
+    }
+
+    @Override
+    public Mono<String> findTenantId(final DisputeId disputeId) {
+        return repository.findById(disputeId).map(Dispute::getTenantId);
     }
 
     @Override
@@ -134,10 +147,9 @@ public class DisputeQueryService implements IDisputeQueryUseCase {
     public Mono<Dispute> getByReference(final String reference, final String tenantId,
                                          final String requesterId, final boolean privileged) {
         Objects.requireNonNull(reference, "reference must not be null");
-        Objects.requireNonNull(tenantId, "tenantId must not be null");
-        return repository.findByReferenceAndTenantId(reference, tenantId)
+        return repository.findByReference(reference)
                 .switchIfEmpty(Mono.error(new DisputeNotFoundException("Dispute not found with reference: " + reference)))
-                .filter(dispute -> isVisible(dispute, requesterId, privileged))
+                .filter(dispute -> isVisible(dispute, requesterId, privileged, tenantId))
                 .switchIfEmpty(Mono.error(new DisputeNotFoundException("Dispute not found with reference: " + reference)));
     }
     @Override
@@ -146,14 +158,16 @@ public class DisputeQueryService implements IDisputeQueryUseCase {
             String freelancerOrgId, String status, String tenantId) {
         log.debug("Finding disputes for FreelancerOrg={} status={} tenant={}",
                 freelancerOrgId, status, tenantId);
-        return repository.findByFreelancerOrgId(freelancerOrgId, status, tenantId);
+        return tenantId == null ? repository.findByFreelancerOrgId(freelancerOrgId, status)
+                : repository.findByFreelancerOrgId(freelancerOrgId, status, tenantId);
     }
 
     @Override
     @RequirePermission(resource = "dispute", action = "read")
     public reactor.core.publisher.Mono<DisputeStats> getDisputeStatsByOrg(String freelancerOrgId, String tenantId) {
         log.debug("Computing dispute stats for FreelancerOrg={} tenant={}", freelancerOrgId, tenantId);
-        return repository.findByFreelancerOrgId(freelancerOrgId, null, tenantId)
+        return (tenantId == null ? repository.findByFreelancerOrgId(freelancerOrgId, null)
+                : repository.findByFreelancerOrgId(freelancerOrgId, null, tenantId))
                 .collectList()
                 .map(disputes -> {
                     long total = disputes.size();

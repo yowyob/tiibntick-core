@@ -67,6 +67,9 @@ public class DisputeCoreClient implements DisputeCorePort {
                     if (request.status() != null && !request.status().isBlank()) {
                         builder.queryParam("status", request.status());
                     }
+                    if (request.q() != null && !request.q().isBlank()) {
+                        builder.queryParam("q", request.q());
+                    }
                     return builder.build();
                 })
                 .header("X-Tenant-ID", request.tenantId().toString())

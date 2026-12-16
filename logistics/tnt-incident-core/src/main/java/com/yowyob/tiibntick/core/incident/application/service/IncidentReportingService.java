@@ -53,31 +53,47 @@ public class IncidentReportingService implements IReportIncidentUseCase, IReport
     @RequirePermission(resource = "incident", action = "create")
     public Mono<Incident> execute(ReportIncidentCommand command) {
         IncidentType type = command.getType();
-        Incident incident = Incident.createWithFreelancerOrg(
-                command.getTenantId(), command.getAgencyId(), command.getPlatform(),
-                command.getMissionId(), triageService.deriveCategory(type), type,
-                command.getDescription(), command.getReportedByActorId(),
-                command.getReportedByRole(), command.getAffectedParcelIds(),
-                command.getResponsibleOrgId(), command.getResponsibleOrgType(),
-                command.getTrackingCode());
-        if (command.isBlockingForced()) {
-            incident = incident.forceBlockingByCourier();
+        return tenantOfMission(command.getMissionId(), command.getTenantId()).flatMap(tenantId -> {
+            Incident incident = Incident.createWithFreelancerOrg(
+                    tenantId, command.getAgencyId(), command.getPlatform(),
+                    command.getMissionId(), triageService.deriveCategory(type), type,
+                    command.getDescription(), command.getReportedByActorId(),
+                    command.getReportedByRole(), command.getAffectedParcelIds(),
+                    command.getResponsibleOrgId(), command.getResponsibleOrgType(),
+                    command.getTrackingCode());
+            if (command.isBlockingForced()) {
+                incident = incident.forceBlockingByCourier();
+            }
+            return declare(incident, command.getCurrentLat(), command.getCurrentLng());
+        });
+    }
+
+    /**
+     * The tenant an incident is recorded under: the one of the delivery it is about, found from the delivery alone, so
+     * that the declarant never has to know a tenant. Without a resolvable delivery, the tenant the caller was given.
+     * (Declaring is reserved to the delivery's assigned courier, checked before anything is saved.)
+     */
+    private Mono<java.util.UUID> tenantOfMission(java.util.UUID missionId, java.util.UUID fallback) {
+        if (missionId == null) {
+            return Mono.justOrEmpty(fallback);
         }
-        return declare(incident, command.getCurrentLat(), command.getCurrentLng());
+        return deliveryStatusPort.findMissionTenantId(missionId).switchIfEmpty(Mono.justOrEmpty(fallback));
     }
 
     @Override
     @Transactional
     @RequirePermission(resource = "incident", action = "create")
     public Mono<Incident> execute(ReportDriverWithdrawalCommand command) {
-        Incident incident = Incident.create(
-                command.getTenantId(), command.getAgencyId(), command.getPlatform(),
-                command.getMissionId(), triageService.deriveCategory(command.getWithdrawalType()),
-                command.getWithdrawalType(),
-                "Driver withdrawal: " + command.getJustification(),
-                command.getDriverActorId(), command.getDriverRole(),
-                command.getAffectedParcelIds());
-        return declare(incident, command.getCurrentLat(), command.getCurrentLng());
+        return tenantOfMission(command.getMissionId(), command.getTenantId()).flatMap(tenantId -> {
+            Incident incident = Incident.create(
+                    tenantId, command.getAgencyId(), command.getPlatform(),
+                    command.getMissionId(), triageService.deriveCategory(command.getWithdrawalType()),
+                    command.getWithdrawalType(),
+                    "Driver withdrawal: " + command.getJustification(),
+                    command.getDriverActorId(), command.getDriverRole(),
+                    command.getAffectedParcelIds());
+            return declare(incident, command.getCurrentLat(), command.getCurrentLng());
+        });
     }
 
     /**

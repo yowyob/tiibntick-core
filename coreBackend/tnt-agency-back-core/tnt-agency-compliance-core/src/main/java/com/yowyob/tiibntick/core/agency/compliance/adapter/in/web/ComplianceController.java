@@ -38,9 +38,10 @@ public class ComplianceController {
             @PathVariable UUID tenantId,
             @PathVariable UUID agencyId,
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return queryService.listDisputes(agencyId, tenantId, status, page, size)
+        return queryService.listDisputes(agencyId, tenantId, status, q, page, size)
                 .map(pageResult -> new DisputePageResponse(
                         pageResult.items().stream().map(ComplianceController::toDisputeItem).toList(),
                         pageResult.page(), pageResult.size(), pageResult.total()))
@@ -67,9 +68,10 @@ public class ComplianceController {
             @PathVariable UUID tenantId,
             @PathVariable UUID agencyId,
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return queryService.listIncidents(agencyId, tenantId, status, page, size)
+        return queryService.listIncidents(agencyId, tenantId, status, q, page, size)
                 .map(ComplianceController::toIncident)
                 .collectList()
                 .map(ApiResponse::success);

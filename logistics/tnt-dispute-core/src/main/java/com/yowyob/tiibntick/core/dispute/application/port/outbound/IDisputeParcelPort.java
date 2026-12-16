@@ -24,6 +24,15 @@ public interface IDisputeParcelPort {
      */
     Mono<String> resolveParcel(String tenantId, String packageId, String deliveryId);
 
+    /**
+     * The tenant a delivery really belongs to, by its identity alone (empty when there is no such delivery or no
+     * delivery id). A dispute is opened under it, so that whoever is a party of the delivery (a Go client or courier
+     * included) finds it without ever having to know a tenant.
+     */
+    default Mono<String> resolveTenant(String deliveryId) {
+        return Mono.empty();
+    }
+
     /** @return the parties of the parcel, empty when it is not a core parcel */
     Mono<Parties> parties(String tenantId, String parcelId);
 

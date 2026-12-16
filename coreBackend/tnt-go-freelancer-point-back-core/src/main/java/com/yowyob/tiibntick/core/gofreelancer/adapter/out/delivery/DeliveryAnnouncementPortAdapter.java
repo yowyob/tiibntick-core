@@ -78,21 +78,34 @@ public class DeliveryAnnouncementPortAdapter implements IDeliveryAnnouncementPor
                 .map(this::toSnapshot);
     }
 
+    /**
+     * An announcement is addressed by its own id, unique across the platform: the tenant the caller computed (the
+     * market tenant, D-208) only decides where a NEW row goes. For an announcement that already exists, the tenant
+     * it was published in wins, so one left in another tenant is still found instead of « Announcement not found ».
+     */
+    private Mono<UUID> tenantFor(UUID passed, UUID announcementId) {
+        UUID fallback = passed != null ? passed
+                : com.yowyob.tiibntick.core.gofreelancer.application.service.TenantContextHolder.marketTenant();
+        return deliveryQueryUseCase.findAnnouncementTenantId(announcementId).defaultIfEmpty(fallback);
+    }
+
     @Override
     public Mono<Void> cancel(UUID tenantId, UUID announcementId, UUID clientId) {
-        return deliveryAnnouncementUseCase.cancelAnnouncement(tenantId, announcementId, clientId);
+        return tenantFor(tenantId, announcementId)
+                .flatMap(t -> deliveryAnnouncementUseCase.cancelAnnouncement(t, announcementId, clientId));
     }
 
     @Override
     public Mono<AnnouncementSnapshot> respond(RespondToAnnouncementPortCommand command) {
-        return deliveryAnnouncementUseCase.respondToAnnouncement(new RespondToAnnouncementCommand(
-                        command.tenantId(),
+        return tenantFor(command.tenantId(), command.announcementId())
+                .flatMap(t -> deliveryAnnouncementUseCase.respondToAnnouncement(new RespondToAnnouncementCommand(
+                        t,
                         command.announcementId(),
                         command.freelancerId(),
                         command.estimatedArrivalTime(),
                         command.note(),
                         command.proposedPrice(),
-                        command.proposedCurrency()))
+                        command.proposedCurrency())))
                 .map(this::toSnapshot);
     }
 
@@ -105,16 +118,17 @@ public class DeliveryAnnouncementPortAdapter implements IDeliveryAnnouncementPor
     @Override
     public Mono<AnnouncementSnapshot> selectResponse(
             UUID tenantId, UUID announcementId, UUID clientId, UUID responseId, UUID deliveryId) {
-        return deliveryAnnouncementUseCase
+        return tenantFor(tenantId, announcementId).flatMap(t -> deliveryAnnouncementUseCase
                 .selectResponse(new SelectAnnouncementResponseCommand(
-                        tenantId, announcementId, clientId, responseId, deliveryId))
+                        t, announcementId, clientId, responseId, deliveryId))
                 .map(this::toSnapshot)
-                .flatMap(snap -> enrichTracking(tenantId, snap));
+                .flatMap(snap -> enrichTracking(t, snap)));
     }
 
     @Override
     public Mono<BigDecimal> resolveEscrowAmount(UUID tenantId, UUID announcementId, UUID responseId) {
-        return deliveryQueryUseCase.findAnnouncementById(tenantId, announcementId)
+        return tenantFor(tenantId, announcementId)
+                .flatMap(t -> deliveryQueryUseCase.findAnnouncementById(t, announcementId))
                 .switchIfEmpty(Mono.error(new IllegalArgumentException(
                         "Announcement not found: " + announcementId)))
                 .map(a -> {
@@ -142,9 +156,10 @@ public class DeliveryAnnouncementPortAdapter implements IDeliveryAnnouncementPor
 
     @Override
     public Mono<AnnouncementSnapshot> findById(UUID tenantId, UUID announcementId) {
-        return deliveryQueryUseCase.findAnnouncementById(tenantId, announcementId)
+        return tenantFor(tenantId, announcementId).flatMap(t -> deliveryQueryUseCase
+                .findAnnouncementById(t, announcementId)
                 .map(this::toSnapshot)
-                .flatMap(snap -> enrichTracking(tenantId, snap));
+                .flatMap(snap -> enrichTracking(t, snap)));
     }
 
     @Override
@@ -155,10 +170,11 @@ public class DeliveryAnnouncementPortAdapter implements IDeliveryAnnouncementPor
     @Override
     public Mono<AnnouncementSnapshot> update(UpdateAnnouncementPortCommand command) {
         AnnouncementExtras x = command.extras();
-        return deliveryAnnouncementUseCase.updateAnnouncement(new UpdateDeliveryAnnouncementCommand(
-                        command.tenantId(), command.announcementId(), command.clientId(),
+        return tenantFor(command.tenantId(), command.announcementId())
+                .flatMap(t -> deliveryAnnouncementUseCase.updateAnnouncement(new UpdateDeliveryAnnouncementCommand(
+                        t, command.announcementId(), command.clientId(),
                         command.offeredAmount(), command.currency(),
-                        toSender(x), toDetails(x)))
+                        toSender(x), toDetails(x))))
                 .map(this::toSnapshot);
     }
 

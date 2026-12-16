@@ -30,8 +30,7 @@ public class IncidentCooperationController {
     private final IQueryIncidentUseCase queryIncidentUseCase;
 
     private IncidentRequesterContext contextOf(TntUserIdentity identity) {
-        return new IncidentRequesterContext(
-                identity.actorId(), identity.tenantId(), identity.hasPermission("incident", "manage"));
+        return IncidentAccess.contextOf(identity);
     }
 
     @PostMapping("/request")

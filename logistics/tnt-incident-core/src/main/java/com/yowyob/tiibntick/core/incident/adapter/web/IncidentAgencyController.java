@@ -38,8 +38,7 @@ public class IncidentAgencyController {
                                                  @RequestParam(required = false) UUID assignedToActorId,
                                                  @RequestParam(required = false) String notes) {
         IncidentAccess.requireManage(identity);
-        IncidentRequesterContext ctx = new IncidentRequesterContext(
-                identity.actorId(), identity.tenantId(), identity.hasPermission("incident", "manage"));
+        IncidentRequesterContext ctx = IncidentAccess.contextOf(identity);
         return queryIncidentUseCase.getById(incidentId, ctx)
                 .flatMap(existing -> startAgencyHandlingUseCase.execute(StartAgencyHandlingCommand.builder()
                         .incidentId(incidentId).agencyId(agencyId)

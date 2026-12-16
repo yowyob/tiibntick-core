@@ -56,7 +56,7 @@ public class IncidentController {
     }
 
     private IncidentRequesterContext contextOf(TntUserIdentity identity) {
-        return new IncidentRequesterContext(identity.actorId(), identity.tenantId(), isPrivileged(identity));
+        return IncidentAccess.contextOf(identity);
     }
 
     /** Non-privileged callers may only act as themselves — reject impersonation attempts. */
@@ -66,12 +66,6 @@ public class IncidentController {
         }
     }
 
-    /** Baseline tenant isolation — every caller, privileged or not, may only write within their own tenant. */
-    private void assertOwnTenant(TntUserIdentity identity, UUID tenantIdInPayload) {
-        if (tenantIdInPayload == null || !tenantIdInPayload.equals(identity.tenantId())) {
-            throw TntRoleException.forbidden("incident", "create");
-        }
-    }
 
     /**
      * Reports a new delivery incident.
@@ -83,11 +77,10 @@ public class IncidentController {
     @ResponseStatus(HttpStatus.CREATED)
     public Mono<IncidentResponse> reportIncident(@CurrentUser TntUserIdentity identity,
                                                   @Valid @RequestBody ReportIncidentRequest req) {
-        assertOwnTenant(identity, req.getTenantId());
         assertActingAsSelf(identity, req.getReportedByActorId());
         return reportIncidentUseCase.execute(
                 ReportIncidentCommand.builder()
-                        .tenantId(req.getTenantId()).agencyId(req.getAgencyId())
+                        .tenantId(identity.tenantId()).agencyId(req.getAgencyId())
                         .missionId(req.getMissionId()).platform(req.getPlatform())
                         .type(req.getType()).description(req.getDescription())
                         .reportedByActorId(req.getReportedByActorId())
@@ -118,11 +111,10 @@ public class IncidentController {
     @ResponseStatus(HttpStatus.CREATED)
     public Mono<IncidentResponse> reportWithdrawal(@CurrentUser TntUserIdentity identity,
                                                     @Valid @RequestBody ReportIncidentRequest req) {
-        assertOwnTenant(identity, req.getTenantId());
         assertActingAsSelf(identity, req.getReportedByActorId());
         return reportDriverWithdrawalUseCase.execute(
                 ReportDriverWithdrawalCommand.builder()
-                        .tenantId(req.getTenantId()).agencyId(req.getAgencyId())
+                        .tenantId(identity.tenantId()).agencyId(req.getAgencyId())
                         .missionId(req.getMissionId()).platform(req.getPlatform())
                         .driverActorId(req.getReportedByActorId())
                         .driverRole(req.getReportedByRole())
@@ -172,21 +164,43 @@ public class IncidentController {
     public Flux<IncidentResponse> listByAgency(
             @CurrentUser TntUserIdentity identity,
             @RequestParam(required = false) UUID agencyId,
-            @RequestParam UUID tenantId,
+            @RequestParam(required = false) UUID tenantId,
             @RequestParam(required = false) IncidentStatus status,
+            @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        if (!tenantId.equals(identity.tenantId())) {
+        if (tenantId != null && !tenantId.equals(identity.tenantId()) && !IncidentAccess.isPlatformAdmin(identity)) {
             return Flux.error(TntRoleException.forbidden("incident", "read"));
         }
+        // A tenant's manager lists within their tenant; a participant (no tenant asked) lists the incidents they
+        // reported, in whatever tenant they were recorded.
+        UUID scope = tenantId != null ? tenantId : (isPrivileged(identity) ? identity.tenantId() : null);
         return queryIncidentUseCase.listByAgency(
                 ListIncidentsQuery.builder()
-                        .agencyId(agencyId).tenantId(tenantId)
+                        .agencyId(agencyId).tenantId(scope)
                         .status(status).page(page).size(size)
                         .requesterActorId(identity.actorId())
                         .privileged(isPrivileged(identity))
                         .build()
-        ).map(webMapper::toResponse);
+        ).filter(i -> matches(q, i.getReferenceCode(), i.getTrackingCode(), i.getDescription()))
+                .map(webMapper::toResponse);
+    }
+
+    /**
+     * Case-insensitive substring search ({@code q}) on the reference, the tracking code and the description; no text
+     * keeps everything.
+     */
+    static boolean matches(String q, String... texts) {
+        if (q == null || q.isBlank()) {
+            return true;
+        }
+        String needle = q.trim().toLowerCase(java.util.Locale.ROOT);
+        for (String t : texts) {
+            if (t != null && t.toLowerCase(java.util.Locale.ROOT).contains(needle)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

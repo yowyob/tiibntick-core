@@ -61,6 +61,14 @@
             <artifactId>spring-webflux</artifactId>
         </dependency>
 
+        <!-- DatabaseClient, used only by the administration list helper (AdminListQuery.execute). Optional: the modules
+             that call it already carry R2DBC; common-core itself stays free of any database dependency. -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-r2dbc</artifactId>
+            <optional>true</optional>
+        </dependency>
+
         <!-- ══════════════════════════════════════════════════════════════
              JACKSON ANNOTATIONS — @JsonIgnoreProperties on KernelEnvelope.
              ══════════════════════════════════════════════════════════════ -->

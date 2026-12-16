@@ -22,8 +22,15 @@ final class IncidentAccess {
         return identity.hasPermission("incident", "manage");
     }
 
+    /** A TiiBnTick platform administrator: not limited to a tenant. */
+    static boolean isPlatformAdmin(TntUserIdentity identity) {
+        return identity.permissions().contains(
+                com.yowyob.tiibntick.core.roles.domain.model.TntPermission.TNT_PLATFORM_ADMIN);
+    }
+
     static IncidentRequesterContext contextOf(TntUserIdentity identity) {
-        return new IncidentRequesterContext(identity.actorId(), identity.tenantId(), canManage(identity));
+        return new IncidentRequesterContext(identity.actorId(), identity.tenantId(), canManage(identity),
+                isPlatformAdmin(identity));
     }
 
     /** Throws 403 unless the caller holds {@code incident:manage}. */

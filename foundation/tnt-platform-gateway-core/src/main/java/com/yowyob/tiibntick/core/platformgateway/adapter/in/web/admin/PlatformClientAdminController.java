@@ -78,12 +78,13 @@ public class PlatformClientAdminController {
             @RequestParam(required = false) String platformCode,
             @RequestParam(required = false) Environment environment,
             @RequestParam(required = false) ClientStatus status,
+            @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return useCase.listClients(platformCode, environment, status, page, size)
+        return useCase.listClients(platformCode, environment, status, q, page, size)
                 .map(PlatformClientResponse::from)
                 .collectList()
-                .zipWith(useCase.countClients(platformCode, environment, status))
+                .zipWith(useCase.countClients(platformCode, environment, status, q))
                 .map(tuple -> ApiResponse.success(PagedResult.of(tuple.getT1(), page, size, tuple.getT2())));
     }
 

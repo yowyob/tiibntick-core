@@ -107,6 +107,12 @@ public class IncidentPersistenceAdapter implements
     }
 
     @Override
+    public Flux<Incident> findByReportedByActorIdAndCreatedBetween(UUID reportedByActorId, Instant from, Instant to) {
+        return incidentRepo.findByReportedByActorIdAndReportedAtBetween(reportedByActorId, from, to)
+                .map(mapper::toDomain);
+    }
+
+    @Override
     public Flux<Incident> findActiveByPlatform(PlatformType platform, UUID tenantId) {
         return incidentRepo.findActiveByPlatform(tenantId, platform.name()).map(mapper::toDomain);
     }

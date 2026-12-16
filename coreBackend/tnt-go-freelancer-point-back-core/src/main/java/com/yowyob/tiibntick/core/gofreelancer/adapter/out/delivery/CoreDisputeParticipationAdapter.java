@@ -34,8 +34,10 @@ public class CoreDisputeParticipationAdapter implements IDisputeParticipationPor
         if (actor == null) {
             return Mono.just(false);
         }
-        return deliveryQuery.findDeliveryById(tenant, mission)
-                .flatMap(delivery -> participates(tenant, delivery, actor, organizationId))
+        // The mission is judged where it lives, not in the tenant of the caller's token (tenant-free Go, D-208).
+        return deliveryQuery.findDeliveryTenantId(mission).defaultIfEmpty(tenant)
+                .flatMap(real -> deliveryQuery.findDeliveryById(real, mission)
+                        .flatMap(delivery -> participates(real, delivery, actor, organizationId)))
                 .onErrorResume(DeliveryNotFoundException.class, notOurs -> Mono.just(true));
     }
 

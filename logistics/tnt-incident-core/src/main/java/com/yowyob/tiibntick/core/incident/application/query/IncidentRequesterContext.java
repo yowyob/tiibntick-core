@@ -11,7 +11,15 @@ import java.util.UUID;
  * their own tenant; non-privileged callers (freelancer, permanent deliverer, client, relay
  * operator) are restricted to incidents they reported themselves.
  *
+ * <p>{@code platformWide} is a TiiBnTick platform administrator, who is not limited to a tenant. A reporter always
+ * reaches their own incident, whatever the tenant of their token: it is theirs by identity.
+ *
  * @author MANFOUO Braun
  */
-public record IncidentRequesterContext(UUID actorId, UUID tenantId, boolean privileged) {
+public record IncidentRequesterContext(UUID actorId, UUID tenantId, boolean privileged, boolean platformWide) {
+
+    /** A caller of one tenant (the usual case). */
+    public IncidentRequesterContext(UUID actorId, UUID tenantId, boolean privileged) {
+        this(actorId, tenantId, privileged, false);
+    }
 }

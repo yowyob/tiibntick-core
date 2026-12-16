@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,15 +41,17 @@ public class AnnouncementAdminController {
     }
 
     @Operation(summary = "Announcements of every tenant (TNT_ADMIN)",
-            description = "Newest first, 100 per page at most. Every filter is optional.")
+            description = "Newest first, 100 per page at most, X-Total-Count = total behind the filters. Every filter "
+                    + "is optional; q searches the title and the cities.")
     @GetMapping
     @PreAuthorize("hasRole('TNT_ADMIN')")
-    public Mono<List<Map<String, Object>>> list(@RequestParam(required = false) String status,
+    public Mono<ResponseEntity<List<Map<String, Object>>>> list(@RequestParam(required = false) String status,
                                                 @RequestParam(required = false) UUID tenantId,
                                                 @RequestParam(required = false) UUID clientId,
+                                                @RequestParam(required = false) String q,
                                                 @RequestParam(defaultValue = "0") int page,
                                                 @RequestParam(defaultValue = "20") int size) {
-        return market.announcements(status, tenantId, clientId, page, size);
+        return market.announcements(status, tenantId, clientId, q, page, size).map(AdminPages::ok);
     }
 
     @Operation(summary = "One announcement of any tenant (TNT_ADMIN)")

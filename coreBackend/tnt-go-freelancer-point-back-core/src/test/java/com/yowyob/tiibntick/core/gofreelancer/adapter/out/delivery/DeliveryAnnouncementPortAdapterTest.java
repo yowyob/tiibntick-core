@@ -54,6 +54,22 @@ class DeliveryAnnouncementPortAdapterTest {
     @BeforeEach
     void setUp() {
         adapter = new DeliveryAnnouncementPortAdapter(deliveryAnnouncementUseCase, deliveryQueryUseCase, announcementLookupUseCase);
+        // No tenant recorded for an announcement unless a test says so: the tenant the caller computed is used.
+        org.mockito.Mockito.lenient().when(deliveryQueryUseCase.findAnnouncementTenantId(any()))
+                .thenReturn(Mono.empty());
+    }
+
+    @Test
+    void findById_announcementLeftInAnotherTenant_isReadInItsOwnTenant() {
+        UUID otherTenant = UUID.randomUUID();
+        DeliveryAnnouncement announcement = realAnnouncement(AnnouncementPricingMode.FIXED_PRICE, null);
+        when(deliveryQueryUseCase.findAnnouncementTenantId(announcement.getId())).thenReturn(Mono.just(otherTenant));
+        when(deliveryQueryUseCase.findAnnouncementById(otherTenant, announcement.getId()))
+                .thenReturn(Mono.just(announcement));
+
+        StepVerifier.create(adapter.findById(tenantId, announcement.getId()))
+                .assertNext(snapshot -> assertThat(snapshot.id()).isEqualTo(announcement.getId()))
+                .verifyComplete();
     }
 
     @Test

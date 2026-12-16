@@ -29,6 +29,9 @@ public interface IIncidentRepository {
     Flux<Incident> findByAgencyIdAndCreatedBetween(UUID agencyId, Instant from, Instant to);
     /** For self-service callers with no agency (GO/FREELANCER platforms) — "my incidents" scoped by reporter, not by agency. */
     Flux<Incident> findByReportedByActorIdAndCreatedBetween(UUID reportedByActorId, UUID tenantId, Instant from, Instant to);
+
+    /** The incidents a person reported, in any tenant: their own incidents follow them. */
+    Flux<Incident> findByReportedByActorIdAndCreatedBetween(UUID reportedByActorId, Instant from, Instant to);
     Flux<Incident> findActiveByPlatform(PlatformType platform, UUID tenantId);
     Flux<Incident> findByStatusIn(Iterable<IncidentStatus> statuses, UUID tenantId);
     Flux<Incident> findEscalatedIncidents(UUID tenantId);

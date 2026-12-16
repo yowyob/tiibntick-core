@@ -7,6 +7,8 @@ import com.yowyob.tiibntick.core.agency.onboarding.adapter.out.persistence.entit
 import com.yowyob.tiibntick.core.agency.onboarding.domain.OnboardingApplication;
 import com.yowyob.tiibntick.core.agency.org.adapter.in.web.dto.AgencyRegistryResponse;
 
+import java.util.UUID;
+
 public final class OnboardingMapper {
 
     private OnboardingMapper() {}

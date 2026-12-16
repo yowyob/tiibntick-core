@@ -103,6 +103,12 @@ databaseChangeLog:
       file: db/changelog/tnt-media-master.yaml
       relativeToChangelogFile: false
 
+  # tnt-chat-core — the platform chat (conversations, messages, participants, reports). Before every coreBackend:
+  # Go-Freelancer's changelog moves its legacy negotiation messages into these tables.
+  - include:
+      file: db/changelog/tnt-chat-master.yaml
+      relativeToChangelogFile: false
+
   - include:
       file: db/changelog/tnt-sync-master.yaml
       relativeToChangelogFile: false

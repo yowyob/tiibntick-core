@@ -31,20 +31,32 @@ public class ComplianceQueryService {
 
     public Mono<DisputeCorePort.DisputePage> listDisputes(
             UUID agencyId, UUID tenantId, String status, int page, int size) {
+        return listDisputes(agencyId, tenantId, status, null, page, size);
+    }
+
+    /** @param q free text searched in the reference and the tracking code; {@code null} for none */
+    public Mono<DisputeCorePort.DisputePage> listDisputes(
+            UUID agencyId, UUID tenantId, String status, String q, int page, int size) {
         if (!orchestrator.isEnabled()) {
             return Mono.just(new DisputeCorePort.DisputePage(List.of(), page, size, 0));
         }
         return disputeCore.listDisputes(new DisputeCorePort.ListDisputesRequest(
-                tenantId, agencyId, status, page, size));
+                tenantId, agencyId, status, page, size, q));
     }
 
     public Flux<IncidentCorePort.IncidentSummary> listIncidents(
             UUID agencyId, UUID tenantId, String status, int page, int size) {
+        return listIncidents(agencyId, tenantId, status, null, page, size);
+    }
+
+    /** @param q free text searched in the reference, the tracking code and the description; {@code null} for none */
+    public Flux<IncidentCorePort.IncidentSummary> listIncidents(
+            UUID agencyId, UUID tenantId, String status, String q, int page, int size) {
         if (!orchestrator.isEnabled()) {
             return Flux.empty();
         }
         return incidentCore.listIncidents(new IncidentCorePort.ListIncidentsRequest(
-                tenantId, agencyId, status, page, size));
+                tenantId, agencyId, status, page, size, q));
     }
 
     public Mono<DisputeCorePort.DisputeDetail> getDispute(UUID tenantId, String disputeId) {

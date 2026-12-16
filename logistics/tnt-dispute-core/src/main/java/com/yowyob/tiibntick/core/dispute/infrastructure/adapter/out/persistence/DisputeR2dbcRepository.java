@@ -20,6 +20,19 @@ public interface DisputeR2dbcRepository extends ReactiveCrudRepository<DisputeEn
 
     Mono<DisputeEntity> findByIdAndTenantId(String id, String tenantId);
 
+    /** By reference alone: a dispute is retrieved by its own identity, whatever the tenant of the caller's token. */
+    Mono<DisputeEntity> findFirstByReference(String reference);
+
+    Flux<DisputeEntity> findByClaimantIdAndStatusNot(String claimantId, String status);
+
+    @Query("""
+            SELECT * FROM tnt_disputes
+            WHERE respondent_org_id = :freelancerOrgId
+              AND (:status IS NULL OR status = :status)
+            ORDER BY filed_at DESC
+            """)
+    Flux<DisputeEntity> findByRespondentOrgId(String freelancerOrgId, String status);
+
     Mono<DisputeEntity> findByReferenceAndTenantId(String reference, String tenantId);
 
     Flux<DisputeEntity> findByTenantIdAndStatus(String tenantId, String status);
@@ -51,7 +64,7 @@ public interface DisputeR2dbcRepository extends ReactiveCrudRepository<DisputeEn
 
     @Query("""
             SELECT * FROM tnt_disputes
-            WHERE tenant_id = :tenantId
+            WHERE (:tenantId IS NULL OR tenant_id = :tenantId)
               AND (:status IS NULL OR status = :status)
               AND (:priority IS NULL OR priority = :priority)
               AND (:category IS NULL OR category = :category)
@@ -60,6 +73,7 @@ public interface DisputeR2dbcRepository extends ReactiveCrudRepository<DisputeEn
               AND (:missionId IS NULL OR mission_id = :missionId)
               AND (:from IS NULL OR filed_at >= :from)
               AND (:to IS NULL OR filed_at <= :to)
+              AND (:q IS NULL OR lower(reference) LIKE :q ESCAPE '\\' OR lower(tracking_code) LIKE :q ESCAPE '\\')
             ORDER BY filed_at DESC
             LIMIT :size OFFSET :offset
             """)
@@ -73,17 +87,19 @@ public interface DisputeR2dbcRepository extends ReactiveCrudRepository<DisputeEn
             String missionId,
             LocalDateTime from,
             LocalDateTime to,
+            String q,
             int size,
             long offset);
 
     @Query("""
             SELECT COUNT(*) FROM tnt_disputes
-            WHERE tenant_id = :tenantId
+            WHERE (:tenantId IS NULL OR tenant_id = :tenantId)
               AND (:status IS NULL OR status = :status)
               AND (:priority IS NULL OR priority = :priority)
               AND (:category IS NULL OR category = :category)
               AND (:claimantId IS NULL OR claimant_id = :claimantId)
               AND (:respondentId IS NULL OR respondent_id = :respondentId)
+              AND (:q IS NULL OR lower(reference) LIKE :q ESCAPE '\\' OR lower(tracking_code) LIKE :q ESCAPE '\\')
             """)
     Mono<Long> countFiltered(
             String tenantId,
@@ -91,7 +107,8 @@ public interface DisputeR2dbcRepository extends ReactiveCrudRepository<DisputeEn
             String priority,
             String category,
             String claimantId,
-            String respondentId);
+            String respondentId,
+            String q);
     /**
      * Finds all disputes where the respondent org is the given FreelancerOrg ().
      */

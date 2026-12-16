@@ -31,8 +31,14 @@ public interface DisputeCorePort {
             UUID agencyId,
             String status,
             int page,
-            int size
-    ) {}
+            int size,
+            String q
+    ) {
+        /** A listing without a search text. */
+        public ListDisputesRequest(UUID tenantId, UUID agencyId, String status, int page, int size) {
+            this(tenantId, agencyId, status, page, size, null);
+        }
+    }
 
     record DisputeView(String id, String reference, String status) {}
 

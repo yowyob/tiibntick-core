@@ -56,7 +56,7 @@ public class EvidenceController {
         }
         String requesterId = currentUser.actorId() != null ? currentUser.actorId().toString() : null;
         return queryUseCase.getDispute(new GetDisputeQuery(
-                        DisputeId.of(disputeId), currentUser.tenantId().toString(), requesterId, false))
+                        DisputeId.of(disputeId), null, requesterId, false))
                 .then();
     }
 
@@ -81,10 +81,10 @@ public class EvidenceController {
         if (!isPrivileged(currentUser) && (request.submittedBy() == null || !request.submittedBy().equals(self))) {
             throw TntRoleException.forbidden("dispute", "create");
         }
-        String tenantId = currentUser.tenantId().toString();
         return assertCanSee(currentUser, disputeId)
-                .then(Mono.defer(() -> evidenceUseCase.submitEvidence(
-                        DisputeRestMapper.toCommand(request, disputeId, tenantId))))
+                .then(Mono.defer(() -> DisputeTenantScope.commandTenant(currentUser, queryUseCase, disputeId)
+                        .flatMap(tenantId -> evidenceUseCase.submitEvidence(
+                                DisputeRestMapper.toCommand(request, disputeId, tenantId)))))
                 .map(d -> DisputeRestMapper.toDetailResponse(d, isPrivileged(currentUser)));
     }
 
@@ -97,9 +97,9 @@ public class EvidenceController {
     public Flux<DisputeResponses.EvidenceResponse> getEvidences(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String disputeId) {
-        String tenantId = currentUser.tenantId().toString();
         return assertCanSee(currentUser, disputeId)
-                .thenMany(Flux.defer(() -> evidenceUseCase.getEvidenceForDispute(DisputeId.of(disputeId), tenantId)))
+                .thenMany(Flux.defer(() -> DisputeTenantScope.commandTenant(currentUser, queryUseCase, disputeId)
+                        .flatMapMany(tenantId -> evidenceUseCase.getEvidenceForDispute(DisputeId.of(disputeId), tenantId))))
                 .map(DisputeRestMapper::toEvidenceResponse);
     }
 
@@ -114,9 +114,10 @@ public class EvidenceController {
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String disputeId,
             @RequestBody DisputeRequests.RequestEvidenceRequest request) {
-        String tenantId = currentUser.tenantId().toString();
         String actorId = currentUser.actorId() != null ? currentUser.actorId().toString() : null;
-        return evidenceUseCase.requestEvidence(DisputeRestMapper.toCommand(request, disputeId, tenantId, actorId))
+        return DisputeTenantScope.commandTenant(currentUser, queryUseCase, disputeId)
+                .flatMap(tenantId -> evidenceUseCase.requestEvidence(
+                        DisputeRestMapper.toCommand(request, disputeId, tenantId, actorId)))
                 .map(d -> DisputeRestMapper.toDetailResponse(d, true));
     }
 
@@ -132,9 +133,9 @@ public class EvidenceController {
             @PathVariable String disputeId,
             @PathVariable String evidenceId,
             @RequestBody DisputeRequests.VerifyEvidenceRequest request) {
-        String tenantId = currentUser.tenantId().toString();
         String mediatorId = currentUser.actorId() != null ? currentUser.actorId().toString() : request.mediatorId();
-        return evidenceUseCase.verifyEvidence(DisputeId.of(disputeId), evidenceId, mediatorId, tenantId)
+        return DisputeTenantScope.commandTenant(currentUser, queryUseCase, disputeId)
+                .flatMap(tenantId -> evidenceUseCase.verifyEvidence(DisputeId.of(disputeId), evidenceId, mediatorId, tenantId))
                 .map(DisputeRestMapper::toEvidenceResponse);
     }
 }

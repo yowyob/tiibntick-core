@@ -62,6 +62,7 @@ class IncidentReportingFlowL3Test {
         when(notifications.notifyActor(any(), any(), any(), any(), any(), any())).thenReturn(Mono.empty());
         when(chain.writeIncidentEvent(any(), any(), any(), any())).thenReturn(Mono.just("tx"));
         when(mission.isAssignedCourier(MISSION, COURIER)).thenReturn(Mono.just(true));
+        when(mission.findMissionTenantId(any())).thenReturn(Mono.empty());
         when(mission.markIncidentReported(any(), any())).thenReturn(Mono.empty());
         when(mission.pauseDelivery(any(), any())).thenReturn(Mono.empty());
         when(mission.resumeDelivery(any(), anyString(), any(), any())).thenReturn(Mono.empty());
@@ -104,6 +105,25 @@ class IncidentReportingFlowL3Test {
         assertThat(saved.get(1).getPendingTransitions()).extracting(t -> t.eventKind())
                 .containsExactly("ACKNOWLEDGED", "TRIAGED");
         assertThat(result.getGeoSnapshot().getLatitude()).isEqualTo(3.85);
+    }
+
+    @Test
+    @DisplayName("tenant-free: the incident is recorded under the delivery's own tenant, not under the caller's")
+    void recordedUnderTheDeliveryTenant() {
+        UUID deliveryTenant = UUID.randomUUID();
+        when(mission.findMissionTenantId(MISSION)).thenReturn(Mono.just(deliveryTenant));
+
+        reporting.execute(command(IncidentType.VEHICLE_TIRE_PUNCTURE, null, false)).block();
+
+        assertThat(saved).isNotEmpty().allSatisfy(i -> assertThat(i.getTenantId()).isEqualTo(deliveryTenant));
+    }
+
+    @Test
+    @DisplayName("a delivery that cannot be resolved keeps the tenant the caller was given")
+    void unresolvableDeliveryKeepsCallerTenant() {
+        reporting.execute(command(IncidentType.VEHICLE_TIRE_PUNCTURE, null, false)).block();
+
+        assertThat(saved).isNotEmpty().allSatisfy(i -> assertThat(i.getTenantId()).isEqualTo(TENANT));
     }
 
     @Test

@@ -25,6 +25,13 @@ public interface IDisputeQueryUseCase {
     Mono<Dispute> getDispute(GetDisputeQuery query);
 
     /**
+     * The tenant a dispute is stored under, by its identity alone (empty when it does not exist). It is for the
+     * inbound layer to route a party's or a platform administrator's action to the dispute's own tenant; it grants no
+     * access by itself.
+     */
+    reactor.core.publisher.Mono<String> findTenantId(com.yowyob.tiibntick.core.dispute.domain.model.DisputeId disputeId);
+
+    /**
      * Returns a paginated, filtered list of disputes.
      *
      * @param query the list query with filters and pagination

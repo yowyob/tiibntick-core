@@ -151,6 +151,49 @@ class IncidentLifecycleL3IntegrationTest {
     }
 
     @Test
+    @DisplayName("tenant-free: a courier finds every incident they reported, whatever its tenant, and nobody else's")
+    void courierFindsOwnIncidentsAcrossTenants() {
+        UUID courier = UUID.randomUUID();
+        UUID tenantA = UUID.randomUUID();
+        UUID tenantB = UUID.randomUUID();
+        Incident inA = repository.save(Incident.create(tenantA, null, PlatformType.GO, UUID.randomUUID(),
+                IncidentCategory.GEOGRAPHIC, IncidentType.GEO_ROAD_FLOODED, "a", courier, ActorRole.FREELANCER_DRIVER,
+                List.of(UUID.randomUUID()))).block();
+        Incident inB = repository.save(Incident.create(tenantB, null, PlatformType.GO, UUID.randomUUID(),
+                IncidentCategory.GEOGRAPHIC, IncidentType.GEO_ROAD_FLOODED, "b", courier, ActorRole.FREELANCER_DRIVER,
+                List.of(UUID.randomUUID()))).block();
+        Incident someoneElses = repository.save(Incident.create(tenantA, null, PlatformType.GO, UUID.randomUUID(),
+                IncidentCategory.GEOGRAPHIC, IncidentType.GEO_ROAD_FLOODED, "c", UUID.randomUUID(),
+                ActorRole.FREELANCER_DRIVER, List.of(UUID.randomUUID()))).block();
+        Instant from = Instant.now().minus(Duration.ofHours(1));
+        Instant to = Instant.now().plus(Duration.ofHours(1));
+
+        assertThat(repository.findByReportedByActorIdAndCreatedBetween(courier, from, to)
+                .map(Incident::getId).collectList().block())
+                .containsExactlyInAnyOrder(inA.getId(), inB.getId());
+        assertThat(repository.findByReportedByActorIdAndCreatedBetween(courier, tenantA, from, to)
+                .map(Incident::getId).collectList().block()).containsExactly(inA.getId());
+
+        // through the query service, as the Go courier (no tenant) and as a manager of another tenant
+        var queries = new com.yowyob.tiibntick.core.incident.application.service.IncidentQueryService(
+                repository, org.mockito.Mockito.mock(
+                com.yowyob.tiibntick.core.incident.port.outbound.IIncidentEventLogRepository.class),
+                org.mockito.Mockito.mock(
+                com.yowyob.tiibntick.core.incident.port.outbound.IIncidentBlockchainRepository.class));
+        assertThat(queries.listByAgency(com.yowyob.tiibntick.core.incident.application.query.ListIncidentsQuery.builder()
+                        .requesterActorId(courier).privileged(false).build())
+                .map(Incident::getId).collectList().block())
+                .containsExactlyInAnyOrder(inA.getId(), inB.getId());
+        var fromAnotherTenant = new com.yowyob.tiibntick.core.incident.application.query.IncidentRequesterContext(
+                UUID.randomUUID(), UUID.randomUUID(), true);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> queries.getById(someoneElses.getId(), fromAnotherTenant).block())
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThat(queries.getById(inB.getId(),
+                new com.yowyob.tiibntick.core.incident.application.query.IncidentRequesterContext(courier, tenantA, false))
+                .block().getId()).isEqualTo(inB.getId());
+    }
+
+    @Test
     @DisplayName("a lifecycle saved step by step publishes ordered, keyed events and round-trips the L3 columns")
     void lifecyclePublishesOrderedEvents() throws Exception {
         UUID courier = UUID.randomUUID();

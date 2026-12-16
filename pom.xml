@@ -94,6 +94,7 @@
         <module>logistics/tnt-sync-core</module>
         <module>logistics/tnt-notify-core</module>
         <module>logistics/tnt-media-core</module>
+        <module>logistics/tnt-chat-core</module>
 
         <!-- ─── COUCHE L4 — BUSINESS ───────────────────────────────────────
              FRANCOIS: tnt-resource-core, tnt-product-core, tnt-inventory-core, tnt-sales-core
@@ -516,6 +517,12 @@
             <dependency>
                 <groupId>com.yowyob.tiibntick.core</groupId>
                 <artifactId>tnt-media-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.yowyob.tiibntick.core</groupId>
+                <artifactId>tnt-chat-core</artifactId>
                 <version>${project.version}</version>
             </dependency>
 

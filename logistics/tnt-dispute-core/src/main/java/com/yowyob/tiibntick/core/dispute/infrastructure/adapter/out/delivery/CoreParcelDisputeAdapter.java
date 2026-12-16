@@ -29,10 +29,19 @@ public class CoreParcelDisputeAdapter implements IDisputeParcelPort {
 
     private final ParcelDisputeUseCase parcels;
     private final ParcelUseCase parcelQuery;
+    private final com.yowyob.tiibntick.core.delivery.application.port.in.DeliveryQueryUseCase deliveryQuery;
 
-    public CoreParcelDisputeAdapter(ParcelDisputeUseCase parcels, ParcelUseCase parcelQuery) {
+    public CoreParcelDisputeAdapter(ParcelDisputeUseCase parcels, ParcelUseCase parcelQuery,
+                                    com.yowyob.tiibntick.core.delivery.application.port.in.DeliveryQueryUseCase deliveryQuery) {
         this.parcels = parcels;
         this.parcelQuery = parcelQuery;
+        this.deliveryQuery = deliveryQuery;
+    }
+
+    @Override
+    public Mono<String> resolveTenant(String deliveryId) {
+        UUID delivery = uuid(deliveryId);
+        return delivery == null ? Mono.empty() : deliveryQuery.findDeliveryTenantId(delivery).map(UUID::toString);
     }
 
     @Override

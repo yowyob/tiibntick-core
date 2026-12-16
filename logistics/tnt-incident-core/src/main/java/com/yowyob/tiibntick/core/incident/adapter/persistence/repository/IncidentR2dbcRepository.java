@@ -26,6 +26,9 @@ public interface IncidentR2dbcRepository extends ReactiveCrudRepository<Incident
     @Query("SELECT * FROM tnt_incidents WHERE reported_by_actor_id = :reportedByActorId AND tenant_id = :tenantId AND reported_at BETWEEN :from AND :to")
     Flux<IncidentEntity> findByReportedByActorIdAndTenantIdAndReportedAtBetween(
             UUID reportedByActorId, UUID tenantId, Instant from, Instant to);
+    @Query("SELECT * FROM tnt_incidents WHERE reported_by_actor_id = :reportedByActorId AND reported_at BETWEEN :from AND :to")
+    Flux<IncidentEntity> findByReportedByActorIdAndReportedAtBetween(
+            UUID reportedByActorId, Instant from, Instant to);
     @Query("SELECT * FROM tnt_incidents WHERE tenant_id = :tenantId AND source_platform = :platform AND status NOT IN ('CLOSED','CANCELLED')")
     Flux<IncidentEntity> findActiveByPlatform(UUID tenantId, String platform);
     @Query("SELECT * FROM tnt_incidents WHERE tenant_id = :tenantId AND status = 'ESCALATED'")

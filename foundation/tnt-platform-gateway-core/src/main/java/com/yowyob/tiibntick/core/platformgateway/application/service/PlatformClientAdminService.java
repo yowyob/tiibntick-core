@@ -101,6 +101,17 @@ public class PlatformClientAdminService implements PlatformClientAdminUseCase {
     }
 
     @Override
+    public Flux<PlatformClient> listClients(String platformCode, Environment environment, ClientStatus status,
+            String q, int page, int size) {
+        return clientRepository.findPage(platformCode, environment, status, q, page, size);
+    }
+
+    @Override
+    public Mono<Long> countClients(String platformCode, Environment environment, ClientStatus status, String q) {
+        return clientRepository.count(platformCode, environment, status, q);
+    }
+
+    @Override
     public Mono<PlatformClient> getClient(UUID clientId) {
         return clientRepository.findById(clientId)
                 .switchIfEmpty(Mono.error(() -> TntPlatformGatewayException.clientNotFound(clientId.toString())));

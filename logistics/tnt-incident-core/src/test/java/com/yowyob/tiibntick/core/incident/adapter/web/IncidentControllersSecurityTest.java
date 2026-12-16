@@ -156,12 +156,23 @@ class IncidentControllersSecurityTest {
     }
 
     @Test
-    @DisplayName("nobody can report in another tenant or as another actor unless they manage")
+    @DisplayName("nobody can report as another actor unless they manage; a tenant named in the payload decides nothing")
     void reportingIsAnchoredToTheCaller() {
-        forbidden(() -> incidents.reportIncident(driver, ReportIncidentRequest.builder()
-                .tenantId(UUID.randomUUID()).reportedByActorId(DRIVER).build()));
         forbidden(() -> incidents.reportIncident(driver, ReportIncidentRequest.builder()
                 .tenantId(TENANT).reportedByActorId(UUID.randomUUID()).build()));
         verifyNoInteractions(report);
+
+        // a Go courier gives no tenant, and one naming another tenant changes nothing: the command carries the
+        // caller's tenant as the fallback and the service records the delivery's own tenant
+        when(report.execute(any())).thenReturn(reactor.core.publisher.Mono.empty());
+        incidents.reportIncident(driver, ReportIncidentRequest.builder().reportedByActorId(DRIVER).build());
+        incidents.reportIncident(driver, ReportIncidentRequest.builder()
+                .tenantId(UUID.randomUUID()).reportedByActorId(DRIVER).build());
+        org.mockito.ArgumentCaptor<com.yowyob.tiibntick.core.incident.application.command.ReportIncidentCommand> captor =
+                org.mockito.ArgumentCaptor.forClass(
+                        com.yowyob.tiibntick.core.incident.application.command.ReportIncidentCommand.class);
+        org.mockito.Mockito.verify(report, org.mockito.Mockito.times(2)).execute(captor.capture());
+        org.assertj.core.api.Assertions.assertThat(captor.getAllValues())
+                .allSatisfy(c -> org.assertj.core.api.Assertions.assertThat(c.getTenantId()).isEqualTo(TENANT));
     }
 }
