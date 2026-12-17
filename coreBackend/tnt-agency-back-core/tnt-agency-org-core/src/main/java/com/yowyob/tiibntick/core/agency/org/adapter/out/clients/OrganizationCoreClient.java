@@ -1,117 +1,96 @@
 package com.yowyob.tiibntick.core.agency.org.adapter.out.clients;
 
+import com.yowyob.tiibntick.core.organization.application.port.in.ManageAgencyUseCase;
+import com.yowyob.tiibntick.core.organization.application.port.in.ManageBranchUseCase;
+import com.yowyob.tiibntick.core.organization.application.port.in.ManageHubUseCase;
+import com.yowyob.tiibntick.core.organization.domain.vo.OrganizationId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
-import java.util.HashMap;
-import java.util.Map;
 import java.util.UUID;
 
 /**
- * HTTP adapter — tnt-organization-core via platform bootstrap.
- * <ul>
- *   <li>{@code POST /api/v1/tenants/{tenantId}/agencies}</li>
- *   <li>{@code POST /api/v1/tenants/{tenantId}/agencies/{coreAgencyId}/branches}</li>
- *   <li>{@code POST /api/v1/tenants/{tenantId}/hubs}</li>
- * </ul>
+ * In-process adapter onto {@code tnt-organization-core} use cases
+ * (Agency / Branch / HubRelais).
+ *
+ * <p>Previously this called {@code POST /api/v1/tenants/{tenantId}/agencies|…}
+ * via {@code agencyPlatformWebClient}, which re-entered the HTTP stack with the
+ * inbound TNT_ADMIN JWT. That JWT’s {@code tid} is the Kernel system tenant while
+ * dossiers live under the Agency product tenant — {@code TenantPathGuard} then
+ * blocked the write (D-178: admin cross-tenant is read-only). Calling the use
+ * cases in-process skips that loopback.
  */
 @Component
 public class OrganizationCoreClient implements OrganizationCorePort {
 
     private static final Logger log = LoggerFactory.getLogger(OrganizationCoreClient.class);
-    private static final ParameterizedTypeReference<Map<String, Object>> MAP_TYPE =
-            new ParameterizedTypeReference<>() {};
 
-    private final WebClient webClient;
+    private final ManageAgencyUseCase manageAgency;
+    private final ManageBranchUseCase manageBranch;
+    private final ManageHubUseCase manageHub;
 
-    public OrganizationCoreClient(@Qualifier("agencyPlatformWebClient") WebClient webClient) {
-        this.webClient = webClient;
+    public OrganizationCoreClient(
+            ManageAgencyUseCase manageAgency,
+            ManageBranchUseCase manageBranch,
+            ManageHubUseCase manageHub) {
+        this.manageAgency = manageAgency;
+        this.manageBranch = manageBranch;
+        this.manageHub = manageHub;
     }
 
     @Override
     public Mono<UUID> registerAgency(RegisterAgencyRequest request) {
-        Map<String, Object> body = new HashMap<>();
-        body.put("organizationId", request.kernelOrganizationId());
-        body.put("name", request.name());
-        body.put("commerceRegistryNumber", request.commerceRegistryNumber());
-        body.put("primaryCurrency", request.primaryCurrency() != null ? request.primaryCurrency() : "XAF");
-
-        return webClient.post()
-                .uri("/api/v1/tenants/{tenantId}/agencies", request.tenantId())
-                .header("X-Tenant-Id", request.tenantId().toString())
-                .bodyValue(body)
-                .retrieve()
-                .bodyToMono(MAP_TYPE)
-                .map(OrganizationCoreClient::parseCoreEntityId)
-                .doOnSuccess(id -> log.info("[OrgCore] Agency registered tenantId={} coreAgencyId={}",
+        return manageAgency.createAgency(
+                        request.kernelOrganizationId(),
+                        request.tenantId(),
+                        request.name(),
+                        request.commerceRegistryNumber(),
+                        request.primaryCurrency())
+                .map(agency -> agency.getId().value())
+                .doOnSuccess(id -> log.info(
+                        "[OrgCore] Agency registered in-process tenantId={} coreAgencyId={}",
                         request.tenantId(), id))
-                .doOnError(e -> log.warn("[OrgCore] Agency registration failed tenantId={}: {}",
+                .doOnError(e -> log.warn(
+                        "[OrgCore] Agency registration failed tenantId={}: {}",
                         request.tenantId(), e.getMessage()));
     }
 
     @Override
     public Mono<UUID> registerBranch(RegisterBranchRequest request) {
-        Map<String, Object> body = new HashMap<>();
-        body.put("organizationId", request.kernelOrganizationId());
-        body.put("name", request.name());
-        body.put("address", request.address() != null ? request.address() : "");
-
-        return webClient.post()
-                .uri("/api/v1/tenants/{tenantId}/agencies/{coreAgencyId}/branches",
-                        request.tenantId(), request.coreAgencyId())
-                .header("X-Tenant-Id", request.tenantId().toString())
-                .bodyValue(body)
-                .retrieve()
-                .bodyToMono(MAP_TYPE)
-                .map(OrganizationCoreClient::parseCoreEntityId)
-                .doOnSuccess(id -> log.info("[OrgCore] Branch registered coreAgencyId={} coreBranchId={}",
+        return manageBranch.createBranch(
+                        request.kernelOrganizationId(),
+                        OrganizationId.of(request.coreAgencyId()),
+                        request.tenantId(),
+                        request.name(),
+                        request.address() != null ? request.address() : "",
+                        null)
+                .map(branch -> branch.getId().value())
+                .doOnSuccess(id -> log.info(
+                        "[OrgCore] Branch registered in-process coreAgencyId={} coreBranchId={}",
                         request.coreAgencyId(), id))
-                .doOnError(e -> log.warn("[OrgCore] Branch registration failed coreAgencyId={}: {}",
+                .doOnError(e -> log.warn(
+                        "[OrgCore] Branch registration failed coreAgencyId={}: {}",
                         request.coreAgencyId(), e.getMessage()));
     }
 
     @Override
     public Mono<UUID> registerHub(RegisterHubRequest request) {
-        Map<String, Object> body = new HashMap<>();
-        body.put("organizationId", request.kernelOrganizationId());
-        body.put("name", request.name());
-        body.put("maxParcelCapacity", request.maxParcelCapacity());
-        body.put("geographicPointWkt", request.geographicPointWkt());
-        body.put("openingHours", request.openingHours());
-
-        return webClient.post()
-                .uri("/api/v1/tenants/{tenantId}/hubs", request.tenantId())
-                .header("X-Tenant-Id", request.tenantId().toString())
-                .bodyValue(body)
-                .retrieve()
-                .bodyToMono(MAP_TYPE)
-                .map(OrganizationCoreClient::parseCoreEntityId)
-                .doOnSuccess(id -> log.info("[OrgCore] Hub registered tenantId={} coreHubId={}",
+        return manageHub.createHub(
+                        request.kernelOrganizationId(),
+                        request.tenantId(),
+                        request.name(),
+                        request.maxParcelCapacity(),
+                        request.geographicPointWkt(),
+                        request.openingHours(),
+                        null)
+                .map(hub -> hub.getId().value())
+                .doOnSuccess(id -> log.info(
+                        "[OrgCore] Hub registered in-process tenantId={} coreHubId={}",
                         request.tenantId(), id))
-                .doOnError(e -> log.warn("[OrgCore] Hub registration failed tenantId={}: {}",
+                .doOnError(e -> log.warn(
+                        "[OrgCore] Hub registration failed tenantId={}: {}",
                         request.tenantId(), e.getMessage()));
-    }
-
-    @SuppressWarnings("unchecked")
-    static UUID parseCoreEntityId(Map<String, Object> body) {
-        if (body == null) {
-            throw new IllegalStateException("Core organization response body is empty");
-        }
-        Object id = body.get("id");
-        if (id instanceof String s) {
-            return UUID.fromString(s);
-        }
-        if (id instanceof Map<?, ?> nested) {
-            Object value = nested.get("value");
-            if (value != null) {
-                return UUID.fromString(value.toString());
-            }
-        }
-        throw new IllegalStateException("Core organization response missing id field");
     }
 }

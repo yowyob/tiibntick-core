@@ -8,7 +8,9 @@ import java.util.UUID;
  * Output port — synchronization with tnt-organization-core (Agency / Branch / HubRelais).
  * <p>
  * Registers the TNT logistics extension linked to an already provisioned
- * {@code kernelOrganizationId}.
+ * {@code kernelOrganizationId}. Implemented in-process (no HTTP loopback) so
+ * TNT_ADMIN approve does not hit {@code TenantPathGuard} on
+ * {@code /api/v1/tenants/{productTenant}/agencies}.
  *
  * @see OrganizationCoreClient
  */

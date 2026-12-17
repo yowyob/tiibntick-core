@@ -39,6 +39,11 @@
             <groupId>com.yowyob.tiibntick.core</groupId>
             <artifactId>tnt-delivery-core</artifactId>
         </dependency>
+        <!-- In-process ManageAgency/Branch/Hub (avoid HTTP loopback → TenantPathGuard) -->
+        <dependency>
+            <groupId>com.yowyob.tiibntick.core</groupId>
+            <artifactId>tnt-organization-core</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webflux</artifactId>
