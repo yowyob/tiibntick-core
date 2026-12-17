@@ -7,6 +7,7 @@ import com.yowyob.tiibntick.core.organization.domain.vo.OrganizationId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 
 import java.util.UUID;
@@ -49,6 +50,7 @@ public class OrganizationCoreClient implements OrganizationCorePort {
                         request.commerceRegistryNumber(),
                         request.primaryCurrency())
                 .map(agency -> agency.getId().value())
+                .onErrorMap(OrganizationCoreClient::mapRegisterError)
                 .doOnSuccess(id -> log.info(
                         "[OrgCore] Agency registered in-process tenantId={} coreAgencyId={}",
                         request.tenantId(), id))
@@ -67,6 +69,7 @@ public class OrganizationCoreClient implements OrganizationCorePort {
                         request.address() != null ? request.address() : "",
                         null)
                 .map(branch -> branch.getId().value())
+                .onErrorMap(OrganizationCoreClient::mapRegisterError)
                 .doOnSuccess(id -> log.info(
                         "[OrgCore] Branch registered in-process coreAgencyId={} coreBranchId={}",
                         request.coreAgencyId(), id))
@@ -86,11 +89,27 @@ public class OrganizationCoreClient implements OrganizationCorePort {
                         request.openingHours(),
                         null)
                 .map(hub -> hub.getId().value())
+                .onErrorMap(OrganizationCoreClient::mapRegisterError)
                 .doOnSuccess(id -> log.info(
                         "[OrgCore] Hub registered in-process tenantId={} coreHubId={}",
                         request.tenantId(), id))
                 .doOnError(e -> log.warn(
                         "[OrgCore] Hub registration failed tenantId={}: {}",
                         request.tenantId(), e.getMessage()));
+    }
+
+    /**
+     * {@link ResponseStatusException} (ex. Kernel org inactive) often reaches the
+     * browser as an empty 404 — the BFF then mislabels it as a missing header route.
+     * Remap to {@link IllegalStateException} so {@code TntGlobalExceptionHandler}
+     * returns a ProblemDetail with a readable {@code detail}.
+     */
+    private static Throwable mapRegisterError(Throwable error) {
+        if (error instanceof ResponseStatusException rse) {
+            String reason = rse.getReason() != null ? rse.getReason() : rse.getMessage();
+            return new IllegalStateException(
+                    "Sync plateforme Core échouée: " + reason, rse);
+        }
+        return error;
     }
 }
