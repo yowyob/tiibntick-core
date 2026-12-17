@@ -249,7 +249,10 @@ public class KernelBridgeConfig {
 
     /**
      * Kernel WebClient for Organization calls ({@code tnt-organization-core}).
-     * Points to the same Kernel base URL with the same credentials.
+     * Same base credentials as {@code kernelWebClient}, plus the platform service-account
+     * Bearer — {@code GET /api/organizations/{id}} rejects API-key-only callers (401/403),
+     * which {@code KernelOrganizationAdapter} used to collapse into “org not found” and
+     * block Approuver {@code syncPlatformCore}.
      * Overrides {@code OrganizationCoreAutoConfiguration#kernelOrganizationWebClient()}.
      */
     @Bean("kernelOrganizationWebClient")
@@ -257,7 +260,8 @@ public class KernelBridgeConfig {
             WebClient.Builder builder,
             CircuitBreakerRegistry circuitBreakerRegistry,
             TimeLimiterRegistry timeLimiterRegistry,
-            RetryRegistry retryRegistry) {
+            RetryRegistry retryRegistry,
+            KernelServiceAccountTokenProvider tokenProvider) {
         return builder.clone()
                 .baseUrl(kernelBaseUrl)
                 .defaultHeader("X-Api-Key", kernelApiKey)
@@ -265,6 +269,7 @@ public class KernelBridgeConfig {
                 .defaultHeader("X-Solution-Code", "TNT")
                 .clientConnector(timeoutConnector())
                 .filter(resilience("kernelOrganizationWebClient", circuitBreakerRegistry, timeLimiterRegistry, retryRegistry))
+                .filter(propagateServiceAccountToken(tokenProvider))
                 .filter(logRequest())
                 .filter(logResponse())
                 .build();

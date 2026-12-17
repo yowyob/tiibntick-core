@@ -57,8 +57,14 @@ public class KernelOrganizationAdapter implements KernelOrganizationPort {
                 .uri(FIND_BY_ID_PATH, organizationId)
                 .retrieve();
         return KernelResponses.unwrapObjectOrPropagate(responseSpec, KernelOrganizationDto.class)
-                .onErrorResume(WebClientResponseException.class,
-                        ex -> ex.getStatusCode().is4xxClientError() ? Mono.empty() : Mono.error(ex));
+                .onErrorResume(WebClientResponseException.class, ex -> {
+                    // Only a real 404 means “unknown org”. 401/403 must not become
+                    // “not found or inactive” (Approuver syncPlatformCore).
+                    if (ex.getStatusCode().value() == 404) {
+                        return Mono.empty();
+                    }
+                    return Mono.error(ex);
+                });
     }
 
     /**
