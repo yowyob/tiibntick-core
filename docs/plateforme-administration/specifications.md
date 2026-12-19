@@ -1242,3 +1242,18 @@ article payable par la popup, le contrat à implémenter côté TiiBnTick, tel q
 
 Prérequis avant de coder : organisation enregistrée chez yy-pay, liste des articles vendus, confirmation que la route de crédit
 du Kernel est exposée. Administration à prévoir : écran « Articles et ventes » (liste des paiements reçus, rejeu manuel d'un webhook).
+
+### 7.3 sexies Diagnostic des erreurs de base de données (2026-12-19)
+
+Besoin d'exploitation, pas une route : sur un serveur dont la base et les journaux ne sont pas accessibles, une erreur
+de base répondait seulement « executeMany; bad SQL grammar [INSERT …] », sans cause. Une colonne absente (42703), une
+valeur trop longue pour sa colonne (22001) et une contrainte de domaine produisent le même texte ; seul un droit
+d'écriture manquant (42501) s'en distingue (« executeMany; SQL […] »).
+
+| Réglage de plateforme | Où | Effet |
+|---|---|---|
+| `TNT_DIAGNOSTICS_EXPOSE_DATABASE_CAUSE` (`tnt.diagnostics.expose-database-cause`, faux par défaut) | variable d'environnement du serveur, décision de l'administrateur de la plateforme | `true` : la réponse 500 d'une erreur de base ajoute le message PostgreSQL (il nomme colonnes et tables). Réservé à un serveur de développement ; à remettre à `false` après le diagnostic. |
+
+Toute erreur de base est désormais journalisée avec sa cause (`[Database] … SQLSTATE …`) et la réponse 500 porte toujours le
+SQLSTATE (` [SQLSTATE 22001]`). À prévoir pour la console : un écran « Santé du schéma » (colonnes attendues par les
+entités contre `information_schema`, changesets exécutés) pour un administrateur sans accès à la base.

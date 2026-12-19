@@ -73,4 +73,35 @@ class ParcelPortAdapterTest {
                 .verifyComplete();
         StepVerifier.create(adapter.find(unknown)).verifyComplete();
     }
+
+    @Test
+    @DisplayName("a designation over 255 characters is a 422 with a clear message, not a database error; nothing is written")
+    void tooLongDesignationIsRefused() {
+        String tooLong = "D".repeat(ParcelPortAdapter.MAX_DESIGNATION_LENGTH + 1);
+
+        StepVerifier.create(adapter.register(new ParcelDetails(null, tooLong, null, 1.0, 10.0, 10.0, 10.0, null,
+                        false, false, null)))
+                .expectErrorSatisfies(e -> {
+                    assertThat(e).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+                    var status = (org.springframework.web.server.ResponseStatusException) e;
+                    assertThat(status.getStatusCode().value()).isEqualTo(422);
+                    assertThat(status.getReason()).contains("255").contains("256");
+                }).verify();
+        org.mockito.Mockito.verifyNoInteractions(parcels);
+    }
+
+    @Test
+    @DisplayName("a photo sent as a data URL (tens of kilobytes) goes through to the parcel untouched")
+    void dataUrlPhotoIsKept() {
+        Parcel created = Parcel.create(new PackageSpecification(1, 10, 10, 10, false, false, null));
+        when(parcels.registerParcel(any())).thenReturn(Mono.just(created));
+        String photo = "data:image/jpeg;base64," + "A".repeat(60_000);
+
+        StepVerifier.create(adapter.register(new ParcelDetails(null, "Box", null, 1.0, 10.0, 10.0, 10.0, null,
+                false, false, photo))).expectNext(created.getId()).verifyComplete();
+
+        ArgumentCaptor<RegisterParcelCommand> cmd = ArgumentCaptor.forClass(RegisterParcelCommand.class);
+        verify(parcels).registerParcel(cmd.capture());
+        assertThat(cmd.getValue().photoUrl()).isEqualTo(photo);
+    }
 }

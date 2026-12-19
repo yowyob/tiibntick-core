@@ -138,8 +138,27 @@ public class DeliveryExceptionHandler {
         return Mono.just(pd);
     }
 
+    /** {@code tnt.diagnostics.expose-database-cause}: see {@link DatabaseFailure}. Off by default. */
+    @org.springframework.beans.factory.annotation.Value("${tnt.diagnostics.expose-database-cause:false}")
+    private boolean exposeDatabaseCause;
+
     @ExceptionHandler(Exception.class)
     public Mono<ProblemDetail> handleGeneric(Exception ex) {
+        var database = DatabaseFailure.of(ex);
+        if (database.isPresent()) {
+            var cause = database.get();
+            log.error("[Database] unhandled in delivery module — SQLSTATE {} : {}", cause.sqlState(), cause.message(), ex);
+            ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "An unexpected error occurred" + cause.sqlStateSuffix()
+                            + (exposeDatabaseCause ? " — " + cause.message() : ""));
+            pd.setType(URI.create("urn:tiibntick:delivery:internal-error"));
+            pd.setTitle("Internal Server Error");
+            pd.setProperty("timestamp", Instant.now());
+            if (cause.sqlState() != null) {
+                pd.setProperty("sqlState", cause.sqlState());
+            }
+            return Mono.just(pd);
+        }
         log.error("Unhandled exception in delivery module", ex);
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(
                 HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");

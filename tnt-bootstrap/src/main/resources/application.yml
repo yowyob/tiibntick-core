@@ -297,6 +297,13 @@ tnt:
   kernel:
     base-url: ${TNT_KERNEL_BASE_URL:https://kernel-core.yowyob.com/kernel-api}
 
+  # ── Diagnostics ─────────────────────────────────────────────────────────────
+  # A database failure answers 500 with its SQLSTATE (always) and is logged with the PostgreSQL message. Setting this
+  # to true also puts the PostgreSQL message (it names columns and tables) in the response body: for a development
+  # server whose logs and database are out of reach, never for production.
+  diagnostics:
+    expose-database-cause: ${TNT_DIAGNOSTICS_EXPOSE_DATABASE_CAUSE:false}
+
   # ── Auth Core (tnt-auth-core L1) ───────────────────────────────────────────
   # Thin security bridge: Kernel JWT → TntSecurityContext.
   # All cryptographic operations remain in RT-comops-kernel-core / YowAuth0.

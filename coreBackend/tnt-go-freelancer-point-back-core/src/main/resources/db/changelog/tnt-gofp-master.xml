@@ -529,4 +529,15 @@
                  relativeToChangelogFile="false"/>
     </changeSet>
 
+    <!-- Repair 2026-12-19: the signature drawn on the Send-a-parcel form arrives as a data URL (a PNG, kilobytes);
+         delivery_needs.signature_url was VARCHAR(255) (SQLSTATE 22001, reported by the driver as "bad SQL grammar").
+         Lossless widening, skipped when the table is not there. -->
+    <changeSet id="rep-l1-003-need-signature-text" author="rep-l1" labels="parcel-schema-repair">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="delivery_needs"/>
+            <columnExists tableName="delivery_needs" columnName="signature_url"/>
+        </preConditions>
+        <sql>ALTER TABLE delivery_needs ALTER COLUMN signature_url TYPE TEXT</sql>
+    </changeSet>
+
 </databaseChangeLog>

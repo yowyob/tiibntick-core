@@ -1,0 +1,56 @@
+databaseChangeLog:
+  # Repair of tnt_parcels (2026-12-19). Additive and idempotent: IF NOT EXISTS only, nothing is renamed, dropped or
+  # rewritten.
+  #
+  # Why: a database whose DATABASECHANGELOG records evt-l2-001 / gdd-l1-101 as executed (restored backup, dump taken
+  # on another version, changesets marked as run by hand) but whose tnt_parcels lacks the columns makes every parcel
+  # INSERT fail with "bad SQL grammar" (SQLSTATE 42703, undefined column), because the changesets are never replayed:
+  # Liquibase trusts its own table. This changeset is new, so it runs once on every database, whatever its history,
+  # and restores the columns the persistence entity (ParcelEntity) writes.
+
+  - changeSet:
+      id: rep-l1-001-parcel-columns
+      author: rep-l1
+      labels: parcel-schema-repair
+      comment: >
+        Parcel: restore every column of ParcelEntity added after the first changeset (designation and thickness,
+        state, custody, dispute memory, return cause, tracking code) and the two indexes. The original columns of
+        001-create-tnt-parcels are not touched (they are NOT NULL without a default: they cannot be added to a
+        populated table).
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE tnt_parcels ADD COLUMN IF NOT EXISTS designation                    VARCHAR(255);
+              ALTER TABLE tnt_parcels ADD COLUMN IF NOT EXISTS thickness_cm                   DOUBLE PRECISION;
+              ALTER TABLE tnt_parcels ADD COLUMN IF NOT EXISTS tracking_code                  VARCHAR(30);
+              ALTER TABLE tnt_parcels ADD COLUMN IF NOT EXISTS status                         VARCHAR(30);
+              ALTER TABLE tnt_parcels ADD COLUMN IF NOT EXISTS status_changed_at              TIMESTAMPTZ;
+              ALTER TABLE tnt_parcels ADD COLUMN IF NOT EXISTS previous_status_before_dispute VARCHAR(30);
+              ALTER TABLE tnt_parcels ADD COLUMN IF NOT EXISTS open_dispute_id                UUID;
+              ALTER TABLE tnt_parcels ADD COLUMN IF NOT EXISTS dispute_freezes_delivery       BOOLEAN NOT NULL DEFAULT FALSE;
+              ALTER TABLE tnt_parcels ADD COLUMN IF NOT EXISTS current_delivery_id            UUID;
+              ALTER TABLE tnt_parcels ADD COLUMN IF NOT EXISTS delivery_ids                   TEXT NOT NULL DEFAULT '[]';
+              ALTER TABLE tnt_parcels ADD COLUMN IF NOT EXISTS custody_holder_type            VARCHAR(20);
+              ALTER TABLE tnt_parcels ADD COLUMN IF NOT EXISTS custody_holder_id              UUID;
+              ALTER TABLE tnt_parcels ADD COLUMN IF NOT EXISTS custody_hub_id                 UUID;
+              ALTER TABLE tnt_parcels ADD COLUMN IF NOT EXISTS custody_hub_package_entry_id   UUID;
+              ALTER TABLE tnt_parcels ADD COLUMN IF NOT EXISTS return_cause                   VARCHAR(50);
+              ALTER TABLE tnt_parcels ADD COLUMN IF NOT EXISTS return_cost_payer              VARCHAR(20);
+              ALTER TABLE tnt_parcels ADD COLUMN IF NOT EXISTS closed_reason                  VARCHAR(50);
+              ALTER TABLE tnt_parcels ADD COLUMN IF NOT EXISTS failed_return_count            INTEGER NOT NULL DEFAULT 0;
+              CREATE UNIQUE INDEX IF NOT EXISTS uq_tnt_parcels_tracking_code
+                  ON tnt_parcels (tracking_code) WHERE tracking_code IS NOT NULL;
+              CREATE INDEX IF NOT EXISTS idx_tnt_parcels_status ON tnt_parcels (status);
+
+  - changeSet:
+      id: rep-l1-002-parcel-photo-text
+      author: rep-l1
+      labels: parcel-schema-repair
+      comment: >
+        Parcel: the photo of the goods reaches the Core as a data URL (a compressed JPEG, tens of kilobytes) from the
+        Go frontend; VARCHAR(1000) rejected it with SQLSTATE 22001, which the R2DBC driver reports as "bad SQL
+        grammar". The same value already lives in unbounded columns elsewhere (announcements.signature_url is TEXT).
+        Widening is lossless and keeps every existing value.
+      changes:
+        - sql:
+            sql: ALTER TABLE tnt_parcels ALTER COLUMN photo_url TYPE TEXT;

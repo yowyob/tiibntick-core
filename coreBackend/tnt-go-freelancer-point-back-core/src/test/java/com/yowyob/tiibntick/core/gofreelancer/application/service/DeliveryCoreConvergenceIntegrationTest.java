@@ -177,6 +177,9 @@ class DeliveryCoreConvergenceIntegrationTest {
         });
         when(deliveryQueryUseCase.findDeliveryByIdAnyTenant(any())).thenAnswer(inv ->
                 Mono.justOrEmpty(coreStore.get(inv.<UUID>getArgument(0))));
+        // Go addresses a delivery by its id: the adapter first asks which tenant the row really carries.
+        when(deliveryQueryUseCase.findDeliveryTenantId(any())).thenAnswer(inv ->
+                Mono.justOrEmpty(coreStore.get(inv.<UUID>getArgument(0))).map(d -> d.getTenantId()));
         port = new DeliveryLifecyclePortAdapter(coreLifecycle, deliveryQueryUseCase);
 
         // ── real gofp: the extension row with the same id. It holds no status, courier or instant: the

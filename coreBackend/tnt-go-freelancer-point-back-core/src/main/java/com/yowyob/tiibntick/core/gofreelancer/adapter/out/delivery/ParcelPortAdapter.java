@@ -20,6 +20,8 @@ public class ParcelPortAdapter implements ParcelPort {
     /** Neutral values applied to a missing weight / dimension, the ones the announcement path always used. */
     static final double DEFAULT_WEIGHT_KG = 1.0;
     static final double DEFAULT_DIMENSION_CM = 10.0;
+    /** Width of {@code tnt_parcels.designation} (VARCHAR(255)): longer is refused with a 422, not a database error. */
+    static final int MAX_DESIGNATION_LENGTH = 255;
 
     private final ParcelUseCase parcels;
     /** Lot evt-l2: tenant copied on ParcelCreated (an event without tenant cannot be published). */
@@ -28,6 +30,14 @@ public class ParcelPortAdapter implements ParcelPort {
 
     @Override
     public Mono<UUID> register(ParcelDetails details) {
+        String designation = blankToNull(details.designation());
+        if (designation != null && designation.length() > MAX_DESIGNATION_LENGTH) {
+            // Without this check the INSERT fails with SQLSTATE 22001 that the driver reports as "bad SQL grammar" (500).
+            return Mono.error(new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY,
+                    "The parcel designation is limited to " + MAX_DESIGNATION_LENGTH + " characters (got "
+                            + designation.length() + ")"));
+        }
         var holder = tenants.getIfAvailable();
         Mono<java.util.Optional<UUID>> tenant = holder == null ? Mono.just(java.util.Optional.empty())
                 : holder.currentTenantId().map(java.util.Optional::of).defaultIfEmpty(java.util.Optional.empty());

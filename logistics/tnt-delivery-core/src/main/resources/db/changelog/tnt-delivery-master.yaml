@@ -41,3 +41,6 @@ databaseChangeLog:
   - include:
       file: db/changelog/evt-qo11-delivery.yaml
       relativeToChangelogFile: false
+  - include:
+      file: db/changelog/rep-l1-delivery.yaml
+      relativeToChangelogFile: false

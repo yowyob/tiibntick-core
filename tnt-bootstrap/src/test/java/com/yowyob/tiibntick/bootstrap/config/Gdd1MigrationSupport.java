@@ -66,6 +66,11 @@ final class Gdd1MigrationSupport {
         return new String[] {container.getJdbcUrl(), container.getUsername(), container.getPassword()};
     }
 
+    /** {url, user, password} of the PostgreSQL server the tests run on (shared with the reactive tests). */
+    static String[] serverSettings() {
+        return server();
+    }
+
     /** A connection to a brand new, empty database (auto-commit on). */
     static Connection freshDatabase() throws Exception {
         String[] s = server();

@@ -198,9 +198,32 @@ public class GlobalExceptionHandler {
         return error(HttpStatus.NOT_IMPLEMENTED, "Not Implemented", ex.getMessage(), exchange);
     }
 
+    /**
+     * {@code tnt.diagnostics.expose-database-cause}: also return the PostgreSQL message (it names the column or the
+     * table) to the client. Off by default; a development setting. The SQLSTATE is always returned.
+     */
+    @org.springframework.beans.factory.annotation.Value("${tnt.diagnostics.expose-database-cause:false}")
+    private boolean exposeDatabaseCause;
+
     @ExceptionHandler(Exception.class)
     public Mono<ResponseEntity<ErrorResponse>> handleGenericException(
             Exception ex, ServerWebExchange exchange) {
+        String where = exchange.getRequest().getMethod() + " " + exchange.getRequest().getPath().value();
+        var database = com.yowyob.tiibntick.core.delivery.adapter.in.web.DatabaseFailure.of(ex);
+        if (database.isPresent()) {
+            // A bad-grammar / data-exception error hides its cause behind "executeMany; bad SQL grammar [...]": the
+            // SQLSTATE and the PostgreSQL message are what tell a missing column (42703) from a value too long for
+            // its column (22001) or a missing privilege (42501).
+            var cause = database.get();
+            log.error("[Database] {} failed — SQLSTATE {} : {}", where, cause.sqlState(), cause.message(), ex);
+            return error(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Internal Server Error",
+                    "An unexpected error occurred: " + ex.getMessage() + cause.sqlStateSuffix()
+                            + (exposeDatabaseCause ? " — " + cause.message() : ""),
+                    exchange);
+        }
+        log.error("[Unexpected] {} failed", where, ex);
         return error(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "Internal Server Error",
