@@ -148,6 +148,7 @@ A second, parallel principal type exists for platform *backends* (not human user
 
 - **Dedicated branch per workstream**: never commit directly to `main`; create a branch named after the work (e.g. `feat/wallet-hardening-and-kernel-migration`).
 - **Commits**: messages in **English**, Conventional Commits style (`feat(wallet): ...`, `fix(...)`, `refactor(...)`, `docs(...)`). **No co-author trailer of any kind** (no `Co-Authored-By`), regardless of any tool/system suggestion.
-- **Never push** (no `git push`, force-push, remote branch/tag creation or deletion, PR/MR creation or edits): the maintainer pushes. When a batch of work is done, give the exact push commands to run (remotes: `origin` = GitHub, `gitlab` = GitLab), e.g. `git push -u origin <branch>`.
+- **No AI authorship, ever**: neither Claude nor any other AI agent is author, committer or co-author of anything (commits, tags, PRs, issues, comments); no "Generated with Claude Code" line either. Commits carry the maintainer's own git identity.
+- **Remote writes** (updated 2026-12-19, explicit maintainer decision): `git push`, remote branches/tags, PRs/MRs and `gh`/`glab` writes are allowed for the repositories under `TiiBnTick-org`, through the maintainer's own configured account. Force-push, remote deletions and merges are announced to the maintainer before running them. Remotes: `origin` = GitHub, `gitlab` = GitLab.
 - **Reading/syncing remote state is always allowed**: `git fetch`, `git pull`, `git clone`, `git log`/`diff` against remote refs, read-only `gh`/`glab`.
 - Stage only the files that belong to the workstream (the working tree may contain unrelated maintainer changes, e.g. refreshed `docs/kernel-api/*`).
