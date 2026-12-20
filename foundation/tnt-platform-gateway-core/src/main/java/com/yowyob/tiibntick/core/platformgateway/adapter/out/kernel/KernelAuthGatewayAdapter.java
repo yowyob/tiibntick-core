@@ -16,6 +16,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import reactor.core.publisher.Mono;
 
+import java.util.UUID;
+
 /**
  * Calls the Kernel's authentication HTTP surface via the shared {@code kernelWebClient}
  * bean (defined once in {@code tnt-bootstrap}'s {@code KernelBridgeConfig} — carries the
@@ -33,6 +35,7 @@ public class KernelAuthGatewayAdapter implements IKernelAuthGatewayPort {
     /** How much of an unexpected Kernel body is handed back to the caller (the rest stays in the Core logs). */
     static final int EXCERPT_LENGTH = 300;
     private static final int LOGGED_LENGTH = 1000;
+    static final String TENANT_HEADER = "X-Tenant-Id";
 
     private static final ObjectMapper LENIENT = new ObjectMapper()
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
@@ -44,12 +47,17 @@ public class KernelAuthGatewayAdapter implements IKernelAuthGatewayPort {
     }
 
     @Override
-    public Mono<KernelAuthResult> invokeAuth(HttpMethod method, String kernelPath, JsonNode body, String bearerAuthorization) {
+    public Mono<KernelAuthResult> invokeAuth(HttpMethod method, String kernelPath, JsonNode body, String bearerAuthorization,
+                                             String tenantId) {
         WebClient.RequestBodySpec spec = kernelWebClient.method(method)
                 .uri(kernelPath)
                 .contentType(MediaType.APPLICATION_JSON);
         if (bearerAuthorization != null && !bearerAuthorization.isBlank()) {
             spec = spec.header(HttpHeaders.AUTHORIZATION, bearerAuthorization);
+        }
+        UUID tenant = tenantOrNull(method, kernelPath, tenantId);
+        if (tenant != null) {
+            spec = spec.header(TENANT_HEADER, tenant.toString());
         }
         WebClient.RequestHeadersSpec<?> withBody = body != null
                 ? spec.body(BodyInserters.fromValue(body))
@@ -92,6 +100,27 @@ public class KernelAuthGatewayAdapter implements IKernelAuthGatewayPort {
         return new KernelApiEnvelope(false, null,
                 "Kernel answered HTTP " + status + " with an unexpected response: " + excerpt(body, EXCERPT_LENGTH),
                 ok ? "KERNEL_UNEXPECTED_RESPONSE" : "KERNEL_HTTP_" + status, null);
+    }
+
+    /**
+     * The caller's {@code X-Tenant-Id}, if it is a UUID. The Kernel scopes its public auth routes (OTP delivery, login,
+     * sign-up, ...) with it; the shared {@code kernelWebClient} does not carry one. Anything else is not forwarded and
+     * is logged without its value. Absent stays absent: the Kernel keeps the decision of a fallback.
+     */
+    static UUID tenantOrNull(HttpMethod method, String kernelPath, String tenantId) {
+        if (tenantId == null || tenantId.isBlank()) {
+            return null;
+        }
+        try {
+            UUID parsed = UUID.fromString(tenantId.trim());
+            if (parsed.toString().equalsIgnoreCase(tenantId.trim())) {
+                return parsed;
+            }
+        } catch (IllegalArgumentException ignored) {
+            // logged below
+        }
+        log.warn("Kernel {} {}: the caller's X-Tenant-Id is not a UUID, it is not forwarded", method, kernelPath);
+        return null;
     }
 
     /** One line, without control characters, cut at {@code max} characters. */

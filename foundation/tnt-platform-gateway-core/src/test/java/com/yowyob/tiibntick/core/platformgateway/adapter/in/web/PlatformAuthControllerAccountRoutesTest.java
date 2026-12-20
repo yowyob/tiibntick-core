@@ -31,25 +31,25 @@ class PlatformAuthControllerAccountRoutesTest {
     private final UUID id = UUID.fromString("11111111-2222-3333-4444-555555555555");
 
     private void kernelAnswers(HttpMethod method, String path) {
-        when(useCase.callAuth(eq(method), eq(path), any(), any()))
+        when(useCase.callAuth(eq(method), eq(path), any(), any(), any()))
                 .thenReturn(Mono.just(new KernelAuthResult(200, new KernelApiEnvelope(true, null, "ok", null, null))));
     }
 
     @Test
     void changePassword() {
         kernelAnswers(HttpMethod.POST, "/api/auth/change-password");
-        assertThat(controller.changePassword(body, "Bearer a").block().getStatusCode().value()).isEqualTo(200);
-        verify(useCase).callAuth(HttpMethod.POST, "/api/auth/change-password", body, "Bearer a");
+        assertThat(controller.changePassword(body, "Bearer a", null).block().getStatusCode().value()).isEqualTo(200);
+        verify(useCase).callAuth(HttpMethod.POST, "/api/auth/change-password", body, "Bearer a", null);
     }
 
     @Test
     void identityMigration() {
         kernelAnswers(HttpMethod.POST, "/api/auth/identity-migration/challenge");
         kernelAnswers(HttpMethod.POST, "/api/auth/identity-migration/confirm");
-        controller.identityMigrationChallenge(body, null).block();
-        controller.identityMigrationConfirm(body, null).block();
-        verify(useCase).callAuth(HttpMethod.POST, "/api/auth/identity-migration/challenge", body, null);
-        verify(useCase).callAuth(HttpMethod.POST, "/api/auth/identity-migration/confirm", body, null);
+        controller.identityMigrationChallenge(body, null, null).block();
+        controller.identityMigrationConfirm(body, null, null).block();
+        verify(useCase).callAuth(HttpMethod.POST, "/api/auth/identity-migration/challenge", body, null, null);
+        verify(useCase).callAuth(HttpMethod.POST, "/api/auth/identity-migration/confirm", body, null, null);
     }
 
     @Test
@@ -57,19 +57,19 @@ class PlatformAuthControllerAccountRoutesTest {
         kernelAnswers(HttpMethod.GET, "/api/auth/me/memberships");
         kernelAnswers(HttpMethod.GET, "/api/auth/me/workspaces");
         kernelAnswers(HttpMethod.GET, "/api/auth/me/workspaces?serviceCode=TNT");
-        controller.myMemberships("Bearer a").block();
-        controller.myWorkspaces(null, "Bearer a").block();
-        controller.myWorkspaces("TNT", "Bearer a").block();
-        verify(useCase).callAuth(HttpMethod.GET, "/api/auth/me/memberships", null, "Bearer a");
-        verify(useCase).callAuth(HttpMethod.GET, "/api/auth/me/workspaces", null, "Bearer a");
-        verify(useCase).callAuth(HttpMethod.GET, "/api/auth/me/workspaces?serviceCode=TNT", null, "Bearer a");
+        controller.myMemberships("Bearer a", null).block();
+        controller.myWorkspaces(null, "Bearer a", null).block();
+        controller.myWorkspaces("TNT", "Bearer a", null).block();
+        verify(useCase).callAuth(HttpMethod.GET, "/api/auth/me/memberships", null, "Bearer a", null);
+        verify(useCase).callAuth(HttpMethod.GET, "/api/auth/me/workspaces", null, "Bearer a", null);
+        verify(useCase).callAuth(HttpMethod.GET, "/api/auth/me/workspaces?serviceCode=TNT", null, "Bearer a", null);
     }
 
     @Test
     void aServiceCodeThatCouldAddAQueryParameterIsRefusedBeforeAnyCall() {
-        assertThatThrownBy(() -> controller.myWorkspaces("TNT&admin=true", "Bearer a").block())
+        assertThatThrownBy(() -> controller.myWorkspaces("TNT&admin=true", "Bearer a", null).block())
                 .isInstanceOfSatisfying(ResponseStatusException.class, e -> assertThat(e.getStatusCode().value()).isEqualTo(400));
-        verify(useCase, never()).callAuth(any(), any(), any(), any());
+        verify(useCase, never()).callAuth(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -77,29 +77,29 @@ class PlatformAuthControllerAccountRoutesTest {
         kernelAnswers(HttpMethod.POST, "/api/auth/me/spaces");
         kernelAnswers(HttpMethod.POST, "/api/auth/me/spaces/" + id + "/deletion-challenge");
         kernelAnswers(HttpMethod.DELETE, "/api/auth/me/spaces/" + id);
-        controller.createMySpace(null, "Bearer a").block();
-        controller.mySpaceDeletionChallenge(id, "Bearer a").block();
-        controller.deleteMySpace(id, body, "Bearer a").block();
-        verify(useCase).callAuth(HttpMethod.POST, "/api/auth/me/spaces", null, "Bearer a");
-        verify(useCase).callAuth(HttpMethod.POST, "/api/auth/me/spaces/" + id + "/deletion-challenge", null, "Bearer a");
-        verify(useCase).callAuth(HttpMethod.DELETE, "/api/auth/me/spaces/" + id, body, "Bearer a");
+        controller.createMySpace(null, "Bearer a", null).block();
+        controller.mySpaceDeletionChallenge(id, "Bearer a", null).block();
+        controller.deleteMySpace(id, body, "Bearer a", null).block();
+        verify(useCase).callAuth(HttpMethod.POST, "/api/auth/me/spaces", null, "Bearer a", null);
+        verify(useCase).callAuth(HttpMethod.POST, "/api/auth/me/spaces/" + id + "/deletion-challenge", null, "Bearer a", null);
+        verify(useCase).callAuth(HttpMethod.DELETE, "/api/auth/me/spaces/" + id, body, "Bearer a", null);
     }
 
     @Test
     void mfaRoutes() {
         kernelAnswers(HttpMethod.POST, "/api/auth/mfa/disable/challenge");
         kernelAnswers(HttpMethod.POST, "/api/auth/users/" + id + "/mfa-exemption");
-        controller.mfaDisableChallenge("Bearer a").block();
-        controller.mfaExemption(id, body, "Bearer admin").block();
-        verify(useCase).callAuth(HttpMethod.POST, "/api/auth/mfa/disable/challenge", null, "Bearer a");
-        verify(useCase).callAuth(HttpMethod.POST, "/api/auth/users/" + id + "/mfa-exemption", body, "Bearer admin");
+        controller.mfaDisableChallenge("Bearer a", null).block();
+        controller.mfaExemption(id, body, "Bearer admin", null).block();
+        verify(useCase).callAuth(HttpMethod.POST, "/api/auth/mfa/disable/challenge", null, "Bearer a", null);
+        verify(useCase).callAuth(HttpMethod.POST, "/api/auth/users/" + id + "/mfa-exemption", body, "Bearer admin", null);
     }
 
     @Test
     void theKernelStatusIsRelayedUnchanged() {
-        when(useCase.callAuth(eq(HttpMethod.POST), eq("/api/auth/change-password"), any(), any()))
+        when(useCase.callAuth(eq(HttpMethod.POST), eq("/api/auth/change-password"), any(), any(), any()))
                 .thenReturn(Mono.just(new KernelAuthResult(401, new KernelApiEnvelope(false, null, "no", "UNAUTHORIZED", null))));
-        var response = controller.changePassword(body, null).block();
+        var response = controller.changePassword(body, null, null).block();
         assertThat(response.getStatusCode().value()).isEqualTo(401);
         assertThat(response.getBody().isSuccess()).isFalse();
     }

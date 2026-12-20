@@ -75,7 +75,7 @@ class KernelAuthGatewayAdapterTest {
         reply = "{\"success\":false,\"data\":null,\"message\":\"This OTP purpose is reserved.\","
                 + "\"errorCode\":\"AUTH_INVALID_REQUEST\",\"timestamp\":\"2026-12-13T15:02:00Z\"}";
 
-        var result = adapter.invokeAuth(HttpMethod.POST, "/api/auth/otp", mapper.createObjectNode().put("channel", "SMS"), null).block();
+        var result = adapter.invokeAuth(HttpMethod.POST, "/api/auth/otp", mapper.createObjectNode().put("channel", "SMS"), null, null).block();
 
         assertThat(result.httpStatus()).isEqualTo(400);
         assertThat(result.envelope().errorCode()).isEqualTo("AUTH_INVALID_REQUEST");
@@ -87,7 +87,7 @@ class KernelAuthGatewayAdapterTest {
         status = 503;
         reply = SPRING_503;
 
-        var result = adapter.invokeAuth(HttpMethod.POST, "/api/auth/otp", mapper.createObjectNode(), null).block();
+        var result = adapter.invokeAuth(HttpMethod.POST, "/api/auth/otp", mapper.createObjectNode(), null, null).block();
 
         assertThat(result.httpStatus()).isEqualTo(503);
         assertThat(result.envelope().success()).isFalse();
@@ -102,7 +102,7 @@ class KernelAuthGatewayAdapterTest {
         status = 503;
         reply = "";
 
-        var result = adapter.invokeAuth(HttpMethod.POST, "/api/auth/otp", mapper.createObjectNode(), null).block();
+        var result = adapter.invokeAuth(HttpMethod.POST, "/api/auth/otp", mapper.createObjectNode(), null, null).block();
 
         assertThat(result.envelope().errorCode()).isEqualTo("KERNEL_HTTP_503");
         assertThat(result.envelope().message()).isEqualTo("Kernel answered HTTP 503 with an empty body");
@@ -113,7 +113,7 @@ class KernelAuthGatewayAdapterTest {
         status = 502;
         reply = "<html>\n<body>\n  <h1>Bad Gateway</h1>\n" + "x".repeat(2000) + "\n</body></html>";
 
-        var result = adapter.invokeAuth(HttpMethod.POST, "/api/auth/login", mapper.createObjectNode(), null).block();
+        var result = adapter.invokeAuth(HttpMethod.POST, "/api/auth/login", mapper.createObjectNode(), null, null).block();
 
         assertThat(result.envelope().errorCode()).isEqualTo("KERNEL_HTTP_502");
         assertThat(result.envelope().message()).contains("Bad Gateway").doesNotContain("\n");
@@ -126,7 +126,7 @@ class KernelAuthGatewayAdapterTest {
         status = 200;
         reply = "";
 
-        var result = adapter.invokeAuth(HttpMethod.POST, "/api/auth/logout", null, "Bearer t").block();
+        var result = adapter.invokeAuth(HttpMethod.POST, "/api/auth/logout", null, "Bearer t", null).block();
 
         assertThat(result.envelope().success()).isTrue();
     }
@@ -136,7 +136,7 @@ class KernelAuthGatewayAdapterTest {
         status = 200;
         reply = "{\"hello\":\"world\"}";
 
-        var result = adapter.invokeAuth(HttpMethod.POST, "/api/auth/otp", mapper.createObjectNode(), null).block();
+        var result = adapter.invokeAuth(HttpMethod.POST, "/api/auth/otp", mapper.createObjectNode(), null, null).block();
 
         assertThat(result.envelope().success()).isFalse();
         assertThat(result.envelope().errorCode()).isEqualTo("KERNEL_UNEXPECTED_RESPONSE");
@@ -147,11 +147,11 @@ class KernelAuthGatewayAdapterTest {
         status = 200;
         reply = "{\"success\":true,\"data\":[],\"message\":null,\"errorCode\":null,\"timestamp\":null}";
 
-        adapter.invokeAuth(HttpMethod.GET, "/api/auth/me/workspaces?serviceCode=TNT", null, "Bearer t").block();
+        adapter.invokeAuth(HttpMethod.GET, "/api/auth/me/workspaces?serviceCode=TNT", null, "Bearer t", null).block();
         assertThat(seen.get()).isEqualTo("GET /api/auth/me/workspaces?serviceCode=TNT");
 
         JsonNode body = mapper.createObjectNode().put("confirmationCode", "123456");
-        adapter.invokeAuth(HttpMethod.DELETE, "/api/auth/me/spaces/00000000-0000-0000-0000-000000000001", body, "Bearer t").block();
+        adapter.invokeAuth(HttpMethod.DELETE, "/api/auth/me/spaces/00000000-0000-0000-0000-000000000001", body, "Bearer t", null).block();
         assertThat(seen.get()).isEqualTo("DELETE /api/auth/me/spaces/00000000-0000-0000-0000-000000000001");
         assertThat(seenBody.get()).contains("123456");
     }

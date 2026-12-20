@@ -23,8 +23,11 @@ public interface ProxyKernelAuthUseCase {
      * Executes one Kernel {@code auth-controller} operation. Returns the real Kernel
      * HTTP status alongside the envelope so the controller can respond with it
      * (401/403/409/...) instead of flattening every outcome to 200.
+     *
+     * @param tenantId the caller's raw {@code X-Tenant-Id} header value, or {@code null} when it sent none
      */
-    Mono<KernelAuthResult> callAuth(HttpMethod method, String kernelPath, JsonNode body, String bearerAuthorization);
+    Mono<KernelAuthResult> callAuth(HttpMethod method, String kernelPath, JsonNode body, String bearerAuthorization,
+                                    String tenantId);
 
     /**
      * Executes one Kernel {@code auth-oidc-controller} operation, passed through

@@ -36,8 +36,9 @@ public class KernelAuthGatewayService implements ProxyKernelAuthUseCase {
     }
 
     @Override
-    public Mono<KernelAuthResult> callAuth(HttpMethod method, String kernelPath, JsonNode body, String bearerAuthorization) {
-        return kernelAuthGatewayPort.invokeAuth(method, kernelPath, body, bearerAuthorization)
+    public Mono<KernelAuthResult> callAuth(HttpMethod method, String kernelPath, JsonNode body, String bearerAuthorization,
+                                           String tenantId) {
+        return kernelAuthGatewayPort.invokeAuth(method, kernelPath, body, bearerAuthorization, tenantId)
                 .doOnNext(this::announceIssuedToken);
     }
 

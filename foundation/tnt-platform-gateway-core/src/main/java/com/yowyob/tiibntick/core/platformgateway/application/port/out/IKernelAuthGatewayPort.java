@@ -31,8 +31,11 @@ public interface IKernelAuthGatewayPort {
      * @param bearerAuthorization the caller's raw {@code Authorization} header value
      *                          (e.g. {@code "Bearer eyJ..."}) to forward, or {@code null}
      *                          when the platform backend sent none
+     * @param tenantId          the caller's raw {@code X-Tenant-Id} header value, or {@code null}; forwarded to the
+     *                          Kernel only when it is a well-formed UUID
      */
-    Mono<KernelAuthResult> invokeAuth(HttpMethod method, String kernelPath, JsonNode body, String bearerAuthorization);
+    Mono<KernelAuthResult> invokeAuth(HttpMethod method, String kernelPath, JsonNode body, String bearerAuthorization,
+                                      String tenantId);
 
     /**
      * Calls one of the Kernel's {@code auth-oidc-controller} endpoints (OIDC discovery /

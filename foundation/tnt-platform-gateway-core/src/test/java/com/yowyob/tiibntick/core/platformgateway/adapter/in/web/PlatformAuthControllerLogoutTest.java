@@ -31,24 +31,24 @@ class PlatformAuthControllerLogoutTest {
     @Test
     void forwardsBearerAndRefreshTokenToKernelLogout() {
         JsonNode body = mapper.createObjectNode().put("refreshToken", "r-123");
-        when(useCase.callAuth(eq(HttpMethod.POST), eq("/api/auth/logout"), any(), eq("Bearer access-1")))
+        when(useCase.callAuth(eq(HttpMethod.POST), eq("/api/auth/logout"), any(), eq("Bearer access-1"), eq(null)))
                 .thenReturn(Mono.just(new KernelAuthResult(200, new KernelApiEnvelope(true, null, "ok", null, null))));
 
-        var response = controller.logout(body, "Bearer access-1").block();
+        var response = controller.logout(body, "Bearer access-1", null).block();
 
         assertThat(response).isNotNull();
         assertThat(response.getStatusCode().value()).isEqualTo(200);
         assertThat(response.getBody().isSuccess()).isTrue();
-        verify(useCase).callAuth(HttpMethod.POST, "/api/auth/logout", body, "Bearer access-1");
+        verify(useCase).callAuth(HttpMethod.POST, "/api/auth/logout", body, "Bearer access-1", null);
     }
 
     @Test
     void relaysKernelUnauthorizedStatusWithoutBody() {
-        when(useCase.callAuth(eq(HttpMethod.POST), eq("/api/auth/logout"), eq(null), eq(null)))
+        when(useCase.callAuth(eq(HttpMethod.POST), eq("/api/auth/logout"), eq(null), eq(null), eq(null)))
                 .thenReturn(Mono.just(new KernelAuthResult(401,
                         new KernelApiEnvelope(false, null, "unauthorized", "UNAUTHORIZED", null))));
 
-        var response = controller.logout(null, null).block();
+        var response = controller.logout(null, null, null).block();
 
         assertThat(response).isNotNull();
         assertThat(response.getStatusCode().value()).isEqualTo(401);

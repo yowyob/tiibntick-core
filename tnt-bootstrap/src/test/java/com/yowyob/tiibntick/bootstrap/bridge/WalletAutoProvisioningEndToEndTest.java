@@ -97,7 +97,7 @@ class WalletAutoProvisioningEndToEndTest {
         publisher = new AuthenticatedSessionPublisher(() -> List.of(listener));
 
         IKernelAuthGatewayPort authPort = mock(IKernelAuthGatewayPort.class);
-        when(authPort.invokeAuth(any(), anyString(), any(), any())).thenAnswer(inv -> {
+        when(authPort.invokeAuth(any(), anyString(), any(), any(), any())).thenAnswer(inv -> {
             String path = inv.getArgument(1);
             String data = path.endsWith("/login")
                     ? "{\"accessToken\":\"" + userToken("user-A") + "\"}"
@@ -131,7 +131,7 @@ class WalletAutoProvisioningEndToEndTest {
                 .withHeader("Content-Type", "application/json")
                 .withBody(WALLET_JSON.formatted(UUID.randomUUID(), UUID.randomUUID()))));
 
-        StepVerifier.create(gateway.callAuth(HttpMethod.POST, "/api/auth/login", null, null))
+        StepVerifier.create(gateway.callAuth(HttpMethod.POST, "/api/auth/login", null, null, null))
                 .assertNext(r -> assertThat(r.httpStatus()).isEqualTo(200)).verifyComplete();
 
         awaitRequests(postRequestedFor(urlEqualTo("/api/payments/wallets/mine")), 1);
@@ -149,9 +149,9 @@ class WalletAutoProvisioningEndToEndTest {
                 .withHeader("Content-Type", "application/json")
                 .withBody(WALLET_JSON.formatted(UUID.randomUUID(), UUID.randomUUID()))));
 
-        gateway.callAuth(HttpMethod.POST, "/api/auth/login", null, null).block();
+        gateway.callAuth(HttpMethod.POST, "/api/auth/login", null, null, null).block();
         awaitRequests(getRequestedFor(urlEqualTo("/api/payments/wallets/mine")), 1);
-        gateway.callAuth(HttpMethod.POST, "/api/auth/login", null, null).block();
+        gateway.callAuth(HttpMethod.POST, "/api/auth/login", null, null, null).block();
         Thread.sleep(400);
 
         assertThat(kernel.findAll(getRequestedFor(urlEqualTo("/api/payments/wallets/mine")))).hasSize(1);
@@ -163,7 +163,7 @@ class WalletAutoProvisioningEndToEndTest {
     void kernelDownDoesNotBreakLogin() throws Exception {
         kernel.stubFor(get(urlEqualTo("/api/payments/wallets/mine")).willReturn(aResponse().withStatus(503)));
 
-        StepVerifier.create(gateway.callAuth(HttpMethod.POST, "/api/auth/login", null, null))
+        StepVerifier.create(gateway.callAuth(HttpMethod.POST, "/api/auth/login", null, null, null))
                 .assertNext(r -> assertThat(r.httpStatus()).isEqualTo(200)).verifyComplete();
 
         awaitRequests(getRequestedFor(urlEqualTo("/api/payments/wallets/mine")), 1);
@@ -172,7 +172,7 @@ class WalletAutoProvisioningEndToEndTest {
     @Test
     @DisplayName("an MFA challenge (no token yet) touches no wallet")
     void mfaChallengeTouchesNothing() throws Exception {
-        StepVerifier.create(gateway.callAuth(HttpMethod.POST, "/api/auth/select-context", null, null))
+        StepVerifier.create(gateway.callAuth(HttpMethod.POST, "/api/auth/select-context", null, null, null))
                 .expectNextCount(1).verifyComplete();
         Thread.sleep(300);
         assertThat(kernel.getAllServeEvents()).isEmpty();

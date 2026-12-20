@@ -68,206 +68,232 @@ public class PlatformAuthController {
     @Operation(summary = "Issue a captcha challenge")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> captcha(
             @RequestBody(required = false) JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/captcha", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/captcha", body, authorization, tenantHeader);
     }
 
     @PostMapping("/captcha/verify")
     @Operation(summary = "Verify a captcha challenge response")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> captchaVerify(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/captcha/verify", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/captcha/verify", body, authorization, tenantHeader);
     }
 
     @PostMapping("/discover-contexts")
     @Operation(summary = "Discover the login contexts (tenants/organizations) available to a principal")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> discoverContexts(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/discover-contexts", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/discover-contexts", body, authorization, tenantHeader);
     }
 
     @PostMapping("/discover-sign-up-contexts")
     @Operation(summary = "Discover the sign-up contexts available for a new account")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> discoverSignUpContexts(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/discover-sign-up-contexts", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/discover-sign-up-contexts", body, authorization, tenantHeader);
     }
 
     @PostMapping("/email-verification/confirm")
     @Operation(summary = "Confirm an email verification challenge")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> confirmEmailVerification(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/email-verification/confirm", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/email-verification/confirm", body, authorization, tenantHeader);
     }
 
     @PostMapping("/email-verification/request")
     @Operation(summary = "Request an email verification challenge for the current user")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> requestEmailVerification(
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/email-verification/request", null, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/email-verification/request", null, authorization, tenantHeader);
     }
 
     @PostMapping("/email-verification/resend")
     @Operation(summary = "Resend a previously issued email verification challenge")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> resendEmailVerification(
             @RequestBody(required = false) JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/email-verification/resend", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/email-verification/resend", body, authorization, tenantHeader);
     }
 
     @PostMapping("/forgot-password")
     @Operation(summary = "Start the forgot-password flow for a principal")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> forgotPassword(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/forgot-password", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/forgot-password", body, authorization, tenantHeader);
     }
 
     @PostMapping("/identify")
     @Operation(summary = "Identify an account by principal (email/phone/username) before login")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> identify(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/identify", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/identify", body, authorization, tenantHeader);
     }
 
     @PostMapping("/login")
     @Operation(summary = "Log in with principal + password")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> login(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/login", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/login", body, authorization, tenantHeader);
     }
 
     @PostMapping("/login/mfa/confirm")
     @Operation(summary = "Confirm the MFA challenge issued during login")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> confirmLoginMfa(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/login/mfa/confirm", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/login/mfa/confirm", body, authorization, tenantHeader);
     }
 
     @PostMapping("/logout")
     @Operation(summary = "Log out the current session (revokes the Kernel session; optional refresh token in the body)")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> logout(
             @RequestBody(required = false) JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/logout", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/logout", body, authorization, tenantHeader);
     }
 
     @PostMapping("/mfa/confirm")
     @Operation(summary = "Confirm an MFA enrollment/verification challenge")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> confirmMfa(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/mfa/confirm", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/mfa/confirm", body, authorization, tenantHeader);
     }
 
     @PostMapping("/mfa/disable")
     @Operation(summary = "Disable MFA for the current user (requires the user's own Bearer token)")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> disableMfa(
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/mfa/disable", null, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/mfa/disable", null, authorization, tenantHeader);
     }
 
     @PostMapping("/mfa/enable")
     @Operation(summary = "Enable MFA for the current user (requires the user's own Bearer token)")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> enableMfa(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/mfa/enable", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/mfa/enable", body, authorization, tenantHeader);
     }
 
     @PostMapping("/otp")
     @Operation(summary = "Issue an OTP challenge")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> issueOtp(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/otp", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/otp", body, authorization, tenantHeader);
     }
 
     @PostMapping("/otp/verify")
     @Operation(summary = "Verify an OTP challenge response")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> verifyOtp(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/otp/verify", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/otp/verify", body, authorization, tenantHeader);
     }
 
     @PostMapping("/password-reset/issue")
     @Operation(summary = "Issue a password-reset challenge")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> issuePasswordReset(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/password-reset/issue", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/password-reset/issue", body, authorization, tenantHeader);
     }
 
     @PostMapping("/phone-verification/confirm")
     @Operation(summary = "Confirm a phone verification challenge")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> confirmPhoneVerification(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/phone-verification/confirm", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/phone-verification/confirm", body, authorization, tenantHeader);
     }
 
     @PostMapping("/phone-verification/request")
     @Operation(summary = "Request a phone verification challenge")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> requestPhoneVerification(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/phone-verification/request", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/phone-verification/request", body, authorization, tenantHeader);
     }
 
     @PostMapping("/register")
     @Operation(summary = "Register a new user account")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> register(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/register", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/register", body, authorization, tenantHeader);
     }
 
     @PostMapping("/reset-password")
     @Operation(summary = "Complete a password reset using an issued challenge token")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> resetPassword(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/reset-password", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/reset-password", body, authorization, tenantHeader);
     }
 
     @PostMapping("/refresh")
     @Operation(summary = "Refresh an access token using a refresh token")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> refresh(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/refresh", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/refresh", body, authorization, tenantHeader);
     }
 
     @PostMapping("/select-context")
     @Operation(summary = "Select a discovered login context and obtain an access token")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> selectContext(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/select-context", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/select-context", body, authorization, tenantHeader);
     }
 
     @PostMapping("/sign-up")
     @Operation(summary = "Public self-service sign-up")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> signUp(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/sign-up", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/sign-up", body, authorization, tenantHeader);
     }
 
     @PostMapping("/users/{userId}/reset-password")
     @Operation(summary = "Admin-initiated password reset for a given user (requires the caller's own Bearer token)")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> adminResetPassword(
             @PathVariable UUID userId,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/users/" + userId + "/reset-password", null, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/users/" + userId + "/reset-password", null, authorization, tenantHeader);
     }
 
     // ── Account self-service, spaces and identity migration (complete the auth-controller mirror) ──
@@ -276,60 +302,67 @@ public class PlatformAuthController {
     @Operation(summary = "Change the password of the current user (requires the user's own Bearer token)")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> changePassword(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/change-password", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/change-password", body, authorization, tenantHeader);
     }
 
     @PostMapping("/identity-migration/challenge")
     @Operation(summary = "Start the migration of the account's username (recovery e-mail + password)")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> identityMigrationChallenge(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/identity-migration/challenge", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/identity-migration/challenge", body, authorization, tenantHeader);
     }
 
     @PostMapping("/identity-migration/confirm")
     @Operation(summary = "Confirm the username migration with the code that was sent")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> identityMigrationConfirm(
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/identity-migration/confirm", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/identity-migration/confirm", body, authorization, tenantHeader);
     }
 
     @GetMapping("/me/memberships")
     @Operation(summary = "The spaces (tenants) the current user belongs to (requires the user's own Bearer token)")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> myMemberships(
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy(HttpMethod.GET, "/api/auth/me/memberships", null, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.GET, "/api/auth/me/memberships", null, authorization, tenantHeader);
     }
 
     @GetMapping("/me/workspaces")
     @Operation(summary = "The workspaces of the current user, optionally for one service code (requires the user's own Bearer token)")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> myWorkspaces(
             @RequestParam(name = "serviceCode", required = false) String serviceCode,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
         if (serviceCode != null && !SERVICE_CODE.matcher(serviceCode).matches()) {
             return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "serviceCode is not valid"));
         }
         String path = serviceCode == null || serviceCode.isEmpty()
                 ? "/api/auth/me/workspaces" : "/api/auth/me/workspaces?serviceCode=" + serviceCode;
-        return proxy(HttpMethod.GET, path, null, authorization);
+        return proxy(HttpMethod.GET, path, null, authorization, tenantHeader);
     }
 
     @PostMapping("/me/spaces")
     @Operation(summary = "Create a space owned by the current user (requires the user's own Bearer token)")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> createMySpace(
             @RequestBody(required = false) JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/me/spaces", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/me/spaces", body, authorization, tenantHeader);
     }
 
     @PostMapping("/me/spaces/{tenantId}/deletion-challenge")
     @Operation(summary = "Ask for the confirmation code needed to delete an owned space (requires the user's own Bearer token)")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> mySpaceDeletionChallenge(
             @PathVariable UUID tenantId,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/me/spaces/" + tenantId + "/deletion-challenge", null, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/me/spaces/" + tenantId + "/deletion-challenge", null, authorization, tenantHeader);
     }
 
     @DeleteMapping("/me/spaces/{tenantId}")
@@ -337,15 +370,17 @@ public class PlatformAuthController {
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> deleteMySpace(
             @PathVariable UUID tenantId,
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy(HttpMethod.DELETE, "/api/auth/me/spaces/" + tenantId, body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.DELETE, "/api/auth/me/spaces/" + tenantId, body, authorization, tenantHeader);
     }
 
     @PostMapping("/mfa/disable/challenge")
     @Operation(summary = "Ask for the confirmation code needed to disable MFA (requires the user's own Bearer token)")
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> mfaDisableChallenge(
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/mfa/disable/challenge", null, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/mfa/disable/challenge", null, authorization, tenantHeader);
     }
 
     @PostMapping("/users/{userId}/mfa-exemption")
@@ -353,8 +388,9 @@ public class PlatformAuthController {
     public Mono<ResponseEntity<ApiResponse<JsonNode>>> mfaExemption(
             @PathVariable UUID userId,
             @RequestBody JsonNode body,
-            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return proxy("/api/auth/users/" + userId + "/mfa-exemption", body, authorization);
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy("/api/auth/users/" + userId + "/mfa-exemption", body, authorization, tenantHeader);
     }
 
     // ── Shared proxy helper ─────────────────────────────────────────────────
@@ -362,12 +398,20 @@ public class PlatformAuthController {
     /** A service code is a short identifier: nothing that could add or change a query parameter. */
     private static final java.util.regex.Pattern SERVICE_CODE = java.util.regex.Pattern.compile("^[A-Za-z0-9_.-]{1,64}$");
 
-    private Mono<ResponseEntity<ApiResponse<JsonNode>>> proxy(String kernelPath, JsonNode body, String authorization) {
-        return proxy(HttpMethod.POST, kernelPath, body, authorization);
+    /**
+     * The tenant the platform backend is acting for. The Kernel needs it on its public auth routes (OTP, login, sign-up,
+     * ...): without it the Kernel refuses to send an OTP (503) and answers {@code TENANT_REQUIRED} on login. Relayed as
+     * received; the adapter drops it if it is not a UUID. When it is absent nothing is invented: the Kernel decides.
+     */
+    static final String TENANT_HEADER = "X-Tenant-Id";
+
+    private Mono<ResponseEntity<ApiResponse<JsonNode>>> proxy(String kernelPath, JsonNode body, String authorization, String tenantHeader) {
+        return proxy(HttpMethod.POST, kernelPath, body, authorization, tenantHeader);
     }
 
-    private Mono<ResponseEntity<ApiResponse<JsonNode>>> proxy(HttpMethod method, String kernelPath, JsonNode body, String authorization) {
-        return useCase.callAuth(method, kernelPath, body, authorization)
+    private Mono<ResponseEntity<ApiResponse<JsonNode>>> proxy(HttpMethod method, String kernelPath, JsonNode body,
+                                                              String authorization, String tenantHeader) {
+        return useCase.callAuth(method, kernelPath, body, authorization, tenantHeader)
                 .map(result -> ResponseEntity.status(result.httpStatus()).body(result.envelope().toApiResponse()));
     }
 }

@@ -36,7 +36,7 @@ class KernelAuthGatewayServiceSessionTest {
     private KernelAuthGatewayService service(int status, String dataJson, boolean success) throws Exception {
         IKernelAuthGatewayPort port = mock(IKernelAuthGatewayPort.class);
         JsonNode data = dataJson == null ? null : MAPPER.readTree(dataJson);
-        when(port.invokeAuth(any(), anyString(), any(), any())).thenReturn(Mono.just(
+        when(port.invokeAuth(any(), anyString(), any(), any(), any())).thenReturn(Mono.just(
                 new KernelAuthResult(status, new KernelApiEnvelope(success, data, "m", null, "t"))));
         return new KernelAuthGatewayService(port, new AuthenticatedSessionPublisher(() -> List.of(listener)));
     }
@@ -45,7 +45,7 @@ class KernelAuthGatewayServiceSessionTest {
     @DisplayName("a successful login answer with an accessToken is announced, and the response is untouched")
     void announcesToken() throws Exception {
         var svc = service(200, "{\"accessToken\":\"jwt-1\",\"refreshToken\":\"r\"}", true);
-        StepVerifier.create(svc.callAuth(HttpMethod.POST, "/api/auth/login", null, null))
+        StepVerifier.create(svc.callAuth(HttpMethod.POST, "/api/auth/login", null, null, null))
                 .assertNext(r -> assertThat(r.httpStatus()).isEqualTo(200)).verifyComplete();
         assertThat(announced).containsExactly("jwt-1");
     }
@@ -54,7 +54,7 @@ class KernelAuthGatewayServiceSessionTest {
     @DisplayName("an MFA challenge (202, no accessToken) announces nothing")
     void mfaChallengeIgnored() throws Exception {
         var svc = service(202, "{\"nextStep\":\"CONFIRM_MFA\",\"mfaToken\":\"m\"}", true);
-        StepVerifier.create(svc.callAuth(HttpMethod.POST, "/api/auth/login", null, null)).expectNextCount(1).verifyComplete();
+        StepVerifier.create(svc.callAuth(HttpMethod.POST, "/api/auth/login", null, null, null)).expectNextCount(1).verifyComplete();
         assertThat(announced).isEmpty();
     }
 
@@ -62,9 +62,9 @@ class KernelAuthGatewayServiceSessionTest {
     @DisplayName("an error answer or a body without data announces nothing")
     void errorsIgnored() throws Exception {
         StepVerifier.create(service(401, "{\"accessToken\":\"leak\"}", false)
-                .callAuth(HttpMethod.POST, "/api/auth/login", null, null)).expectNextCount(1).verifyComplete();
+                .callAuth(HttpMethod.POST, "/api/auth/login", null, null, null)).expectNextCount(1).verifyComplete();
         StepVerifier.create(service(200, null, true)
-                .callAuth(HttpMethod.POST, "/api/auth/login", null, null)).expectNextCount(1).verifyComplete();
+                .callAuth(HttpMethod.POST, "/api/auth/login", null, null, null)).expectNextCount(1).verifyComplete();
         assertThat(announced).isEmpty();
     }
 
@@ -72,9 +72,9 @@ class KernelAuthGatewayServiceSessionTest {
     @DisplayName("without a publisher (legacy constructor) the service behaves as a plain proxy")
     void worksWithoutPublisher() throws Exception {
         IKernelAuthGatewayPort port = mock(IKernelAuthGatewayPort.class);
-        when(port.invokeAuth(any(), anyString(), any(), any())).thenReturn(Mono.just(
+        when(port.invokeAuth(any(), anyString(), any(), any(), any())).thenReturn(Mono.just(
                 new KernelAuthResult(200, new KernelApiEnvelope(true, MAPPER.readTree("{\"accessToken\":\"x\"}"), "m", null, "t"))));
-        StepVerifier.create(new KernelAuthGatewayService(port).callAuth(HttpMethod.POST, "/p", null, null))
+        StepVerifier.create(new KernelAuthGatewayService(port).callAuth(HttpMethod.POST, "/p", null, null, null))
                 .expectNextCount(1).verifyComplete();
     }
 }

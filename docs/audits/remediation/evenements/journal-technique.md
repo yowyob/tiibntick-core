@@ -1042,3 +1042,21 @@ Liquibase et clôture `gdd-final` vertes. Suite unitaire `-pl tnt-bootstrap -am`
 - D-179 : migration `hasRole` → `@RequirePermission` notée comme dette.
 - Preuves : `PlatformAdminFullStackIT` étendu, vert sur l7, aucun appel au Kernel de production ; suite unitaire :
   seul `LayeringArchitectureTest` (1 145, inchangé).
+
+## Lot C-63 — le Core relaie `X-Tenant-Id` au Kernel sur `/api/v1/auth/*` (2026-12-20)
+
+**Quoi.** `PlatformAuthController` lit l'en-tête entrant `X-Tenant-Id` sur ses 36 routes et le passe, par
+`ProxyKernelAuthUseCase.callAuth` et `IKernelAuthGatewayPort.invokeAuth`, à `KernelAuthGatewayAdapter`, qui le pose
+sur l'appel au Kernel s'il est un UUID canonique. Sinon il n'est pas transmis et un avertissement est écrit sans la
+valeur. Absent : rien n'est inventé, le Kernel garde la décision d'un repli. `Authorization` est relayé comme avant ;
+le `kernelWebClient` partagé et ses en-têtes par défaut ne changent pas.
+
+**Pourquoi.** Constat du 2026-12-19 : le Kernel recevait `POST /api/auth/otp` avec un tenant vide, refusait l'envoi
+du code (503) et répondait `TENANT_REQUIRED` sur `/login`.
+
+**Preuves.** `KernelAuthGatewayAdapterTenantTest` (faux Kernel `HttpServer` : en-tête reçu sur `/api/auth/otp` et
+`/api/auth/login`, refusé s'il n'est pas un UUID, absent s'il est absent) et `PlatformAuthControllerTenantHeaderTest`
+(liaison WebFlux réelle jusqu'au cas d'usage). Mutations : sans la ligne qui pose l'en-tête, 3 tests rouges ; sans le
+passage par le contrôleur, 2 tests rouges.
+
+**Limites.** Les routes OIDC (`PlatformAuthOidcController`) ne sont pas concernées. Non vérifié contre le vrai Kernel.
