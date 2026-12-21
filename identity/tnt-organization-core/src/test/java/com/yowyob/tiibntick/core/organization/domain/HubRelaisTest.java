@@ -125,4 +125,15 @@ class HubRelaisTest {
         assertThatThrownBy(() -> hub.updateCapacity(0))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    @DisplayName("D-224: a relay point keeps the Kernel agency id apart from the Kernel organization id")
+    void create_keepsKernelAgencyId() {
+        UUID kernelAgency = UUID.randomUUID();
+        HubRelais hub = HubRelais.create(KERNEL_ORG_ID, kernelAgency, TENANT_ID, "Hub Tongolo", 10, DOUALA_WKT, null, null);
+
+        assertThat(hub.getKernelAgencyId()).isEqualTo(kernelAgency);
+        assertThat(hub.getOrganizationId()).isEqualTo(KERNEL_ORG_ID).isNotEqualTo(kernelAgency);
+        assertThat(HubRelais.create(KERNEL_ORG_ID, TENANT_ID, "Hub", 10, DOUALA_WKT, null, null).getKernelAgencyId()).isNull();
+    }
 }

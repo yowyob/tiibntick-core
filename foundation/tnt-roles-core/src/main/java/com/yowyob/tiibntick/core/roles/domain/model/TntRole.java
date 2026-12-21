@@ -39,28 +39,30 @@ public enum TntRole {
             RoleScopeType.AGENCY,
             true,
             Set.of(
-                    MISSION_CREATE, MISSION_READ, MISSION_ASSIGN, MISSION_REASSIGN, MISSION_CANCEL,
-                    DELIVERY_READ, DELIVERY_TRACK, DELIVERY_RETURN, DELIVERY_CANCEL, DELIVERY_CREATE_DIRECT,
+                    DELIVERY_CANCEL_ORDER,
+                    // D-179 route permissions
+                    DELIVERER_READ, MISSION_RELEASE, FREELANCER_LIST, FREELANCER_ORG_READ,
+                    FREELANCER_ORG_SEARCH, FREELANCER_ORG_ASSIGN, HUB_READ, HUB_SEARCH,
+                    HUB_MANAGE, HUB_OCCUPANCY, GEOFENCE_CHECK, POI_MANAGE,
+                    DELIVERY_VIEW_OPS, DELIVERY_LIST_SENDER, DELIVERY_LIST_COURIER, DELIVERY_LIST_STATUS,
+                    DELIVERY_FAIL, NOTIFICATION_SEND,
+                    MISSION_ASSIGN,
+                    DELIVERY_CANCEL, DELIVERY_CREATE_DIRECT,
                     AGENCY_READ, AGENCY_WRITE, AGENCY_MANAGE,
                     BRANCH_READ, BRANCH_WRITE, BRANCH_MANAGE,
-                    ACTOR_READ, RATING_READ, ACTOR_WRITE, ACTOR_APPROVE, ACTOR_SUSPEND,
+                    ACTOR_READ, RATING_READ, ACTOR_WRITE, ACTOR_APPROVE,
                     RATING_CREATE, LOYALTY_READ,
-                    BILLING_READ, BILLING_WRITE, BILLING_POST,
+                    BILLING_READ, BILLING_WRITE,
                     INVOICE_READ, INVOICE_ISSUE,
                     WALLET_READ,
                     REPORT_READ, REPORT_EXPORT,
-                    ANNOUNCEMENT_READ, ANNOUNCEMENT_RESPOND, ANNOUNCEMENT_ELECT,
+                    ANNOUNCEMENT_RESPOND, ANNOUNCEMENT_ELECT,
                     DISPUTE_READ, DISPUTE_RESOLVE,
                     INCIDENT_READ, INCIDENT_MANAGE,
                     TRUST_READ, TRUST_VERIFY,
-                    MEDIA_READ, MEDIA_UPLOAD,
                     RESOURCE_READ, RESOURCE_WRITE, RESOURCE_RESERVE,
-                    PRODUCT_READ, PRODUCT_WRITE,
-                    INVENTORY_READ, INVENTORY_WRITE,
-                    SETTINGS_READ, SETTINGS_WRITE,
-                    ROUTE_READ, ROUTE_COMPUTE,
-                    GEO_READ,
-                    ADMIN_ROLES, ADMIN_USERS, ADMIN_AUDIT,
+
+                    ROUTE_COMPUTE,
                     ORGANIZATION_DELIVERY_SETTINGS_READ, ORGANIZATION_DELIVERY_SETTINGS_WRITE
             )
     ),
@@ -75,8 +77,11 @@ public enum TntRole {
             RoleScopeType.AGENCY,
             true,
             Set.of(
-                    MISSION_CREATE, MISSION_READ, MISSION_ASSIGN, MISSION_REASSIGN, MISSION_CANCEL,
-                    DELIVERY_READ, DELIVERY_TRACK, DELIVERY_CANCEL, DELIVERY_CREATE_DIRECT,
+                    // D-179 route permissions
+                    DELIVERER_READ, MISSION_RELEASE, HUB_READ, DELIVERY_VIEW_OPS,
+                    DELIVERY_LIST_STATUS, NOTIFICATION_SEND,
+                    MISSION_ASSIGN,
+                    DELIVERY_CANCEL, DELIVERY_CREATE_DIRECT,
                     AGENCY_READ,
                     BRANCH_READ, BRANCH_WRITE, BRANCH_MANAGE,
                     ACTOR_READ, RATING_READ, ACTOR_WRITE,
@@ -84,13 +89,11 @@ public enum TntRole {
                     BILLING_READ,
                     INVOICE_READ,
                     REPORT_READ,
-                    ANNOUNCEMENT_READ, ANNOUNCEMENT_RESPOND,
+                    ANNOUNCEMENT_RESPOND,
                     DISPUTE_READ,
                     INCIDENT_READ, INCIDENT_MANAGE,
                     TRUST_READ,
-                    MEDIA_READ, MEDIA_UPLOAD,
                     RESOURCE_READ,
-                    GEO_READ,
                     ORGANIZATION_DELIVERY_SETTINGS_READ
             )
     ),
@@ -106,13 +109,15 @@ public enum TntRole {
             RoleScopeType.AGENCY,
             true,
             Set.of(
-                    MISSION_READ, MISSION_START, MISSION_COMPLETE,
-                    DELIVERY_READ, DELIVERY_TRACK, DELIVERY_CONFIRM, DELIVERY_PROOF,
+                    // D-179 route permissions
+                    LOCATION_UPDATE, MISSION_RELEASE, HUB_SEARCH,
+                    GEOFENCE_CHECK, DELIVERY_VIEW_OPS, DELIVERY_LIST_COURIER, DELIVERY_RELAY_HANDOFF,
+                    DELIVERY_FAIL, NOTIFICATION_READ, NOTIFICATION_PREFERENCES,
+                    MISSION_START, MISSION_COMPLETE,
+                    DELIVERY_CONFIRM,
                     ACTOR_READ, RATING_READ,
                     WALLET_READ,
                     TRUST_READ, TRUST_VERIFY,
-                    MEDIA_READ, MEDIA_UPLOAD,
-                    GEO_READ, ROUTE_READ,
                     DISPUTE_CREATE,
                     INCIDENT_CREATE, INCIDENT_READ,
                     ORGANIZATION_DELIVERY_SETTINGS_READ
@@ -130,17 +135,18 @@ public enum TntRole {
             RoleScopeType.TENANT,
             true,
             Set.of(
-                    MISSION_READ, MISSION_START, MISSION_COMPLETE,
-                    DELIVERY_READ, DELIVERY_TRACK, DELIVERY_CONFIRM, DELIVERY_PROOF, DELIVERY_CANCEL,
-                    ANNOUNCEMENT_READ, ANNOUNCEMENT_RESPOND, ANNOUNCEMENT_ELECT,
+                    DELIVERY_CANCEL,
+                    // D-179 route permissions
+                    LOCATION_UPDATE, FREELANCER_ASSOCIATE, FREELANCER_ORG_JOIN, FREELANCER_ORG_OWNER, FREELANCER_ORG_READ, HUB_SEARCH, GEOFENCE_CHECK, DELIVERY_VIEW_OPS, DELIVERY_LIST_COURIER,
+                    DELIVERY_RELAY_HANDOFF, DELIVERY_FAIL, NOTIFICATION_READ, NOTIFICATION_PREFERENCES,
+                    MISSION_START, MISSION_COMPLETE,
+                    DELIVERY_CONFIRM,
+                    ANNOUNCEMENT_RESPOND, ANNOUNCEMENT_ELECT,
                     ACTOR_READ, RATING_READ, RATING_CREATE,
-                    FREELANCER_READ,
                     INVOICE_READ, REPORT_OWN,
                     WALLET_READ, WALLET_WRITE,
                     PAYMENT_PROCESS,
                     TRUST_READ, TRUST_VERIFY,
-                    MEDIA_READ, MEDIA_UPLOAD,
-                    GEO_READ, ROUTE_READ,
                     DISPUTE_CREATE, DISPUTE_READ,
                     INCIDENT_CREATE, INCIDENT_READ
             )
@@ -156,12 +162,10 @@ public enum TntRole {
             RoleScopeType.AGENCY,
             true,
             Set.of(
-                    DELIVERY_READ, DELIVERY_TRACK, DELIVERY_CONFIRM, DELIVERY_PROOF,
-                    RELAY_READ, RELAY_WRITE, RELAY_OPERATE,
-                    MISSION_READ,
+                    // D-179 route permissions
+                    HUB_SEARCH, HUB_OCCUPANCY, DELIVERY_RELAY_HANDOFF,
+                    DELIVERY_CONFIRM,
                     TRUST_READ, TRUST_VERIFY, TRUST_ANCHOR,
-                    MEDIA_READ, MEDIA_UPLOAD,
-                    GEO_READ,
                     DISPUTE_CREATE,
                     INCIDENT_CREATE, INCIDENT_READ,
                     ORGANIZATION_DELIVERY_SETTINGS_READ
@@ -178,12 +182,10 @@ public enum TntRole {
             RoleScopeType.AGENCY,
             true,
             Set.of(
-                    DELIVERY_READ, DELIVERY_TRACK, DELIVERY_CONFIRM, DELIVERY_PROOF,
-                    RELAY_READ, RELAY_WRITE, RELAY_OPERATE,
-                    MISSION_READ,
+                    // D-179 route permissions
+                    HUB_READ,
+                    DELIVERY_CONFIRM,
                     TRUST_READ, TRUST_VERIFY, TRUST_ANCHOR,
-                    MEDIA_READ, MEDIA_UPLOAD,
-                    GEO_READ,
                     DISPUTE_CREATE,
                     INCIDENT_CREATE, INCIDENT_READ,
                     ACTOR_READ, RATING_READ,
@@ -201,17 +203,18 @@ public enum TntRole {
             RoleScopeType.TENANT,
             true,
             Set.of(
-                    ANNOUNCEMENT_CREATE, ANNOUNCEMENT_READ, ANNOUNCEMENT_UPDATE,
-                    ANNOUNCEMENT_DELETE, ANNOUNCEMENT_ELECT,
-                    DELIVERY_READ, DELIVERY_TRACK, DELIVERY_CANCEL,
+                    DELIVERY_CANCEL_ORDER,
+                    // D-179 route permissions
+                    FREELANCER_ORG_SEARCH, DELIVERY_LIST_SENDER, NOTIFICATION_READ, NOTIFICATION_PREFERENCES,
+                    ANNOUNCEMENT_CREATE, ANNOUNCEMENT_UPDATE,
+                    ANNOUNCEMENT_ELECT,
+                    DELIVERY_CANCEL,
                     RATING_CREATE, RATING_READ, LOYALTY_READ,
                     BILLING_READ,
                     INVOICE_READ,
                     WALLET_READ, WALLET_WRITE,
                     PAYMENT_PROCESS,
                     TRUST_READ, TRUST_VERIFY,
-                    MEDIA_READ, MEDIA_UPLOAD,
-                    GEO_READ, ROUTE_READ,
                     DISPUTE_CREATE, DISPUTE_READ
                     // No INCIDENT_*: a client contests through a dispute, never reports a field incident.
             )
@@ -227,9 +230,12 @@ public enum TntRole {
             RoleScopeType.TENANT,
             true,
             Set.of(
-                    MISSION_READ,
-                    DELIVERY_READ, DELIVERY_TRACK,
+                    // D-179 route permissions
+                    DELIVERY_LIST_SENDER, NOTIFICATION_SEND,
+                    NOTIFICATION_SUPPORT, NOTIFICATION_READ,
                     ACTOR_READ, RATING_READ,
+                    // KYC validation and moderation of the freelancer micro-organisations (D-220)
+                    KYC_VALIDATE, FREELANCER_ORG_MODERATE, FREELANCER_ORG_READ,
                     AGENCY_READ,
                     LOYALTY_READ,
                     BILLING_READ,
@@ -237,9 +243,7 @@ public enum TntRole {
                     REPORT_READ,
                     TRUST_READ, TRUST_VERIFY,
                     DISPUTE_READ, DISPUTE_RESOLVE,
-                    INCIDENT_READ, INCIDENT_MANAGE,
-                    ADMIN_AUDIT,
-                    MEDIA_READ
+                    INCIDENT_READ, INCIDENT_MANAGE
             )
     ),
 
@@ -256,16 +260,13 @@ public enum TntRole {
             RoleScopeType.TENANT,
             true,
             Set.of(
-                    MISSION_READ,
-                    DELIVERY_READ, DELIVERY_TRACK,
                     ACTOR_READ, RATING_READ,
                     LOYALTY_READ,
                     BILLING_READ,
                     INVOICE_READ,
                     TRUST_READ, TRUST_VERIFY,
                     DISPUTE_READ, DISPUTE_RESOLVE,
-                    INCIDENT_READ, INCIDENT_MANAGE,
-                    MEDIA_READ, MEDIA_UPLOAD
+                    INCIDENT_READ, INCIDENT_MANAGE
             )
     ),
 
@@ -279,11 +280,9 @@ public enum TntRole {
             RoleScopeType.ORGANIZATION,
             true,
             Set.of(
-                    MISSION_READ,
-                    DELIVERY_READ, DELIVERY_TRACK,
                     AGENCY_READ, AGENCY_WRITE, AGENCY_MANAGE,
                     BRANCH_READ,
-                    ACTOR_READ, RATING_READ, ACTOR_WRITE, ACTOR_APPROVE, ACTOR_SUSPEND,
+                    ACTOR_READ, RATING_READ, ACTOR_WRITE, ACTOR_APPROVE,
                     RATING_CREATE, LOYALTY_READ,
                     BILLING_READ, BILLING_WRITE,
                     INVOICE_READ,
@@ -291,12 +290,9 @@ public enum TntRole {
                     DISPUTE_READ, DISPUTE_RESOLVE,
                     INCIDENT_READ, INCIDENT_MANAGE,
                     TRUST_READ, TRUST_VERIFY,
-                    PRODUCT_READ, PRODUCT_WRITE,
-                    INVENTORY_READ, INVENTORY_WRITE,
+
                     RESOURCE_READ, RESOURCE_WRITE,
-                    SETTINGS_READ, SETTINGS_WRITE,
-                    ADMIN_ROLES, ADMIN_USERS, ADMIN_AUDIT, ADMIN_SETTINGS, ADMIN_GOVERN,
-                    ORG_ADMIN_PERM,
+                    ADMIN_SETTINGS,
                     ORGANIZATION_DELIVERY_SETTINGS_READ, ORGANIZATION_DELIVERY_SETTINGS_WRITE
             )
     ),

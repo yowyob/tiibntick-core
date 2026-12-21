@@ -103,6 +103,19 @@ Citations exactes des messages de l'utilisateur qui fixent une règle ou une dé
 | 2026-12-16 | « Tu as mis dans livré ceci: Go-Freelancer sans tenant : annonces, réponses, livraisons et litiges sont retrouvés par leur identifiant, sans dépendre du tenant de la requête (ef9cce04). quant est il des disputes ? » · « Et pour les incidents ? » | Constat honnête : `ef9cce04` n'avait rendu sans tenant que la **vérification de participation** de Go aux litiges ; les routes et le stockage de `tnt-dispute-core`, et tout `tnt-incident-core`, restaient limités au tenant du jeton. Question posée au mainteneur (D-210). |
 | 2026-12-16 | « Oui, traite litiges et incidents ensemble je voudrais que du point de vu Go-Freelancer que ce soit gérer sans le moindre concept multi-tenant. » · « Toujours sur la même branche !! » | Réponse à D-210 : option 1, litiges et incidents ensemble, sur la même branche. Voir D-210. |
 | 2026-12-19 | « Je veux que tu fasses ton maximum pour résoudre ceci sachant que nous n'avons pas accès à la base de données en ligne et aux logs du cre en ligne » (diagnostic de l'erreur 500 « executeMany; bad SQL grammar [INSERT INTO "tnt_parcels" …] » à la création d'un colis depuis le frontend Go) · « Sâches que désormais tu peux utiliser gh dans le respect de mes consignes […] » · « Ensuite nous reviendrons sur la pertinence du tenant système. » | Branche `fix/parcel-insert-schema-repair-and-db-diagnostics`. Cause démontrée en local : le pilote R2DBC traduit aussi une valeur trop longue (SQLSTATE 22001) en « bad SQL grammar » ; le frontend envoie la photo du colis en data URL dans `photo_url VARCHAR(1000)`. Correctifs : colonnes `photo_url` et `delivery_needs.signature_url` passées en TEXT, changeset de réparation idempotent des colonnes de `tnt_parcels`, SQLSTATE dans la réponse 500 et cause PostgreSQL journalisée (exposée au client seulement avec `tnt.diagnostics.expose-database-cause`). Voir `docs/deploy/diagnostic-creation-colis-500.md`. Le chantier « tenant système » (usages à retirer, ordre et effort) reste à décider : aucune option n'a encore été choisie. |
+| 2026-12-19 | « […] hier j'ai causé avec Savio concernant l'architecture du système de Yowyob dans le kernel-core et il m'a dit que en réalité il y a un seul tenant qui est le « 11111111-1111-1111-1111-111111111111 » dans lequel doivent normalement se trouver tous les utilisateur après avoir créer leur compte sur Yowyob ONE ID ensuite seulement un utilisateur peut demander à avoir son propre espace […] dans lesquel il pourra créer ses organisations s'abonner à différents service pour ces organisations […]. De plus les applications comme (TiiBnTick, Fleetman, KSM, RidnGo) sont juste comme une couche au dessus pour fournir les services à la demande pour les utilisateurs en fonctions de leurs contexte d'abonnement. Donc lui et moi avons convenu que je doit ramener l'usage du tenant système à l'obtention du « Premier administrateur » uniquement et que on delà de ça le tenant système ne doit plus servir à absolument rien dans TiiBnTick. Je dois aussi construire le catalogue de tous les rôles utilisés par TiiBntick et pour chaque rôle donné toutes les permissions qu'il autorise. Analyses tout ceci et poses moi toutes tes questions […] Surtout n'oublie pas que l'on pars désormais du principe que tous les utilisateuir sont dans le tenant unique « 11111111-1111-1111-1111-111111111111 ». Et structures donc à la fin tout ce qui devra être fais sur le core !! » · « On veut retirer complètement le tenant système de l'application,donc agis dans ce sens là même pour le premier administrateur qui sera désormais identifier conformément à mon choix pour la question précédente. » (en réponse à D-212) | Questions D-211 à D-218 ; plan dans `docs/architecture/chantiers/tenant-unique-et-catalogue-des-roles.md`. Analyse et plan seulement : aucun code de ce chantier n'est écrit. |
+| 2026-12-20 | « Le serveur utilise actuellement comme valeur tenant système(TNT_SYSTEM_TENANT_ID) : fbd90da6-* Pas besoin d'essayer de récupérer des données de fbd90da6 pour les migrer dans 11111111-... n'oublie pas que nous sommes toujours en test donc on se passer de ces donner là. Désormais le core doit démarer sans tenant système (TNT_SYSTEM_TENANT_ID qui est même à supprimer des .env car plus utile par contre garder une ancienne version .env du core dans secrets-plateformes avant de créer la version actualisé). Donc mets à jour tout ce qu'il faut ainsi que le plan de travail du chantier !! » · « Voici la liste de départs des UUIDs admin, ont pourras augmenté après mais maintenat restons d'abord sur ça » · « Les UUID à mettre comme admin dans le fichier .env actualisé à envoyer à Savio » · « C'est le fichier : env-serveur-tiibntick-core.env » | Clôt D-212 : valeur serveur connue (`fbd90da6-…`), **aucune migration de données** (données de test abandonnées) ; le lot L5 est supprimé du plan. Le Core doit démarrer **sans** `TNT_SYSTEM_TENANT_ID` (supprimée des fichiers d'environnement du serveur et du modèle remis à l'infra ; l'ancienne version du `.env` serveur est conservée datée dans `secrets-plateformes`). Variables du nouvel environnement : `TNT_PLATFORM_TENANT_ID` (D-216) et `TNT_FIRST_ADMIN_USER_IDS` (D-215, deux comptes ; la liste n'est écrite que dans les fichiers d'environnement, jamais dans le dépôt). Plan : `docs/architecture/chantiers/tenant-unique-et-catalogue-des-roles.md`. |
+| 2026-12-20 | « Il faut savoir que les espaces sont isolés entre eux et qu'ils sont tous placés au même niveau côte à côte dans le tenant 11111111-1111-1111-1111-111111111111, donc ce tenant contient tous les espaces crées dans le kernel-core. Puis je veux que tu enchaines sur tous les lots du chantiers jusqu'à la fin complète de tous les lots du chantier avec tests complèt sans t'arrêtes et le tout sur une même branche prise sur la main à jour après vérification sur le dépôt distant. » | Conséquence : le `tid` du jeton est toujours le tenant unique ; l'isolation entre espaces ne passe plus par le tenant mais par la **portée** (identifiants d'organisation, d'agence ou d'espace). Détail dans `docs/architecture/chantiers/tenant-unique-et-catalogue-des-roles.md` § 1. Chantier exécuté sur la branche `feat/unique-tenant-no-system-tenant`. |
+| 2026-12-20 | « J'aimerais que tu traites sur la même branche absolument tous les écarts constatés pour les rôles jusqu'à la fin complète. Puis mets à jour le fichier analyse-multitenant-par-plateforme.md avec ce que je viens de te dire concernant le tenant unique, les espaces et autres puis on reviendra sur la pertinence multi-tenant particulièrement pour la plateforme POINT RELAIS !! » |
+| 2026-12-20 | « Analyses bien et traites les 2 permissions exigées mais non déclarées : gofp-admin:read et gofp-admin:manage. car ils peuvent même être inutile ou redondant !! » |
+| 2026-12-20 | « Répertori bien toutes les permissions que tu supprimera dans un fichier !! » |
+| 2026-12-20 | « Je veux que l'on traites aussi ceci et toujours sur la même branche : 1. 15 permissions déclarées mais appliquées nulle part : les retirer ou les appliquer sur les routes ouvertes. Je les ai gardées comme vocabulaire documenté, car les appliquer exclurait les comptes sans rôle TNT. 2. SUPPORT_AGENT : il n'a pas les routes KYC et modération, qui restent donc réservées à l'administrateur. 3. Routes des hubs relais : elles ne sont pas alignées avec relay:* dans HubRelaisService. 4. Routes freelancer-org réservées au propriétaire : il manque un contrôle de propriété. » |
+| 2026-12-21 | « Voici un essaie de clarification à tes questions, analyse ceci et poses moi des questions où tu es perdu: Ici quand on parle d'agence c'est un peu comme une agence de voyage qui est en réalité une entreprise de voyage avec plusieurs surcursalles(communément dis agence de: Biyem-assi, Tongolo, Carrière, ....) donc c'est cette surcursalle qui représente un bien AGENCY_HUB qui est une instance fonctionnelle de l'entreprise de voyage elle n'a donc rien à voir avec un point relais(de la plateforme TiiBnTick POINT) vu que les agences fonctionnent autrement par rapport à un point relais de la plateforme TiiBnTick POINT. » |
+| 2026-12-21 | « Le petiti problème c'est que je peux mettre le code sur la main qui déclenche un déploiement automatique mais par contre je n'ai pas accès au serveur pour changer le .env et de plus les anciens admins propriétaires système sont transformé en admins ordinaires(ASIGNED) mais pas supprimer onc j'aurais toujours un accès admin du coup je voudrais que l'on mette sur pieds un mécanisme pour que le démarrage suite à mon merge sur main n'échoue pas avec l'ancien .env encore sur le serveur notament toléré encore TNT_SYSTEM_TENANT_ID dans le .env du serveur même s'il n'est plus utilisé et mettre en dur TNT_PLATFORM_TENANT_ID dans le code (si c'est le code si c'est le seul moyen) sans compremettre la sécurité. Ne fais pas de push mais juste les modifications nécessaire sur la même branche !! » |
+| 2026-12-21 | « On ne peux pas crée d'organisation kernel sans crée d'espace kernel, de même on ne peux crée agence kernel sans crée d'organisation kernel. Aussi on peux avoir plusieurs organisations kernel dans un même espace kernel et plusieurs agences kernel dans une même organisation kernel. Donc analyse cela et reviens sur la pertinence du multi-tenant de POINT afin que l'on trouve à quel concept kernel rattaché un point relais POINT de TiiBnTick. Pour TiiBnTick POINT on pourrais voir une organisation kernel comme le réseaux de point relais POINT appartenant à un utilisateur et une agence kernel comme chaque point relais POINT de cet utilisateur. // Concernant le lien jeton / succursale il faut résoudre ça éfficacement en gardant l'identifiant d'une agence kernel sur les lignes concernée côté TiiBnTick. // Et pour Séparer les permissions je préfère que l'on garde tout tel quel maintenant. Et la création d'un point relais d'agence doit aussi crée une ligne côté geo-core pour qu'il puisse être retrouvé mais la gestion de ces points relais d'agences reste toujours côté TiiBnTick agency. » |
+| 2026-12-21 | « Nous devons intégrer pleinement les services cartographiques (Yowyob Location & Maps Platform, swagger: https://map.yowyob.com/swagger-ui/index.html, un guide se trouve dans /home/nk/Documents/4GI/STAGE-4GI/LOCATION-MAP/GUIDE_MAAS […]) dans le frontend de Go et de POINT partout où c'est nécessaire ou partout où c'est demandé. Analyes aussi Yowyob Location & Maps Platform pour voir ce qu'il en récupérer pour le frontend Go d'abord on analysera éfficacement afin de voir si dans la mesure où on doit utiliser un SDK c'est celui typescript ou celui en java on devra utiliser sachant que Yowyob Location & Maps Platform est un service Yowyob et que c'est le client-id kernel « tibntick-backend » de tiibntick-core qui est autorisé a utilisé ce service on analysera aussi dans quel module unique de la couche coreBackend devra t on mettre ce qu'il faut mettre dans le core pour que tout soit fonctionnel suite au choix entre LE sdk JAVA OU TYPESCRIPT. » · « On utilise pas le compte de service mais celui de l'utilisateur connecté !! » → analyse : [architecture/chantiers/cartographie-maas-analyse.md](../architecture/chantiers/cartographie-maas-analyse.md) |
+| 2026-12-21 | « Expliques bien les questions suivantes: Tuiles relayées par le Core (le quota de 1000 requêtes par minute devient partagé) ou sessions de tuiles (le navigateur appelle MAAS avec un jeton de 5 minutes lié à l'origine) ? - Publier le SDK Java dans le registre GitLab, ou prendre un adaptateur WebClient ? Et pour le quota comme je l'ai dit c'est un service Yowyob, donc c'est savio qui modifie les quotas !! » → explications données ; quotas et confirmations à demander à Savio : [architecture/chantiers/cartographie-maas-analyse.md](../architecture/chantiers/cartographie-maas-analyse.md) § 6 |
+| 2026-12-21 | « Dans la même branche de depuis là !! » · « Pour POINT je veux que tu retraivailles même le design de l'interface complète et de la landing page avec animations(caractérisant la logique méyier fourni par la plateforme POINT, animations de transition et de changements d'états de différente entité) avec Motion, informations descriptives et tous les reste comme pour le frontend de Go. Utiliser le skill d'interface de console construit en se basant sur Entry Frontend TiiBnTick pour éffectuer une refonte complète du Frontend de POINT afin que tout soit uniformiser même au niveau des couleurs de TiiBnTick pas de couleurs par plateforme mais un lot de couleurs unique pour TiiBnTick et toutes ces plateformes donc aligner aussi le frontend de POINT avec celui de Go côté couleur et ajouter ce manque ou corriger ce qui n'est pas compatible acr un veux aussi un très bon effet visuel. » | Pas de nouvelle branche : tout reste sur la branche en cours (Core `feat/unique-tenant-no-system-tenant`, frontends Go et POINT sur `main`), commits locaux, rien poussé. Refonte complète du frontend POINT sur le jeu de couleurs et les composants uniques de TiiBnTick (mêmes jetons que Go et Entry, clair et sombre, plus aucune couleur propre à une plateforme), landing animée avec Motion (états du colis, de la candidature et du point), console et états animés, textes descriptifs, français et anglais. Aucun besoin côté Core ni côté administration créé par cette directive. Détail : commit `4fb4e79` du dépôt TiiBnTick-RelayPoint-Frontend. |
 
 Les règles permanentes de travail (commits en anglais sans co-auteur, jamais de push, jamais de publication en ligne,
 ne jamais lire `tiibntick-platforms`, changesets Liquibase jamais modifiés, tests d'intégration exécutés avant de dire
@@ -2564,6 +2577,303 @@ Réponse recommandée donnée à l'utilisateur : annuler le retrait. Il ne sert 
 
 **Application :** `docs/architecture/chantiers/analyse-multitenant-par-plateforme.md` §9 ; `docs/plateforme-administration/specifications.md` 7.3 quinquies ; tests `DisputeTenantScopeTest`, `DisputeParcelL4IntegrationTest#partiesReachTheDisputeWithoutTenant` (Postgres réel), `IncidentQueryServiceTest`, `IncidentReportingFlowL3Test`, `IncidentLifecycleL3IntegrationTest#courierFindsOwnIncidentsAcrossTenants` (Postgres réel).
 
+### D-211 · Que devient le tenant système ? · 2026-12-19
+
+**Question posée au mainteneur** (premier administrateur = propriétaire Kernel du tenant système, variable obligatoire `TNT_SYSTEM_TENANT_ID`, règle C1 ; tous les utilisateurs sont désormais dans le tenant unique `11111111-1111-1111-1111-111111111111`) :
+
+- **Le même que 11111111-… (Recommandé).** Le premier administrateur = propriétaire Kernel de 11111111-… ; une seule constante de configuration (`tnt.platform.tenant-id`) remplace `TNT_SYSTEM_TENANT_ID` ; plus aucun autre usage. Réserve : la personne qui possède ce tenant côté Yowyob devient TNT_ADMIN de TiiBnTick.
+- **Un tenant distinct, réservé à l'admin.** On garde `TNT_SYSTEM_TENANT_ID` mais uniquement pour la règle C1 (propriétaire = premier administrateur). Deux tenants à configurer et à expliquer ; le propriétaire de 11111111-… n'est pas administrateur par défaut.
+- **Aucun tenant : liste blanche.** Le premier administrateur est désigné par une variable (identifiant ou courriel du compte) et enregistré à sa première connexion, quel que soit son tenant. Plus aucun « tenant système » nulle part ; le propriétaire Kernel n'a plus de rôle particulier.
+
+**Réponse (verbatim) :** « Aucun tenant : liste blanche » (option 3, non recommandée).
+
+**Décision :** le tenant système **disparaît** du Core : ni variable, ni classe `SystemTenant`, ni règle C1. Remplace D-161, D-163, D-164, D-177 et P-2 du registre des administrateurs (voir D-215 pour la désignation).
+
+### D-212 · Valeur actuelle de `TNT_SYSTEM_TENANT_ID` et migration des données · 2026-12-19
+
+**Question posée au mainteneur** (les lignes de Go, les événements et les rôles sont rangés sous cette valeur) :
+
+- **Déjà 11111111-… partout (Recommandé).** Rien à migrer.
+- **Autre valeur : migrer les données.** Un changeset Liquibase idempotent réécrit `tenant_id` des tables concernées vers 11111111-… (liste, ordre, test sur base peuplée), à jouer au moment choisi, avec sauvegarde.
+- **Je ne sais pas : vérifier d'abord.** Requêtes de comptage en lecture seule (lignes par `tenant_id`) à faire exécuter par qui a accès à la base ; aucune migration avant le résultat.
+
+**Réponse (verbatim) :** aucune option choisie ; texte libre : « On veut retirer complètement le tenant système de l'application,donc agis dans ce sens là même pour le premier administrateur qui sera désormais identifier conformément à mon choix pour la question précédente. »
+
+**Lecture retenue (à confirmer) :** la valeur actuelle reste **inconnue** ; le lot L5 du plan (réécriture des `tenant_id`) est conditionnel au résultat des requêtes de comptage du lot L0. Rien n'est migré avant.
+
+### D-213 · Où vivent les 11 rôles TiiBnTick ? · 2026-12-19
+
+**Question posée au mainteneur :**
+
+- **Définition unique, attribution selon la portée (Recommandé).** Définitions dans 11111111-… ; rôles de personne (CLIENT, FREELANCER, SUPPORT_AGENT, MEDIATOR) attribués dans 11111111-… ; rôles d'organisation/agence (AGENCY_MANAGER, BRANCH_MANAGER, PERMANENT_DELIVERER, RELAY_OPERATOR, AGENCY_HUB_OPERATOR, ORG_ADMIN) attribués dans l'espace de l'organisation. À faire confirmer à Savio : le Kernel doit accepter une définition de 11111111-… attribuée dans un autre espace.
+- **Tout dans 11111111-….** Définitions et attributions, y compris celles des rôles d'organisation, dans le tenant unique. Un rôle ne dit plus dans quel espace il vaut.
+- **Statu quo.** Définitions sous le tenant système, attribution dans le tenant du jeton.
+
+**Réponse (verbatim) :** « Définition unique, attribution selon la portée (Recommandé) »
+
+**Décision :** option 1, **sous réserve** de la confirmation de Savio (lot L0).
+
+### D-214 · Go-Freelancer : quel sort pour le tenant ? · 2026-12-19
+
+**Question posée au mainteneur** (54 lectures du « tenant courant », ~25 replis sur le tenant système) :
+
+- **Constante plateforme + retrait progressif des lectures (Recommandé).** `tenant_id` écrit = 11111111-… par une seule constante ; lectures par identifiant retirées au fil des lots ; aucun changement de schéma.
+- **Remplacement mécanique seul.** `SYSTEM_TENANT` devient la constante plateforme partout, sans retirer les lectures.
+- **Retirer tout concept de tenant de Go.** Suppression des lectures ET des colonnes `tenant_id` du module (changesets destructifs, décision explicite requise).
+
+**Réponse (verbatim) :** « Retirer tout concept de tenant de Go » (option 3, non recommandée).
+
+**Décision :** les lectures de tenant sont retirées de Go **et** les colonnes `tenant_id` des tables **propres à Go** supprimées, dans un lot final distinct (L4d), précédé d'une sauvegarde et d'un feu vert au moment du déploiement. C'est la décision explicite exigée pour les changesets destructifs. **Limites de lecture à confirmer :** (1) les tables partagées avec Agency/Market (livraisons, annonces, colis…) gardent leur `tenant_id`, écrit avec le tenant unique ; (2) les appels sortants vers le Kernel qui exigent un tenant (`/api/v1/tenants/{tenantId}/…`, garde `TenantPathGuard`) continuent d'en recevoir un, celui du jeton.
+
+### D-215 · Désignation du premier administrateur · 2026-12-19
+
+**Question posée au mainteneur** (registre clé par le « sub » du jeton ; le Core ne lit pas de courriel vérifié) :
+
+- **Identifiants de compte dans la variable (Recommandé).** `TNT_FIRST_ADMIN_USER_IDS` (UUID de comptes Kernel, ceux de `GET /me`). À la première connexion d'un compte listé : entrée protégée « premier administrateur » (remplace SYSTEM_OWNER : irrévocable par d'autres, alertes de D-172 envoyées à ces comptes). Infalsifiable.
+- **Courriels dans la variable.** `TNT_FIRST_ADMIN_EMAILS` ; comparaison avec le courriel du compte lu côté Kernel. Dépend de la fiabilité du courriel côté Kernel.
+- **Identifiants ET courriels.** Les deux variables acceptées ; deux chemins d'octroi à garder sûrs.
+
+**Réponse (verbatim) :** « Identifiants de compte dans la variable (Recommandé) »
+
+**Décision :** option 1. `SYSTEM_OWNER` devient `FIRST_ADMIN`. D-178 (TNT_ADMIN lit tout tenant) et D-159 (registre lu par le `sub`) sont conservés.
+
+### D-216 · Flux sans contexte (événements, Outbox, portefeuille, acteur système) · 2026-12-19
+
+**Question posée au mainteneur** (événements du colis, Outbox litiges/incidents, indemnisation du portefeuille et « acteur système » retombent sur le tenant système quand le tenant manque) :
+
+- **Tenant de l'agrégat, sinon le tenant unique configuré (Recommandé).** Repli = `tnt.platform.tenant-id` (11111111-…), tenant d'accueil des utilisateurs et non un tenant système ; une seule propriété, sans valeur par défaut, démarrage refusé si absente ; l'acteur système en est dérivé.
+- **Tenant de l'agrégat obligatoire.** Aucune valeur de repli ; erreur claire. Peut casser des lignes ou événements anciens sans tenant.
+- **Aucun tenant sur ces flux.** Dépend de ce que l'Event Bus et le portefeuille du Kernel acceptent.
+
+**Réponse (verbatim) :** « Tenant de l'agrégat, sinon le tenant unique configuré (Recommandé) »
+
+**Décision :** option 1. `tnt.platform.tenant-id` est une **configuration de tenant d'accueil**, jamais un « tenant système » : elle ne confère aucun droit.
+
+### D-217 · Vérification de l'abonnement côté Core · 2026-12-19
+
+**Question posée au mainteneur** (le Kernel expose `/api/organizations/{id}/commercial-subscriptions` et un catalogue de plans) :
+
+- **Pas maintenant, poser le point d'accroche (Recommandé).** Un port « abonnement TiiBnTick actif ? » (vrai par défaut), branché quand Savio fixe le code de plan.
+- **Oui, maintenant.** Chaque requête d'organisation vérifie l'abonnement (cache), 403 sinon.
+- **Jamais côté Core.** L'abonnement est contrôlé uniquement par le Kernel ou la passerelle.
+
+**Réponse (verbatim) :** « Jamais côté Core »
+
+**Décision :** option 3 : le Core ne connaît pas l'abonnement ; aucun port, aucun appel aux souscriptions du Kernel. Si le contrôle devient nécessaire, ce sera une nouvelle décision citant celle-ci.
+
+### D-218 · Catalogue des rôles : périmètre et format · 2026-12-19
+
+**Question posée au mainteneur :**
+
+- **11 rôles + rôles Kernel lus, document généré (Recommandé).** Document en français généré depuis `TntRole`/`TntPermission` : rôle, portée, permissions (90 déclarées), routes qui les exigent ; rôles propres au Kernel lus dans le jeton (OWNER, AGENCY_ADMIN…) listés à part avec leur effet. Un test échoue si le document diverge du code ; écarts listés (permission exigée mais donnée à personne, rôle vérifié par `hasRole`).
+- **11 rôles TiiBnTick seulement.** Même document sans les rôles Kernel.
+- **Document + route d'administration.** En plus : `GET /api/v1/admin/roles/catalogue` pour la console d'administration.
+
+**Réponse (verbatim) :** « 11 rôles + rôles Kernel lus, document généré (Recommandé) »
+
+**Décision :** option 1 (lot L6). Pas de route d'administration pour le catalogue.
+
+
+### D-219 · Traitement des écarts du catalogue des rôles · 2026-12-20
+
+**Origine :** directives du 2026-12-20 (section 1) : traiter tous les écarts du catalogue, analyser `gofp-admin:read` / `gofp-admin:manage` (« inutiles ou redondants ? »), lister dans un fichier toute permission supprimée. Aucune question à options ; décisions d'exécution prises sur ces directives et **à valider** pour les points marqués (V).
+
+**Décisions :**
+
+1. **Contrôles `hasRole`/`hasAnyRole` (D-179) : tous migrés** vers `@RequirePermission` (182 routes, 31 contrôleurs). Une permission par type d'action, portée par les rôles qui pouvaient appeler la route ; écrans d'administration : `<domaine>-admin:read|manage`, portés par aucun rôle (`TNT_ADMIN` par `*`). Un test d'architecture interdit d'en réintroduire (`NoRoleCodeCheckArchitectureTest`).
+2. **`gofp-admin:read` / `gofp-admin:manage` : conservées et déclarées.** Ni inutiles (9 routes et 2 contrôles par code les exigent) ni redondantes (c'est l'instance Go du modèle `<domaine>-admin`). Réserve notée : `manage` n'implique pas `read`.
+3. **Permissions déclarées mais jamais vérifiées : 16 retirées** (liste, anciens porteurs et motif dans [permissions-retirees-et-ajoutees.md](../architecture/permissions-retirees-et-ajoutees.md)) ; `geo:read`, `route:read` et `delivery:cancel` conservées (un test fixe qu'elles sont portées par client et livreur) ; la route d'annulation reçoit sa propre permission `delivery:cancel-order`.
+4. **Permissions exigées par des services mais jamais déclarées : déclarées ou ramenées au vocabulaire existant** (`freelancer_org:*` → `freelancer-org:*` / `freelancer-org-admin:*`), effet inchangé (administrateur seulement), sauf lectures `freelancer-org:read|search` ouvertes aux porteurs prévus par les routes.
+5. **Routes `FREELANCER_OWNER` : restent administrateur seulement** (`freelancer-org:owner`, portée par aucun rôle) tant qu'il n'existe pas de contrôle d'appartenance (l'identifiant du propriétaire vient du corps de la requête).
+6. (V) **15 permissions non appliquées** (vocabulaire hérité du catalogue d'administration et contrat des écrans) : laissées en place, figées dans `RoleCatalogueGenerator.LEGACY_CATALOGUE_VOCABULARY` ; recommandation : les retirer avec le catalogue et les gabarits. Décision du mainteneur attendue.
+7. (V) **Désaccords route / service** (validation KYC et modération des organisations de livreurs, routes de hubs) : effet réel inchangé (administrateur seulement) ; ouvrir à `SUPPORT_AGENT` = deux constantes à ajouter dans `TntRole`.
+
+### D-220 · Solde des quatre décisions laissées ouvertes par D-219 · 2026-12-20
+
+**Origine :** directive du 2026-12-20 (section 1) : traiter sur la même branche les quatre points que D-219 laissait en attente (points 5, 6 et 7 de D-219). Aucune question à options : la directive demande de trancher ; les choix ci-dessous suivent les recommandations notées dans D-219 et restent réversibles (un renversement sera une nouvelle entrée citant celle-ci). Détail : [permissions-retirees-et-ajoutees.md](../architecture/permissions-retirees-et-ajoutees.md), sections 1 bis, 4 et 6.
+
+**Décisions :**
+
+1. **Permissions non appliquées : retirées** (recommandation de D-219 point 6), pas appliquées : une application sur les routes ouvertes exclurait les comptes qui n'ont pas encore de rôle TiiBnTick (un compte neuf n'en a pas avant la création de son profil). Retirées partout : `TntPermission`, `TntRole`, catalogue d'administration, gabarits de rôles, registre `bootstrap` déprécié, tests qui les figeaient. `RoleCatalogueGenerator.LEGACY_CATALOGUE_VOCABULARY` est vidé. Un nouvel usage futur passera par une permission ajoutée avec sa route.
+2. **`relay:read`, `relay:write`, `relay:operate` retirées aussi** : devenues non vérifiées par le point 3 ci-dessous.
+3. **Hubs relais : le service s'aligne sur les routes** (`hub:read` / `hub:search` / `hub:manage`), pas l'inverse : le gestionnaire d'agence portait déjà `hub:*` pour ces routes, mais le service exigeait `relay:*`, porté par les seuls opérateurs : il passait la route et échouait au service.
+4. **`SUPPORT_AGENT` reçoit `kyc:validate`, `freelancer-org:moderate` et `freelancer-org:read`** (ce que les routes annonçaient). La route `unsuspend` s'aligne sur son service (`freelancer-org:moderate`, au lieu de `freelancer-org-admin:manage`) : qui peut suspendre peut lever la suspension. `verify`, `activate` et `blacklist` restent réservées à l'administrateur.
+5. **Contrôle de propriété des organisations de livreurs** (`FreelancerOrgAccessPolicy`) : l'appelant doit être le propriétaire de l'organisation (reconnu par son identifiant d'acteur ou d'utilisateur Kernel), sauf l'administrateur (`freelancer-org-admin:manage`). S'applique à l'inscription (le propriétaire nommé dans le corps doit être l'appelant), à la soumission, aux mises à jour et à l'invitation / révocation de livreurs ; l'acceptation d'une invitation est contrôlée contre le livreur invité (permission `freelancer-org:join`). `FREELANCER` reçoit `freelancer-org:owner` et `freelancer-org:read`.
+
+### D-221 · Agence, succursale, hub d'agence et point relais POINT : vocabulaire et correspondances Kernel · 2026-12-21
+
+**Origine :** question à options posée après la clarification du 2026-12-21 (section 1) ; les réponses 2, 3 et 4 sont des textes libres.
+
+**Question 1 — « Dans le code, qu'est-ce qui représente une succursale comme Biyem-Assi ou Tongolo ? Aujourd'hui j'ai trois objets : l'agrégat `Agency`, l'agrégat `Branch` (« sous-agence d'une Agency ») et le hub d'agence géré par `AGENCY_HUB_OPERATOR` (stock, occupation). »**
+- *Branch = la succursale* : `Agency` = l'entreprise, `Branch` = chaque succursale (Biyem-Assi…). Le hub d'agence n'est alors que le point de stock d'une succursale, pas la succursale elle-même.
+- *Le hub d'agence = la succursale* : le hub géré par `AGENCY_HUB_OPERATOR` est la succursale. `Branch` serait alors autre chose (un service, un département) et il faudrait me dire quoi.
+- *Agency = la succursale* : chaque `Agency` du code est déjà une succursale ; l'entreprise est l'organisation Kernel au-dessus. `Branch` et le hub seraient des subdivisions internes.
+- *Autre / à préciser* : aucune de ces lectures ne correspond ; je décris moi-même la correspondance.
+
+**Réponse 1 :** « Branch = la succursale ».
+
+**Question 2 — « Le hub d'agence et l'entité `HubRelais` du Core (lieu géolocalisé avec capacité, routes `/tenants/{tenantId}/hubs`, permissions `hub:*`) : à qui servent-ils ? Je viens d'aligner ces routes sur `hub:*` ; `RELAY_OPERATOR` (point relais POINT) porte aussi `hub:read` et `hub:search`. »**
+- *Agences seulement (Recommandé)* : `HubRelais` et `hub:*` ne concernent que les entreprises à succursales. Les points relais POINT n'utilisent que le registre agréé de geo-core (`RelayHub`, `relay:*`) et le module Go ; j'enlèverais `hub:*` à `RELAY_OPERATOR`.
+- *Agences et points relais* : les points relais POINT utilisent aussi `HubRelais` pour leur lieu et leur capacité ; `RELAY_OPERATOR` garde `hub:*`.
+- *À trancher plus tard* : je laisse `hub:*` tel quel et je note la question comme ouverte.
+
+**Réponse 2 (texte libre) :** « Je suis un peu indéci à ce niveau peux tu vérifies dans le code toi même pour voir la cohérence et où quoi devrai être !! Il faut bien savoir qu'il y a la plateforme TiiBntick Agency qui gère la logistique via les agences de transports/voyages qui lui a : Agency(qui est une agence de voyage/transport qui a donc plusieurs succursales encore appelé antennes) c'est une Agence qui est une Organisation Kernel, Branch est une Antenne de l'Agence(encore appelé succursale) et elle correspond à une Agence Kernel, AgencyRelayHub est un Point Relais(différent du Point Relais de la plateforme TiiBnTick POINT) qui appartient à une Agence, et ca correpond aussi à une Agence Kernel. Donc vérifie tout ainsi que le module où chaque entité est déclaré. »
+
+**Question 3 — « Faut-il corriger le vocabulaire côté agence, où le mot « relay » apparaît (`HubRelais`, table `tnt_hub_relais`, `AgencyRelayHub`, rôle `AGENCY_HUB_OPERATOR`) alors que ce n'est pas un point relais ? »**
+- *Documenter seulement (Recommandé)* : je ne renomme rien (renommer une table de production exige un changeset destructif) ; je consigne dans le registre et l'analyse que ces noms désignent des sites d'agence, jamais des points relais POINT.
+- *Renommer le code, pas la base* : je renomme classes et libellés (par exemple `AgencySite`), en gardant les noms de tables.
+- *Tout renommer, base comprise* : renommage complet avec nouveau changeset Liquibase ; plus propre, mais décision destructive à valider séparément.
+
+**Réponse 3 (texte libre) :** « Je recommande de documenter seulement pour le moment, mais comme signaler dans ma réponse précédente qui m'a été concerné la plateforme TiiBnTick Agency confirmé par le developpeur responsable de TiiBnTick Agency il existe bien côté TiiBnTick Agency des point relais appertenant à une agence et ces point relais n'ont rien à voir avec ceux de TiiBnTick POINT. Donc analyse et poses moi tes questions si tu as encore des incompréhension. »
+
+**Question 4 — « Pour la pertinence du multi-tenant côté POINT : un point relais est une mini-organisation. Où vit-il parmi les espaces, tous côte à côte dans le tenant unique ? »**
+- *Un espace par point relais (Recommandé)* : chaque point relais a son propre espace (son organisation Kernel), comme chaque entreprise d'agence. L'agrément et le registre du réseau restent côté plateforme.
+- *Un seul espace POINT partagé* : tous les points relais vivent dans un espace commun géré par TiiBnTick, sans espace propre.
+- *Espace propre + registre commun* : chaque point relais a son espace, et une fiche d'agrément dans l'espace plateforme (`relay_hubs`) pour la recherche et la facturation.
+- *Je ne sais pas encore* : on décide après avoir regardé les flux concrets (dépôt, retrait, sous-traitance).
+
+**Réponse 4 (texte libre) :** « Il faut savoir que sur le kernel le concept d'espace est au dessus de celui d'organisation donc sur le kernel un espace kernel peut contenir plusieurs organisations kernel et une organisations kernel peut contenir plusieurs agences kernel(lieux où l'organisation opère en d'autres terme les sites sur le terrains où on peut trouver l'entreprise en question représenté sur le kernel par une organisation). Donc concernant la pertinence du multi-tenant pour le plateforme TiiBnTick POINT je ne sais pas encore donc on attends d'abord que j'obtienne certaines confirmations de la part de Savio. »
+
+**Décisions retenues :**
+
+1. **Correspondances validées** (plateforme TiiBnTick Agency) : espace Kernel ⊃ organisation Kernel ⊃ agence Kernel (site). `Agency` = entreprise de transport/voyage = **organisation Kernel** ; `Branch` = antenne / succursale (Biyem-Assi, Tongolo, Carrière…) = **agence Kernel** ; `AgencyRelayHub` = **point relais d'une agence** = aussi **agence Kernel**. Ces points relais d'agence, confirmés par le développeur responsable de TiiBnTick Agency, **n'ont rien à voir** avec les points relais de TiiBnTick POINT.
+2. **Vocabulaire côté agence : documenter seulement** (rien n'est renommé).
+3. **Multi-tenant de TiiBnTick POINT : en attente** de confirmations de Savio ; aucune décision, aucun changement.
+4. Les permissions `hub:*` et le rôle `RELAY_OPERATOR` : décision différée, voir les questions de suivi (D-222).
+
+### D-222 · Lien avec l'agence Kernel, dépôts dans les points relais d'agence, permissions `hub:*` · 2026-12-21
+
+**Origine :** questions à options posées après la vérification du code (suite de D-221). Note de référence : [agence-succursale-point-relais.md](../architecture/agence-succursale-point-relais.md).
+
+**Question 1 — « Branch (antenne) et le point relais d'agence correspondent à une agence Kernel (un site), mais le Core ne stocke que l'identifiant de l'organisation Kernel de l'entreprise. Que faire du lien avec l'agence Kernel ? »**
+- *Demander à Savio d'abord (Recommandé)* : je ne change rien tant que je ne sais pas comment une agence Kernel se crée et se référence par l'API du Kernel ; je note la question ouverte avec celles de POINT.
+- *Ajouter kernelAgencyId au Core* : nouvelle colonne nullable sur `tnt_branch` et `tnt_hub_relais` (nouveau changeset), remplie quand l'agence Kernel est créée à la synchronisation. Il faut me dire comment l'agence Kernel est créée.
+- *Rien à changer* : le lien avec l'agence Kernel est déjà géré ailleurs (par exemple côté produit Agency ou par le jeton) et le Core n'a pas à le stocker.
+
+**Réponse 1 (texte libre) :** « Pour créer les espaces, organisations, agences on redirigera lutilisateur vers dev.yowyob.com où il créera tout ce qu'il faut ensuite dev.yowyob.com devra nous retourné le nouveau jeton avec avec les information de tout ce qui a été crée et/ou sélectionné (tu pourras regarder le fichier cahier-sso-applications.pdf pour plus d'informations) »
+
+**Question 2 — « Un livreur dépose un colis dans le point relais d'une agence : l'identifiant utilisé (`coreHubId`) est celui de `tnt_hub_relais`, alors que le contrôle d'agrément et les délais de garde cherchent dans `relay_hubs` de geo-core. Que doit-il se passer pour un hub d'agence ? »**
+- *Hors agrément, volontairement* : conforme à la décision du 2026-11-26 : le Core n'applique pas les règles d'agrément aux hubs d'agence. Je documente que le contrôle ignore leurs dépôts, sans rien changer.
+- *Aussi dans geo-core* : l'enregistrement d'un hub d'agence crée aussi une ligne dans `relay_hubs` (avec `branchId` renseigné), pour que les dépôts, délais de garde et recherche de hubs proches fonctionnent comme pour les autres. Chantier à part.
+- *Je ne sais pas, à vérifier* : je prépare un scénario de test (dépôt dans un hub d'agence) pour voir ce qui se passe réellement avant de vous demander de trancher.
+
+**Réponse 2 :** « Hors agrément, volontairement ».
+
+**Question 3 — « Les routes `/tenants/{tenantId}/hubs` et les permissions `hub:*` concernent les points relais d'agence. `RELAY_OPERATOR` (point relais POINT) et `FREELANCER` portent `hub:read` / `hub:search`, et `PERMANENT_DELIVERER` porte `hub:search`. Que faire ? »**
+- *Laisser jusqu'à Savio (Recommandé)* : ce sont des droits de lecture et de recherche seulement ; la place de POINT n'est pas tranchée. Je note le point ouvert et je ne retire rien maintenant.
+- *Retirer à RELAY_OPERATOR seulement* : un opérateur POINT n'a rien à voir avec les hubs d'agence ; les livreurs gardent la recherche pour déposer chez une agence.
+- *Retirer à RELAY_OPERATOR et FREELANCER* : seuls les rôles d'agence (gestionnaire, livreur permanent, opérateur de hub d'agence, responsable d'antenne) voient les hubs d'agence.
+
+**Réponse 3 :** « Retirer à RELAY_OPERATOR seulement ».
+
+**Décisions retenues :**
+
+1. **Aucune colonne `kernelAgencyId` n'est ajoutée** : les espaces, organisations et agences Kernel sont créés ou choisis sur `dev.yowyob.com`, qui renvoie un jeton les décrivant (`oid`, `aid`). Reste ouvert : rapprocher le `aid` du jeton des lignes `tnt_branch` / `tnt_hub_relais` (question posée, note de référence §5).
+2. **Dépôt dans un point relais d'agence : hors agrément, volontairement.** Documenté, aucun changement.
+3. **`RELAY_OPERATOR` perd `hub:read`**, seul droit qui ne garde que les points relais d'agence. **Écart avec la formulation de la réponse** : la vérification du code montre que `hub:search` et `hub:occupancy` gardent aussi le réseau de hubs de `tnt-geo-core` (recherche à proximité, occupation), que l'opérateur POINT utilise ; je les lui ai **laissées**. `FREELANCER` et `PERMANENT_DELIVERER` ne changent pas. Séparer les deux vocabulaires reste une question ouverte (note de référence §5).
+
+### D-223 · Démarrage avec l'ancien `.env` du serveur : `TNT_PLATFORM_TENANT_ID` a une valeur intégrée · 2026-12-21
+
+**Origine :** directive libre du mainteneur (section 1, ligne du 2026-12-21 « Le petiti problème… »). Aucune question à options posée.
+
+**Décision :**
+
+1. `PlatformTenant.DEFAULT_ID` = `11111111-1111-1111-1111-111111111111` est la valeur du tenant unique quand ni la propriété JVM `tnt.platform.tenant-id` ni la variable `TNT_PLATFORM_TENANT_ID` n'est posée. Cela **renverse** la règle « aucune valeur par défaut » de D-216 sur ce seul point, parce que le mainteneur ne peut pas modifier le `.env` du serveur. Une valeur configurée mais invalide (pas un UUID) fait toujours échouer le démarrage ; une valeur configurée gagne toujours.
+2. **Sécurité :** l'identifiant n'est ni un secret ni un privilège (D-211 : le tenant unique ne confère aucun droit) ; l'accès administrateur vient du registre (`tnt_platform_role_grants`) ou de `TNT_FIRST_ADMIN_USER_IDS`, jamais du tenant. L'oubli de la variable est signalé par un avertissement au démarrage (`PlatformTenantConsistencyCheck`).
+3. `application.yml` : `tnt.platform.tenant-id: ${TNT_PLATFORM_TENANT_ID:}` (vide si absente) ; `PlatformTenantConsistencyCheck` ignore une propriété Spring vide ; `TntRoleRegistrar` et `TntRolesHealthIndicator` lisent `PlatformTenant.id()`. `tnt-bootstrap/docker-compose.yml` n'exige plus la variable.
+4. `TNT_SYSTEM_TENANT_ID` encore présente dans le `.env` : ignorée avec un avertissement (déjà en place, `LegacySystemTenantVariableWarning`).
+5. `TNT_FIRST_ADMIN_USER_IDS` absente : aucun premier administrateur par liste blanche. Les anciens propriétaires système, devenus `ASSIGNED` par le changeset `006`, **restent administrateurs** : c'est le registre qui décide (`PlatformAdminService.isPlatformAdmin`, toute subvention active).
+6. Vérifié : démarrage complet de l'application (`TiiBnTickApplicationIntegrationTest`) sans `TNT_PLATFORM_TENANT_ID` et avec `TNT_SYSTEM_TENANT_ID` posée : vert, avec les deux avertissements.
+
+### D-224 · Identifiant d'agence Kernel sur les lignes, point relais d'agence dans geo-core, permissions inchangées · 2026-12-21
+
+**Origine :** directive libre du mainteneur (section 1, ligne du 2026-12-21 « On ne peux pas crée d'organisation kernel… »). Aucune question à options posée. Elle **répond** aux questions ouvertes de D-222 et en **renverse deux points**.
+
+**Décisions :**
+
+1. **Contraintes du Kernel (confirmées) :** une organisation ne se crée pas sans espace, une agence ne se crée pas sans organisation ; un espace contient plusieurs organisations, une organisation plusieurs agences.
+2. **Lien jeton / succursale (répond à la question 1 de D-222) :** l'identifiant de l'**agence Kernel** est gardé sur les lignes concernées : colonne `kernel_agency_id` (nullable, indexée) sur `tnt_branch` et `tnt_hub_relais` (Core, changeset `v0008`) et sur `agency_org.agency_branches` et `agency_org.agency_relay_hubs` (Agency, changeset `008`). `organization_id` / `kernel_organization_id` reste l'organisation Kernel de l'entreprise. Les demandes de création (Core et Agency) acceptent `kernelAgencyId` ; le Core le reçoit par `OrganizationCorePort`. Résolution du `aid` du jeton : `GET /api/v1/tenants/{tenantId}/agencies/{agencyId}/branches/by-kernel-agency/{kernelAgencyId}` (`branch:read`) et `GET /api/v1/tenants/{tenantId}/hubs/by-kernel-agency/{kernelAgencyId}` (`hub:read`), filtrés par tenant. Les lignes antérieures gardent `NULL` jusqu'à ce que le produit Agency les renseigne.
+3. **Point relais d'agence dans geo-core (renverse la décision 2 de D-222, « hors agrément ») :** la création d'un point relais d'agence crée aussi une ligne dans `tnt_geography.relay_hubs` (et son nœud routier `RELAY_HUB`), **sous le même identifiant** que `coreHubId` (`tnt_hub_relais.id`), **déjà agréée** (`APPROVED`), pour qu'il soit retrouvé (recherche de hubs proches, dépôts, places). `branch_id` = branche du Core, ou l'agence du Core quand le point n'a pas de branche (jamais nul : nul = point relais POINT indépendant). Création idempotente ; un changement de capacité est répercuté (`configure`). **La gestion reste côté TiiBnTick Agency** (stock, occupation, opérateur, horaires, fermeture) ; l'administrateur de la plateforme peut encore suspendre ou révoquer la ligne par les routes `relay:*`. Limites connues : rattacher plus tard un point à une branche (`attachToBranch`) ne change pas le propriétaire de la ligne geo-core ; les points créés avant D-224 ne sont recopiés qu'à leur prochaine configuration.
+4. **Permissions : tout reste tel quel (réponse à la question 2 de D-222) :** pas de second vocabulaire (`agency-hub:*`) ; le retrait de `hub:read` à `RELAY_OPERATOR` décidé dans D-222 est conservé.
+5. **POINT :** analyse faite (note de référence § 6) ; deux questions au mainteneur, voir D-225.
+
+### D-225 · TiiBnTick POINT : espace Kernel par propriétaire, identifiants Kernel et plusieurs points par propriétaire · 2026-12-21
+
+**Origine :** questions à options posées après l'analyse POINT de D-224 (note de référence § 6).
+
+**Question 1 — « Pour POINT, un propriétaire de points relais a une organisation Kernel (son réseau), qui exige un espace Kernel. Où vit cette organisation ? »**
+- *Un espace commun POINT (Recommandé)* : un espace « TiiBnTick POINT » unique contient une organisation par propriétaire. Moins de créations côté dev.yowyob.com, un seul endroit pour l'administration du réseau POINT, isolation par organisation (oid) comme pour Agency.
+- *Un espace par propriétaire* : chaque propriétaire a son propre espace, avec son organisation dedans. Cloisonnement le plus fort, mais plus lourd à créer et à administrer.
+- *Attendre la réponse de Savio* : je ne change rien côté POINT tant que Savio n'a pas confirmé ; le rattachement Kernel reste documenté seulement.
+
+**Réponse 1 :** « Un espace par propriétaire ».
+
+**Question 2 — « Aujourd'hui un point relais POINT n'a ni identifiant d'organisation ni d'agence Kernel, et un propriétaire n'en a qu'un. Que fait-on du code Go et de la ligne geo-core d'un point POINT ? »**
+- *Documenter seulement (Recommandé)* : aucun changement de code tant que l'espace n'est pas tranché ; le rattachement est consigné dans la note de référence.
+- *Ajouter les identifiants Kernel* : colonnes nullables kernel_organization_id et kernel_agency_id sur le profil de point relais Go et sur la ligne relay_hubs, remplies depuis le jeton (oid, aid), comme pour les agences. Sans toucher à la règle un point par propriétaire.
+- *Identifiants Kernel et plusieurs points* : comme ci-dessus, et un propriétaire peut avoir plusieurs points relais (un réseau). Chantier plus large : routes `mine` au pluriel, choix du point courant par l'aid du jeton.
+
+**Réponse 2 :** « Identifiants Kernel et plusieurs points ».
+
+**Décisions retenues :**
+
+1. Un point relais POINT = une **agence Kernel** ; le réseau d'un propriétaire = une **organisation Kernel** ; **chaque propriétaire a son propre espace Kernel** (un espace par propriétaire, cloisonnement le plus fort). Le tenant du Core reste unique : l'isolation passe par `oid` (réseau) et `aid` (point).
+2. Le profil de point relais Go et la ligne `relay_hubs` des points POINT gardent `kernel_organization_id` et `kernel_agency_id` (nullables, remplis depuis le jeton) ; un propriétaire peut avoir **plusieurs** points relais ; le point courant se choisit par le `aid` du jeton. Réalisation : voir le journal de ce chantier dans `agence-succursale-point-relais.md` § 6.
+
+**Réalisation (2026-12-21) :** colonnes `kernel_organization_id` / `kernel_agency_id` sur `gofp_relay_points` et `tnt_geography.relay_hubs`, remplies depuis le jeton ; point courant choisi par l'`aid` ; nouvelle route `GET /api/v1/gofp/relay-point-profiles/mine/all` ; détail et limites dans [architecture/agence-succursale-point-relais.md](../architecture/agence-succursale-point-relais.md) § 6.x.
+
+### D-226 · Cartographie Yowyob Location & Maps : tuiles relayées par le Core, adaptateur `WebClient` · 2026-12-21
+
+**Origine :** l'analyse [cartographie-maas-analyse.md](../architecture/chantiers/cartographie-maas-analyse.md), puis l'explication des deux questions ci-dessous à la demande du mainteneur.
+
+**Question 1 — « Par où passent les tuiles ? »**
+- *Option A : le Core relaie les tuiles* : le navigateur demande la tuile au Core avec le jeton de l'utilisateur, le Core la demande à MAAS. Pas de CORS à gérer, le jeton ne quitte pas le Core ; mais chaque tuile compte dans le quota de 1000 requêtes par minute de `tibntick-backend` (partagé par tous les utilisateurs) et le volume transite par le Core.
+- *Option B : sessions de tuiles* (recommandée par l'analyse) : le Core obtient de MAAS un jeton de 5 minutes lié à un nom de site ; le navigateur appelle MAAS directement avec `?token=…`. Le Core ne porte pas le volume ; jeton à renouveler, origine contrôlée, CORS à confirmer, effet sur le quota non confirmé.
+
+**Réponse 1 :** « Question 1 : par où passent les tuiles ? je choisis Option A : le Core relaie les tuiles ».
+
+**Question 2 — « SDK Java publié, ou adaptateur WebClient ? »**
+- *Option A : publier le SDK Java dans le registre GitLab* : classes de réponse maintenues avec l'API par l'équipe MAAS ; mais SDK synchrone (client HTTP du JDK), un client à créer par requête pour porter le jeton de l'utilisateur, dépendance à une publication extérieure, tuiles et style hors des méthodes typées.
+- *Option B : adaptateur `WebClient` écrit dans le Core* (recommandée par l'analyse) : réactif, jeton en en-tête, aucune dépendance nouvelle ; une quinzaine d'appels et leurs classes de réponse à maintenir, avec un test de contrat contre `maas-openapi.json`.
+
+**Réponse 2 :** « Question 2 : SDK Java publié, ou adaptateur WebClient ? je choisis Option B : adaptateur WebClient écrit dans le Core ».
+
+**Précision du mainteneur :** « On demandera de remonter le quota à Savio plus tard !! » (le quota est modifié par Savio, propriétaire du service ; la demande est différée).
+
+**Décisions retenues :**
+
+1. Les tuiles et le style passent **par le Core** : `GET /api/v1/gofp/maps/tiles/{tileSet}/{z}/{x}/{y}` et `GET /api/v1/gofp/maps/style`. Pour ménager le quota, le Core met les tuiles et le style en **cache** (Caffeine, borné en octets, durée limitée) et répond avec `Cache-Control` pour que le navigateur les garde. Seuls les jeux de tuiles d'une liste blanche (`basemap` au départ) sont relayés.
+2. Le Core appelle MAAS avec un **adaptateur `WebClient`** derrière le port `IMapsPort`, dans `tnt-go-freelancer-point-back-core`, et avec **le jeton Kernel de l'utilisateur connecté** (jamais le compte de service). Sans jeton, aucun appel n'est fait (401).
+3. Le relèvement du quota de `tibntick-backend` est demandé à Savio **plus tard**. D'ici là, le cache est la seule protection ; un 429 de MAAS est renvoyé tel quel (`Retry-After`) et les écrans gardent leur repli.
+
+### D-227 · Distance et durée du prix calculées par le Core ; relais proches ; pays de repli des adresses · 2026-12-21
+
+**Directive du mainteneur (texte libre, sans option) :** « enchaîne avec la distance du prix calculée côté Core, termine tout ce qu'il y a à faire côté Core dans ce sens-là, puis enchaîne sur les frontend GO et POINT et s'il manque quelque chose côté Core rajoute-le ».
+
+**Décisions prises pour l'appliquer (aucune question posée) :**
+
+1. **Le Core décide de la distance.** À la création d'un besoin (`DeliveryNeedApplicationService`) et d'une annonce (`AnnouncementApplicationService`), le Core calcule l'itinéraire entre les deux adresses avec MAAS et le jeton de l'utilisateur (`RouteMetricsService`) ; le mode suit le moyen de transport (voiture par défaut). La distance et la durée envoyées par le navigateur ne servent plus qu'en secours.
+2. **Jamais moins que la ligne droite.** Si MAAS répond moins que la distance à vol d'oiseau, ou si MAAS est indisponible (503, 403, silence), la distance gardée est le maximum entre ce que le navigateur a envoyé et la ligne droite : un client ne peut plus obtenir un prix à 0 km. Valeurs absurdes (négatives, > 5 000 km, > 7 jours) écartées. Adresse sans coordonnées ou en (0, 0) : rien à calculer, les chiffres raisonnables du client sont gardés.
+3. **Relais proches.** `GET /api/v1/gofp/relay-point-profiles/nearby?lat&lon&radiusKm&limit` : relais approuvés, actifs et non pleins, du plus proche au plus éloigné, avec la distance à vol d'oiseau (`distanceKind = STRAIGHT`) ; rayon 10 km par défaut (200 au plus), 20 résultats par défaut (50 au plus) ; les relais sans coordonnées sont écartés ; position impossible : 400. La distance par la route d'un relais choisi se demande à `POST /api/v1/gofp/maps/route`.
+4. **Pays de repli des adresses.** `GET /api/addresses/search` accepte `country` (ISO 3166-1 alpha-2) ; sans lui, le pays et la ville de repli viennent de `tnt.gofp.addresses.default-country` (CM) et `default-city` (Yaoundé), au lieu d'être écrits dans le code. Cela prépare la Côte d'Ivoire sans la promettre : la couverture de MAAS pour ce pays reste à confirmer auprès de Savio.
+
+
+### D-228 · TiiBnTick POINT : flotte du point relais, envois au guichet, colis non retirés · 2026-12-21
+
+**Directive du mainteneur (texte libre, sans option) :** « Oui traites les !! » (réponse à la proposition de traiter les quatre manques de l'audit du front POINT : flotte, guichet avec sous-traitance, annonces du relais, colis non retirés), puis : « Le frontend de POINT […] doit maintenant refléter la logique métier complète de la plateforme TiiBnTick POINT et s'il y a des manques même côté core fais les ajouts nécessaires. De plus n'oublie pas que POINT est aussi censé gérer les flottes de véhicules, donc intégrer aussi pleinement côté core (si ce n'est déjà pas le cas) et côté frontend » ; « J'insiste sur le fait que l'interface de TiiBnTick POINT doit être complète et tout gérer concernant POINT !! ».
+
+**Décisions prises pour l'appliquer (aucune question posée) :**
+
+1. **Flotte du point : routes propres au point, pas les routes génériques.** `/api/v1/gofp/relay-point-profiles/mine/fleet/**` (véhicules : liste, ajout, conducteur, libération, maintenance, fin de maintenance, mise hors service ; livreurs : recherche par nom, conducteurs actuels). L'organisation et l'agence Kernel viennent **du point courant** de l'appelant (jamais du corps : un champ `agencyId`/`organizationId` est refusé, 400) ; un véhicule d'une autre agence répond « introuvable » (404 `VEHICLE_NOT_FOUND`) pour ne pas révéler la flotte d'autrui. Réponses typées : 404 `NO_RELAY_POINT`, 409 `RELAY_NOT_READY` (point non approuvé ou sans agence Kernel), 409 `VEHICLE_STATE`, 422 `DRIVER_NOT_ELIGIBLE`.
+2. **Port `AgencyFleetUseCase` dans `tnt-resource-core`, sans contrôle de rôle.** Les cas d'usage génériques exigent `resource:read|write|reserve` (administrateurs d'agence) ; un propriétaire de point relais n'a pas ces rôles et n'en reçoit pas (les donner ouvrirait les routes génériques). Le port nomme l'agence dans chaque opération et refuse tout véhicule hors de cette agence ; la logique métier (événements, allocations, enregistrement de maintenance) reste unique : les méthodes gardées et le port appellent les mêmes méthodes internes. L'adaptateur qui l'appelle (`RelayFleetService`) a prouvé que l'appelant possède l'agence. Découvert par le test d'intégration (403 `resource:write`), pas par les tests unitaires.
+3. **Conducteurs = livreurs indépendants agréés.** Un conducteur doit être `APPROVED` et actif (422 sinon). Il n'existe pas de « personnel » du point dans ce lot : `/api/v1/relay-operators` reste hors périmètre (le mainteneur n'a cité que flotte, guichet, annonces et colis non retirés).
+4. **Faille signalée, non corrigée ici :** les routes génériques `/api/resources/vehicles/**` ne contrôlent que le tenant ; depuis le tenant unique (D-211), un compte avec les rôles `resource:*` d'une agence peut agir sur les véhicules d'une autre. À traiter par le chantier des permissions (voir aussi `GET /api/announcements/client/{id}` ci-dessous).
+5. **Envois du propriétaire.** `GET /api/announcements/mine` : les annonces de l'utilisateur du jeton seulement. `GET /api/announcements/client/{clientId}` répond pour n'importe quel identifiant, sans contrôle (fuite de noms et de téléphones de destinataires) : **non modifié** (le front Go l'appelle), le BFF de POINT n'y touche pas. Création : devis (annonce `QUOTE_REQUEST`) ou prix fixe Go (besoin de livraison), toujours au nom du propriétaire du jeton ; le client du comptoir figure comme expéditeur.
+6. **Sous-traitance à sa propre flotte : aucune sémantique d'argent inventée.** Le point publie l'annonce ; les candidatures de ses propres conducteurs sont signalées « Votre flotte » ; l'élection passe par le choix payé existant (défi puis confirmation, séquestre/espèces/fonds, garantie de retour vers un relais). Aucun contournement du paiement pour ses propres livreurs.
+7. **Colis non retirés = lecture, pas nouveau cycle.** Le stock du point est comparé aux jours gratuits de **sa** politique de frais (`gracePeriodDays`) ; sans politique, aucun délai n'est supposé. Le délai de garde officiel d'une livraison (`relayStorageExpiresAt`), l'état `NOT_COLLECTED_AT_RELAY` et le retour à l'expéditeur restent ceux du Core (D-147/151/152) : le point ne paie jamais le retour, et peut remettre le colis tant qu'il est là. L'échéance officielle par livraison n'est pas exposée au point : voir « à ajouter côté Core » dans la spécification d'administration.
+
+**Vérifié :** tests unitaires `RelayFleetControllerTest` (10), `AgencyFleetPortTest` (4), `AnnouncementControllerAccessTest` (8) ; test d'intégration `RelayFleetFullStackIT` (4 scénarios, application complète, PostgreSQL, Kafka et Redis de l7) : point non prêt, enregistrement dans sa propre agence, isolation entre deux propriétaires, conducteur agréé/non agréé, machine d'états complète, `/announcements/mine`.
+
 ## 3. Documents de décisions détaillés par chantier
 
 | Chantier | Document versionné |
@@ -2577,5 +2887,7 @@ Réponse recommandée donnée à l'utilisateur : annuler le retrait. Il ne sert 
 | Administrateurs de la plateforme (registre TNT_ADMIN, SYSTEM_OWNER, faille du jeton, K19, K20, alertes localisées) — D-159 à D-179 et directive du 2026-11-27 sur le message au propriétaire | [architecture/chantiers/registre-administrateurs-plateforme.md](../architecture/chantiers/registre-administrateurs-plateforme.md) |
 | Canaux de notification du Kernel (D-202) | [architecture/chantiers/canaux-notification-kernel.md](../architecture/chantiers/canaux-notification-kernel.md) |
 | Chat commun `tnt-chat-core` (D-209) | [plateforme-administration/specifications.md](../plateforme-administration/specifications.md) 7.3 quinquies |
+| Tenant unique, fin du tenant système, premier administrateur par liste blanche, catalogue des rôles (D-211 à D-218) | [architecture/chantiers/tenant-unique-et-catalogue-des-roles.md](../architecture/chantiers/tenant-unique-et-catalogue-des-roles.md) |
+| Agence, succursale, point relais d'agence et point relais POINT (D-221, D-222, D-224, D-225, D-228) | [architecture/agence-succursale-point-relais.md](../architecture/agence-succursale-point-relais.md) |
 | Pertinence du multi-tenant par plateforme (D-203) | [architecture/chantiers/analyse-multitenant-par-plateforme.md](../architecture/chantiers/analyse-multitenant-par-plateforme.md) |
 | Validations et réglages administrateur | [plateforme-administration/specifications.md](../plateforme-administration/specifications.md) |

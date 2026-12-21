@@ -27,4 +27,12 @@ public interface AddressUseCase {
     default Flux<AddressDTO> searchAddresses(String query, String city) {
         return searchAddresses(query);
     }
+
+    /**
+     * Same search, narrowed to a city and a country (ISO 3166-1 alpha-2, e.g. {@code CM}, {@code CI}): the fallback
+     * address carries them instead of the platform default (D-226).
+     */
+    default Flux<AddressDTO> searchAddresses(String query, String city, String country) {
+        return searchAddresses(query, city);
+    }
 }

@@ -1,6 +1,6 @@
 package com.yowyob.tiibntick.bootstrap.bridge;
 
-import com.yowyob.tiibntick.common.tenant.SystemTenant;
+import com.yowyob.tiibntick.common.tenant.PlatformTenant;
 import com.yowyob.tiibntick.core.actor.application.port.in.IResolveActorIdentityUseCase;
 import com.yowyob.tiibntick.core.notify.application.port.in.IInAppInboxUseCase;
 import com.yowyob.tiibntick.core.notify.application.port.in.ISendNotificationUseCase;
@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -25,7 +26,7 @@ import java.util.UUID;
  * (L1) and tnt-notify-core (L3) here, in the assembly module, since neither may depend on the other for this.
  *
  * <ul>
- *   <li>Decision D-172: an <b>e-mail</b> to the beneficiary and to the system-tenant owner.</li>
+ *   <li>Decision D-172: an <b>e-mail</b> to the beneficiary and to the first administrators.</li>
  *   <li>Maintainer directive of 2026-11-27 (decision log, section 1): the owner also gets an automatic <b>in-app message</b> (Kernel
  *       inbox, D-157), and both are written in the owner's <b>own language</b>.</li>
  *   <li>Maintainer directive of 2026-12-13: the beneficiary gets the in-app message too, and an e-mail is only sent to an
@@ -82,33 +83,33 @@ public class PlatformAdminAlerts implements IPlatformAdminAlertPort {
     }
 
     @Override
-    public Mono<Void> granted(PlatformRoleGrant grant, UUID systemOwnerUserId) {
-        return alert(GRANTED, grant, systemOwnerUserId, Context.none());
+    public Mono<Void> granted(PlatformRoleGrant grant, Collection<UUID> firstAdminUserIds) {
+        return alert(GRANTED, grant, firstAdminUserIds, Context.none());
     }
 
     @Override
-    public Mono<Void> revoked(PlatformRoleGrant grant, UUID systemOwnerUserId) {
-        return alert(REVOKED, grant, systemOwnerUserId, Context.none());
+    public Mono<Void> revoked(PlatformRoleGrant grant, Collection<UUID> firstAdminUserIds) {
+        return alert(REVOKED, grant, firstAdminUserIds, Context.none());
     }
 
     @Override
-    public Mono<Void> granted(PlatformRoleGrant grant, UUID systemOwnerUserId, Context context) {
-        return alert(GRANTED, grant, systemOwnerUserId, context);
+    public Mono<Void> granted(PlatformRoleGrant grant, Collection<UUID> firstAdminUserIds, Context context) {
+        return alert(GRANTED, grant, firstAdminUserIds, context);
     }
 
     @Override
-    public Mono<Void> revoked(PlatformRoleGrant grant, UUID systemOwnerUserId, Context context) {
-        return alert(REVOKED, grant, systemOwnerUserId, context);
+    public Mono<Void> revoked(PlatformRoleGrant grant, Collection<UUID> firstAdminUserIds, Context context) {
+        return alert(REVOKED, grant, firstAdminUserIds, context);
     }
 
-    private Mono<Void> alert(String templateKey, PlatformRoleGrant g, UUID owner, Context context) {
+    private Mono<Void> alert(String templateKey, PlatformRoleGrant g, Collection<UUID> owners, Context context) {
         Context ctx = context == null ? Context.none() : context;
         if (notifier != null) {
-            return addresses(g, owner, ctx).flatMap(addresses -> critical(templateKey, g, owner, addresses));
+            return addresses(g, owners, ctx).flatMap(addresses -> critical(templateKey, g, owners, addresses));
         }
-        return addresses(g, owner, ctx)
-                .flatMap(addresses -> emails(templateKey, g, owner, addresses))
-                .then(inboxMessages(templateKey, g, owner));
+        return addresses(g, owners, ctx)
+                .flatMap(addresses -> emails(templateKey, g, owners, addresses))
+                .then(inboxMessages(templateKey, g, owners));
     }
 
     /**
@@ -116,16 +117,16 @@ public class PlatformAdminAlerts implements IPlatformAdminAlertPort {
      * presence), the e-mail when an address is known. No WhatsApp or SMS: the Kernel gives no one's phone but the
      * caller's own, and a number typed in the request is not collected for this.
      */
-    private Mono<Void> critical(String templateKey, PlatformRoleGrant g, UUID owner, Map<UUID, String> addresses) {
+    private Mono<Void> critical(String templateKey, PlatformRoleGrant g, Collection<UUID> owners, Map<UUID, String> addresses) {
         Set<UUID> recipients = new LinkedHashSet<>();
-        if (owner != null) {
-            recipients.add(owner);
+        if (owners != null && !owners.isEmpty()) {
+            recipients.addAll(owners);
         } else {
-            log.warn("TNT_ADMIN alert {} for {}: no protected system owner recorded yet, no message for the owner",
+            log.warn("TNT_ADMIN alert {} for {}: no first administrator configured, no message for them",
                     templateKey, g.userId());
         }
         recipients.add(g.userId());
-        String tenant = SystemTenant.id().toString();
+        String tenant = PlatformTenant.id().toString();
         Map<String, String> metadata = Map.of("grantId", g.id().toString(), "event", templateKey);
         return Flux.fromIterable(recipients)
                 .concatMap(r -> notifier.notifyUser(new com.yowyob.tiibntick.core.notify.application.port.in
@@ -143,13 +144,14 @@ public class PlatformAdminAlerts implements IPlatformAdminAlertPort {
      * The addresses the Core really has, by account id. Never fails: an address that cannot be read is simply absent.
      * The address typed for the beneficiary wins over anything read from an account.
      */
-    private Mono<Map<UUID, String>> addresses(PlatformRoleGrant g, UUID owner, Context ctx) {
+    private Mono<Map<UUID, String>> addresses(PlatformRoleGrant g, Collection<UUID> owners, Context ctx) {
         Map<UUID, String> known = new LinkedHashMap<>();
         if (ctx.beneficiaryEmail() != null && !ctx.beneficiaryEmail().isBlank()) {
             known.put(g.userId(), ctx.beneficiaryEmail().trim());
         }
         IResolveActorIdentityUseCase resolver = identity.getIfAvailable();
-        boolean ownerMakesTheRequest = owner != null && owner.equals(ctx.callerUserId());
+        UUID owner = ctx.callerUserId();
+        boolean ownerMakesTheRequest = owner != null && owners != null && owners.contains(owner);
         if (!ownerMakesTheRequest || known.containsKey(owner) || resolver == null) {
             return Mono.just(known);
         }
@@ -164,11 +166,11 @@ public class PlatformAdminAlerts implements IPlatformAdminAlertPort {
                 .then(Mono.fromSupplier(() -> known));
     }
 
-    private Mono<Void> emails(String templateKey, PlatformRoleGrant g, UUID owner, Map<UUID, String> addresses) {
+    private Mono<Void> emails(String templateKey, PlatformRoleGrant g, Collection<UUID> owners, Map<UUID, String> addresses) {
         Set<UUID> recipients = new LinkedHashSet<>();
         recipients.add(g.userId());
-        if (owner != null) {
-            recipients.add(owner);
+        if (owners != null) {
+            recipients.addAll(owners);
         }
         ISendNotificationUseCase sender = notifications.getIfAvailable();
         if (sender == null) {
@@ -176,7 +178,7 @@ public class PlatformAdminAlerts implements IPlatformAdminAlertPort {
         }
         // no language hint: notify resolves each recipient's account language (default only when none is stored)
         NotificationModel model = NotificationModel.of(templateKey, null, params(g));
-        String tenant = SystemTenant.id().toString();
+        String tenant = PlatformTenant.id().toString();
         return Flux.fromIterable(recipients)
                 .concatMap(r -> {
                     String address = addresses.get(r);
@@ -193,19 +195,19 @@ public class PlatformAdminAlerts implements IPlatformAdminAlertPort {
                 .then();
     }
 
-    /** The in-app message goes to the owner and to the beneficiary; it needs no address (Kernel inbox, by account id). */
-    private Mono<Void> inboxMessages(String templateKey, PlatformRoleGrant g, UUID owner) {
+    /** The in-app message goes to the first administrators and to the beneficiary; it needs no address (Kernel inbox, by account id). */
+    private Mono<Void> inboxMessages(String templateKey, PlatformRoleGrant g, Collection<UUID> owners) {
         IInAppInboxUseCase messages = inbox.getIfAvailable();
-        if (owner == null) {
-            log.warn("TNT_ADMIN alert {} for {}: no protected system owner recorded yet, no in-app message for the owner",
+        if (owners == null || owners.isEmpty()) {
+            log.warn("TNT_ADMIN alert {} for {}: no first administrator configured, no in-app message for them",
                     templateKey, g.userId());
         }
         if (messages == null) {
             return Mono.empty();
         }
         Set<UUID> recipients = new LinkedHashSet<>();
-        if (owner != null) {
-            recipients.add(owner);
+        if (owners != null) {
+            recipients.addAll(owners);
         }
         recipients.add(g.userId());
         Map<String, String> metadata = Map.of("grantId", g.id().toString(), "event", templateKey);

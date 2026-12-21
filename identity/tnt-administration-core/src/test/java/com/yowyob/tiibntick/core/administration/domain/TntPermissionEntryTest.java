@@ -71,8 +71,8 @@ class TntPermissionEntryTest {
     void catalog_should_have_delivery_permissions_as_assignable() {
         Map<String, TntPermissionEntry> catalog = TntPermissionCatalog.buildCatalog();
 
-        assertThat(catalog.get("delivery:read").system()).isFalse();
-        assertThat(catalog.get("delivery:read").assignable()).isTrue();
+        assertThat(catalog.get("delivery:confirm").system()).isFalse();
+        assertThat(catalog.get("delivery:confirm").assignable()).isTrue();
         assertThat(catalog.get("delivery:admin").scope()).isEqualTo("ORGANIZATION");
     }
 

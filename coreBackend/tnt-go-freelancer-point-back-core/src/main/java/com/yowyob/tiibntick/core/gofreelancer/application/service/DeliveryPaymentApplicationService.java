@@ -279,7 +279,7 @@ public class DeliveryPaymentApplicationService implements DeliveryPaymentUseCase
     }
 
     private Mono<UUID> tenant() {
-        return tenantContextHolder.currentTenantId().defaultIfEmpty(TenantContextHolder.SYSTEM_TENANT);
+        return tenantContextHolder.currentTenantId().defaultIfEmpty(TenantContextHolder.PLATFORM_TENANT);
     }
 
     /** The actor (Kernel user) behind the delivery's assigned courier. */

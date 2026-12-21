@@ -147,7 +147,7 @@ public class MatchingUseCase {
     }
 
     public Mono<Void> processMatchingForAnnouncement(UUID announcementId) {
-        UUID tenantId = TenantContextHolder.systemTenant();
+        UUID tenantId = TenantContextHolder.platformTenant();
         return deliveryAnnouncementPort.findById(tenantId, announcementId)
                 .switchIfEmpty(Mono.error(new IllegalArgumentException(
                         "Core Announcement not found: " + announcementId)))

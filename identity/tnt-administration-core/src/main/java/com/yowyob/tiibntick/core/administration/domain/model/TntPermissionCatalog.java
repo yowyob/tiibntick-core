@@ -63,14 +63,11 @@ public final class TntPermissionCatalog {
         // ════════════════════════════════════════════════════════════════════════
 
         // ── Delivery permissions ─────────────────────────────────────────────────
-        add(catalog, "delivery:read",     "Delivery Read",     "Read delivery missions and tracking.",       "DELIVERY",     "AGENCY",        false, true);
         add(catalog, "delivery:write",    "Delivery Write",    "Create and manage delivery missions.",       "DELIVERY",     "AGENCY",        false, true);
         add(catalog, "delivery:dispatch", "Delivery Dispatch", "Dispatch parcels to couriers.",              "DELIVERY",     "AGENCY",        false, true);
-        add(catalog, "delivery:track",    "Delivery Track",    "Real-time parcel tracking.",                 "DELIVERY",     "AGENCY",        false, true);
         add(catalog, "delivery:admin",    "Delivery Admin",    "Full delivery administration.",              "DELIVERY",     "ORGANIZATION",  false, true);
 
         // ── Freelancer (courier) permissions ──────────────────────────────────────
-        add(catalog, "freelancer:read",         "Freelancer Read",    "View freelancer profiles.",                  "FREELANCER", "AGENCY",       false, true);
         add(catalog, "freelancer:write",        "Freelancer Write",   "Manage freelancer profiles.",                "FREELANCER", "ORGANIZATION", false, true);
         add(catalog, "freelancer:approve",      "Freelancer Approve", "Approve or reject freelancer applications.", "FREELANCER", "TENANT",       false, true);
         add(catalog, "freelancer:suspend",      "Freelancer Suspend", "Suspend a freelancer account.",              "FREELANCER", "ORGANIZATION", false, true);
@@ -99,7 +96,6 @@ public final class TntPermissionCatalog {
         add(catalog, "dispute:admin",   "Dispute Admin",   "Full dispute management.",    "DISPUTE", "TENANT",       false, true);
 
         // ── Announcement / TiiBnPick permissions ──────────────────────────────────
-        add(catalog, "announcement:read",    "Announcement Read",    "Read delivery announcements.",         "ANNOUNCEMENT", "AGENCY", false, true);
         add(catalog, "announcement:write",   "Announcement Write",   "Post delivery announcements.",         "ANNOUNCEMENT", "AGENCY", false, true);
         add(catalog, "announcement:respond", "Announcement Respond", "Respond to delivery announcements.",   "ANNOUNCEMENT", "AGENCY", false, true);
         add(catalog, "announcement:elect",   "Courier Election",     "Elect a courier for an announcement.", "ANNOUNCEMENT", "AGENCY", false, true);
@@ -137,25 +133,21 @@ public final class TntPermissionCatalog {
         // ════════════════════════════════════════════════════════════════════════
 
         // ── Mission management (tnt-delivery-core) ────────────────────────────────
-        add(catalog, "mission:create",   "Mission Create",   "Create a new delivery mission.",           "MISSION",   "AGENCY",        false, true);
         add(catalog, "mission:assign",   "Mission Assign",   "Assign a mission to a deliverer.",         "MISSION",   "AGENCY",        false, true);
         add(catalog, "mission:start",    "Mission Start",    "Start a delivery mission.",                "MISSION",   "AGENCY",        false, true);
         add(catalog, "mission:complete", "Mission Complete", "Mark a delivery mission as completed.",    "MISSION",   "AGENCY",        false, true);
 
         // ── Delivery operations ────────────────────────────────────────────────────
         add(catalog, "delivery:confirm", "Delivery Confirm", "Confirm delivery completion.",              "DELIVERY", "AGENCY",        false, true);
-        add(catalog, "delivery:proof",   "Delivery Proof",   "Attach delivery proof (photo/signature).", "DELIVERY", "AGENCY",        false, true);
 
         // ── Actor management (tnt-actor-core) ────────────────────────────────────
         add(catalog, "actor:read",    "Actor Read",    "Read actor profiles and ratings.",                  "ACTOR", "AGENCY",       false, true);
         add(catalog, "actor:write",   "Actor Write",   "Create and update actor profiles.",                 "ACTOR", "ORGANIZATION", false, true);
         add(catalog, "actor:approve", "Actor Approve", "Approve actor KYC and activation.",                 "ACTOR", "ORGANIZATION", false, true);
-        add(catalog, "actor:suspend", "Actor Suspend", "Suspend an actor account for policy violations.",   "ACTOR", "ORGANIZATION", false, true);
 
         // ── Billing and financial permissions (tnt-billing-*) ────────────────────
         add(catalog, "billing:read",  "Billing Read",  "Read billing records and invoices.",                "BILLING", "ORGANIZATION", false, true);
         add(catalog, "billing:write", "Billing Write", "Create and update billing records.",                "BILLING", "ORGANIZATION", false, true);
-        add(catalog, "billing:post",  "Billing Post",  "Post financial transactions to ledger.",            "BILLING", "TENANT",       false, true);
 
         // ── Invoice operations ────────────────────────────────────────────────────
         add(catalog, "invoice:read",  "Invoice Read",  "Read invoices and billing history.",                "INVOICE", "ORGANIZATION", false, true);
@@ -165,7 +157,6 @@ public final class TntPermissionCatalog {
         add(catalog, "wallet:read",      "Wallet Read",      "Read wallet balance and transactions.",      "WALLET",  "AGENCY",        false, true);
         add(catalog, "wallet:write",     "Wallet Write",     "Top up or manage wallet funds.",             "WALLET",  "AGENCY",        false, true);
         add(catalog, "payment:process",  "Payment Process",  "Process payments (MTN MoMo, Orange, etc.).", "PAYMENT", "ORGANIZATION",  false, true);
-        add(catalog, "payment:refund",   "Payment Refund",   "Issue refunds to clients.",                  "PAYMENT", "ORGANIZATION",  false, true);
 
         // ── Report and export operations ─────────────────────────────────────────
         add(catalog, "report:read",   "Report Read",   "Read platform reports and KPIs.",                  "REPORT", "ORGANIZATION", false, true);
@@ -177,14 +168,8 @@ public final class TntPermissionCatalog {
         add(catalog, "trust:anchor", "Trust Anchor", "Anchor a new proof on the blockchain.",              "TRUST", "ORGANIZATION", false, true);
 
         // ── Relay point operations (tnt-resource-core) ───────────────────────────
-        add(catalog, "relay:read",    "Relay Read",    "Read relay point information.",                    "RELAY", "AGENCY",        false, true);
-        add(catalog, "relay:write",   "Relay Write",   "Create and configure relay points.",               "RELAY", "ORGANIZATION",  false, true);
-        add(catalog, "relay:operate", "Relay Operate", "Perform relay point operations (receive/handover).","RELAY","AGENCY",        false, true);
 
         // ── Media / File management (tnt-media-core) ─────────────────────────────
-        add(catalog, "media:read",   "Media Read",   "Read media files and QR codes.",                     "MEDIA", "AGENCY",        false, true);
-        add(catalog, "media:upload", "Media Upload", "Upload media files and documents.",                  "MEDIA", "AGENCY",        false, true);
-        add(catalog, "media:delete", "Media Delete", "Delete media files.",                                "MEDIA", "ORGANIZATION",  false, true);
 
         // ── Resource management ───────────────────────────────────────────────────
         add(catalog, "resource:read",    "Resource Read",    "Read vehicles, equipment, and staff.",       "RESOURCE", "AGENCY",       false, true);
@@ -192,9 +177,6 @@ public final class TntPermissionCatalog {
         add(catalog, "resource:reserve", "Resource Reserve", "Reserve a vehicle or equipment.",            "RESOURCE", "AGENCY",       false, true);
 
         // ── Admin management (tnt-administration-core) ───────────────────────────
-        add(catalog, "admin:roles",    "Admin Roles",    "Manage role assignments.",                        "ADMIN", "ORGANIZATION", false, true);
-        add(catalog, "admin:users",    "Admin Users",    "Manage user accounts and profiles.",              "ADMIN", "TENANT",       false, true);
-        add(catalog, "admin:audit",    "Admin Audit",    "Access full audit trail.",                        "ADMIN", "TENANT",       false, true);
         add(catalog, "admin:settings", "Admin Settings", "Manage platform settings and configuration.",     "ADMIN", "TENANT",       false, true);
 
         // ── Organization delivery settings (lot L1, decision D-087 / [B.5]) ─────────
@@ -208,7 +190,6 @@ public final class TntPermissionCatalog {
         // ── Scope-level permissions (system-protected) ───────────────────────────
         add(catalog, "system:admin", "System Admin", "Full system-level administration.", "SYSTEM", "SYSTEM", true, false);
         add(catalog, "tenant:admin", "Tenant Admin", "Full tenant-level administration.", "SYSTEM", "TENANT", true, false);
-        add(catalog, "org:admin",    "Org Admin",    "Full organization-level administration.", "SYSTEM", "ORGANIZATION", true, false);
 
         return Collections.unmodifiableMap(catalog);
     }

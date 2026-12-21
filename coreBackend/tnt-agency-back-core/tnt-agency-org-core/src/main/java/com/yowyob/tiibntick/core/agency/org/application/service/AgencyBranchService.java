@@ -56,6 +56,7 @@ public class AgencyBranchService {
                                     .agencyId(input.agencyId())
                                     .name(input.name())
                                     .code(input.code())
+                                    .kernelAgencyId(input.kernelAgencyId())
                                     .status(STATUS_OPEN)
                                     .addrStreet(input.addrStreet())
                                     .addrLandmark(input.addrLandmark())
@@ -156,6 +157,7 @@ public class AgencyBranchService {
                         agency.getTenantId(),
                         agency.getCoreAgencyId(),
                         agency.getKernelOrganizationId(),
+                        branch.getKernelAgencyId(),
                         branch.getName(),
                         formatAddress(branch)))
                 .flatMap(coreBranchId -> {
@@ -192,7 +194,7 @@ public class AgencyBranchService {
     }
 
     public record CreateBranchInput(
-            UUID tenantId, UUID agencyId, String name, String code,
+            UUID tenantId, UUID agencyId, String name, String code, UUID kernelAgencyId,
             String addrStreet, String addrLandmark, String addrQuarter,
             String addrCity, String addrRegion, String addrCountry, String addrPostalCode,
             Double addrLat, Double addrLon) {}

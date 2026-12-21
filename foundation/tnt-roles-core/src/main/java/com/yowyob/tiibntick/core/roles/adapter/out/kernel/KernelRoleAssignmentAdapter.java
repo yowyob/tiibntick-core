@@ -32,33 +32,33 @@ public class KernelRoleAssignmentAdapter implements ITntRoleAssignmentPort {
 
     private final WebClient kernelTpWebClient;
     private final ITntRoleProvisioningPort provisioningPort;
-    private final UUID systemTenantId;
+    private final UUID platformTenantId;
 
     private final WebClient kernelSolutionWebClient;
 
     public KernelRoleAssignmentAdapter(WebClient kernelTpWebClient,
                                         ITntRoleProvisioningPort provisioningPort,
-                                        UUID systemTenantId) {
+                                        UUID platformTenantId) {
         // Sans client dédié, le chemin « solution » retombe sur le client de l'appelant : le
         // comportement reste celui d'avant, le défaut n'est simplement pas corrigé.
-        this(kernelTpWebClient, provisioningPort, systemTenantId, kernelTpWebClient);
+        this(kernelTpWebClient, provisioningPort, platformTenantId, kernelTpWebClient);
     }
 
     public KernelRoleAssignmentAdapter(WebClient kernelTpWebClient,
                                         ITntRoleProvisioningPort provisioningPort,
-                                        UUID systemTenantId,
+                                        UUID platformTenantId,
                                         WebClient kernelSolutionWebClient) {
         this.kernelTpWebClient = kernelTpWebClient;
         this.provisioningPort = provisioningPort;
-        this.systemTenantId = systemTenantId;
+        this.platformTenantId = platformTenantId;
         this.kernelSolutionWebClient = kernelSolutionWebClient;
     }
 
     @Override
     public Mono<UUID> assignRole(UUID targetUserId, String roleCode, String scopeType, UUID scopeId) {
-        // Role definitions always live under the system tenant (see TntRoleInitializationService),
+        // Role definitions always live under the platform tenant (see TntRoleInitializationService),
         // regardless of which tenant/org/agency the assignment itself is scoped to.
-        return provisioningPort.findRoleId(systemTenantId, roleCode)
+        return provisioningPort.findRoleId(platformTenantId, roleCode)
                 .switchIfEmpty(Mono.error(TntRoleException.roleNotFoundInKernel(roleCode)))
                 .flatMap(roleId -> doAssign(targetUserId, roleId, scopeType, scopeId));
     }
@@ -66,7 +66,7 @@ public class KernelRoleAssignmentAdapter implements ITntRoleAssignmentPort {
     @Override
     public Mono<UUID> assignRoleAsSolution(UUID targetUserId, String roleCode, String scopeType,
                                            UUID scopeId) {
-        return provisioningPort.findRoleId(systemTenantId, roleCode)
+        return provisioningPort.findRoleId(platformTenantId, roleCode)
                 .switchIfEmpty(Mono.error(TntRoleException.roleNotFoundInKernel(roleCode)))
                 .flatMap(roleId -> doAssign(targetUserId, roleId, scopeType, scopeId,
                         kernelSolutionWebClient, "/api/roles/solution/assignments"));
@@ -114,7 +114,7 @@ public class KernelRoleAssignmentAdapter implements ITntRoleAssignmentPort {
                     // Ce chemin crée un rôle lui aussi : il porte les mêmes permissions métier, et
                     // se heurtait donc au même refus. Le vocabulaire est déclaré une fois par
                     // tenant, côté port — le redemander ici ne coûte rien.
-                    return provisioningPort.declareSolutionVocabulary(systemTenantId)
+                    return provisioningPort.declareSolutionVocabulary(platformTenantId)
                             .then(Mono.defer(() -> readObject(
                                     kernelTpWebClient.post().uri("/api/roles").bodyValue(request).retrieve(),
                                     KernelRoleResponse.class)))

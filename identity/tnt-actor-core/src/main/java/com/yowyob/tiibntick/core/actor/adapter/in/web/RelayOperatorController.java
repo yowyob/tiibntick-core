@@ -1,6 +1,7 @@
 package com.yowyob.tiibntick.core.actor.adapter.in.web;
 
 import com.yowyob.tiibntick.core.actor.adapter.in.web.dto.AvailabilitySlotDto;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.actor.adapter.in.web.dto.CreateRelayOperatorRequest;
 import com.yowyob.tiibntick.core.actor.adapter.in.web.dto.RelayOperatorProfileResponse;
 import com.yowyob.tiibntick.core.actor.application.command.CreateRelayOperatorProfileCommand;
@@ -76,7 +77,7 @@ public class RelayOperatorController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('AGENCY_MANAGER','BRANCH_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "actor", action = "write")
     @Operation(summary = "Create a relay operator profile for a user within the caller's tenant")
     public Mono<ResponseEntity<ApiResponse<RelayOperatorProfileResponse>>> createRelayOperatorProfile(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,

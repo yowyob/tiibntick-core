@@ -72,6 +72,12 @@ public class RelayHubPortAdapter implements IRelayHubPort {
     }
 
     @Override
+    public Mono<RelayHub> assignKernelAgency(UUID hubId, UUID tenantId, UUID kernelOrganizationId,
+                                             UUID kernelAgencyId) {
+        return manageRelayHubUseCase.assignKernelAgency(hubId, tenantId, kernelOrganizationId, kernelAgencyId);
+    }
+
+    @Override
     public Mono<RelayHub> provisionHub(UUID tenantId, GeoPoint coordinates, String name, String cityCode,
                                         int capacitySlots, String operatorActorId) {
         return manageRoadNetworkUseCase

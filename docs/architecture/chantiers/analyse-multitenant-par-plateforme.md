@@ -1,4 +1,10 @@
-# Pertinence du multi-tenant par plateforme TiiBnTick — analyse (2026-12-14)
+# Pertinence du multi-tenant par plateforme TiiBnTick — analyse (2026-12-14, mise à jour 2026-12-20)
+
+> **Mise à jour du 2026-12-20 — lire la section 10 d'abord.** Depuis les décisions D-211 à D-218 et la directive du
+> mainteneur du 2026-12-20, il n'y a plus qu'**un seul tenant** (`11111111-1111-1111-1111-111111111111`) qui contient
+> **tous les espaces** créés dans le Kernel ; les espaces y sont **isolés entre eux et placés côte à côte**. Les
+> sections 1 à 9 sont conservées comme historique du raisonnement : leurs recommandations « tenant par agence » et
+> « périmètre marché » sont **remplacées** par la section 10.
 
 Demande du mainteneur : « le multi-tenant n'est pas pertinent pour Go-Freelancer (tout est indépendant et sans
 organisation) mais l'est dans une certaine mesure pour AGENCY et POINT, car chaque agence ou point relais est une
@@ -149,3 +155,70 @@ se font sans problème de tenant. Après D-208 (tenant constant du périmètre m
   + `IncidentQueryService.assertAccessible` (incidents). Les listes « les miennes » couvrent tous les tenants.
 - **Limite assumée** : les fonctions de `tnt-delivery-core` gardent leur paramètre de tenant (Agency et Market en ont besoin) ;
   c'est Go qui ne le fournit plus depuis la requête.
+
+## 10. Directive du 2026-12-20 : un tenant unique, des espaces côte à côte (D-211 à D-218)
+
+### 10.1 Ce que dit la directive
+
+Verbatim : « les espaces sont isolés entre eux et […] tous placés au même niveau côte à côte dans le tenant
+`11111111-1111-1111-1111-111111111111`, donc ce tenant contient tous les espaces créés dans le kernel-core ».
+
+Conséquences, telles que le Core les applique maintenant :
+
+| Sujet | Avant (sections 3 à 9) | Maintenant |
+|---|---|---|
+| Nombre de tenants | un par agence, un « tenant marché », un tenant système | **un seul** : `tnt.platform.tenant-id` (`TNT_PLATFORM_TENANT_ID`) |
+| Tenant système | propriétaire Kernel = premier administrateur (`TNT_SYSTEM_TENANT_ID`) | **supprimé** (D-211) ; premiers administrateurs par liste blanche de comptes `TNT_FIRST_ADMIN_USER_IDS` (D-215) |
+| Où passe l'isolation | la frontière du tenant | la **portée** : une permission d'un rôle porte `#AGENCY:<id>` ou `#ORGANIZATION:<id>` ; deux espaces voisins ne se voient pas parce que leurs portées diffèrent, pas parce que leurs tenants diffèrent |
+| Rôles TiiBnTick | copiés dans chaque tenant | **définition unique** sous le tenant unique, attribution selon la portée (D-213) |
+| Go-Freelancer | périmètre marché (D-208, `MarketPerimeterMigration`) | **aucune notion de tenant** (D-214) : le point d'entrée `TenantContextHolder` renvoie la constante ; les tables propres à Go n'ont pas de `tenant_id` ; plus de migration de périmètre |
+| Flux sans contexte (événements, Outbox, acteur système) | tenant système | tenant de l'agrégat, sinon le tenant unique configuré (D-216) |
+| Abonnement | contrôle possible côté Core | **jamais côté Core** (D-217) |
+
+### 10.2 Effet sur la conclusion de chaque plateforme
+
+- **Go-Freelancer** : la conclusion « pertinence faible » se confirme et va plus loin : plus aucun tenant dans le métier.
+  Les sections 8 et 9 décrivent des étapes intermédiaires, désormais dépassées (le tenant constant n'est plus « le tenant
+  système » mais le tenant unique).
+- **AGENCY** : la recommandation « un tenant par agence » (section 5) est **caduque** : une agence est maintenant **un
+  espace** (portée `AGENCY`) du tenant unique ; la hiérarchie siège → agences de ville/quartier reste portée par les
+  organisations Kernel. Le point à garder de la section 5 : l'isolation entre agences est **voulue** ; elle repose donc
+  désormais entièrement sur la portée des rôles et sur les filtres par organisation dans les requêtes — c'est le point à
+  tester le plus.
+- **POINT (point relais)** : **à rouvrir** (voir 10.3). Le « tenant commun réseau de points » de la section 4 *est* le
+  tenant unique ; ce qui reste en question est l'isolation **à l'intérieur** : un point relais est un espace (portée
+  `ORGANIZATION`) isolé des autres espaces, mais ses deux faces (organisation / marché) doivent encore être réconciliées
+  avec cette règle.
+- **Administrateur (TNT_ADMIN)** : inchangé dans son principe (voir tout, administrer le périmètre marché) ; il vient
+  du registre `tnt_platform_role_grants` (entrées `FIRST_ADMIN` protégées et `ASSIGNED`), jamais du jeton.
+
+### 10.3 Points à reprendre sur le point relais (prochaine conversation)
+
+1. **Isolation** : si tous les espaces sont dans le même tenant, qu'est-ce qui garantit qu'un point relais ne lit pas
+   le stock, la flotte ou les annonces d'un autre point ? Ce qui est établi : la portée des rôles (`#ORGANIZATION:<id>`)
+   isole les **permissions**. Ce qui n'est **pas vérifié** : que chaque lecture de données du point (stock, flotte,
+   annonces) filtre par organisation et ne dépende pas du tenant. À auditer table par table avant de conclure.
+2. **Deux faces** : la face marché (emplacement, capacité, horaires, dépôt/retrait vus de n'importe quel espace) doit
+   rester lisible hors de l'espace du point ; la face organisation (guichet, flotte, stock, annonces) non. Où passe la
+   frontière dans les tables et les routes ?
+3. **Utilité réelle du multi-tenant pour le point relais** : avec un tenant unique, la question « organisation par point
+   dans un tenant commun, ou tenant par point ? » (décision 2 de la section 7) est **tranchée par défaut** (un tenant) ;
+   il reste à vérifier que l'isolation par portée suffit pour un point relais, ou s'il faut un cloisonnement plus fort
+   (par exemple pour des réseaux de points concurrents).
+4. **Questions au Kernel** (voir `questions-savio-tenant-unique.md`) : où l'espace figure dans le jeton, partage des
+   définitions de rôle entre espaces, collisions de codes entre espaces, `tid` d'un compte sans espace.
+
+### 10.3 bis Point relais POINT et Kernel (2026-12-21, D-224)
+
+Contraintes confirmées : espace > organisation > agence, aucune organisation sans espace, aucune agence sans organisation.
+Proposition du mainteneur : organisation Kernel = réseau de points relais d'un utilisateur, agence Kernel = chaque point.
+Analyse (voir `agence-succursale-point-relais.md` § 6) : le tenant unique suffit, l'isolation passe par `oid` (réseau) et
+`aid` (point) ; la décision restante est l'espace (un par propriétaire ou un espace POINT commun). Le multi-tenant
+n'apporte rien de plus pour POINT ; le point 3 de 10.3 est donc tranché dans ce sens, sous réserve de la réponse de Savio.
+
+### 10.4 Ce qui a été fait côté rôles dans la foulée (2026-12-20)
+
+Le catalogue `docs/architecture/catalogue-des-roles.md` est généré depuis le code. Les écarts qu'il relevait ont été
+traités : tous les contrôles `hasRole`/`hasAnyRole` (D-179) sont devenus des `@RequirePermission`, les permissions
+`gofp-admin:read` et `gofp-admin:manage` sont déclarées, et les permissions déclarées sans route ont été appliquées ou
+retirées (détail dans `catalogue-des-roles.md` et le plan du chantier).

@@ -30,7 +30,7 @@ import java.util.UUID;
  * {@code platform:clients} gate.
  *
  * <p>Any caller already holding {@code TNT_ADMIN} may use this endpoint, whether they
- * obtained it by owning TiiBnTick's system tenant in the Kernel (see
+ * obtained it by owning TiiBnTick's platform tenant in the Kernel (see
  * {@code TntSecurityConfig#tntJwtAuthenticationConverter}) or via a prior assignment
  * made through this same endpoint — there is no additional restriction on who may grant
  * {@code TNT_ADMIN} to someone else.

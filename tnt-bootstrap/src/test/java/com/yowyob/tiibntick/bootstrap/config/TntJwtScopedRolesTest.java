@@ -1,6 +1,6 @@
 package com.yowyob.tiibntick.bootstrap.config;
 
-import com.yowyob.tiibntick.common.tenant.SystemTenant;
+import com.yowyob.tiibntick.common.tenant.PlatformTenant;
 import com.yowyob.tiibntick.core.roles.application.port.in.ConfirmScopedRolesUseCase;
 import com.yowyob.tiibntick.core.roles.application.port.in.ManagePlatformAdminsUseCase;
 import org.junit.jupiter.api.DisplayName;
@@ -38,7 +38,6 @@ class TntJwtScopedRolesTest {
                 .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).claim("tid", TENANT.toString());
         claims.forEach(b::claim);
         TntSecurityConfig config = new TntSecurityConfig();
-        ReflectionTestUtils.setField(config, "systemTenantId", SystemTenant.id().toString());
         ManagePlatformAdminsUseCase admins = mock(ManagePlatformAdminsUseCase.class);
         when(admins.isPlatformAdmin(any())).thenReturn(Mono.just(false));
         config.setPlatformAdmins(admins);

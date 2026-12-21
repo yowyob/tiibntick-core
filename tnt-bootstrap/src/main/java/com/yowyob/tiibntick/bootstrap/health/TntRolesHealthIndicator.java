@@ -39,8 +39,7 @@ public class TntRolesHealthIndicator implements ReactiveHealthIndicator {
     /** Expected number of canonical TiiBnTick roles defined in {@code TntRole} enum. */
     private static final int EXPECTED_ROLE_COUNT = 9;
 
-    @Value("${tnt.roles.system-tenant-id:}")
-    private String systemTenantId;
+    private final String platformTenantId = com.yowyob.tiibntick.common.tenant.PlatformTenant.id().toString();
 
     @Value("${tnt.roles.aop-enabled:true}")
     private boolean aopEnabled;
@@ -69,7 +68,7 @@ public class TntRolesHealthIndicator implements ReactiveHealthIndicator {
 
     private Health evaluate() {
         Map<String, Object> details = new LinkedHashMap<>();
-        details.put("system_tenant_id_configured", !systemTenantId.isEmpty());
+        details.put("system_tenant_id_configured", !platformTenantId.isEmpty());
         details.put("aop_enabled", aopEnabled);
         details.put("provision_on_startup", provisionOnStartup);
         details.put("permission_cache_ttl_seconds", permissionCacheTtlSeconds);
@@ -84,8 +83,8 @@ public class TntRolesHealthIndicator implements ReactiveHealthIndicator {
         }
 
         // Validate system tenant ID
-        if (systemTenantId.isEmpty()) {
-            log.warn("tnt-roles-core health DEGRADED: tnt.roles.system-tenant-id is not set");
+        if (platformTenantId.isEmpty()) {
+            log.warn("tnt-roles-core health DEGRADED: tnt.platform.tenant-id is not set");
             return Health.unknown()
                     .withDetails(details)
                     .withDetail("reason", "system_tenant_id_missing")

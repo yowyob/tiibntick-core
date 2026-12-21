@@ -1,0 +1,100 @@
+package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
+
+import com.yowyob.tiibntick.core.gofreelancer.application.service.MapsService;
+import com.yowyob.tiibntick.core.gofreelancer.domain.model.maps.GeocodeMatch;
+import com.yowyob.tiibntick.core.gofreelancer.domain.model.maps.LatLon;
+import com.yowyob.tiibntick.core.gofreelancer.domain.model.maps.PlaceSuggestion;
+import com.yowyob.tiibntick.core.gofreelancer.domain.model.maps.ReverseGeocode;
+import com.yowyob.tiibntick.core.gofreelancer.domain.model.maps.RouteEstimate;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+import java.time.Duration;
+import java.util.List;
+
+/**
+ * Maps for the Go and POINT frontends, served from the Yowyob Location &amp; Maps Platform with the caller's own
+ * Kernel token (D-226). All routes need a signed-in user; the answers hold map data only.
+ */
+@RestController
+@RequestMapping("/api/v1/gofp/maps")
+@RequiredArgsConstructor
+public class MapsController {
+
+    private static final MediaType STYLE_TYPE = MediaType.APPLICATION_JSON;
+
+    private final MapsService maps;
+
+    /** Places proposed while typing (at least 2 characters), nearest first when a position is given. */
+    @GetMapping("/autocomplete")
+    public Flux<PlaceSuggestion> autocomplete(@RequestParam String prefix,
+                                              @RequestParam(required = false) Double lat,
+                                              @RequestParam(required = false) Double lon) {
+        return maps.autocomplete(prefix, lat, lon);
+    }
+
+    /** Position of a typed address or district. */
+    @GetMapping("/geocode")
+    public Flux<GeocodeMatch> geocode(@RequestParam String query) {
+        return maps.geocode(query);
+    }
+
+    /** Address nearest to a point; 204 when nothing is near. */
+    @GetMapping("/reverse")
+    public Mono<ResponseEntity<ReverseGeocode>> reverse(@RequestParam double lat, @RequestParam double lon) {
+        return maps.reverse(lat, lon).map(ResponseEntity::ok).defaultIfEmpty(ResponseEntity.noContent().build());
+    }
+
+    /** Best route: distance, duration and a GeoJSON line to draw; 404 when there is none. */
+    @PostMapping("/route")
+    public Mono<RouteEstimate> route(@RequestBody RouteRequest body) {
+        List<LatLon> points;
+        try {
+            points = body.waypoints() == null ? List.of()
+                    : body.waypoints().stream().map(p -> new LatLon(p.lat(), p.lon())).toList();
+        } catch (IllegalArgumentException e) {
+            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage()));
+        }
+        return maps.route(points, body.mode())
+                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Aucun itinéraire trouvé")));
+    }
+
+    /** Map style; its tile addresses are relative to the Core ({@code /api/v1/gofp/maps/tiles/...}). */
+    @GetMapping(value = "/style", produces = MediaType.APPLICATION_JSON_VALUE)
+    public Mono<ResponseEntity<String>> style(@RequestParam(defaultValue = "basemap") String name) {
+        return maps.style(name).map(json -> ResponseEntity.ok()
+                .contentType(STYLE_TYPE)
+                .cacheControl(CacheControl.maxAge(Duration.ofMinutes(10)).cachePrivate())
+                .body(json));
+    }
+
+    /** One vector tile. */
+    @GetMapping("/tiles/{tileSet}/{z}/{x}/{y}")
+    public Mono<ResponseEntity<byte[]>> tile(@PathVariable String tileSet, @PathVariable int z,
+                                             @PathVariable int x, @PathVariable int y) {
+        return maps.tile(tileSet, z, x, y).map(t -> ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(t.contentType()))
+                .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())
+                .body(t.bytes()));
+    }
+
+    public record Point(double lat, double lon) {
+    }
+
+    /** {@code mode}: CAR, MOTORCYCLE, BICYCLE, PEDESTRIAN, TRUCK (or driving, moto, bike, foot); CAR by default. */
+    public record RouteRequest(List<Point> waypoints, String mode) {
+    }
+}

@@ -40,8 +40,7 @@ public class TntRoleRegistrar {
     @Value("${tnt.roles.provision-on-startup:true}")
     private boolean provisionOnStartup;
 
-    @Value("${tnt.roles.system-tenant-id}")
-    private String systemTenantId;
+    private final String platformTenantId = com.yowyob.tiibntick.common.tenant.PlatformTenant.id().toString();
 
     /**
      * Injected lazily from tnt-roles-core via class name to avoid a hard compile-time
@@ -109,7 +108,7 @@ public class TntRoleRegistrar {
 
             log.info("TiiBnTick role provisioning completed via tnt-roles-core — " +
                      "{} roles provisioned for system tenant [{}]",
-                    TntRoleDefinition.ALL_ROLES.size(), systemTenantId);
+                    TntRoleDefinition.ALL_ROLES.size(), platformTenantId);
 
         } catch (NoSuchMethodException e) {
             // TntRoleInitializationService is present but API differs — log and continue

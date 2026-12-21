@@ -145,18 +145,12 @@ public class DeliveryStatusApplicationService {
      * @return the updated Delivery
      */
     public Mono<Delivery> updateStatus(UUID deliveryId, DeliveryStatusUpdateDTO dto) {
-        // Lot C-56 — la livraison vit dans le tenant de l'expéditeur ; le livreur porte le sien.
-        Mono<UUID> deliveryTenant = lifecycle.tenantOf(deliveryId);
-        return (deliveryTenant == null ? Mono.<UUID>empty() : deliveryTenant.onErrorResume(e -> Mono.empty()))
-                .map(java.util.Optional::of)
-                .defaultIfEmpty(java.util.Optional.empty())
-                .flatMap(tenant -> TenantContextHolder.underTenant(tenant.orElse(null),
-                        updateStatusInCurrentTenant(deliveryId, dto)));
+        return updateStatusInCurrentTenant(deliveryId, dto);
     }
 
     private Mono<Delivery> updateStatusInCurrentTenant(UUID deliveryId, DeliveryStatusUpdateDTO dto) {
         return tenantContextHolder.currentTenantId()
-                .defaultIfEmpty(TenantContextHolder.SYSTEM_TENANT)
+                .defaultIfEmpty(TenantContextHolder.PLATFORM_TENANT)
                 .flatMap(tenantId -> deliveryRepository.findById(deliveryId)
                         .switchIfEmpty(Mono.error(new IllegalArgumentException("Delivery not found: " + deliveryId)))
                         // Lazy OTP init: generate and send codes if not yet done
@@ -517,7 +511,7 @@ public class DeliveryStatusApplicationService {
      */
     public Mono<Void> assertCallerIsAssignedDeliveryPerson(UUID deliveryId, UUID callerActorId) {
         return tenantContextHolder.currentTenantId()
-                .defaultIfEmpty(TenantContextHolder.SYSTEM_TENANT)
+                .defaultIfEmpty(TenantContextHolder.PLATFORM_TENANT)
                 .flatMap(tenantId -> deliveryRepository.findById(deliveryId)
                         .switchIfEmpty(Mono.error(new IllegalArgumentException(
                                 "Delivery not found: " + deliveryId)))
@@ -557,7 +551,7 @@ public class DeliveryStatusApplicationService {
      */
     public Mono<Void> assertCallerCanCancelDelivery(UUID deliveryId, UUID callerActorId) {
         return tenantContextHolder.currentTenantId()
-                .defaultIfEmpty(TenantContextHolder.SYSTEM_TENANT)
+                .defaultIfEmpty(TenantContextHolder.PLATFORM_TENANT)
                 .flatMap(tenantId -> deliveryRepository.findById(deliveryId)
                         .switchIfEmpty(Mono.error(new IllegalArgumentException(
                                 "Delivery not found: " + deliveryId)))
@@ -842,7 +836,7 @@ public class DeliveryStatusApplicationService {
             return Mono.error(new AccessDeniedException("Authentication required to list deliveries"));
         }
         return tenantContextHolder.currentTenantId()
-                .defaultIfEmpty(TenantContextHolder.SYSTEM_TENANT)
+                .defaultIfEmpty(TenantContextHolder.PLATFORM_TENANT)
                 .flatMap(tenantId -> deliveryQueryUseCase.resolveActorIdForDeliveryPerson(tenantId, deliveryPersonId))
                 .flatMap(actorId -> actorId.equals(caller) ? Mono.<Void>empty()
                         : Mono.<Void>error(new AccessDeniedException(
@@ -888,7 +882,7 @@ public class DeliveryStatusApplicationService {
                             : escrows.intentOfDelivery(deliveryId).hasElement();
                     return escrowed.flatMap(started -> started ? Mono.<Void>error(paymentStarted(deliveryId))
                             : tenantContextHolder.currentTenantId()
-                            .defaultIfEmpty(TenantContextHolder.SYSTEM_TENANT)
+                            .defaultIfEmpty(TenantContextHolder.PLATFORM_TENANT)
                             .flatMap(tenantId -> settlements.find(tenantId,
                                     DeliveryPaymentApplicationService.REFERENCE_TYPE, deliveryId))
                             .hasElement()

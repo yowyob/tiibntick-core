@@ -1,6 +1,7 @@
 package com.yowyob.tiibntick.core.geo.adapter.in.web;
 
 import com.yowyob.tiibntick.core.geo.application.port.in.*;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.geo.domain.model.*;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -77,7 +78,7 @@ public class GeoController {
 
     @Operation(summary = "Find available relay hubs near a geographic point")
     @GetMapping("/tenants/{tenantId}/hubs/nearby")
-    @PreAuthorize("hasAnyRole('PERMANENT_DELIVERER','FREELANCER','AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "hub", action = "search")
     public Flux<RelayHub> findNearbyHubs(
             @PathVariable UUID tenantId,
             @RequestParam double latitude,
@@ -89,7 +90,7 @@ public class GeoController {
 
     @Operation(summary = "Find the nearest available relay hub to a geographic point")
     @GetMapping("/tenants/{tenantId}/hubs/nearest")
-    @PreAuthorize("hasAnyRole('PERMANENT_DELIVERER','FREELANCER','AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "hub", action = "search")
     public Mono<RelayHub> findNearestHub(
             @PathVariable UUID tenantId,
             @RequestParam double latitude,
@@ -100,7 +101,7 @@ public class GeoController {
 
     @Operation(summary = "Get relay hub details by ID")
     @GetMapping("/tenants/{tenantId}/hubs/{hubId}")
-    @PreAuthorize("hasAnyRole('PERMANENT_DELIVERER','FREELANCER','RELAY_OPERATOR','AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "hub", action = "search")
     public Mono<RelayHub> getHub(
             @PathVariable UUID tenantId,
             @PathVariable UUID hubId) {
@@ -109,7 +110,7 @@ public class GeoController {
 
     @Operation(summary = "Update the occupancy count of a relay hub")
     @PatchMapping("/tenants/{tenantId}/hubs/{hubId}/occupancy")
-    @PreAuthorize("hasAnyRole('RELAY_OPERATOR','AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "hub", action = "occupancy")
     public Mono<RelayHub> updateHubOccupancy(
             @PathVariable UUID tenantId,
             @PathVariable UUID hubId,
@@ -121,7 +122,7 @@ public class GeoController {
 
     @Operation(summary = "Check whether a point is inside a named service zone")
     @GetMapping("/tenants/{tenantId}/geofence/zone/{zoneId}/check")
-    @PreAuthorize("hasAnyRole('PERMANENT_DELIVERER','FREELANCER','AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "geofence", action = "check")
     public Mono<Boolean> isPointInZone(
             @PathVariable UUID tenantId,
             @PathVariable UUID zoneId,
@@ -132,7 +133,7 @@ public class GeoController {
 
     @Operation(summary = "Check whether a point is covered by any zone of a given agency")
     @GetMapping("/tenants/{tenantId}/geofence/agency/{agencyId}/check")
-    @PreAuthorize("hasAnyRole('PERMANENT_DELIVERER','FREELANCER','AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "geofence", action = "check")
     public Mono<Boolean> isPointCoveredByAgency(
             @PathVariable UUID tenantId,
             @PathVariable UUID agencyId,
@@ -144,7 +145,7 @@ public class GeoController {
 
     @Operation(summary = "Find which service zone contains a given coordinate")
     @GetMapping("/tenants/{tenantId}/geofence/find-zone")
-    @PreAuthorize("hasAnyRole('PERMANENT_DELIVERER','FREELANCER','AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "geofence", action = "check")
     public Mono<UUID> findContainingZone(
             @PathVariable UUID tenantId,
             @RequestParam double latitude,
@@ -157,7 +158,7 @@ public class GeoController {
     @Operation(summary = "Create a new Point of Interest (geocoding anchor)")
     @PostMapping("/tenants/{tenantId}/pois")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "poi", action = "manage")
     public Mono<PointOfInterest> createPoi(
             @PathVariable UUID tenantId,
             @Valid @RequestBody CreatePoiRequest request) {
@@ -202,7 +203,7 @@ public class GeoController {
 
     @Operation(summary = "Verify (activate) a Point of Interest")
     @PostMapping("/tenants/{tenantId}/pois/{poiId}/verify")
-    @PreAuthorize("hasAnyRole('AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "poi", action = "manage")
     public Mono<PointOfInterest> verifyPoi(
             @PathVariable UUID tenantId,
             @PathVariable UUID poiId) {
@@ -213,7 +214,7 @@ public class GeoController {
 
     @Operation(summary = "Find FreelancerOrg IDs whose service zone covers a coordinate")
     @GetMapping("/tenants/{tenantId}/freelancer-orgs/in-zone")
-    @PreAuthorize("hasAnyRole('CLIENT','AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "freelancer-org", action = "search")
     public Flux<String> findFreelancerOrgsInZone(
             @PathVariable UUID tenantId,
             @RequestParam double latitude,
@@ -224,7 +225,7 @@ public class GeoController {
 
     @Operation(summary = "Check whether a FreelancerOrg covers a coordinate")
     @GetMapping("/tenants/{tenantId}/freelancer-orgs/{orgId}/covers")
-    @PreAuthorize("hasAnyRole('PERMANENT_DELIVERER','FREELANCER','AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "geofence", action = "check")
     public Mono<Boolean> isInFreelancerOrgZone(
             @PathVariable UUID tenantId,
             @PathVariable String orgId,
@@ -235,7 +236,7 @@ public class GeoController {
 
     @Operation(summary = "Define / update the service zone polygon for a FreelancerOrg")
     @PostMapping("/tenants/{tenantId}/freelancer-orgs/{orgId}/zone")
-    @PreAuthorize("hasAnyRole('FREELANCER_OWNER','TNT_ADMIN')")
+    @RequirePermission(resource = "freelancer-org", action = "owner")
     public Mono<ServiceZonePolygon> defineFreelancerOrgZone(
             @PathVariable UUID tenantId,
             @PathVariable String orgId,

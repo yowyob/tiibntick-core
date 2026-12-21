@@ -66,7 +66,7 @@ public class TntRoleRevocationService implements RevokeTntRoleUseCase {
                 .onErrorResume(org.springframework.web.server.ResponseStatusException.class,
                         e -> e.getStatusCode().value() == 404 ? Mono.just(java.util.Optional.empty()) : Mono.error(e))
                 .flatMap(grant -> grant.isPresent()
-                        ? PlatformAdminCallers.current()
+                        ? PlatformAdminCallers.current(platformAdmins)
                                 .switchIfEmpty(Mono.error(new org.springframework.web.server.ResponseStatusException(
                                         org.springframework.http.HttpStatus.UNAUTHORIZED, "Authentication required")))
                                 .flatMap(caller -> platformAdmins.revoke(caller, assignmentId, REVOKED_THROUGH_ROLES_API))

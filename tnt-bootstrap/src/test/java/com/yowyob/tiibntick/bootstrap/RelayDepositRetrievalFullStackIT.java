@@ -1,6 +1,6 @@
 package com.yowyob.tiibntick.bootstrap;
 
-import com.yowyob.tiibntick.common.tenant.SystemTenant;
+import com.yowyob.tiibntick.common.tenant.PlatformTenant;
 import com.yowyob.tiibntick.common.vo.Address;
 import com.yowyob.tiibntick.common.vo.GeoCoordinates;
 import com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.request.AddressDTO;
@@ -55,7 +55,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("Relay deposit and retrieval (D-189, D-190), volume filter (D-191), AT_RELAY_POINT alias (D-192)")
 class RelayDepositRetrievalFullStackIT {
 
-    private static final UUID SYSTEM = SystemTenant.id();
+    private static final UUID SYSTEM = PlatformTenant.id();
     private static final Map<String, Jwt> TOKENS = new ConcurrentHashMap<>();
     private static final ParameterizedTypeReference<Map<String, Object>> MAP = new ParameterizedTypeReference<>() {};
     private static final ParameterizedTypeReference<List<Map<String, Object>>> LIST = new ParameterizedTypeReference<>() {};
@@ -71,7 +71,7 @@ class RelayDepositRetrievalFullStackIT {
         registry.add("DB_PASSWORD", () -> env("TNT_IT_DB_PASSWORD", "tiibntick_pass"));
         registry.add("REDIS_HOST", () -> env("TNT_IT_REDIS_HOST", "localhost"));
         registry.add("REDIS_PORT", () -> env("TNT_IT_REDIS_PORT", "6379"));
-        registry.add("TNT_SYSTEM_TENANT_ID", SYSTEM::toString);
+        registry.add("TNT_PLATFORM_TENANT_ID", SYSTEM::toString);
         // six scenarios share this one context: the default of 10 connections per factory is too tight for the
         // Kafka consumers and the requests running at once (acquisition timeout of 5 s)
         registry.add("DB_POOL_MAX_SIZE", () -> "30");
@@ -145,15 +145,14 @@ class RelayDepositRetrievalFullStackIT {
 
     // ── actors, through the routes the BFF calls ──────────────────────────────────────────────
 
-    /** A user with an account outside the system tenant. */
+    /** A user with an account in the unique tenant. */
     private record Account(UUID user, UUID tenant, String token) {
     }
 
     /**
-     * The tenant of this test's accounts: one tenant, not the system one — like the accounts the BFF opens for the app
-     * (one tenant for all its users).
+     * The tenant of this test's accounts: the unique tenant, where every account and every space sit (D-211).
      */
-    private final UUID appTenant = UUID.randomUUID();
+    private final UUID appTenant = SYSTEM;
 
     private Account account() {
         UUID user = UUID.randomUUID();
@@ -296,12 +295,11 @@ class RelayDepositRetrievalFullStackIT {
     @DisplayName("§2.4 + §3.4: relay of capacity 1 holding a parcel → deposit refused 409, delivery still IN_TRANSIT, "
             + "entries 1, occupancy 1/1; place freed by a retrieval at the right code (DELIVERED, −1) → 2nd deposit "
             + "succeeds; a wrong code is a 422 that changes nothing")
-    void depositAndRetrievalOutsideTheSystemTenant() {
+    void depositAndRetrievalInTheUniqueTenant() {
         Account owner = account();
         Account sender = account();
         Account c = account();
         Account d = account();
-        assertThat(List.of(owner.tenant(), sender.tenant(), c.tenant(), d.tenant())).doesNotContain(SYSTEM);
         UUID[] relay = relay(owner, 1);
         UUID relayProfile = relay[0];
         UUID hub = relay[1];

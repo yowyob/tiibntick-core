@@ -1,6 +1,7 @@
 package com.yowyob.tiibntick.core.organization.adapter.in.web;
 
 import com.yowyob.tiibntick.core.organization.application.port.in.ManageAgencyUseCase;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.organization.domain.model.Agency;
 import com.yowyob.tiibntick.core.organization.domain.vo.OrganizationId;
 import io.swagger.v3.oas.annotations.Operation;
@@ -10,7 +11,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -41,14 +41,14 @@ public class AgencyController {
 
     @Operation(summary = "List all agencies for a tenant")
     @GetMapping
-    @PreAuthorize("hasAnyRole('AGENCY_MANAGER','BRANCH_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "agency", action = "read")
     public Flux<Agency> listAgencies(@PathVariable UUID tenantId) {
         return manageAgencyUseCase.listAgenciesForTenant(tenantId);
     }
 
     @Operation(summary = "Get agency by ID")
     @GetMapping("/{agencyId}")
-    @PreAuthorize("hasAnyRole('AGENCY_MANAGER','BRANCH_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "agency", action = "read")
     public Mono<Agency> getAgency(
             @PathVariable UUID tenantId,
             @PathVariable UUID agencyId) {
@@ -57,7 +57,7 @@ public class AgencyController {
 
     @Operation(summary = "List agencies by Kernel organization ID")
     @GetMapping("/by-organization/{organizationId}")
-    @PreAuthorize("hasAnyRole('AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "agency", action = "read")
     public Flux<Agency> listByOrganization(
             @PathVariable UUID tenantId,
             @PathVariable UUID organizationId) {
@@ -69,7 +69,7 @@ public class AgencyController {
     @Operation(summary = "Create a new agency under a Kernel organization")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "agency", action = "write")
     public Mono<Agency> createAgency(
             @PathVariable UUID tenantId,
             @Valid @RequestBody CreateAgencyRequest request) {

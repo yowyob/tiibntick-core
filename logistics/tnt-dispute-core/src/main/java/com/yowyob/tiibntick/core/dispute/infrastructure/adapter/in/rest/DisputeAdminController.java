@@ -1,10 +1,10 @@
 package com.yowyob.tiibntick.core.dispute.infrastructure.adapter.in.rest;
 
 import com.yowyob.tiibntick.core.dispute.application.port.outbound.IDisputeAdminQueryPort;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -35,7 +35,7 @@ public class DisputeAdminController {
             description = "Newest first, 100 per page at most, X-Total-Count = total behind the filters. Filters: "
                     + "status, priority, category, tenantId, q (reference, tracking code).")
     @GetMapping
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "dispute-admin", action = "read")
     public Mono<ResponseEntity<List<Map<String, Object>>>> list(
             @RequestParam(required = false) String status, @RequestParam(required = false) String priority,
             @RequestParam(required = false) String category, @RequestParam(required = false) String tenantId,

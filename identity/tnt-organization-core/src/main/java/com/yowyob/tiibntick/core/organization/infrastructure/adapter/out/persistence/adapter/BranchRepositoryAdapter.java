@@ -78,6 +78,12 @@ public class BranchRepositoryAdapter implements BranchRepositoryPort {
 
     /** {@inheritDoc} */
     @Override
+    public Mono<Branch> findByKernelAgencyId(UUID kernelAgencyId) {
+        return repository.findFirstByKernelAgencyId(kernelAgencyId).map(this::toDomain);
+    }
+
+    /** {@inheritDoc} */
+    @Override
     public Flux<Branch> findActiveByTenantId(UUID tenantId) {
         return repository.findByTenantIdAndActive(tenantId, true).map(this::toDomain);
     }
@@ -96,6 +102,7 @@ public class BranchRepositoryAdapter implements BranchRepositoryPort {
         return BranchEntity.builder()
                 .id(branch.getId().value())
                 .organizationId(branch.getOrganizationId())
+                .kernelAgencyId(branch.getKernelAgencyId())
                 .agencyId(branch.getAgencyId().value())
                 .tenantId(branch.getTenantId())
                 .name(branch.getName())
@@ -132,6 +139,7 @@ public class BranchRepositoryAdapter implements BranchRepositoryPort {
         return new Branch(
                 OrganizationId.of(entity.getId()),
                 entity.getOrganizationId(),
+                entity.getKernelAgencyId(),
                 OrganizationId.of(entity.getAgencyId()),
                 entity.getTenantId(),
                 entity.getName(),

@@ -1,10 +1,10 @@
 package com.yowyob.tiibntick.core.administration.adapter.in.web;
 
 import com.yowyob.tiibntick.core.administration.application.service.AdminActionJournal;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -31,7 +31,7 @@ public class AdminAuditController {
     @Operation(summary = "Search the journal of administrator actions (TNT_ADMIN)",
             description = "Newest first, 200 per page at most. Every filter is optional.")
     @GetMapping
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "audit-admin", action = "read")
     public Mono<List<Map<String, Object>>> search(
             @RequestParam(required = false) UUID actor, @RequestParam(required = false) String action,
             @RequestParam(required = false) String objectType, @RequestParam(required = false) String objectId,

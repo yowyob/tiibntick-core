@@ -35,13 +35,6 @@ class InMemoryPlatformRoleGrants implements PlatformRoleGrantRepository {
     }
 
     @Override
-    public synchronized Flux<PlatformRoleGrant> findActiveFromOtherTenants(String roleCode, UUID systemTenantId) {
-        return Flux.fromIterable(rows.values().stream()
-                .filter(g -> g.roleCode().equals(roleCode) && g.active() && !g.sourceTenantId().equals(systemTenantId))
-                .sorted(Comparator.comparing(PlatformRoleGrant::id)).toList());
-    }
-
-    @Override
     public synchronized Mono<PlatformRoleGrant> insertIfNoActive(PlatformRoleGrant grant) {
         boolean exists = rows.values().stream().anyMatch(g -> g.roleCode().equals(grant.roleCode())
                 && g.userId().equals(grant.userId()) && g.active());
@@ -55,7 +48,7 @@ class InMemoryPlatformRoleGrants implements PlatformRoleGrantRepository {
         PlatformRoleGrant g = rows.get(id);
         if (g == null || !g.active()) return Mono.just(false);
         rows.put(id, new PlatformRoleGrant(g.id(), g.roleCode(), g.userId(), g.kind(), g.grantedBy(),
-                g.sourceTenantId(), g.systemTenantAtGrant(), g.grantedAt(), at, revokedBy, reason, batchId));
+                g.sourceTenantId(), g.grantedAt(), at, revokedBy, reason, batchId));
         return Mono.just(true);
     }
 }

@@ -115,7 +115,7 @@ public class FreelancerPricingPolicyApplicationService implements FreelancerPric
         if (tenant == null) {
             log.info("No tenant in the caller context: grid of delivery person {} created in the system tenant",
                     freelancerId);
-            tenant = TenantContextHolder.SYSTEM_TENANT;
+            tenant = TenantContextHolder.PLATFORM_TENANT;
         }
         BillingPolicy fresh = FreelancerGridPolicyMapper.newPolicy(freelancerId.toString(), tenant, grid);
         return billingPolicyUseCase.createPolicy(fresh).flatMap(this::ensureActive);

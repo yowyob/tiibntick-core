@@ -112,7 +112,7 @@ class RelayCapacityTest {
         lenient().when(relays.save(any(GofpRelayPoint.class))).thenAnswer(i -> Mono.just(i.getArgument(0)));
 
         Instant t = Instant.now();
-        hub = RelayHub.rehydrate(relay.getCoreRelayPointId(), TenantContextHolder.SYSTEM_TENANT, null,
+        hub = RelayHub.rehydrate(relay.getCoreRelayPointId(), TenantContextHolder.PLATFORM_TENANT, null,
                 RoadNodeId.generate(), 2, 0, "op", HubStatus.ACTIVE, t, t);
         lenient().when(geo.findHub(eq(relay.getCoreRelayPointId()), any())).thenAnswer(i -> Mono.just(hub));
         // same rule as the atomic reservation of geo-core (D-185, D-189: the hub refuses when full)
@@ -185,7 +185,7 @@ class RelayCapacityTest {
     @DisplayName("no declared capacity: the hub's own capacity counts (default at approval), and the relay fills up")
     void relayWithoutDeclaredCapacityFollowsItsHub() {
         relay.setParcelCapacity(null);
-        hub = RelayHub.rehydrate(relay.getCoreRelayPointId(), TenantContextHolder.SYSTEM_TENANT, null,
+        hub = RelayHub.rehydrate(relay.getCoreRelayPointId(), TenantContextHolder.PLATFORM_TENANT, null,
                 RoadNodeId.generate(), 3, 0, "op", HubStatus.ACTIVE, Instant.now(), Instant.now());
         assertThat(sendersList()).singleElement().satisfies(v -> {
             assertThat(v.parcelCapacity()).isEqualTo(3);

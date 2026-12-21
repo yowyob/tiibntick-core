@@ -205,7 +205,7 @@
 
         <!-- ── QR Code et Documents ── -->
         <zxing.version>3.5.3</zxing.version>
-        <jasperreports.version>7.0.1</jasperreports.version>
+        <jasperreports.version>6.21.5</jasperreports.version>
 
         <!-- ── Observabilité ── -->
         <micrometer.version>1.13.0</micrometer.version>
@@ -284,8 +284,8 @@
         <jacoco.skip>true</jacoco.skip>
 
         <!-- System tenant used ONLY by the test JVMs (surefire/failsafe). The application has no default
-             system tenant: production/dev must set TNT_SYSTEM_TENANT_ID (see SystemTenant). -->
-        <tnt.test.system-tenant-id>d3b07384-d9a0-4c9c-b7d1-5f2a1b6c0e91</tnt.test.system-tenant-id>
+             system tenant: production/dev must set TNT_PLATFORM_TENANT_ID (see PlatformTenant). -->
+        <tnt.test.platform-tenant-id>d3b07384-d9a0-4c9c-b7d1-5f2a1b6c0e91</tnt.test.platform-tenant-id>
 
         <!-- ── GitLab CI — project ID pour le Package Registry ── -->
         <!-- Remplacer par les vrais IDs de projet GitLab après création -->
@@ -1346,7 +1346,7 @@
                             -Djava.security.egd=file:/dev/./urandom
                         </argLine>
                         <systemPropertyVariables>
-                            <tnt.roles.system-tenant-id>${tnt.test.system-tenant-id}</tnt.roles.system-tenant-id>
+                            <tnt.platform.tenant-id>${tnt.test.platform-tenant-id}</tnt.platform.tenant-id>
                         </systemPropertyVariables>
                     </configuration>
                 </plugin>
@@ -1362,7 +1362,7 @@
                             <include>**/*IT.java</include>
                         </includes>
                         <systemPropertyVariables>
-                            <tnt.roles.system-tenant-id>${tnt.test.system-tenant-id}</tnt.roles.system-tenant-id>
+                            <tnt.platform.tenant-id>${tnt.test.platform-tenant-id}</tnt.platform.tenant-id>
                         </systemPropertyVariables>
                     </configuration>
                     <executions>

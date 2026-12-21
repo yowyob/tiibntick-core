@@ -83,6 +83,29 @@ public class RelayPointAccessGuard {
     }
 
     /**
+     * D-225: the relay point the caller is working on. When the token carries an agency ({@code aid}), the caller's
+     * relay point of that Kernel agency; otherwise (no {@code aid}, or none matches) the most recent one, as before.
+     */
+    public Mono<GofpRelayPoint> currentRelayPoint(TntSecurityContext ctx) {
+        return myRelayPoints(ctx).collectList().flatMap(all -> Mono.justOrEmpty(pick(all, ctx)));
+    }
+
+    private static GofpRelayPoint pick(java.util.List<GofpRelayPoint> mineMostRecentFirst, TntSecurityContext ctx) {
+        if (mineMostRecentFirst.isEmpty()) {
+            return null;
+        }
+        UUID aid = ctx != null ? ctx.agencyId() : null;
+        if (aid != null) {
+            for (GofpRelayPoint rp : mineMostRecentFirst) {
+                if (aid.equals(rp.getKernelAgencyId())) {
+                    return rp;
+                }
+            }
+        }
+        return mineMostRecentFirst.get(0);
+    }
+
+    /**
      * Prepares a relay point body for {@code createOrUpdate}. Staff bodies pass unchanged. For anyone
      * else: the owner is the caller; an existing relay point must be theirs and keeps its status,
      * activity, rating and counters; a new one starts {@code PENDING}, inactive, with zero counters.
@@ -101,7 +124,7 @@ public class RelayPointAccessGuard {
                                 ? Mono.just(keepProtectedFields(body, rp))
                                 : Mono.<GofpRelayPoint>error(new AccessDeniedException(
                                         "This relay point belongs to someone else")))
-                        .switchIfEmpty(Mono.fromSupplier(() -> asNewPending(body, owner)));
+                        .switchIfEmpty(Mono.fromSupplier(() -> asNewPending(body, owner, ctx)));
             });
         });
     }
@@ -112,15 +135,45 @@ public class RelayPointAccessGuard {
      * this is the owner's own entry point.
      */
     public Mono<GofpRelayPoint> prepareMine(GofpRelayPoint body, TntSecurityContext ctx) {
-        return ownerProfile(ctx).flatMap(owner -> myRelayPoints(ctx).next()
-                .map(rp -> {
-                    body.setCoreRelayPointId(rp.getCoreRelayPointId());
-                    return keepProtectedFields(body, rp);
-                })
-                .switchIfEmpty(Mono.fromSupplier(() -> {
-                    body.setCoreRelayPointId(null);
-                    return asNewPending(body, owner);
-                })));
+        return ownerProfile(ctx).flatMap(owner -> myRelayPoints(ctx).collectList().map(all -> {
+            GofpRelayPoint target = target(all, ctx);
+            if (target != null) {
+                body.setCoreRelayPointId(target.getCoreRelayPointId());
+                GofpRelayPoint prepared = keepProtectedFields(body, target);
+                if (target.getKernelAgencyId() == null && ctx != null && ctx.agencyId() != null) {
+                    // D-225: a point created before D-225 is adopted by the Kernel agency the owner works in
+                    prepared.setKernelOrganizationId(ctx.organizationId());
+                    prepared.setKernelAgencyId(ctx.agencyId());
+                }
+                return prepared;
+            }
+            body.setCoreRelayPointId(null);
+            return asNewPending(body, owner, ctx);
+        }));
+    }
+
+    /**
+     * D-225: which relay point an upsert of "mine" updates. No {@code aid}: the most recent one (a creation when there
+     * is none), as before. With an {@code aid}: the point of that Kernel agency; else the most recent point not yet
+     * tied to any Kernel agency (a point created before D-225, adopted on first use); else a new point, so that an
+     * owner with several Kernel agencies gets several relay points.
+     */
+    private static GofpRelayPoint target(java.util.List<GofpRelayPoint> mineMostRecentFirst, TntSecurityContext ctx) {
+        UUID aid = ctx != null ? ctx.agencyId() : null;
+        if (aid == null) {
+            return mineMostRecentFirst.isEmpty() ? null : mineMostRecentFirst.get(0);
+        }
+        for (GofpRelayPoint rp : mineMostRecentFirst) {
+            if (aid.equals(rp.getKernelAgencyId())) {
+                return rp;
+            }
+        }
+        for (GofpRelayPoint rp : mineMostRecentFirst) {
+            if (rp.getKernelAgencyId() == null) {
+                return rp;
+            }
+        }
+        return null;
     }
 
     // ── helpers ──────────────────────────────────────────────────────────
@@ -135,6 +188,10 @@ public class RelayPointAccessGuard {
         body.setSubscriptionId(existing.getSubscriptionId());
         body.setDepositsUsed(existing.getDepositsUsed());
         body.setMaxDeposits(existing.getMaxDeposits());
+        // D-225: Kernel ids are never the body's; they stay, and a point created before D-225 takes the caller's
+        // when it is adopted (see asAdopted)
+        body.setKernelOrganizationId(existing.getKernelOrganizationId());
+        body.setKernelAgencyId(existing.getKernelAgencyId());
         // D-185: the declared capacity is the owner's to change; absent from the body = unchanged
         if (body.getParcelCapacity() == null) body.setParcelCapacity(existing.getParcelCapacity());
         if (body.getName() == null) body.setName(existing.getName());
@@ -151,8 +208,11 @@ public class RelayPointAccessGuard {
         return body;
     }
 
-    private static GofpRelayPoint asNewPending(GofpRelayPoint body, GofpFreelancer owner) {
+    private static GofpRelayPoint asNewPending(GofpRelayPoint body, GofpFreelancer owner, TntSecurityContext ctx) {
         body.setId(null);
+        // D-225: the Kernel ids come from the caller's token, never from the body
+        body.setKernelOrganizationId(ctx != null ? ctx.organizationId() : null);
+        body.setKernelAgencyId(ctx != null ? ctx.agencyId() : null);
         if (body.getCoreRelayPointId() == null) body.setCoreRelayPointId(UUID.randomUUID());
         body.setCoreFreelancerId(owner.getCoreFreelancerId());
         body.setStatus(RelayPointStatus.PENDING);

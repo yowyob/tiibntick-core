@@ -50,7 +50,7 @@ import static org.mockito.Mockito.*;
 /** Decision D-129: Go-Freelancer relay point revocation, delegated to the core relay hub. */
 class RelayPointRevocationTest {
 
-    private static final UUID SYSTEM = TenantContextHolder.SYSTEM_TENANT;
+    private static final UUID SYSTEM = TenantContextHolder.PLATFORM_TENANT;
     private static final UUID ADMIN = UUID.randomUUID();
 
     private final GofpRelayPointRepository relayPoints = mock(GofpRelayPointRepository.class);

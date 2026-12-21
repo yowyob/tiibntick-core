@@ -1,6 +1,7 @@
 package com.yowyob.tiibntick.core.notify.adapter.in.web;
 
 import com.yowyob.kernel.i18n.domain.enums.SupportedLanguage;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
 import com.yowyob.tiibntick.core.notify.application.port.in.IManageNotificationPreferencesUseCase;
@@ -28,7 +29,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -80,7 +80,7 @@ public class NotificationController {
                     + "Supported channels: PUSH_FCM, SMS_LOCAL, WHATSAPP, EMAIL, IN_APP_WEBSOCKET")
     @PostMapping("/send")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('AGENCY_MANAGER','BRANCH_MANAGER','SUPPORT_AGENT','TNT_ADMIN')")
+    @RequirePermission(resource = "notification", action = "send")
     public Mono<Notification> send(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @RequestHeader(value = "X-Organization-Id", required = false) UUID organizationId,
@@ -108,7 +108,7 @@ public class NotificationController {
 
     @Operation(summary = "Get a single notification by ID")
     @GetMapping("/{notificationId}")
-    @PreAuthorize("hasAnyRole('SUPPORT_AGENT','TNT_ADMIN')")
+    @RequirePermission(resource = "notification", action = "support")
     public Mono<Notification> getById(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @RequestHeader(value = "X-Organization-Id", required = false) UUID organizationId,
@@ -119,7 +119,7 @@ public class NotificationController {
 
     @Operation(summary = "List all notifications for a recipient")
     @GetMapping("/recipient/{recipientId}")
-    @PreAuthorize("hasAnyRole('CLIENT','PERMANENT_DELIVERER','FREELANCER','SUPPORT_AGENT','TNT_ADMIN')")
+    @RequirePermission(resource = "notification", action = "read")
     public Flux<Notification> listByRecipient(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @RequestHeader(value = "X-Organization-Id", required = false) UUID organizationId,
@@ -131,7 +131,7 @@ public class NotificationController {
 
     @Operation(summary = "List pending (unread) notifications for a recipient")
     @GetMapping("/recipient/{recipientId}/pending")
-    @PreAuthorize("hasAnyRole('CLIENT','PERMANENT_DELIVERER','FREELANCER','SUPPORT_AGENT','TNT_ADMIN')")
+    @RequirePermission(resource = "notification", action = "read")
     public Flux<Notification> listPending(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @RequestHeader(value = "X-Organization-Id", required = false) UUID organizationId,
@@ -143,7 +143,7 @@ public class NotificationController {
 
     @Operation(summary = "List notifications filtered by delivery status")
     @GetMapping("/by-status/{status}")
-    @PreAuthorize("hasAnyRole('SUPPORT_AGENT','TNT_ADMIN')")
+    @RequirePermission(resource = "notification", action = "support")
     public Flux<Notification> listByStatus(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @RequestHeader(value = "X-Organization-Id", required = false) UUID organizationId,
@@ -156,7 +156,7 @@ public class NotificationController {
 
     @Operation(summary = "Get notification preferences for a user")
     @GetMapping("/preferences/{userId}")
-    @PreAuthorize("hasAnyRole('CLIENT','PERMANENT_DELIVERER','FREELANCER','SUPPORT_AGENT','TNT_ADMIN')")
+    @RequirePermission(resource = "notification", action = "read")
     public Mono<NotificationPreference> getPreferences(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @RequestHeader(value = "X-Organization-Id", required = false) UUID organizationId,
@@ -167,7 +167,7 @@ public class NotificationController {
 
     @Operation(summary = "Save or update notification preferences for a user")
     @PutMapping("/preferences/{userId}")
-    @PreAuthorize("hasAnyRole('CLIENT','PERMANENT_DELIVERER','FREELANCER','TNT_ADMIN')")
+    @RequirePermission(resource = "notification", action = "preferences")
     public Mono<NotificationPreference> savePreferences(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @RequestHeader(value = "X-Organization-Id", required = false) UUID organizationId,
@@ -191,7 +191,7 @@ public class NotificationController {
 
     @Operation(summary = "Disable a notification channel for a user")
     @PostMapping("/preferences/{userId}/disable/{channel}")
-    @PreAuthorize("hasAnyRole('CLIENT','PERMANENT_DELIVERER','FREELANCER','TNT_ADMIN')")
+    @RequirePermission(resource = "notification", action = "preferences")
     public Mono<NotificationPreference> disableChannel(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @RequestHeader(value = "X-Organization-Id", required = false) UUID organizationId,
@@ -204,7 +204,7 @@ public class NotificationController {
 
     @Operation(summary = "Enable a notification channel for a user")
     @PostMapping("/preferences/{userId}/enable/{channel}")
-    @PreAuthorize("hasAnyRole('CLIENT','PERMANENT_DELIVERER','FREELANCER','TNT_ADMIN')")
+    @RequirePermission(resource = "notification", action = "preferences")
     public Mono<NotificationPreference> enableChannel(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @RequestHeader(value = "X-Organization-Id", required = false) UUID organizationId,
@@ -217,7 +217,7 @@ public class NotificationController {
 
     @Operation(summary = "Change the preferred notification language for a user")
     @PatchMapping("/preferences/{userId}/language")
-    @PreAuthorize("hasAnyRole('CLIENT','PERMANENT_DELIVERER','FREELANCER','TNT_ADMIN')")
+    @RequirePermission(resource = "notification", action = "preferences")
     public Mono<NotificationPreference> changeLanguage(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @RequestHeader(value = "X-Organization-Id", required = false) UUID organizationId,
@@ -235,7 +235,7 @@ public class NotificationController {
 
     @Operation(summary = "List physical delivery providers configured on the Kernel notification engine")
     @GetMapping("/providers")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "notify-admin", action = "read")
     public Flux<NotificationProviderConfig> listProviders(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @RequestHeader(value = "X-Organization-Id", required = false) UUID organizationId) {
@@ -244,7 +244,7 @@ public class NotificationController {
 
     @Operation(summary = "Configure a physical delivery provider on the Kernel notification engine")
     @PostMapping("/providers")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "notify-admin", action = "manage")
     public Mono<NotificationProviderConfig> saveProvider(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @RequestHeader(value = "X-Organization-Id", required = false) UUID organizationId,
@@ -254,7 +254,7 @@ public class NotificationController {
 
     @Operation(summary = "List message templates registered on the Kernel notification engine")
     @GetMapping("/templates")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "notify-admin", action = "read")
     public Flux<NotificationTemplateConfig> listTemplates(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @RequestHeader(value = "X-Organization-Id", required = false) UUID organizationId) {
@@ -263,7 +263,7 @@ public class NotificationController {
 
     @Operation(summary = "Register or update a message template on the Kernel notification engine")
     @PostMapping("/templates")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "notify-admin", action = "manage")
     public Mono<NotificationTemplateConfig> saveTemplate(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @RequestHeader(value = "X-Organization-Id", required = false) UUID organizationId,
@@ -273,7 +273,7 @@ public class NotificationController {
 
     @Operation(summary = "List reminders scheduled on the Kernel notification engine")
     @GetMapping("/reminders")
-    @PreAuthorize("hasAnyRole('SUPPORT_AGENT','TNT_ADMIN')")
+    @RequirePermission(resource = "notification", action = "support")
     public Flux<NotificationReminder> listReminders(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @RequestHeader(value = "X-Organization-Id", required = false) UUID organizationId) {
@@ -282,7 +282,7 @@ public class NotificationController {
 
     @Operation(summary = "Schedule a future notification on the Kernel notification engine")
     @PostMapping("/reminders")
-    @PreAuthorize("hasAnyRole('SUPPORT_AGENT','TNT_ADMIN')")
+    @RequirePermission(resource = "notification", action = "support")
     public Mono<NotificationReminder> scheduleReminder(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @RequestHeader(value = "X-Organization-Id", required = false) UUID organizationId,
@@ -292,7 +292,7 @@ public class NotificationController {
 
     @Operation(summary = "List raw delivery records tracked by the Kernel notification engine (troubleshooting)")
     @GetMapping("/kernel-deliveries")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "notify-admin", action = "read")
     public Flux<NotificationDeliveryRecord> listKernelDeliveries(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @RequestHeader(value = "X-Organization-Id", required = false) UUID organizationId) {

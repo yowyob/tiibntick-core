@@ -106,13 +106,35 @@ public class AnnouncementApplicationService implements AnnouncementUseCase {
         this.courierCards = courierCards;
     }
 
+    /**
+     * D-226: the distance and duration an announcement is published with are decided by the Core (route between the
+     * two addresses) rather than taken from the browser. Optional (setter): absent, the caller's figures are kept.
+     */
+    private RouteMetricsService routeMetrics;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRouteMetrics(RouteMetricsService routeMetrics) {
+        this.routeMetrics = routeMetrics;
+    }
+
     @Override
     @RequirePermission(resource = "announcement", action = "create")
     public Mono<AnnouncementResponseDTO> createAnnouncement(AnnouncementRequestDTO request) {
         return tenantContextHolder.currentTenantId()
-                .flatMap(tenantId -> {
-                    PublishAnnouncementPortCommand cmd = toPublishCommand(tenantId, request);
+                .flatMap(tenantId -> withCoreRoute(request).flatMap(checked -> {
+                    PublishAnnouncementPortCommand cmd = toPublishCommand(tenantId, checked);
                     return deliveryAnnouncementPort.publish(cmd).map(this::toDTO);
+                }));
+    }
+
+    private Mono<AnnouncementRequestDTO> withCoreRoute(AnnouncementRequestDTO request) {
+        if (routeMetrics == null) return Mono.just(request);
+        return routeMetrics.resolve(toAddress(request.getPickupAddress()), toAddress(request.getDeliveryAddress()),
+                        request.getDistance(), request.getDuration(), request.getTransportMethod())
+                .map(m -> {
+                    request.setDistance(m.distanceKm());
+                    request.setDuration(m.durationMinutes());
+                    return request;
                 });
     }
 
@@ -156,10 +178,7 @@ public class AnnouncementApplicationService implements AnnouncementUseCase {
 
     @Override
     public Mono<AnnouncementResponseDTO> getAnnouncement(UUID id) {
-        // Lot C-56 — lue dans le tenant de l'annonce (le livreur qui la consulte porte le sien).
-        return announcementTenant(id)
-                .flatMap(tenant -> TenantContextHolder.underTenant(tenant.orElse(null),
-                        tenantContextHolder.currentTenantId()))
+        return tenantContextHolder.currentTenantId()
                 .flatMap(tenantId -> deliveryAnnouncementPort.findById(tenantId, id))
                 .switchIfEmpty(Mono.error(new IllegalArgumentException("Announcement not found: " + id)))
                 .map(this::toDTO)
@@ -257,23 +276,7 @@ public class AnnouncementApplicationService implements AnnouncementUseCase {
                 ? request.getEstimatedArrivalTime()
                 : Instant.now().plusSeconds(1800);
 
-        // Lot C-56 — la réponse s'écrit dans le tenant de l'annonce, pas dans celui du livreur.
-        Mono<UUID> announcementTenant = deliveryAnnouncementPort.tenantOf(announcementId);
-        return (announcementTenant == null ? Mono.<UUID>empty() : announcementTenant)
-                .onErrorResume(e -> Mono.empty())
-                .map(java.util.Optional::of)
-                .defaultIfEmpty(java.util.Optional.empty())
-                .flatMap(tenant -> TenantContextHolder.underTenant(tenant.orElse(null),
-                        respondInCurrentTenant(announcementId, request, freelancerId, eta)));
-    }
-
-    /** Lot C-56 — tenant où l'annonce a été publiée ; vide si inconnu (le tenant de l'appelant s'applique). */
-    private Mono<java.util.Optional<UUID>> announcementTenant(UUID announcementId) {
-        Mono<UUID> tenant = deliveryAnnouncementPort.tenantOf(announcementId);
-        return (tenant == null ? Mono.<UUID>empty() : tenant)
-                .onErrorResume(e -> Mono.empty())
-                .map(java.util.Optional::of)
-                .defaultIfEmpty(java.util.Optional.empty());
+        return respondInCurrentTenant(announcementId, request, freelancerId, eta);
     }
 
     private Mono<AnnouncementResponseDTO> respondInCurrentTenant(UUID announcementId,

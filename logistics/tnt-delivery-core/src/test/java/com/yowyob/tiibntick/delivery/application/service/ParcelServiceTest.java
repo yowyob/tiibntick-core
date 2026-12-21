@@ -88,7 +88,7 @@ class ParcelServiceTest {
         assertThat(published.getValue()).singleElement().satisfies(e -> {
             var ae = (com.yowyob.tiibntick.core.delivery.domain.event.AggregateEvent) e;
             assertThat(ae.eventType()).isEqualTo("ParcelCreated");
-            assertThat(ae.tenantId()).isEqualTo(com.yowyob.tiibntick.common.tenant.SystemTenant.id());
+            assertThat(ae.tenantId()).isEqualTo(com.yowyob.tiibntick.common.tenant.PlatformTenant.id());
         });
     }
 

@@ -51,7 +51,7 @@ public class AgencyBranchController {
             @PathVariable UUID agencyId,
             @Valid @RequestBody CreateBranchRequest req) {
         return branchService.create(new AgencyBranchService.CreateBranchInput(
-                tenantId, agencyId, req.name(), req.code(),
+                tenantId, agencyId, req.name(), req.code(), req.kernelAgencyId(),
                 addressField(req.address(), AddressRequest::street),
                 addressField(req.address(), AddressRequest::landmark),
                 addressField(req.address(), AddressRequest::quarter),
@@ -139,6 +139,7 @@ public class AgencyBranchController {
     public record CreateBranchRequest(
             @NotBlank String name,
             @NotBlank String code,
+            UUID kernelAgencyId,
             AddressRequest address) {}
 
     public record UpdateBranchRequest(

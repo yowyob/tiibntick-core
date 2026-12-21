@@ -68,6 +68,17 @@ public class AnnouncementController {
                 .flatMapMany(criteria -> announcementUseCase.getNearbyAnnouncementsFor(criteria, caller));
     }
 
+    /**
+     * D-228 — the announcements of the caller (the client is always the token's user). The BFF of a relay point lists
+     * its owner's shipments with this, instead of {@code /client/{id}} which answers for any id without a check.
+     */
+    @GetMapping("/mine")
+    public Flux<AnnouncementResponseDTO> getMyAnnouncements(
+            @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false)
+            com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
+        return access.clientIdFor(null, ctx).flatMapMany(announcementUseCase::getAnnouncementsByClientId);
+    }
+
     @GetMapping("/client/{clientId}")
     public Flux<AnnouncementResponseDTO> getAnnouncementsByClientId(@PathVariable UUID clientId) {
         return announcementUseCase.getAnnouncementsByClientId(clientId);

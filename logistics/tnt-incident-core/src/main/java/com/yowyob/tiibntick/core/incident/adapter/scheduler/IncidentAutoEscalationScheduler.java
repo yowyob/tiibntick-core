@@ -31,7 +31,7 @@ import java.util.UUID;
 public class IncidentAutoEscalationScheduler {
     private final IIncidentRepository incidentRepository;
     private final IEscalateIncidentUseCase escalateUseCase;
-    private static final UUID SYSTEM_ACTOR = com.yowyob.tiibntick.common.tenant.SystemTenant.systemActorId();
+    private static final UUID SYSTEM_ACTOR = com.yowyob.tiibntick.common.tenant.PlatformTenant.systemActorId();
 
     /**
      * Scheduled every 10 minutes. Finds incidents that have been stuck in

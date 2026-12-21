@@ -32,9 +32,9 @@ import java.util.UUID;
  * <h3>Security ( — tnt-roles-core integration)</h3>
  * <p>Relay hub operations are mapped to the {@code relay} permission resource:
  * <ul>
- *   <li>{@code relay:write} — creating a hub</li>
- *   <li>{@code relay:read} — reading hub data and capacity check</li>
- *   <li>{@code relay:operate} — zone-scoped operational queries (for relay operators)</li>
+ *   <li>{@code hub:manage} — creating a hub, changing its capacity or operator, suspending and resuming it</li>
+ *   <li>{@code hub:read} — reading hub data</li>
+ *   <li>{@code hub:search} — zone search and capacity check (deliverers and relay operators)</li>
  * </ul>
  *
  * @author MANFOUO Braun
@@ -64,11 +64,29 @@ public class HubRelaisService implements ManageHubUseCase {
      * {@inheritDoc}
      *
      * <p>Validates Kernel organization existence before creating the HubRelais.
-     * Requires permission: {@code relay:write}.
+     * Requires permission: {@code hub:manage}.
      */
     @Override
-    @RequirePermission(resource = "relay", action = "write")
+    @RequirePermission(resource = "hub", action = "manage")
     public Mono<HubRelais> createHub(UUID organizationId,
+                                     UUID tenantId,
+                                     String name,
+                                     int maxParcelCapacity,
+                                     String geographicPointWkt,
+                                     String openingHours,
+                                     UUID operatorId) {
+        return createHub(organizationId, null, tenantId, name, maxParcelCapacity, geographicPointWkt, openingHours,
+                operatorId);
+    }
+
+    /**
+     * {@inheritDoc}
+     * Requires permission: {@code hub:manage}.
+     */
+    @Override
+    @RequirePermission(resource = "hub", action = "manage")
+    public Mono<HubRelais> createHub(UUID organizationId,
+                                     UUID kernelAgencyId,
                                      UUID tenantId,
                                      String name,
                                      int maxParcelCapacity,
@@ -82,7 +100,7 @@ public class HubRelaisService implements ManageHubUseCase {
                                 "Kernel organization not found or inactive: " + organizationId));
                     }
                     HubRelais hub = HubRelais.create(
-                            organizationId, tenantId, name, maxParcelCapacity,
+                            organizationId, kernelAgencyId, tenantId, name, maxParcelCapacity,
                             geographicPointWkt, openingHours, operatorId);
                     return hubRepository.save(hub);
                 });
@@ -90,10 +108,24 @@ public class HubRelaisService implements ManageHubUseCase {
 
     /**
      * {@inheritDoc}
-     * Requires permission: {@code relay:read}.
+     * Requires permission: {@code hub:read}. A hub of another tenant is never returned.
      */
     @Override
-    @RequirePermission(resource = "relay", action = "read")
+    @RequirePermission(resource = "hub", action = "read")
+    public Mono<HubRelais> findHubByKernelAgency(UUID tenantId, UUID kernelAgencyId) {
+        if (tenantId == null || kernelAgencyId == null) {
+            return Mono.empty();
+        }
+        return hubRepository.findByKernelAgencyId(kernelAgencyId)
+                .filter(hub -> tenantId.equals(hub.getTenantId()));
+    }
+
+    /**
+     * {@inheritDoc}
+     * Requires permission: {@code hub:read}.
+     */
+    @Override
+    @RequirePermission(resource = "hub", action = "read")
     public Mono<HubRelais> findHubById(OrganizationId hubId) {
         return hubRepository.findById(hubId);
     }
@@ -103,10 +135,10 @@ public class HubRelaisService implements ManageHubUseCase {
      *
      * <p>Fetches the hub and delegates the capacity check to the domain method
      * {@link HubRelais#hasAvailableCapacity(int)}.
-     * Requires permission: {@code relay:read}.
+     * Requires permission: {@code hub:search}.
      */
     @Override
-    @RequirePermission(resource = "relay", action = "read")
+    @RequirePermission(resource = "hub", action = "search")
     public Mono<Boolean> checkHubCapacity(OrganizationId hubId, int currentOccupancy) {
         return hubRepository.findById(hubId)
                 .map(hub -> hub.hasAvailableCapacity(currentOccupancy))
@@ -117,31 +149,31 @@ public class HubRelaisService implements ManageHubUseCase {
      * {@inheritDoc}
      *
      * <p>PostGIS geo-query: finds all active hubs within a given WKT polygon.
-     * Requires permission: {@code relay:operate} — available to relay operators
+     * Requires permission: {@code hub:search} — available to relay operators
      * and agency managers who need zone-level visibility.
      */
     @Override
-    @RequirePermission(resource = "relay", action = "operate")
+    @RequirePermission(resource = "hub", action = "search")
     public Flux<HubRelais> findHubsInZone(String polygonWkt) {
         return hubRepository.findWithinPolygon(polygonWkt);
     }
 
     /**
      * {@inheritDoc}
-     * Requires permission: {@code relay:read}.
+     * Requires permission: {@code hub:read}.
      */
     @Override
-    @RequirePermission(resource = "relay", action = "read")
+    @RequirePermission(resource = "hub", action = "read")
     public Flux<HubRelais> listHubsForTenant(UUID tenantId) {
         return hubRepository.findAllByTenantId(tenantId);
     }
 
     /**
      * {@inheritDoc}
-     * Requires permission: {@code relay:write}.
+     * Requires permission: {@code hub:manage}.
      */
     @Override
-    @RequirePermission(resource = "relay", action = "write")
+    @RequirePermission(resource = "hub", action = "manage")
     public Mono<HubRelais> updateCapacity(OrganizationId hubId, int newCapacity) {
         return hubRepository.findById(hubId)
                 .flatMap(hub -> {
@@ -152,10 +184,10 @@ public class HubRelaisService implements ManageHubUseCase {
 
     /**
      * {@inheritDoc}
-     * Requires permission: {@code relay:write}.
+     * Requires permission: {@code hub:manage}.
      */
     @Override
-    @RequirePermission(resource = "relay", action = "write")
+    @RequirePermission(resource = "hub", action = "manage")
     public Mono<HubRelais> assignOperator(OrganizationId hubId, UUID operatorId) {
         return hubRepository.findById(hubId)
                 .flatMap(hub -> {
@@ -166,10 +198,10 @@ public class HubRelaisService implements ManageHubUseCase {
 
     /**
      * {@inheritDoc}
-     * Requires permission: {@code relay:write}.
+     * Requires permission: {@code hub:manage}.
      */
     @Override
-    @RequirePermission(resource = "relay", action = "write")
+    @RequirePermission(resource = "hub", action = "manage")
     public Mono<HubRelais> suspendHub(OrganizationId hubId) {
         return hubRepository.findById(hubId)
                 .flatMap(hub -> {
@@ -180,10 +212,10 @@ public class HubRelaisService implements ManageHubUseCase {
 
     /**
      * {@inheritDoc}
-     * Requires permission: {@code relay:write}.
+     * Requires permission: {@code hub:manage}.
      */
     @Override
-    @RequirePermission(resource = "relay", action = "write")
+    @RequirePermission(resource = "hub", action = "manage")
     public Mono<HubRelais> resumeHub(OrganizationId hubId) {
         return hubRepository.findById(hubId)
                 .flatMap(hub -> {

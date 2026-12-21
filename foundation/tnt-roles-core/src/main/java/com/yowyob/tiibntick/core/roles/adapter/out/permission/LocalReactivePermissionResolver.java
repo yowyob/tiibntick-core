@@ -23,10 +23,10 @@ import java.util.UUID;
  * <ol>
  *   <li>Look up the user's role assignments via {@link UserRoleAssignmentRepository}.</li>
  *   <li>For each assignment, resolve the {@link Role} via {@link RoleRepository} — first in the
- *       assignment's tenant, then in the system tenant where the canonical roles are
- *       provisioned (the system-tenant fallback only accepts a role whose code
+ *       assignment's tenant, then in the platform tenant where the canonical roles are
+ *       provisioned (the platform-tenant fallback only accepts a role whose code
  *       {@link TntRoleDefinitionRegistry} recognises as canonical: a custom role that merely
- *       happens to live under the system tenant is not lent to other tenants) — and take its
+ *       happens to live under the platform tenant is not lent to other tenants) — and take its
  *       persisted permission set — this is the tenant-customized source of truth once roles
  *       are actually provisioned into this repository.</li>
  *   <li>If a role can't be found there yet (nothing has provisioned it locally), fall back to
@@ -52,12 +52,12 @@ public class LocalReactivePermissionResolver implements ReactivePermissionResolv
     private final UserRoleAssignmentRepository assignmentRepository;
     private final RoleRepository roleRepository;
     private final TntRoleDefinitionRegistry registry;
-    private final UUID systemTenantId;
+    private final UUID platformTenantId;
 
     /**
-     * @param systemTenantId tenant under which the canonical role definitions are provisioned
-     *                       ({@code tnt.roles.system-tenant-id}). {@code TntRoleAssignmentService}
-     *                       assigns those system-tenant roles to users of <em>any</em> tenant, so
+     * @param platformTenantId tenant under which the canonical role definitions are provisioned
+     *                       ({@code tnt.platform.tenant-id}). {@code TntRoleAssignmentService}
+     *                       assigns those platform-tenant roles to users of <em>any</em> tenant, so
      *                       a role lookup that only searched the assignment's tenant resolved
      *                       every canonical assignment (e.g. FREELANCER) to zero permissions.
      */
@@ -65,11 +65,11 @@ public class LocalReactivePermissionResolver implements ReactivePermissionResolv
             UserRoleAssignmentRepository assignmentRepository,
             RoleRepository roleRepository,
             TntRoleDefinitionRegistry registry,
-            UUID systemTenantId) {
+            UUID platformTenantId) {
         this.assignmentRepository = assignmentRepository;
         this.roleRepository = roleRepository;
         this.registry = registry;
-        this.systemTenantId = systemTenantId;
+        this.platformTenantId = platformTenantId;
     }
 
     @Override
@@ -100,9 +100,9 @@ public class LocalReactivePermissionResolver implements ReactivePermissionResolv
 
     private Mono<Role> roleOf(UUID tenantId, UserRoleAssignment assignment) {
         return roleRepository.findById(tenantId, assignment.roleId())
-                .switchIfEmpty(Mono.defer(() -> systemTenantId == null || systemTenantId.equals(tenantId)
+                .switchIfEmpty(Mono.defer(() -> platformTenantId == null || platformTenantId.equals(tenantId)
                         ? Mono.empty()
-                        : roleRepository.findById(systemTenantId, assignment.roleId())
+                        : roleRepository.findById(platformTenantId, assignment.roleId())
                                 .filter(role -> isCanonical(role, tenantId))))
                 .filter(role -> !com.yowyob.tiibntick.core.roles.domain.model.PlatformRoleGrant.TNT_ADMIN
                         .equalsIgnoreCase(role.code()));
@@ -110,10 +110,10 @@ public class LocalReactivePermissionResolver implements ReactivePermissionResolv
 
     private Flux<Set<String>> resolveAssignment(UUID tenantId, UserRoleAssignment assignment) {
         return roleRepository.findById(tenantId, assignment.roleId())
-                // Canonical roles live under the system tenant (see TntRoleAssignmentService#assignRole).
-                .switchIfEmpty(Mono.defer(() -> systemTenantId == null || systemTenantId.equals(tenantId)
+                // The role definition is unique and lives under the unique tenant (see TntRoleAssignmentService#assignRole).
+                .switchIfEmpty(Mono.defer(() -> platformTenantId == null || platformTenantId.equals(tenantId)
                         ? Mono.empty()
-                        : roleRepository.findById(systemTenantId, assignment.roleId())
+                        : roleRepository.findById(platformTenantId, assignment.roleId())
                                 .filter(role -> isCanonical(role, tenantId))))
                 // Decision D-169: TNT_ADMIN lives in the platform-admin registry only; a former per-tenant
                 // TNT_ADMIN assignment grants nothing any more (no migration, D-169).
@@ -129,12 +129,12 @@ public class LocalReactivePermissionResolver implements ReactivePermissionResolv
     }
 
     /**
-     * Only the canonical TiiBnTick roles are shared from the system tenant with every tenant;
-     * any other system-tenant role stays private to the system tenant (deny-by-default).
+     * Only the canonical TiiBnTick roles are shared from the unique tenant with an assignment made under another
+     * tenant (legacy data); any other role of the unique tenant stays private to it (deny-by-default).
      */
     private boolean isCanonical(Role role, UUID assignmentTenantId) {
         if (registry.isKnownRole(role.code())) return true;
-        log.warn("Role {} ({}) exists only under the system tenant and is not canonical — "
+        log.warn("Role {} ({}) exists only under the platform tenant and is not canonical — "
                         + "not resolved for an assignment in tenant {}",
                 role.code(), role.id(), assignmentTenantId);
         return false;

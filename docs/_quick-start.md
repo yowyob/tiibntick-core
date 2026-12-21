@@ -14,7 +14,7 @@ mvn clean install
 First build takes a while (53 modules). See `development/testing.md` for targeted builds (`-pl <module> -am`).
 
 ## 3. Run the app
-`mvn spring-boot:run` does **NOT** load `tnt-bootstrap/.env` automatically (that's a Docker Compose–only mechanism) — export it manually or `TNT_SYSTEM_TENANT_ID`/DB credentials fall back to defaults and nothing is recognized as `TNT_ADMIN`. Also always pass `-am`: without it, Maven resolves every other module from whatever's already installed in `~/.m2` — after a large multi-module change this is very likely stale and crashes with `ClassNotFoundException`/`NoClassDefFoundError` for a class that clearly exists in source.
+`mvn spring-boot:run` does **NOT** load `tnt-bootstrap/.env` automatically (that's a Docker Compose–only mechanism) — export it manually or `TNT_PLATFORM_TENANT_ID`/DB credentials fall back to defaults and nothing is recognized as `TNT_ADMIN`. Also always pass `-am`: without it, Maven resolves every other module from whatever's already installed in `~/.m2` — after a large multi-module change this is very likely stale and crashes with `ClassNotFoundException`/`NoClassDefFoundError` for a class that clearly exists in source.
 ```bash
 env $(grep -v '^#' tnt-bootstrap/.env | grep '=' | xargs) mvn -pl tnt-bootstrap -am spring-boot:run
 ```

@@ -333,7 +333,7 @@ public class SelectionPaymentService {
     }
 
     private Mono<UUID> tenant() {
-        return tenants.currentTenantId().defaultIfEmpty(TenantContextHolder.SYSTEM_TENANT);
+        return tenants.currentTenantId().defaultIfEmpty(TenantContextHolder.PLATFORM_TENANT);
     }
 
     private static WalletSettlementException conflict(String code, String message, int status) {

@@ -102,7 +102,6 @@ class TntRoleTest {
     void agencyManager_shouldIncludeMissionAndBillingPermissions() {
         Set<String> permissions = TntRole.AGENCY_MANAGER.defaultPermissions();
         assertThat(permissions).contains(
-                TntPermission.MISSION_CREATE,
                 TntPermission.MISSION_ASSIGN,
                 TntPermission.BILLING_READ,
                 TntPermission.BILLING_WRITE,
@@ -115,7 +114,7 @@ class TntRoleTest {
         Set<String> permissions = TntRole.PERMANENT_DELIVERER.defaultPermissions();
         assertThat(permissions).doesNotContain(
                 TntPermission.BILLING_WRITE,
-                TntPermission.ADMIN_ROLES,
+                TntPermission.ADMIN_SETTINGS,
                 TntPermission.AGENCY_MANAGE
         );
     }
@@ -140,7 +139,6 @@ class TntRoleTest {
         assertThat(def.scopeType()).isEqualTo(RoleScopeType.AGENCY);
         assertThat(def.systemRole()).isTrue();
         assertThat(def.defaultPermissions()).contains(
-                TntPermission.RELAY_OPERATE,
                 TntPermission.TRUST_ANCHOR,
                 TntPermission.DELIVERY_CONFIRM
         );

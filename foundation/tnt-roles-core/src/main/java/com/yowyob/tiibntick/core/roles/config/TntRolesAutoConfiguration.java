@@ -214,7 +214,7 @@ public class TntRolesAutoConfiguration {
             LOG_PROVISIONING.warn("Bean 'kernelServiceAccountWebClient' absent : la declaration des "
                     + "roles au noyau restera en 403 (cle d'API sans contexte utilisateur).");
         }
-        return new KernelRoleProvisioningAdapter(client, properties.getSystemTenantId());
+        return new KernelRoleProvisioningAdapter(client, properties.getPlatformTenantId());
     }
 
     private static final org.slf4j.Logger LOG_PROVISIONING =
@@ -249,7 +249,7 @@ public class TntRolesAutoConfiguration {
                     + "rejouees par le worker resteront refusees en 403 faute de porteur.");
         }
         return new KernelRoleAssignmentAdapter(kernelTpWebClient, provisioningPort,
-                properties.getSystemTenantId(), clientSolution);
+                properties.getPlatformTenantId(), clientSolution);
     }
 
     @Bean
@@ -267,7 +267,7 @@ public class TntRolesAutoConfiguration {
             org.springframework.beans.factory.ObjectProvider<
                     com.yowyob.tiibntick.core.roles.application.port.in.ManagePlatformAdminsUseCase> platformAdmins) {
         TntRoleAssignmentService service = new TntRoleAssignmentService(roleRepository, assignmentRepository,
-                outboxRepository, transactionalOperator, objectMapper, properties.getSystemTenantId(),
+                outboxRepository, transactionalOperator, objectMapper, properties.getPlatformTenantId(),
                 permissionChangeNotifier, kernelAssignmentPort.getIfAvailable(), definitionRegistry);
         service.setPlatformAdmins(platformAdmins.getIfAvailable());
         return service;
@@ -381,7 +381,7 @@ public class TntRolesAutoConfiguration {
         // always the Core's own assignments, whatever tnt.roles.permission.mode: they are the proof (D-176)
         return new com.yowyob.tiibntick.core.roles.application.service.ScopedRoleConfirmationService(
                 new LocalReactivePermissionResolver(assignmentRepository, roleRepository, registry,
-                        properties.getSystemTenantId()),
+                        properties.getPlatformTenantId()),
                 properties.getPlatformAdminCacheTtlSeconds());
     }
 
@@ -415,7 +415,7 @@ public class TntRolesAutoConfiguration {
             TntRolesProperties properties) {
         return new com.yowyob.tiibntick.core.roles.application.service.PlatformAdminService(repository, cache,
                 permissionChangeNotifier, transactionalOperator, alerts.orderedStream().toList(),
-                properties.getSystemTenantId(), java.time.Clock.systemUTC());
+                properties.getPlatformTenantId(), properties.firstAdminUserIdSet(), java.time.Clock.systemUTC());
     }
 
     /**
@@ -438,7 +438,7 @@ public class TntRolesAutoConfiguration {
 
         LocalReactivePermissionResolver local =
                 new LocalReactivePermissionResolver(assignmentRepository, roleRepository, registry,
-                        properties.getSystemTenantId());
+                        properties.getPlatformTenantId());
         RemoteReactivePermissionResolver remote = new RemoteReactivePermissionResolver(kernelWebClient);
 
         ReactivePermissionResolver delegate = switch (properties.getPermission().getMode()) {
@@ -488,7 +488,7 @@ public class TntRolesAutoConfiguration {
             ObjectMapper objectMapper,
             TntRolesProperties properties) {
         return new TntRoleInitializationService(registry, roleRepository, outboxRepository,
-                transactionalOperator, objectMapper, properties.getSystemTenantId());
+                transactionalOperator, objectMapper, properties.getPlatformTenantId());
     }
 
     @Bean

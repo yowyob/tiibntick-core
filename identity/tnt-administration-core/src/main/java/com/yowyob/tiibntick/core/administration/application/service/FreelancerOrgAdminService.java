@@ -45,7 +45,7 @@ public class FreelancerOrgAdminService implements FreelancerOrgAdminUseCase {
     }
 
     @Override
-    @RequirePermission(resource = "administration", action = "govern:organizations")
+    @RequirePermission(resource = "freelancer-org-admin", action = "read")
     public Flux<String> listPendingKycVerification(String tenantId) {
         // FreelancerOrg listing is owned by tnt-organization-core.
         // Administration module acts as a coordinator, not a data owner.
@@ -55,7 +55,7 @@ public class FreelancerOrgAdminService implements FreelancerOrgAdminUseCase {
     }
 
     @Override
-    @RequirePermission(resource = "freelancer", action = "approve")
+    @RequirePermission(resource = "freelancer-org", action = "moderate")
     @Transactional
     public Mono<Void> approveKycBasic(String tenantId, String orgId, String adminId) {
         log.info("Approving KYC BASIC for FreelancerOrg={} by admin={}", orgId, adminId);
@@ -64,7 +64,7 @@ public class FreelancerOrgAdminService implements FreelancerOrgAdminUseCase {
     }
 
     @Override
-    @RequirePermission(resource = "freelancer", action = "approve")
+    @RequirePermission(resource = "freelancer-org", action = "moderate")
     @Transactional
     public Mono<Void> approveKycFull(String tenantId, String orgId, String adminId) {
         log.info("Approving KYC FULL for FreelancerOrg={} by admin={}", orgId, adminId);
@@ -73,7 +73,7 @@ public class FreelancerOrgAdminService implements FreelancerOrgAdminUseCase {
     }
 
     @Override
-    @RequirePermission(resource = "freelancer", action = "approve")
+    @RequirePermission(resource = "freelancer-org", action = "moderate")
     @Transactional
     public Mono<Void> rejectKyc(String tenantId, String orgId, String adminId, String reason) {
         log.info("Rejecting KYC for FreelancerOrg={} by admin={} reason={}", orgId, adminId, reason);
@@ -82,7 +82,7 @@ public class FreelancerOrgAdminService implements FreelancerOrgAdminUseCase {
     }
 
     @Override
-    @RequirePermission(resource = "freelancer", action = "write")
+    @RequirePermission(resource = "freelancer-org", action = "moderate")
     @Transactional
     public Mono<Void> suspendFreelancerOrg(String tenantId, String orgId, String adminId, String reason) {
         log.info("Suspending FreelancerOrg={} by admin={} reason={}", orgId, adminId, reason);
@@ -91,7 +91,7 @@ public class FreelancerOrgAdminService implements FreelancerOrgAdminUseCase {
     }
 
     @Override
-    @RequirePermission(resource = "freelancer", action = "write")
+    @RequirePermission(resource = "freelancer-org", action = "moderate")
     @Transactional
     public Mono<Void> unsuspendFreelancerOrg(String tenantId, String orgId, String adminId) {
         log.info("Unsuspending FreelancerOrg={} by admin={}", orgId, adminId);

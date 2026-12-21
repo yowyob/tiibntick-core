@@ -1,6 +1,6 @@
 package com.yowyob.tiibntick.core.administration.application.service;
 
-import com.yowyob.tiibntick.common.tenant.SystemTenant;
+import com.yowyob.tiibntick.common.tenant.PlatformTenant;
 import com.yowyob.tiibntick.core.administration.application.port.in.ResolveDisputeFilingWindowUseCase;
 import com.yowyob.tiibntick.core.administration.application.port.out.TntPlatformOptionsRepository;
 import com.yowyob.tiibntick.core.administration.domain.model.TntPlatformOptions;
@@ -21,8 +21,8 @@ public class DisputeFilingWindowService implements ResolveDisputeFilingWindowUse
 
     @Override
     public Mono<Integer> filingWindowDays(UUID tenantId) {
-        Mono<TntPlatformOptions> system = Mono.defer(() -> options.findByTenantId(SystemTenant.id()));
-        Mono<TntPlatformOptions> own = tenantId == null || tenantId.equals(SystemTenant.id()) ? system
+        Mono<TntPlatformOptions> system = Mono.defer(() -> options.findByTenantId(PlatformTenant.id()));
+        Mono<TntPlatformOptions> own = tenantId == null || tenantId.equals(PlatformTenant.id()) ? system
                 : options.findByTenantId(tenantId).switchIfEmpty(system);
         return own.map(TntPlatformOptions::getDisputeFilingWindowDays)
                 .filter(days -> days >= 0)

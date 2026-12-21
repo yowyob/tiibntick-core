@@ -472,40 +472,6 @@ class NeedAnnouncementLinkTest {
                 new FreelancerPriceQuoteUseCase.Quote(price, "XAF", "grille", "TEST", null)));
     }
 
-    /**
-     * Lot C-56 — le livreur qui accepte une invitation porte SON `tid` ; l'annonce vit dans le
-     * tenant de l'expéditeur. Le tenant simulé lit la surcharge posée par {@link TenantContextHolder#underTenant}.
-     */
-    private void callerInTenant(UUID callerTenant) {
-        when(tenant.currentTenantId()).thenReturn(Mono.deferContextual(view -> Mono.just(
-                view.hasKey(TenantContextHolder.TENANT_OVERRIDE)
-                        ? view.<UUID>get(TenantContextHolder.TENANT_OVERRIDE) : callerTenant)));
-    }
-
-    @Test
-    @DisplayName("C-56 — un livreur d'un AUTRE tenant accepte : l'élection lit l'annonce dans le tenant de l'annonce (plus de 404)")
-    void electionByCourierOfAnotherTenant_usesAnnouncementTenant() {
-        UUID needId = createNeed();
-        GofpFreelancer courier = assignableCourier();
-        openAnnouncementWithoutResponse();
-        serverQuote(3000);
-        UUID courierTenant = UUID.randomUUID();
-        when(port.findById(eq(courierTenant), any())).thenReturn(Mono.empty());
-        when(port.tenantOf(announcementId)).thenReturn(Mono.just(tenantId));
-        callerInTenant(courierTenant);
-
-        StepVerifier.create(needService.completeAssignment(needStore.get(needId), courier))
-                .assertNext(dto -> assertThat(dto.getId()).isEqualTo(needId))
-                .verifyComplete();
-
-        ArgumentCaptor<com.yowyob.tiibntick.core.gofreelancer.application.port.out.dto.RespondToAnnouncementPortCommand> respond =
-                ArgumentCaptor.forClass(com.yowyob.tiibntick.core.gofreelancer.application.port.out.dto.RespondToAnnouncementPortCommand.class);
-        verify(port).respond(respond.capture());
-        assertThat(respond.getValue().tenantId()).as("réponse écrite dans le tenant de l'annonce").isEqualTo(tenantId);
-        verify(port).selectResponse(tenantId, announcementId, ownerId, responseId);
-        assertThat(needStore.get(needId).getStatus()).isEqualTo(DeliveryNeedStatus.ASSIGNED);
-    }
-
     @Test
     @DisplayName("assigner directement un livreur crée la livraison payable, rattachée au besoin, au prix calculé par le serveur")
     void directAssignment_createsPayableDeliveryPricedByServer() {

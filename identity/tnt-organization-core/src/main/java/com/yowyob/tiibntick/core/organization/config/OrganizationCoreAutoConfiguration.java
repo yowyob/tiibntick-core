@@ -15,7 +15,10 @@ import com.yowyob.tiibntick.core.organization.application.port.out.HubRepository
 import com.yowyob.tiibntick.core.organization.application.port.out.KernelOrganizationPort;
 import com.yowyob.tiibntick.core.organization.application.service.AgencyService;
 import com.yowyob.tiibntick.core.organization.application.service.BranchService;
+import com.yowyob.tiibntick.core.organization.application.service.FreelancerOrgAccessPolicy;
 import com.yowyob.tiibntick.core.organization.application.service.FreelancerOrgService;
+import com.yowyob.tiibntick.core.auth.application.port.in.ResolveCurrentUserUseCase;
+import com.yowyob.tiibntick.core.roles.application.service.TntPermissionEvaluator;
 import com.yowyob.tiibntick.core.organization.application.service.HubRelaisService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yowyob.kernel.event.application.port.in.PublishEventUseCase;
@@ -61,7 +64,7 @@ import org.springframework.web.reactive.function.client.WebClient;
  *   <li>{@code agency:read/write}                — enforced on {@link AgencyService}</li>
  *   <li>{@code branch:read/write/manage}          — enforced on {@link BranchService}</li>
  *   <li>{@code relay:read/write/operate}          — enforced on {@link HubRelaisService}</li>
- *   <li>{@code freelancer_org:read/write/admin}   — enforced on {@link FreelancerOrgService}</li>
+ *   <li>{@code freelancer-org:*} — enforced on {@link FreelancerOrgService}</li>
  * </ul>
  *
  * <h3> additions — FreelancerOrganization</h3>
@@ -201,6 +204,18 @@ public class OrganizationCoreAutoConfiguration {
     }
 
     /**
+     * Ownership rule of the freelancer micro-organisations: the caller must be the owner of the organisation
+     * (or the invited deliverer), unless it is the platform administrator.
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public FreelancerOrgAccessPolicy freelancerOrgAccessPolicy(
+            ResolveCurrentUserUseCase currentUser,
+            TntPermissionEvaluator permissions) {
+        return new FreelancerOrgAccessPolicy(currentUser, permissions);
+    }
+
+    /**
      * FreelancerOrganization use case — manages the full FreelancerOrganization lifecycle:
      * registration, KYC upgrade, verification, suspension, sub-deliverer management,
      * capabilities, zones, and billing policy assignment.
@@ -212,6 +227,7 @@ public class OrganizationCoreAutoConfiguration {
      * @param eventPublisher messaging port for domain events
      * @param didAnchorPort  outbound port for anchoring the org's blockchain DID,
      *                       implemented by {@code tnt-trust-core}
+     * @param accessPolicy   ownership rule applied to the owner and invited-deliverer operations
      * @return the {@link ManageFreelancerOrgUseCase} implementation
      */
     @Bean
@@ -219,7 +235,8 @@ public class OrganizationCoreAutoConfiguration {
     public ManageFreelancerOrgUseCase manageFreelancerOrgUseCase(
             FreelancerOrgRepositoryPort repository,
             FreelancerOrgEventPublisherPort eventPublisher,
-            FreelancerOrgDidAnchorPort didAnchorPort) {
-        return new FreelancerOrgService(repository, eventPublisher, didAnchorPort);
+            FreelancerOrgDidAnchorPort didAnchorPort,
+            FreelancerOrgAccessPolicy accessPolicy) {
+        return new FreelancerOrgService(repository, eventPublisher, didAnchorPort, accessPolicy);
     }
 }

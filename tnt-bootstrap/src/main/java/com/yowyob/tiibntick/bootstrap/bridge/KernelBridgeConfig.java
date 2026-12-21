@@ -103,10 +103,10 @@ public class KernelBridgeConfig {
     /**
      * Locataire que le compte de service envoie en {@code X-Tenant-Id} pour ouvrir sa session.
      *
-     * <p>Cette propriete lisait {@code tnt.roles.system-tenant-id}, et confondre les deux coute un
+     * <p>Cette propriete lisait {@code tnt.platform.tenant-id}, et confondre les deux coute un
      * 401 tres difficile a lire. Ce sont deux choses distinctes :</p>
      * <ul>
-     *   <li>{@code tnt.roles.system-tenant-id} : l'espace dans lequel le role-sync DECLARE les
+     *   <li>{@code tnt.platform.tenant-id} : l'espace dans lequel le role-sync DECLARE les
      *       roles de la solution ;</li>
      *   <li>cette propriete : le locataire dans lequel le NOYAU a cree le compte machine
      *       {@code tnt-service}. Le noyau n'accepte la connexion que pour ce locataire, et le

@@ -32,12 +32,12 @@ public class PlatformAdminAuditEventPublisher implements IPlatformAdminAlertPort
     }
 
     @Override
-    public Mono<Void> granted(PlatformRoleGrant grant, UUID systemOwnerUserId) {
+    public Mono<Void> granted(PlatformRoleGrant grant, java.util.Collection<UUID> firstAdminUserIds) {
         return send("GRANTED", grant);
     }
 
     @Override
-    public Mono<Void> revoked(PlatformRoleGrant grant, UUID systemOwnerUserId) {
+    public Mono<Void> revoked(PlatformRoleGrant grant, java.util.Collection<UUID> firstAdminUserIds) {
         return send("REVOKED", grant);
     }
 
@@ -57,7 +57,6 @@ public class PlatformAdminAuditEventPublisher implements IPlatformAdminAlertPort
         m.put("grantKind", g.kind().name());
         m.put("grantedBy", g.grantedBy().toString());
         m.put("sourceTenantId", g.sourceTenantId().toString());
-        m.put("systemTenantAtGrant", g.systemTenantAtGrant().toString());
         m.put("grantedAt", String.valueOf(g.grantedAt()));
         if (g.revokedAt() != null) {
             m.put("revokedAt", g.revokedAt().toString());

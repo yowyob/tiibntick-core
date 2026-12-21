@@ -22,8 +22,6 @@ public interface PlatformRoleGrantRepository {
     /** Newest first; revoked rows only when {@code includeRevoked}. */
     Flux<PlatformRoleGrant> findAll(String roleCode, boolean includeRevoked);
 
-    /** Active grants whose source tenant differs from {@code systemTenantId}, ordered by id. */
-    Flux<PlatformRoleGrant> findActiveFromOtherTenants(String roleCode, UUID systemTenantId);
 
     /** Inserts the grant; empty when an active grant of the same role already exists for the account. */
     Mono<PlatformRoleGrant> insertIfNoActive(PlatformRoleGrant grant);

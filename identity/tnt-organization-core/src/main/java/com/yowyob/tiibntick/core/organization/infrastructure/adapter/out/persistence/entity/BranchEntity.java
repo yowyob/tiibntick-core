@@ -52,6 +52,10 @@ public class BranchEntity implements Persistable<UUID> {
     @Column("organization_id")
     private UUID organizationId;
 
+    /** Kernel agency (site) of this row, nullable (D-224); persisted as {@code kernel_agency_id}. */
+    @Column("kernel_agency_id")
+    private UUID kernelAgencyId;
+
     /** Foreign key to the parent Agency ({@code tnt_agency.id}). */
     @Column("agency_id")
     private UUID agencyId;

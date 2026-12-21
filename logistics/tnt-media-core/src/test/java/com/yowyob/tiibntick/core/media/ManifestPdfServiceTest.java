@@ -20,7 +20,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.lenient;
 
 /**
  * Unit tests for {@link ManifestPdfService}.
@@ -43,10 +43,11 @@ class ManifestPdfServiceTest {
     @BeforeEach
     void setUp() {
         service = new ManifestPdfService(storageClient, mediaRepository);
-        when(storageClient.ensureBucketExists(anyString())).thenReturn(Mono.empty());
-        when(storageClient.upload(anyString(), anyString(), any(byte[].class), anyString()))
+        // Shared by every test but only used by generateAndStore: lenient avoids strict-stubs errors.
+        lenient().when(storageClient.ensureBucketExists(anyString())).thenReturn(Mono.empty());
+        lenient().when(storageClient.upload(anyString(), anyString(), any(byte[].class), anyString()))
                 .thenReturn(Mono.just("etag-pdf-test"));
-        when(mediaRepository.save(any(MediaFile.class)))
+        lenient().when(mediaRepository.save(any(MediaFile.class)))
                 .thenAnswer(inv -> Mono.just(inv.getArgument(0)));
     }
 

@@ -46,13 +46,13 @@ public final class TntRoleDefinition {
             .permissions(List.of(
                     "agency:read", "agency:write", "agency:manage",
                     "branch:read", "branch:write", "branch:manage",
-                    "mission:create", "mission:assign", "mission:start", "mission:complete",
-                    "actor:read", "actor:write", "actor:approve", "actor:suspend",
+                    "mission:assign", "mission:start", "mission:complete",
+                    "actor:read", "actor:write", "actor:approve",
                     "billing:read", "billing:write",
                     "invoice:read", "invoice:issue",
                     "report:read", "report:export",
                     "dispute:create", "dispute:read", "dispute:resolve",
-                    "delivery:read", "delivery:track", "delivery:confirm"))
+                    "delivery:confirm"))
             .systemRole(false)
             .scopeType("AGENCY")
             .build();
@@ -64,10 +64,8 @@ public final class TntRoleDefinition {
             .description("Daily operations of an antenne (branch)")
             .permissions(List.of(
                     "branch:read", "branch:write",
-                    "mission:create", "mission:assign",
-                    "delivery:read", "delivery:track",
+                    "mission:assign",
                     "actor:read",
-                    "relay:read", "relay:write", "relay:operate",
                     "report:read"))
             .systemRole(false)
             .scopeType("AGENCY")
@@ -79,10 +77,10 @@ public final class TntRoleDefinition {
             .displayName("Permanent Deliverer")
             .description("Salaried deliverer attached to an agency")
             .permissions(List.of(
-                    "mission:create", "mission:start", "mission:complete",
-                    "delivery:read", "delivery:track", "delivery:confirm", "delivery:proof",
-                    "wallet:read",
-                    "media:read", "media:upload"))
+                    "mission:start", "mission:complete",
+                    "delivery:confirm",
+                    "wallet:read"
+                    ))
             .systemRole(false)
             .scopeType("AGENCY")
             .build();
@@ -93,13 +91,12 @@ public final class TntRoleDefinition {
             .displayName("Freelancer Deliverer")
             .description("Independent deliverer responding to client announcements")
             .permissions(List.of(
-                    "announcement:read", "announcement:respond",
+                    "announcement:respond",
                     "mission:start", "mission:complete",
-                    "delivery:read", "delivery:confirm", "delivery:proof",
+                    "delivery:confirm",
                     "wallet:read",
-                    "invoice:read", "report:own",
-                    "freelancer:read",
-                    "media:read", "media:upload"))
+                    "invoice:read", "report:own"
+                    ))
             .systemRole(false)
             .scopeType("TENANT")
             .build();
@@ -110,9 +107,6 @@ public final class TntRoleDefinition {
             .displayName("Relay Point Operator")
             .description("Manages a hub/relay point: receives and hands out parcels")
             .permissions(List.of(
-                    "relay:read", "relay:write", "relay:operate",
-                    "delivery:read", "delivery:track",
-                    "media:read", "media:upload",
                     "report:read"))
             .systemRole(false)
             .scopeType("AGENCY")
@@ -125,11 +119,10 @@ public final class TntRoleDefinition {
             .description("End client who announces delivery needs, tracks parcels, and pays")
             .permissions(List.of(
                     "announcement:create",
-                    "delivery:read", "delivery:track",
                     "wallet:read", "wallet:write", "payment:process",
                     "invoice:read",
-                    "dispute:create", "dispute:read",
-                    "media:read"))
+                    "dispute:create", "dispute:read"
+                    ))
             .systemRole(false)
             .scopeType("TENANT")
             .build();
@@ -140,7 +133,6 @@ public final class TntRoleDefinition {
             .displayName("Support Agent")
             .description("Customer support: read-only access with dispute resolution capability")
             .permissions(List.of(
-                    "delivery:read", "delivery:track",
                     "actor:read",
                     "dispute:read", "dispute:resolve",
                     "billing:read",
@@ -156,12 +148,11 @@ public final class TntRoleDefinition {
             .displayName("Organization Admin")
             .description("Multi-agency organization administrator")
             .permissions(List.of(
-                    "org:admin",
                     "agency:read", "agency:write", "agency:manage",
                     "actor:read", "actor:write",
                     "billing:read", "billing:write",
-                    "report:read", "report:export",
-                    "admin:roles", "admin:users", "admin:audit"))
+                    "report:read", "report:export"
+                    ))
             .systemRole(false)
             .scopeType("ORGANIZATION")
             .build();

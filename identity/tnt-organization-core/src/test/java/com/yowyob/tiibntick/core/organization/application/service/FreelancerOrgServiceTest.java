@@ -42,11 +42,16 @@ class FreelancerOrgServiceTest {
     @Mock
     private FreelancerOrgDidAnchorPort didAnchorPort;
 
+    @Mock
+    private FreelancerOrgAccessPolicy accessPolicy;
+
     private FreelancerOrgService service;
 
     @BeforeEach
     void setUp() {
-        service = new FreelancerOrgService(repository, eventPublisher, didAnchorPort);
+        // Ownership is covered by FreelancerOrgAccessPolicyTest and the *_rejects* tests below.
+        org.mockito.Mockito.lenient().when(accessPolicy.requireActor(any())).thenReturn(Mono.empty());
+        service = new FreelancerOrgService(repository, eventPublisher, didAnchorPort, accessPolicy);
     }
 
     @Test
@@ -166,5 +171,57 @@ class FreelancerOrgServiceTest {
         StepVerifier.create(service.verifyFreelancerOrg(id, adminActorId))
                 .expectNextMatches(updated -> updated.getBlockchainDid() == null)
                 .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("owner operations are refused when the caller is not the owner")
+    void ownerOperations_refusedForAnotherCaller() {
+        UUID ownerActorId = UUID.randomUUID();
+        FreelancerOrganization fo = FreelancerOrganization.register(null, ownerActorId, "Mine");
+        when(repository.findById(any())).thenReturn(Mono.just(fo));
+        when(accessPolicy.requireActor(ownerActorId)).thenReturn(Mono.error(
+                new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.FORBIDDEN, "not the owner")));
+
+        StepVerifier.create(service.submitForReview(fo.getId()))
+                .expectErrorMatches(e -> e instanceof org.springframework.web.server.ResponseStatusException r
+                        && r.getStatusCode().value() == 403)
+                .verify();
+        StepVerifier.create(service.inviteSubDeliverer(fo.getId(), UUID.randomUUID(), new java.math.BigDecimal("0.10")))
+                .expectError(org.springframework.web.server.ResponseStatusException.class)
+                .verify();
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    @DisplayName("registration is refused when the named owner is not the caller")
+    void register_refusedWhenOwnerIsNotTheCaller() {
+        UUID someoneElse = UUID.randomUUID();
+        when(accessPolicy.requireActor(someoneElse)).thenReturn(Mono.error(
+                new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.FORBIDDEN, "not the owner")));
+
+        StepVerifier.create(service.registerFreelancerOrg(null, someoneElse, "Stolen"))
+                .expectError(org.springframework.web.server.ResponseStatusException.class)
+                .verify();
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    @DisplayName("accepting an invitation is checked against the invited deliverer, not the owner")
+    void accept_isCheckedAgainstTheInvitedDeliverer() {
+        UUID ownerActorId = UUID.randomUUID();
+        UUID deliverer = UUID.randomUUID();
+        FreelancerOrganization fo = FreelancerOrganization.register(null, ownerActorId, "Org");
+        fo.inviteSubDeliverer(deliverer, new java.math.BigDecimal("0.10"));
+        when(repository.findById(any())).thenReturn(Mono.just(fo));
+        when(repository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(eventPublisher.publishSubDelivererAssociated(any())).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.acceptSubDelivererInvitation(fo.getId(), deliverer))
+                .expectNextCount(1)
+                .verifyComplete();
+        org.mockito.Mockito.verify(accessPolicy).requireActor(deliverer);
+        org.mockito.Mockito.verify(accessPolicy, org.mockito.Mockito.never()).requireActor(ownerActorId);
     }
 }

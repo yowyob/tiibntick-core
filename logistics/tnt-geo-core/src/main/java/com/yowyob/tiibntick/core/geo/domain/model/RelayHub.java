@@ -40,6 +40,10 @@ public final class RelayHub {
     private String revocationReason;
     private Instant revokedAt;
     private UUID revokedByActorId;
+    /** D-225: Kernel organization (the owner's network) of a TiiBnTick POINT relay point; null when not recorded. */
+    private UUID kernelOrganizationId;
+    /** D-225: Kernel agency this relay point corresponds to (the token's {@code aid}); null when not recorded. */
+    private UUID kernelAgencyId;
 
     /** Longest revocation reason kept (characters). */
     public static final int MAX_REASON_LENGTH = 1000;
@@ -81,6 +85,21 @@ public final class RelayHub {
     }
 
     /** Rehydrates an approved hub (the state of every hub that existed before D-138). */
+    /**
+     * D-224: the mirror of an agency relay point, created with the id the agency product already gave it and
+     * already APPROVED. Agency hubs are managed by TiiBnTick Agency, not by the platform's approval workflow; the
+     * row only exists so that the hub is found (nearby search, deposits, occupancy). {@code ownerId} is the Core
+     * branch of the agency (or the Core agency when the hub is not attached to a branch), never null: a null
+     * {@code branchId} means an independent TiiBnTick POINT relay point.
+     */
+    public static RelayHub createAgencyHub(UUID id, UUID tenantId, UUID ownerId, RoadNodeId nodeId,
+                                           int capacitySlots, String operatorActorId) {
+        Objects.requireNonNull(ownerId, "ownerId must not be null: a null branchId would make it a POINT relay point");
+        Instant now = Instant.now();
+        return new RelayHub(id, tenantId, ownerId, nodeId, capacitySlots, 0,
+                operatorActorId, HubStatus.ACTIVE, HubApprovalStatus.APPROVED, now, now);
+    }
+
     public static RelayHub rehydrate(UUID id, UUID tenantId, UUID branchId, RoadNodeId nodeId,
                                      int capacitySlots, int currentOccupancy, String operatorActorId,
                                      HubStatus status, Instant createdAt, Instant updatedAt) {
@@ -253,6 +272,21 @@ public final class RelayHub {
     public String revocationReason()  { return revocationReason; }
     public Instant revokedAt()        { return revokedAt; }
     public UUID revokedByActorId()    { return revokedByActorId; }
+    public UUID kernelOrganizationId() { return kernelOrganizationId; }
+    public UUID kernelAgencyId()      { return kernelAgencyId; }
+
+    /** Rehydration only: sets the Kernel ids without touching the modification date. */
+    public void restoreKernelAgency(UUID kernelOrganizationId, UUID kernelAgencyId) {
+        this.kernelOrganizationId = kernelOrganizationId;
+        this.kernelAgencyId = kernelAgencyId;
+    }
+
+    /** D-225: records the Kernel organization and agency this relay point corresponds to. */
+    public void assignKernelAgency(UUID kernelOrganizationId, UUID kernelAgencyId) {
+        this.kernelOrganizationId = kernelOrganizationId;
+        this.kernelAgencyId = kernelAgencyId;
+        this.updatedAt = Instant.now();
+    }
     public boolean isRevoked()        { return approvalStatus == HubApprovalStatus.REVOKED; }
 
     @Override

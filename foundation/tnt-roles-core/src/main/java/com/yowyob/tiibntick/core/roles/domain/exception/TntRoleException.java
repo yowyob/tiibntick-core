@@ -87,7 +87,7 @@ public class TntRoleException extends RuntimeException {
     public static TntRoleException roleNotFoundInKernel(String code) {
         return new TntRoleException(
                 "ROLE_NOT_PROVISIONED",
-                "Role '" + code + "' is not provisioned in the Kernel's system tenant yet."
+                "Role '" + code + "' is not provisioned in the Kernel's platform tenant yet."
         );
     }
 
@@ -179,7 +179,7 @@ public class TntRoleException extends RuntimeException {
 
     /**
      * A canonical role code was requested for assignment, but no local {@code Role} row
-     * exists yet for it under the system tenant — {@link
+     * exists yet for it under the platform tenant — {@link
      * com.yowyob.tiibntick.core.roles.application.service.TntRoleInitializationService}
      * must seed canonical roles before any assignment can be processed. A genuine
      * startup-ordering invariant, not a case to silently paper over.

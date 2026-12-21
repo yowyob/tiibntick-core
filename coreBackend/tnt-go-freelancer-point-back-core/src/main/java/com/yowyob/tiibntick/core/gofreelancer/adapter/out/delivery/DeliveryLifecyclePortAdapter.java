@@ -50,11 +50,6 @@ public class DeliveryLifecyclePortAdapter implements IDeliveryLifecyclePort {
     }
 
     @Override
-    public Mono<UUID> tenantOf(UUID deliveryId) {
-        return query.findDeliveryTenantId(deliveryId);
-    }
-
-    @Override
     public Mono<CoreDeliveryState> findState(UUID tenantId, UUID deliveryId) {
         return tenantFor(tenantId, deliveryId).flatMap(t -> query.findDeliveryById(t, deliveryId))
                 .map(DeliveryLifecyclePortAdapter::toState);

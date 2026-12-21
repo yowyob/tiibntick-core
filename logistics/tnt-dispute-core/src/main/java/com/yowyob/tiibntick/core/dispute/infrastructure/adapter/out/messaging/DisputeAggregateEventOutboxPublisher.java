@@ -5,7 +5,7 @@ import com.yowyob.kernel.event.domain.model.DomainEventEnvelope;
 import com.yowyob.tiibntick.common.kafka.TntAggregateEvent;
 import com.yowyob.tiibntick.common.kafka.TntAggregateType;
 import com.yowyob.tiibntick.common.kafka.TntEventJson;
-import com.yowyob.tiibntick.common.tenant.SystemTenant;
+import com.yowyob.tiibntick.common.tenant.PlatformTenant;
 import com.yowyob.tiibntick.core.dispute.application.port.outbound.IDisputeAggregateEventPublisher;
 import com.yowyob.tiibntick.core.dispute.domain.model.Dispute;
 import com.yowyob.tiibntick.core.dispute.domain.model.DisputeTransition;
@@ -50,7 +50,7 @@ public class DisputeAggregateEventOutboxPublisher implements IDisputeAggregateEv
         List<DisputeTransition> pending = dispute.getPendingTransitions();
         Map<String, Object> payload = payload(dispute);
         UUID tenant = uuid(dispute.getTenantId());
-        String tenantId = (tenant != null ? tenant : SystemTenant.id()).toString();
+        String tenantId = (tenant != null ? tenant : PlatformTenant.id()).toString();
         long firstVersion = dispute.getEventSequence() - pending.size() + 1;
         List<DomainEventEnvelope> out = new ArrayList<>(pending.size());
         UUID causation = null;

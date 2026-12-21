@@ -138,7 +138,7 @@ public class GofpDeliveryRepositoryAdapter implements DeliveryRepository {
     // ── helpers ────────────────────────────────────────────────────────────
 
     private Mono<UUID> tenant() {
-        return tenantContextHolder.currentTenantId().defaultIfEmpty(TenantContextHolder.SYSTEM_TENANT);
+        return tenantContextHolder.currentTenantId().defaultIfEmpty(TenantContextHolder.PLATFORM_TENANT);
     }
 
     /** The extension row filled from the core, or the bare row when the core does not know the delivery. */

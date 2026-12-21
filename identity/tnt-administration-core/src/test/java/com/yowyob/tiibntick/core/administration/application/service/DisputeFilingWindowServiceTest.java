@@ -1,6 +1,6 @@
 package com.yowyob.tiibntick.core.administration.application.service;
 
-import com.yowyob.tiibntick.common.tenant.SystemTenant;
+import com.yowyob.tiibntick.common.tenant.PlatformTenant;
 import com.yowyob.tiibntick.core.administration.application.port.out.TntPlatformOptionsRepository;
 import com.yowyob.tiibntick.core.administration.domain.model.TntPlatformOptions;
 import org.junit.jupiter.api.DisplayName;
@@ -37,7 +37,7 @@ class DisputeFilingWindowServiceTest {
         assertThat(service.filingWindowDays(own).block()).isEqualTo(14);
         assertThat(service.filingWindowDays(other).block()).isEqualTo(7);
 
-        when(repository.findByTenantId(SystemTenant.id())).thenReturn(Mono.just(options(SystemTenant.id(), 3)));
+        when(repository.findByTenantId(PlatformTenant.id())).thenReturn(Mono.just(options(PlatformTenant.id(), 3)));
         assertThat(service.filingWindowDays(other).block()).isEqualTo(3);
         assertThat(service.filingWindowDays(null).block()).isEqualTo(3);
     }

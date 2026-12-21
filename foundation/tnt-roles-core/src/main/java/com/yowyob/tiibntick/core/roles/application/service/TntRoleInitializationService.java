@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Startup service that seeds and reconciles TiiBnTick's canonical role definitions into the
- * local RBAC store for the system tenant.
+ * local RBAC store for the platform tenant.
  *
  * <p><strong>Authoritative source of truth:</strong> {@link com.yowyob.tiibntick.core.roles.domain.model.TntRole}
  * is the sole, definitive source for system role definitions and their permission sets. No
@@ -65,7 +65,7 @@ public class TntRoleInitializationService {
     private final RoleSyncOutboxRepository outboxRepository;
     private final TransactionalOperator transactionalOperator;
     private final ObjectMapper objectMapper;
-    private final UUID systemTenantId;
+    private final UUID platformTenantId;
     /** Single-flight guard: the registrar and the ApplicationReadyEvent both trigger a run at startup. */
     private final AtomicBoolean systemRolesRunning = new AtomicBoolean(false);
 
@@ -75,13 +75,13 @@ public class TntRoleInitializationService {
             RoleSyncOutboxRepository outboxRepository,
             TransactionalOperator transactionalOperator,
             ObjectMapper objectMapper,
-            UUID systemTenantId) {
+            UUID platformTenantId) {
         this.registry = registry;
         this.roleRepository = roleRepository;
         this.outboxRepository = outboxRepository;
         this.transactionalOperator = transactionalOperator;
         this.objectMapper = objectMapper;
-        this.systemTenantId = systemTenantId;
+        this.platformTenantId = platformTenantId;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -90,10 +90,10 @@ public class TntRoleInitializationService {
             log.info("TntRoleInitializationService: a system-role reconciliation is already running, not starting another one.");
             return;
         }
-        log.info("TntRoleInitializationService: reconciling {} TiiBnTick role definitions for system tenant {}",
-                registry.size(), systemTenantId);
+        log.info("TntRoleInitializationService: reconciling {} TiiBnTick role definitions for platform tenant {}",
+                registry.size(), platformTenantId);
 
-        provisionForTenant(systemTenantId)
+        provisionForTenant(platformTenantId)
                 .then(reconcileTenantCopies())
                 .doOnSuccess(v -> log.info("TntRoleInitializationService: reconciliation complete."))
                 .doOnError(err -> log.error("TntRoleInitializationService: reconciliation error: {}", err.getMessage(), err))
@@ -104,7 +104,7 @@ public class TntRoleInitializationService {
 
     /**
      * Reconciles TiiBnTick's canonical role definitions for a specific tenant — idempotent,
-     * safe to call repeatedly. Called at startup for the system tenant, and by
+     * safe to call repeatedly. Called at startup for the platform tenant, and by
      * {@code tnt-administration-core} when a new tenant is onboarded.
      *
      * @param tenantId the tenant to reconcile roles for
@@ -119,7 +119,7 @@ public class TntRoleInitializationService {
 
     /**
      * Lot C-21 — reconciles (never provisions) the canonical roles that already exist in
-     * tenants other than the system tenant: the copies {@link #provisionForTenant} created
+     * tenants other than the platform tenant: the copies {@link #provisionForTenant} created
      * at agency onboarding. Without this pass, a permission added to {@link TntRole} after a
      * tenant's onboarding never reaches that tenant's holders, since nothing re-runs
      * {@code provisionForTenant} for it. Tenants without a copy are left alone — creating
@@ -128,7 +128,7 @@ public class TntRoleInitializationService {
     public Mono<Void> reconcileTenantCopies() {
         return Flux.fromIterable(registry.getAllDefinitions())
                 .concatMap(definition -> roleRepository.findAllByCode(definition.code())
-                        .filter(existing -> !systemTenantId.equals(existing.tenantId()))
+                        .filter(existing -> !platformTenantId.equals(existing.tenantId()))
                         .concatMap(existing -> reconcileExisting(existing.tenantId(), existing, definition)))
                 .then();
     }

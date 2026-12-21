@@ -34,6 +34,7 @@ public interface OrganizationCorePort {
             UUID tenantId,
             UUID coreAgencyId,
             UUID kernelOrganizationId,
+            UUID kernelAgencyId,
             String name,
             String address
     ) {}
@@ -41,6 +42,7 @@ public interface OrganizationCorePort {
     record RegisterHubRequest(
             UUID tenantId,
             UUID kernelOrganizationId,
+            UUID kernelAgencyId,
             String name,
             int maxParcelCapacity,
             String geographicPointWkt,

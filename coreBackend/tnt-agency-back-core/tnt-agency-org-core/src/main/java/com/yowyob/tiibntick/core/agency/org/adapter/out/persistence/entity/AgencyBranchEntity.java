@@ -49,6 +49,10 @@ public class AgencyBranchEntity implements Persistable<UUID>, TntPersistableEnti
     @Column("core_branch_id")
     private UUID coreBranchId;
 
+    /** Kernel AGENCY (site) this branch corresponds to; the token's {@code aid} (D-224). Nullable. */
+    @Column("kernel_agency_id")
+    private UUID kernelAgencyId;
+
     @Column("addr_street")
     private String addrStreet;
 

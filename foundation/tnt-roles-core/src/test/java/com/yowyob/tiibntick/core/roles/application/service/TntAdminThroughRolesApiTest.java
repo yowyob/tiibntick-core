@@ -31,7 +31,7 @@ import static org.mockito.Mockito.when;
 /** Decision D-171: the former roles endpoint keeps its contract and sends TNT_ADMIN to the registry. */
 class TntAdminThroughRolesApiTest {
 
-    static final UUID SYSTEM = com.yowyob.tiibntick.common.tenant.SystemTenant.id();
+    static final UUID SYSTEM = com.yowyob.tiibntick.common.tenant.PlatformTenant.id();
     static final UUID CALLER = UUID.randomUUID();
     static final UUID CALLER_TENANT = UUID.randomUUID();
     static final UUID TARGET = UUID.randomUUID();
@@ -40,17 +40,16 @@ class TntAdminThroughRolesApiTest {
     final UserRoleAssignmentRepository assignments = mock(UserRoleAssignmentRepository.class);
     final RoleSyncOutboxRepository outbox = mock(RoleSyncOutboxRepository.class);
 
-    static UsernamePasswordAuthenticationToken caller(boolean owner) {
+    static UsernamePasswordAuthenticationToken caller() {
         var list = new java.util.ArrayList<SimpleGrantedAuthority>(List.of(
                 new SimpleGrantedAuthority("ROLE_TNT_ADMIN"), new SimpleGrantedAuthority("TENANT_" + CALLER_TENANT)));
-        if (owner) list.add(new SimpleGrantedAuthority(PlatformAdminAuthorities.SYSTEM_TENANT_OWNER_MARKER));
         return new UsernamePasswordAuthenticationToken(CALLER.toString(), "n/a", list);
     }
 
     @Test
     void assigningTntAdminGrantsInTheRegistryWithTheCallersIdentityAndTenant() {
         PlatformRoleGrant grant = PlatformRoleGrant.newGrant(TARGET, PlatformGrantKind.ASSIGNED, CALLER,
-                CALLER_TENANT, SYSTEM, Instant.now());
+                CALLER_TENANT, Instant.now());
         when(admins.grant(any(), eq(TARGET))).thenReturn(Mono.just(grant));
         TntRoleAssignmentService service = new TntRoleAssignmentService(mock(RoleRepository.class), assignments,
                 outbox, mock(TransactionalOperator.class), new com.fasterxml.jackson.databind.ObjectMapper(), SYSTEM,
@@ -58,7 +57,7 @@ class TntAdminThroughRolesApiTest {
         service.setPlatformAdmins(admins);
 
         StepVerifier.create(service.assignRole(UUID.randomUUID(), TARGET, "TNT_ADMIN", null)
-                        .contextWrite(ReactiveSecurityContextHolder.withAuthentication(caller(false))))
+                        .contextWrite(ReactiveSecurityContextHolder.withAuthentication(caller())))
                 .assertNext(r -> {
                     assertThat(r.assignmentId()).isEqualTo(grant.id());
                     assertThat(r.roleCode()).isEqualTo("TNT_ADMIN");
@@ -72,16 +71,18 @@ class TntAdminThroughRolesApiTest {
     void revokingAnIdOfTheRegistryGoesThroughItsRules() {
         UUID grantId = UUID.randomUUID();
         PlatformRoleGrant grant = PlatformRoleGrant.newGrant(TARGET, PlatformGrantKind.ASSIGNED, CALLER,
-                CALLER_TENANT, SYSTEM, Instant.now());
+                CALLER_TENANT, Instant.now());
         when(admins.find(grantId)).thenReturn(Mono.just(grant));
         when(admins.revoke(any(), eq(grantId), any())).thenReturn(Mono.just(grant));
         TntRoleRevocationService service = new TntRoleRevocationService(assignments, outbox,
                 mock(TransactionalOperator.class), new com.fasterxml.jackson.databind.ObjectMapper(),
                 mock(IPermissionChangeNotifier.class));
         service.setPlatformAdmins(admins);
+        // the caller is in the first-administrator allow-list (D-215)
+        when(admins.isFirstAdminAccount(CALLER)).thenReturn(true);
 
         StepVerifier.create(service.revokeAssignment(UUID.randomUUID(), grantId)
-                        .contextWrite(ReactiveSecurityContextHolder.withAuthentication(caller(true))))
+                        .contextWrite(ReactiveSecurityContextHolder.withAuthentication(caller())))
                 .verifyComplete();
         verify(admins).revoke(eq(new ManagePlatformAdminsUseCase.Caller(CALLER, CALLER_TENANT, true)), eq(grantId),
                 eq(TntRoleRevocationService.REVOKED_THROUGH_ROLES_API));

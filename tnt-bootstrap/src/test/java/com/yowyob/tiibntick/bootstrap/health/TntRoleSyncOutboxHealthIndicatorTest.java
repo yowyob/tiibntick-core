@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class TntRoleSyncOutboxHealthIndicatorTest {
 
-    private static final UUID SYSTEM_TENANT = com.yowyob.tiibntick.common.tenant.SystemTenant.id();
+    private static final UUID SYSTEM_TENANT = com.yowyob.tiibntick.common.tenant.PlatformTenant.id();
 
     private InMemoryOutbox outbox;
     private SimpleMeterRegistry registry;

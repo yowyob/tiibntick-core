@@ -86,7 +86,7 @@ class KafkaBlockingConsumersWiringTest {
         registry.add("DB_PASSWORD", () -> env("TNT_IT_DB_PASSWORD", "tiibntick_pass"));
         registry.add("REDIS_HOST", () -> env("TNT_IT_REDIS_HOST", "localhost"));
         registry.add("REDIS_PORT", () -> env("TNT_IT_REDIS_PORT", "6379"));
-        registry.add("TNT_SYSTEM_TENANT_ID", () -> SYSTEM_TENANT);
+        registry.add("TNT_PLATFORM_TENANT_ID", () -> SYSTEM_TENANT);
         registry.add("ELASTICSEARCH_ENABLED", () -> "false");
         registry.add("TNT_SENTIMENT_ENABLED", () -> "false");
         registry.add("JWT_AUTO_GENERATE_KEY_PAIR", () -> "true");

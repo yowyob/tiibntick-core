@@ -11,7 +11,6 @@ import com.yowyob.tiibntick.core.marketback.domain.model.ReviewStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -181,13 +180,25 @@ class AdminMarketModerationControllerTest {
         assertEveryRouteGuarded(AdminMarketModerationController.class, 13);
     }
 
+    /**
+     * Every public route carries {@code @RequirePermission} on a {@code *-admin} resource that no role but TNT_ADMIN
+     * holds (its "*" satisfies it), so the route stays reserved to the administrator.
+     */
     static void assertEveryRouteGuarded(Class<?> controller, int expectedRoutes) {
         long routes = Arrays.stream(controller.getDeclaredMethods())
                 .filter(m -> java.lang.reflect.Modifier.isPublic(m.getModifiers()) && !m.isBridge() && !m.isSynthetic())
                 .peek(m -> {
-                    PreAuthorize guard = m.getAnnotation(PreAuthorize.class);
+                    com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission guard =
+                            m.getAnnotation(com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission.class);
                     assertThat(guard).as(m.getName()).isNotNull();
-                    assertThat(guard.value()).as(m.getName()).isEqualTo("hasRole('TNT_ADMIN')");
+                    assertThat(guard.resource()).as(m.getName()).endsWith("-admin");
+                    String permission = guard.resource() + ":" + guard.action();
+                    for (com.yowyob.tiibntick.core.roles.domain.model.TntRole role
+                            : com.yowyob.tiibntick.core.roles.domain.model.TntRole.values()) {
+                        if (role != com.yowyob.tiibntick.core.roles.domain.model.TntRole.TNT_ADMIN) {
+                            assertThat(role.defaultPermissions()).as(m.getName() + " / " + role).doesNotContain(permission);
+                        }
+                    }
                 }).count();
         assertThat(routes).isEqualTo(expectedRoutes);
     }

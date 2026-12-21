@@ -55,4 +55,10 @@ public interface IRelayHubPort {
      */
     Mono<RelayHub> provisionHub(UUID tenantId, GeoPoint coordinates, String name, String cityCode,
                                 int capacitySlots, String operatorActorId);
+
+    /**
+     * D-225: records on the geo-core hub the Kernel organization (the owner's network) and the Kernel agency (the
+     * token's {@code aid}) the relay point corresponds to.
+     */
+    Mono<RelayHub> assignKernelAgency(UUID hubId, UUID tenantId, UUID kernelOrganizationId, UUID kernelAgencyId);
 }

@@ -44,8 +44,10 @@ import org.springframework.transaction.annotation.Transactional;
  * {@link com.yowyob.tiibntick.core.organization.config.OrganizationCoreAutoConfiguration}.
  *
  * <h3>Security</h3>
- * <p>Write operations require {@code freelancer_org:write} or {@code freelancer_org:admin};
- * read operations require {@code freelancer_org:read}. Enforcement is declarative via
+ * <p>Owner operations additionally require the caller to be the owner of the organisation
+ * ({@link FreelancerOrgAccessPolicy}); accepting an invitation requires the caller to be the invited deliverer.
+ * Write operations require {@code freelancer-org:owner} or {@code freelancer-org:moderate} or {@code freelancer-org-admin:manage};
+ * read operations require {@code freelancer-org:read} or {@code freelancer-org:search}. Enforcement is declarative via
  * {@code @RequirePermission} from {@code tnt-roles-core}'s AOP aspect.
  *
  * @author MANFOUO Braun
@@ -57,6 +59,7 @@ public class FreelancerOrgService implements ManageFreelancerOrgUseCase {
     private final FreelancerOrgRepositoryPort repository;
     private final FreelancerOrgEventPublisherPort eventPublisher;
     private final FreelancerOrgDidAnchorPort didAnchorPort;
+    private final FreelancerOrgAccessPolicy accessPolicy;
 
     /**
      * Constructor injection — no field injection to keep the class testable
@@ -66,10 +69,13 @@ public class FreelancerOrgService implements ManageFreelancerOrgUseCase {
      * @param eventPublisher outbound event publishing port
      * @param didAnchorPort  outbound port for anchoring the org's blockchain DID
      *                       (implemented by {@code tnt-trust-core})
+     * @param accessPolicy   ownership rule: the caller must be the owner / the invited deliverer
      */
     public FreelancerOrgService(FreelancerOrgRepositoryPort repository,
                                  FreelancerOrgEventPublisherPort eventPublisher,
-                                 FreelancerOrgDidAnchorPort didAnchorPort) {
+                                 FreelancerOrgDidAnchorPort didAnchorPort,
+                                 FreelancerOrgAccessPolicy accessPolicy) {
+        this.accessPolicy = accessPolicy;
         this.repository = repository;
         this.eventPublisher = eventPublisher;
         this.didAnchorPort = didAnchorPort;
@@ -79,15 +85,15 @@ public class FreelancerOrgService implements ManageFreelancerOrgUseCase {
 
     /**
      * {@inheritDoc}
-     * Requires permission: {@code freelancer_org:write}.
+     * Requires permission: {@code freelancer-org:owner}.
      */
     @Override
-    @RequirePermission(resource = "freelancer_org", action = "write")
+    @RequirePermission(resource = "freelancer-org", action = "owner")
     @Transactional
     public Mono<FreelancerOrganization> registerFreelancerOrg(UUID organizationId,
                                                                UUID ownerActorId,
                                                                String tradeName) {
-        return repository.existsByTradeName(tradeName)
+        return accessPolicy.requireActor(ownerActorId).then(Mono.defer(() -> repository.existsByTradeName(tradeName)))
                 .flatMap(exists -> {
                     if (exists) {
                         return Mono.error(new ResponseStatusException(HttpStatus.CONFLICT,
@@ -108,10 +114,10 @@ public class FreelancerOrgService implements ManageFreelancerOrgUseCase {
 
     /**
      * {@inheritDoc}
-     * Requires permission: {@code freelancer_org:write}.
+     * Requires permission: {@code freelancer-org:owner}.
      */
     @Override
-    @RequirePermission(resource = "freelancer_org", action = "write")
+    @RequirePermission(resource = "freelancer-org", action = "moderate")
     @Transactional
     public Mono<FreelancerOrganization> upgradeKycToBasic(OrganizationId orgId) {
         return repository.findById(orgId)
@@ -131,10 +137,10 @@ public class FreelancerOrgService implements ManageFreelancerOrgUseCase {
 
     /**
      * {@inheritDoc}
-     * Requires permission: {@code freelancer_org:write}.
+     * Requires permission: {@code freelancer-org:owner}.
      */
     @Override
-    @RequirePermission(resource = "freelancer_org", action = "write")
+    @RequirePermission(resource = "freelancer-org", action = "moderate")
     @Transactional
     public Mono<FreelancerOrganization> upgradeKycToFull(OrganizationId orgId) {
         return repository.findById(orgId)
@@ -154,22 +160,22 @@ public class FreelancerOrgService implements ManageFreelancerOrgUseCase {
 
     // ─── Admin lifecycle ──────────────────────────────────────────────────────
 
-    /** {@inheritDoc} Requires permission: {@code freelancer_org:write}. */
+    /** {@inheritDoc} Requires permission: {@code freelancer-org:owner}. */
     @Override
-    @RequirePermission(resource = "freelancer_org", action = "write")
+    @RequirePermission(resource = "freelancer-org", action = "owner")
     public Mono<FreelancerOrganization> submitForReview(OrganizationId orgId) {
         return repository.findById(orgId)
                 .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "FreelancerOrganization not found: " + orgId)))
-                .flatMap(org -> {
+                .flatMap(org -> accessPolicy.requireActor(org.getOwnerActorId()).then(Mono.defer(() -> {
                     org.submitForReview();
                     return repository.save(org);
-                });
+                })));
     }
 
-    /** {@inheritDoc} Requires permission: {@code freelancer_org:admin}. */
+    /** {@inheritDoc} Requires permission: {@code freelancer-org:moderate} or {@code freelancer-org-admin:manage}. */
     @Override
-    @RequirePermission(resource = "freelancer_org", action = "admin")
+    @RequirePermission(resource = "freelancer-org-admin", action = "manage")
     @Transactional
     public Mono<FreelancerOrganization> verifyFreelancerOrg(OrganizationId orgId,
                                                              UUID adminActorId) {
@@ -211,9 +217,9 @@ public class FreelancerOrgService implements ManageFreelancerOrgUseCase {
                 });
     }
 
-    /** {@inheritDoc} Requires permission: {@code freelancer_org:write}. */
+    /** {@inheritDoc} Requires permission: {@code freelancer-org:owner}. */
     @Override
-    @RequirePermission(resource = "freelancer_org", action = "write")
+    @RequirePermission(resource = "freelancer-org-admin", action = "manage")
     public Mono<FreelancerOrganization> activateFreelancerOrg(OrganizationId orgId) {
         return repository.findById(orgId)
                 .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
@@ -224,9 +230,9 @@ public class FreelancerOrgService implements ManageFreelancerOrgUseCase {
                 });
     }
 
-    /** {@inheritDoc} Requires permission: {@code freelancer_org:admin}. */
+    /** {@inheritDoc} Requires permission: {@code freelancer-org:moderate} or {@code freelancer-org-admin:manage}. */
     @Override
-    @RequirePermission(resource = "freelancer_org", action = "admin")
+    @RequirePermission(resource = "freelancer-org", action = "moderate")
     @Transactional
     public Mono<FreelancerOrganization> suspendFreelancerOrg(OrganizationId orgId,
                                                               String reason,
@@ -245,9 +251,9 @@ public class FreelancerOrgService implements ManageFreelancerOrgUseCase {
                 });
     }
 
-    /** {@inheritDoc} Requires permission: {@code freelancer_org:admin}. */
+    /** {@inheritDoc} Requires permission: {@code freelancer-org:moderate} or {@code freelancer-org-admin:manage}. */
     @Override
-    @RequirePermission(resource = "freelancer_org", action = "admin")
+    @RequirePermission(resource = "freelancer-org", action = "moderate")
     public Mono<FreelancerOrganization> unsuspendFreelancerOrg(OrganizationId orgId) {
         return repository.findById(orgId)
                 .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
@@ -258,9 +264,9 @@ public class FreelancerOrgService implements ManageFreelancerOrgUseCase {
                 });
     }
 
-    /** {@inheritDoc} Requires permission: {@code freelancer_org:admin}. */
+    /** {@inheritDoc} Requires permission: {@code freelancer-org:moderate} or {@code freelancer-org-admin:manage}. */
     @Override
-    @RequirePermission(resource = "freelancer_org", action = "admin")
+    @RequirePermission(resource = "freelancer-org-admin", action = "manage")
     public Mono<FreelancerOrganization> blacklistFreelancerOrg(OrganizationId orgId,
                                                                 UUID adminActorId) {
         return repository.findById(orgId)
@@ -274,74 +280,74 @@ public class FreelancerOrgService implements ManageFreelancerOrgUseCase {
 
     // ─── Profile management ───────────────────────────────────────────────────
 
-    /** {@inheritDoc} Requires permission: {@code freelancer_org:write}. */
+    /** {@inheritDoc} Requires permission: {@code freelancer-org:owner}. */
     @Override
-    @RequirePermission(resource = "freelancer_org", action = "write")
+    @RequirePermission(resource = "freelancer-org", action = "owner")
     public Mono<FreelancerOrganization> updateCapabilities(OrganizationId orgId,
                                                             FreelancerCapabilities capabilities) {
         return repository.findById(orgId)
                 .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "FreelancerOrganization not found: " + orgId)))
-                .flatMap(org -> {
+                .flatMap(org -> accessPolicy.requireActor(org.getOwnerActorId()).then(Mono.defer(() -> {
                     org.updateCapabilities(capabilities);
                     return repository.save(org);
-                });
+                })));
     }
 
-    /** {@inheritDoc} Requires permission: {@code freelancer_org:write}. */
+    /** {@inheritDoc} Requires permission: {@code freelancer-org:owner}. */
     @Override
-    @RequirePermission(resource = "freelancer_org", action = "write")
+    @RequirePermission(resource = "freelancer-org", action = "owner")
     public Mono<FreelancerOrganization> updateOperationalZones(OrganizationId orgId,
                                                                 List<ServiceZone> zones) {
         return repository.findById(orgId)
                 .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "FreelancerOrganization not found: " + orgId)))
-                .flatMap(org -> {
+                .flatMap(org -> accessPolicy.requireActor(org.getOwnerActorId()).then(Mono.defer(() -> {
                     org.setOperationalZones(zones);
                     return repository.save(org);
-                });
+                })));
     }
 
-    /** {@inheritDoc} Requires permission: {@code freelancer_org:write}. */
+    /** {@inheritDoc} Requires permission: {@code freelancer-org:owner}. */
     @Override
-    @RequirePermission(resource = "freelancer_org", action = "write")
+    @RequirePermission(resource = "freelancer-org", action = "owner")
     public Mono<FreelancerOrganization> updateTradeName(OrganizationId orgId, String tradeName) {
         return repository.findById(orgId)
                 .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "FreelancerOrganization not found: " + orgId)))
-                .flatMap(org -> {
+                .flatMap(org -> accessPolicy.requireActor(org.getOwnerActorId()).then(Mono.defer(() -> {
                     org.updateTradeName(tradeName);
                     return repository.save(org);
-                });
+                })));
     }
 
     // ─── Sub-deliverer management ─────────────────────────────────────────────
 
-    /** {@inheritDoc} Requires permission: {@code freelancer_org:write}. */
+    /** {@inheritDoc} Requires permission: {@code freelancer-org:owner}. */
     @Override
-    @RequirePermission(resource = "freelancer_org", action = "write")
+    @RequirePermission(resource = "freelancer-org", action = "owner")
     public Mono<AssociatedDelivererRef> inviteSubDeliverer(OrganizationId orgId,
                                                             UUID delivererActorId,
                                                             BigDecimal commissionRate) {
         return repository.findById(orgId)
                 .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "FreelancerOrganization not found: " + orgId)))
-                .flatMap(org -> {
+                .flatMap(org -> accessPolicy.requireActor(org.getOwnerActorId()).then(Mono.defer(() -> {
                     AssociatedDelivererRef ref = org.inviteSubDeliverer(delivererActorId, commissionRate);
                     return repository.save(org).thenReturn(ref);
-                });
+                })));
     }
 
-    /** {@inheritDoc} Requires permission: {@code freelancer_org:write}. */
+    /** {@inheritDoc} Requires permission: {@code freelancer-org:join}; the caller must be the invited deliverer. */
     @Override
-    @RequirePermission(resource = "freelancer_org", action = "write")
+    @RequirePermission(resource = "freelancer-org", action = "join")
     @Transactional
     public Mono<AssociatedDelivererRef> acceptSubDelivererInvitation(OrganizationId orgId,
                                                                       UUID delivererActorId) {
         return repository.findById(orgId)
                 .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "FreelancerOrganization not found: " + orgId)))
-                .flatMap(org -> {
+                .flatMap(org -> accessPolicy.requireActor(delivererActorId).then(Mono.defer(() -> {
                     org.acceptSubDeliverer(delivererActorId);
                     return repository.save(org)
                             .flatMap(saved -> {
@@ -356,19 +362,19 @@ public class FreelancerOrgService implements ManageFreelancerOrgUseCase {
                                                 ref.commissionRate()))
                                         .thenReturn(ref);
                             });
-                });
+                })));
     }
 
-    /** {@inheritDoc} Requires permission: {@code freelancer_org:write}. */
+    /** {@inheritDoc} Requires permission: {@code freelancer-org:owner}. */
     @Override
-    @RequirePermission(resource = "freelancer_org", action = "write")
+    @RequirePermission(resource = "freelancer-org", action = "owner")
     @Transactional
     public Mono<AssociatedDelivererRef> revokeSubDeliverer(OrganizationId orgId,
                                                             UUID delivererActorId) {
         return repository.findById(orgId)
                 .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "FreelancerOrganization not found: " + orgId)))
-                .flatMap(org -> {
+                .flatMap(org -> accessPolicy.requireActor(org.getOwnerActorId()).then(Mono.defer(() -> {
                     org.revokeSubDeliverer(delivererActorId);
                     return repository.save(org)
                             .flatMap(saved -> {
@@ -382,37 +388,37 @@ public class FreelancerOrgService implements ManageFreelancerOrgUseCase {
                                                 saved.getOwnerActorId(), delivererActorId))
                                         .thenReturn(ref);
                             });
-                });
+                })));
     }
 
     // ─── Queries ──────────────────────────────────────────────────────────────
 
-    /** {@inheritDoc} Requires permission: {@code freelancer_org:read}. */
+    /** {@inheritDoc} Requires permission: {@code freelancer-org:read} or {@code freelancer-org:search}. */
     @Override
-    @RequirePermission(resource = "freelancer_org", action = "read")
+    @RequirePermission(resource = "freelancer-org", action = "read")
     public Mono<FreelancerOrganization> findById(OrganizationId id) {
         return repository.findById(id);
     }
 
-    /** {@inheritDoc} Requires permission: {@code freelancer_org:read}. */
+    /** {@inheritDoc} Requires permission: {@code freelancer-org:read} or {@code freelancer-org:search}. */
     @Override
-    @RequirePermission(resource = "freelancer_org", action = "read")
+    @RequirePermission(resource = "freelancer-org", action = "read")
     public Mono<FreelancerOrganization> findByOwnerActorId(UUID ownerActorId) {
         return repository.findByOwnerActorId(ownerActorId);
     }
 
-    /** {@inheritDoc} Requires permission: {@code freelancer_org:read}. */
+    /** {@inheritDoc} Requires permission: {@code freelancer-org:read} or {@code freelancer-org:search}. */
     @Override
-    @RequirePermission(resource = "freelancer_org", action = "read")
+    @RequirePermission(resource = "freelancer-org", action = "search")
     public Flux<FreelancerOrganization> findAvailableInZone(double latitude,
                                                              double longitude,
                                                              double radiusKm) {
         return repository.findByZoneProximity(latitude, longitude, radiusKm);
     }
 
-    /** {@inheritDoc} Requires permission: {@code freelancer_org:read}. */
+    /** {@inheritDoc} Requires permission: {@code freelancer-org:read} or {@code freelancer-org:search}. */
     @Override
-    @RequirePermission(resource = "freelancer_org", action = "read")
+    @RequirePermission(resource = "freelancer-org", action = "read")
     public Flux<AssociatedDelivererRef> listSubDeliverers(OrganizationId orgId) {
         return repository.findSubDeliverersByOrgId(orgId);
     }

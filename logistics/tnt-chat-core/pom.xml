@@ -25,6 +25,11 @@
     </description>
 
     <dependencies>
+        <!-- tnt-roles-core (L1): @RequirePermission on the administration routes (D-179) -->
+        <dependency>
+            <groupId>com.yowyob.tiibntick.core</groupId>
+            <artifactId>tnt-roles-core</artifactId>
+        </dependency>
         <!-- Foundation L1 — security context (@CurrentUser), shared helpers (admin list, admin journal). -->
         <dependency>
             <groupId>com.yowyob.tiibntick.core</groupId>

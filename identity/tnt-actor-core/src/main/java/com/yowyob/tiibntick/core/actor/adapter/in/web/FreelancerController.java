@@ -187,7 +187,7 @@ public class FreelancerController {
     }
 
     @GetMapping("/agency/{agencyId}")
-    @PreAuthorize("hasAnyRole('AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "freelancer", action = "list")
     @Operation(summary = "List freelancers associated with a given agency")
     public Flux<FreelancerProfileResponse> getByAssociatedAgency(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
@@ -197,7 +197,7 @@ public class FreelancerController {
     }
 
     @PostMapping("/me/agencies/{agencyId}")
-    @PreAuthorize("hasRole('FREELANCER')")
+    @RequirePermission(resource = "freelancer", action = "associate")
     @Operation(summary = "Associate the authenticated freelancer with an agency")
     public Mono<ResponseEntity<ApiResponse<FreelancerProfileResponse>>> associateWithAgency(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
@@ -209,7 +209,7 @@ public class FreelancerController {
     }
 
     @DeleteMapping("/me/agencies/{agencyId}")
-    @PreAuthorize("hasRole('FREELANCER')")
+    @RequirePermission(resource = "freelancer", action = "associate")
     @Operation(summary = "Dissociate the authenticated freelancer from an agency")
     public Mono<ResponseEntity<ApiResponse<FreelancerProfileResponse>>> dissociateFromAgency(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
@@ -223,7 +223,7 @@ public class FreelancerController {
     }
 
     @PatchMapping("/me/location")
-    @PreAuthorize("hasRole('FREELANCER')")
+    @RequirePermission(resource = "location", action = "update")
     @Operation(summary = "Update GPS location of the authenticated freelancer")
     public Mono<ResponseEntity<Void>> updateMyLocation(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
@@ -273,7 +273,7 @@ public class FreelancerController {
      * no org-domain context.
      */
     @PostMapping("/me/org")
-    @PreAuthorize("hasAnyRole('FREELANCER', 'FREELANCER_OWNER', 'TNT_ADMIN')")
+    @RequirePermission(resource = "freelancer-org", action = "join")
     @Operation(summary = "Manually link the authenticated freelancer to a FreelancerOrganization",
                description = "Backup endpoint. In production, linking is automatic via Kafka events.")
     public Mono<ResponseEntity<ApiResponse<FreelancerProfileResponse>>> linkToFreelancerOrg(
@@ -307,7 +307,7 @@ public class FreelancerController {
      * {@code tnt-organization-core}).
      */
     @DeleteMapping("/me/org")
-    @PreAuthorize("hasAnyRole('FREELANCER', 'FREELANCER_OWNER', 'FREELANCER_SUB', 'TNT_ADMIN')")
+    @RequirePermission(resource = "freelancer-org", action = "join")
     @Operation(summary = "Unlink the authenticated freelancer from their FreelancerOrganization")
     public Mono<ResponseEntity<ApiResponse<FreelancerProfileResponse>>> unlinkFromFreelancerOrg(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
@@ -344,7 +344,7 @@ public class FreelancerController {
      * Used by the OWNER dashboard and tnt-delivery-core for mission delegation.
      */
     @GetMapping("/org/{orgId}/sub-deliverers")
-    @PreAuthorize("hasAnyRole('FREELANCER_OWNER', 'AGENCY_MANAGER', 'TNT_ADMIN')")
+    @RequirePermission(resource = "freelancer-org", action = "read")
     @Operation(summary = "List sub-deliverer actor profiles of a FreelancerOrganization")
     public Flux<FreelancerProfileResponse> getOrgSubDeliverers(
             @PathVariable UUID orgId) {

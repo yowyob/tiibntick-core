@@ -12,6 +12,7 @@ public record AgencyBranchResponse(
         UUID managerId,
         String status,
         UUID coreBranchId,
+        UUID kernelAgencyId,
         AddressResponse address,
         Instant createdAt,
         Instant updatedAt

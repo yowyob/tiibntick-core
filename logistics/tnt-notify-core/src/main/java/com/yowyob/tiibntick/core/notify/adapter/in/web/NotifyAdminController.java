@@ -1,12 +1,12 @@
 package com.yowyob.tiibntick.core.notify.adapter.in.web;
 
 import com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.Contact;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.Kind;
 import com.yowyob.tiibntick.core.notify.application.service.ChannelPlan;
 import com.yowyob.tiibntick.core.notify.config.NotifyProperties;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.security.access.prepost.PreAuthorize;
 import com.yowyob.tiibntick.core.notify.application.port.in.IInAppInboxUseCase;
 import com.yowyob.tiibntick.core.notify.application.port.in.ISendNotificationUseCase;
 import com.yowyob.tiibntick.core.notify.domain.enums.NotificationChannel;
@@ -69,7 +69,7 @@ public class NotifyAdminController {
             description = "The effective plan (defaults overridden by tnt.notify.channels.<KIND>), what is added when "
                     + "the person's e-mail / phone is known, the SMS-after-WhatsApp rule and the deduplication window.")
     @GetMapping("/channel-plan")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "notify-admin", action = "read")
     public Mono<Map<String, Object>> channelPlan() {
         Map<String, Object> kinds = new LinkedHashMap<>();
         for (Kind kind : Kind.values()) {
@@ -95,7 +95,7 @@ public class NotifyAdminController {
                     + "SMS_LOCAL; default IN_APP and EMAIL) it answers the delivery status or the exact error. E-mail, "
                     + "WhatsApp and SMS need `email` / a phone in `email` as destination.")
     @PostMapping("/probe")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "notify-admin", action = "manage")
     public Mono<Map<String, Object>> probe(@RequestBody ProbeRequest request) {
         if (request == null || request.userId() == null) {
             return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "userId is mandatory"));

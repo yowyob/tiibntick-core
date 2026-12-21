@@ -33,7 +33,7 @@ public class FreelancerProfileApplicationService implements FreelancerProfileUse
     private final GofpFreelancerRepository gofpFreelancerRepository;
     private final GofpUserRepository gofpUserRepository;
 
-    private static final UUID DEFAULT_TENANT = TenantContextHolder.SYSTEM_TENANT;
+    private static final UUID DEFAULT_TENANT = TenantContextHolder.PLATFORM_TENANT;
 
     @Override
     public Mono<FreelancerDetailsResponse> getProfile(UUID id) {

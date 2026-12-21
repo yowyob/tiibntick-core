@@ -27,7 +27,7 @@ mvn -pl tnt-bootstrap spring-boot:run                  # app (default/dev profil
 | Redis | 6379 |
 | Kafka | 9092 (host) / `kafka:29092` (internal) |
 | MinIO | 9000 (API) / 9001 (console), `minioadmin`/`minioadmin123` |
-| System tenant ID | `af1f5fb6-0265-481a-ba17-ae55ad53ec41` (see `TNT_SYSTEM_TENANT_ID` in `tnt-bootstrap/.env`; `mvn spring-boot:run` does NOT auto-load `.env` — export it manually) |
+| Unique tenant ID | `11111111-1111-1111-1111-111111111111` (see `TNT_PLATFORM_TENANT_ID` in `tnt-bootstrap/.env`; `mvn spring-boot:run` does NOT auto-load `.env` — export it manually) |
 
 ## Permission system modes
 ```yaml

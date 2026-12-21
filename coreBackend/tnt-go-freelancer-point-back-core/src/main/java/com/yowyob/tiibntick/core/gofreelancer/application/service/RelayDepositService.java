@@ -111,7 +111,7 @@ public class RelayDepositService {
                                                 UUID relayPointId,
                                                 Double storageFee,
                                                 UUID depositedByActorId) {
-        UUID tenantId = TenantContextHolder.SYSTEM_TENANT;
+        UUID tenantId = TenantContextHolder.PLATFORM_TENANT;
 
         return resolveRelayPoint(relayPointId)
                 .flatMap(rp -> {
@@ -198,7 +198,7 @@ public class RelayDepositService {
 
     /** Frees one place, best-effort (logged): used by compensations and after a retrieval. */
     private Mono<Void> releasePlace(UUID hubId, String why) {
-        return relayHubPort.releaseSlot(hubId, TenantContextHolder.SYSTEM_TENANT)
+        return relayHubPort.releaseSlot(hubId, TenantContextHolder.PLATFORM_TENANT)
                 .doOnNext(hub -> log.info("Geo place released hub={} ({})", hubId, why))
                 .onErrorResume(e -> {
                     log.error("Geo place NOT released for hub={} ({}) — occupancy to reconcile", hubId, why, e);
@@ -251,7 +251,7 @@ public class RelayDepositService {
      * Hands a deposited parcel over to its client (the inventory entry is picked up).
      *
      * <p>D-190 — the delivery is found in <strong>its own tenant</strong> (the shipper's, lot C-56: the same
-     * {@code tenantOf} + {@code underTenant} as the status update), and the steps run <strong>in sequence</strong>:
+     * the same way as the status update), and the steps run <strong>in sequence</strong>:
      * <ol>
      *   <li>the recipient's code (OTP) is checked — missing or wrong: 422 {@code PICKUP_CODE_INVALID}, nothing changes;</li>
      *   <li>the delivery is closed in {@code tnt-delivery-core} ({@code DELIVERED});</li>
@@ -268,7 +268,7 @@ public class RelayDepositService {
      * loudly for manual reconciliation, never silently dropped.</p>
      */
     public Mono<RelayDeposit> markAsRetrieved(UUID id, String otpCode) {
-        UUID hubTenantId = TenantContextHolder.SYSTEM_TENANT;
+        UUID hubTenantId = TenantContextHolder.PLATFORM_TENANT;
 
         return findHubPackagesUseCase.findEntry(id)
                 .switchIfEmpty(Mono.error(() -> RelayRetrievalException.notFound(
@@ -299,9 +299,8 @@ public class RelayDepositService {
                                 }
 
                                 Instant retrievedTime = Instant.now();
-                                return deliveryTenant(delivery.getId())
-                                        // 2. close the delivery in its own tenant
-                                        .flatMap(tenant -> closeDelivery(tenant.orElse(hubTenantId), delivery))
+                                // 2. close the delivery
+                                return closeDelivery(hubTenantId, delivery)
                                         // 3. take the parcel out of the inventory
                                         .then(Mono.defer(() -> pickupHubPackageUseCase
                                                 .pickupPackage(entry.trackingCode(), deposit.getClientId())
@@ -331,14 +330,6 @@ public class RelayDepositService {
                         });
     }
 
-    /** Lot C-56 — the tenant the delivery lives in (the shipper's); empty when the core does not know it. */
-    private Mono<java.util.Optional<UUID>> deliveryTenant(UUID deliveryId) {
-        Mono<UUID> tenant = lifecycle.tenantOf(deliveryId);
-        return (tenant == null ? Mono.<UUID>empty() : tenant.onErrorResume(e -> Mono.empty()))
-                .map(java.util.Optional::of)
-                .defaultIfEmpty(java.util.Optional.empty());
-    }
-
     /**
      * Step 2 of the retrieval: {@code DELIVERED} in delivery-core, in the delivery's tenant. A delivery already
      * {@code DELIVERED} (a previous attempt closed it, then the inventory exit failed) is not closed again: the
@@ -362,7 +353,7 @@ public class RelayDepositService {
         if (state == null) {
             return Mono.just(Boolean.FALSE);
         }
-        return TenantContextHolder.underTenant(tenantId, state)
+        return state
                 .map(s -> "DELIVERED".equals(s.status()))
                 .defaultIfEmpty(Boolean.FALSE)
                 .onErrorReturn(Boolean.FALSE);
@@ -370,9 +361,9 @@ public class RelayDepositService {
 
     private Mono<Void> completeInCore(UUID tenantId,
                                       com.yowyob.tiibntick.core.gofreelancer.domain.model.Delivery delivery) {
-        return TenantContextHolder.underTenant(tenantId, deliveryLifecycleUseCase.completeDelivery(
+        return deliveryLifecycleUseCase.completeDelivery(
                                 new CompleteDeliveryCommand(tenantId, delivery.getId(),
-                                        delivery.getFreelancerId(), null, null, null, null, null)))
+                                        delivery.getFreelancerId(), null, null, null, null, null))
                 .doOnSuccess(d -> log.info(
                         "delivery-core completeDelivery (relay retrieval) ok delivery={} tenant={}",
                         delivery.getId(), tenantId))
@@ -506,7 +497,7 @@ public class RelayDepositService {
                             .map(sub -> sub.getSubscriptionType().getCommissionPercent() / 100.0)
                             .defaultIfEmpty(RelayPointSubscriptionType.BASIC.getCommissionPercent() / 100.0)
                             .flatMap(commissionRate -> settlements.record(new RecordSettlementCommand(
-                                            TenantContextHolder.SYSTEM_TENANT, "RELAY_DEPOSIT", deposit.getId(),
+                                            TenantContextHolder.PLATFORM_TENANT, "RELAY_DEPOSIT", deposit.getId(),
                                             deposit.getClientId(), ownerId,
                                             java.math.BigDecimal.valueOf(deposit.getStorageFee())
                                                     .setScale(2, java.math.RoundingMode.HALF_UP),

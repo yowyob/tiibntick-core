@@ -1,6 +1,7 @@
 package com.yowyob.tiibntick.core.actor.adapter.in.web;
 
 import com.yowyob.tiibntick.core.actor.adapter.in.web.dto.CreateDelivererRequest;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.actor.adapter.in.web.dto.DelivererProfileResponse;
 import com.yowyob.tiibntick.core.actor.adapter.in.web.dto.RateActorRequest;
 import com.yowyob.tiibntick.core.actor.adapter.in.web.dto.UpdateActorLocationRequest;
@@ -104,7 +105,7 @@ public class DelivererController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('AGENCY_MANAGER','BRANCH_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "actor", action = "write")
     @Operation(summary = "Create a deliverer profile for a user within the caller's tenant")
     public Mono<ResponseEntity<ApiResponse<DelivererProfileResponse>>> createDelivererProfile(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
@@ -140,7 +141,7 @@ public class DelivererController {
     }
 
     @GetMapping("/agency/{agencyId}")
-    @PreAuthorize("hasAnyRole('AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "deliverer", action = "read")
     @Operation(summary = "List all deliverers in a given agency")
     public Flux<DelivererProfileResponse> getByAgency(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
@@ -150,7 +151,7 @@ public class DelivererController {
     }
 
     @GetMapping("/branch/{branchId}/available")
-    @PreAuthorize("hasAnyRole('AGENCY_MANAGER','BRANCH_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "deliverer", action = "read")
     @Operation(summary = "List available deliverers in a branch (active, no active mission)")
     public Flux<DelivererProfileResponse> getAvailableInBranch(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
@@ -174,7 +175,7 @@ public class DelivererController {
     }
 
     @PatchMapping("/me/location")
-    @PreAuthorize("hasAnyRole('PERMANENT_DELIVERER','FREELANCER')")
+    @RequirePermission(resource = "location", action = "update")
     @Operation(summary = "Update GPS location of the authenticated deliverer")
     public Mono<ResponseEntity<Void>> updateMyLocation(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
@@ -192,7 +193,7 @@ public class DelivererController {
     }
 
     @PostMapping("/{actorId}/missions/{missionId}/assign")
-    @PreAuthorize("hasAnyRole('AGENCY_MANAGER','BRANCH_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "mission", action = "assign")
     @Operation(summary = "Assign a mission to a deliverer")
     public Mono<ResponseEntity<ApiResponse<DelivererProfileResponse>>> assignMission(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
@@ -205,7 +206,7 @@ public class DelivererController {
     }
 
     @PostMapping("/{actorId}/missions/{missionId}/release")
-    @PreAuthorize("hasAnyRole('AGENCY_MANAGER','BRANCH_MANAGER','PERMANENT_DELIVERER','TNT_ADMIN')")
+    @RequirePermission(resource = "mission", action = "release")
     @Operation(summary = "Release (unassign) a mission from a deliverer")
     public Mono<ResponseEntity<ApiResponse<DelivererProfileResponse>>> releaseMission(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,

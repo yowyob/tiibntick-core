@@ -43,6 +43,22 @@ public interface ManageHubUseCase {
                               UUID operatorId);
 
     /**
+     * Same as {@link #createHub(UUID, UUID, String, int, String, String, UUID)} and records the Kernel AGENCY (site)
+     * the agency relay point corresponds to (D-224); {@code kernelAgencyId} may be null.
+     */
+    Mono<HubRelais> createHub(UUID organizationId,
+                              UUID kernelAgencyId,
+                              UUID tenantId,
+                              String name,
+                              int maxParcelCapacity,
+                              String geographicPointWkt,
+                              String openingHours,
+                              UUID operatorId);
+
+    /** D-224: the agency relay point of a Kernel agency in this tenant, empty when none. */
+    Mono<HubRelais> findHubByKernelAgency(UUID tenantId, UUID kernelAgencyId);
+
+    /**
      * Retrieves a relay hub by its TiiBnTick internal ID.
      *
      * @param hubId the TiiBnTick hub ID

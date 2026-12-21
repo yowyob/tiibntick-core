@@ -3,6 +3,7 @@ package com.yowyob.tiibntick.core.organization.infrastructure.adapter.out.persis
 import com.yowyob.tiibntick.core.organization.infrastructure.adapter.out.persistence.entity.BranchEntity;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.util.UUID;
 
@@ -31,6 +32,9 @@ public interface BranchR2dbcRepository extends ReactiveCrudRepository<BranchEnti
      * @return a reactive stream of matching Branch entities
      */
     Flux<BranchEntity> findByOrganizationId(UUID organizationId);
+
+    /** D-224: the branch of a Kernel agency (the token's {@code aid}); indexed. */
+    Mono<BranchEntity> findFirstByKernelAgencyId(UUID kernelAgencyId);
 
     /**
      * Finds all active Branch entities for a given tenant.

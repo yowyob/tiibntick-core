@@ -69,6 +69,20 @@ public class GofpRelayPoint implements Persistable<UUID>, TntPersistableEntity {
     private UUID coreRelayPointId;
 
     /**
+     * D-225: the Kernel ORGANIZATION that is the owner's network of relay points (the token's {@code oid}).
+     * Never taken from a request body: filled from the caller's token. Null for points created before D-225.
+     */
+    @Column("kernel_organization_id")
+    private UUID kernelOrganizationId;
+
+    /**
+     * D-225: the Kernel AGENCY this relay point corresponds to (the token's {@code aid}); one agency is at most one
+     * relay point. Never taken from a request body. Null for points created before D-225.
+     */
+    @Column("kernel_agency_id")
+    private UUID kernelAgencyId;
+
+    /**
      * FK → gofp_freelancers.core_freelancer_id.
      * The freelancer who owns and manages this relay point.
      */

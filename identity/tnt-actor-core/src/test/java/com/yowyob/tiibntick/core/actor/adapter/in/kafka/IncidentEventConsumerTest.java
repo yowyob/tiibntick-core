@@ -2,7 +2,7 @@ package com.yowyob.tiibntick.core.actor.adapter.in.kafka;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yowyob.tiibntick.common.kafka.TntTopics;
-import com.yowyob.tiibntick.common.tenant.SystemTenant;
+import com.yowyob.tiibntick.common.tenant.PlatformTenant;
 import com.yowyob.tiibntick.core.actor.application.port.out.IDelivererRepository;
 import com.yowyob.tiibntick.core.actor.application.port.out.IFreelancerRepository;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -55,7 +55,7 @@ class IncidentEventConsumerTest {
         consumer.onIncidentClosed(new ConsumerRecord<>(TntTopics.INCIDENT_EVENTS, 0, 0L, "k",
                 incident("IncidentClosed", UUID.randomUUID(), "CLIENT")));
         consumer.onIncidentClosed(new ConsumerRecord<>(TntTopics.INCIDENT_EVENTS, 0, 0L, "k",
-                incident("IncidentClosed", SystemTenant.systemActorId(), "SYSTEM")));
+                incident("IncidentClosed", PlatformTenant.systemActorId(), "SYSTEM")));
         consumer.onIncidentClosed(new ConsumerRecord<>(TntTopics.INCIDENT_EVENTS, 0, 0L, "k",
                 "{\"eventType\":\"IncidentClosed\",\"tenantId\":\"" + TENANT + "\"}"));
         verify(deliverers, never()).incrementIncidentHistoryCount(any(), any());

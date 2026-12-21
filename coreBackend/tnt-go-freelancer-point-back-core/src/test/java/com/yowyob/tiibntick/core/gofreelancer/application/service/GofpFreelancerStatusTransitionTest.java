@@ -49,10 +49,9 @@ class GofpFreelancerStatusTransitionTest {
     @BeforeEach
     void setUp() {
         service = new GofpFreelancerService(freelancerRepository, userRepository, deliveryPersons, tenantContextHolder);
-        // defaults of the D-182 look-up: caller in TENANT, no delivery person there, not a platform administrator
+        // defaults: the unique tenant, no delivery person there
         lenient().when(tenantContextHolder.currentTenantId()).thenReturn(Mono.just(TENANT));
         lenient().when(deliveryPersons.findById(eq(TENANT), any())).thenReturn(Mono.empty());
-        lenient().when(tenantContextHolder.callerIsPlatformAdmin()).thenReturn(Mono.just(false));
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────
@@ -173,7 +172,6 @@ class GofpFreelancerStatusTransitionTest {
         stubFind(id, freelancer(id, FreelancerStatus.PENDING));
         when(tenantContextHolder.currentTenantId()).thenReturn(Mono.just(TENANT));
         when(deliveryPersons.findById(TENANT, id)).thenReturn(Mono.empty());
-        when(tenantContextHolder.callerIsPlatformAdmin()).thenReturn(Mono.just(false));
 
         StepVerifier.create(service.updateStatus(id, FreelancerStatus.APPROVED))
                 .expectError(FreelancerNotFoundException.class)
@@ -230,46 +228,6 @@ class GofpFreelancerStatusTransitionTest {
         StepVerifier.create(service.updateStatus(id, FreelancerStatus.SUSPENDED))
                 .expectNextMatches(saved -> !saved.getIsActive())
                 .verifyComplete();
-    }
-
-    // ── D-182: platform administrator, courier of another tenant ──────────
-
-    @Test
-    void updateStatus_platformAdmin_findsTheCourierInItsOwnTenant() {
-        UUID id = UUID.randomUUID();
-        UUID courierTenant = UUID.randomUUID();
-        stubFind(id, freelancer(id, FreelancerStatus.PENDING)); // what the token tenant sees (no delivery person)
-        var dp = com.yowyob.tiibntick.core.delivery.domain.model.aggregate.DeliveryPerson.builder()
-                .id(id).tenantId(courierTenant).status(FreelancerStatus.PENDING.toCore()).build();
-        // the token tenant is TENANT; inside underTenant(courierTenant) the current tenant becomes the courier's
-        when(tenantContextHolder.currentTenantId()).thenReturn(
-                Mono.deferContextual(ctx -> Mono.just(ctx.getOrDefault(TenantContextHolder.TENANT_OVERRIDE, TENANT))));
-        when(tenantContextHolder.callerIsPlatformAdmin()).thenReturn(Mono.just(true));
-        when(deliveryPersons.findByIdInAnyTenant(id)).thenReturn(Mono.just(dp));
-        when(deliveryPersons.findById(courierTenant, id)).thenReturn(Mono.just(dp));
-        when(deliveryPersons.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
-        stubSave();
-
-        StepVerifier.create(service.updateStatus(id, FreelancerStatus.APPROVED))
-                .expectNextMatches(f -> f.getStatus() == FreelancerStatus.APPROVED)
-                .verifyComplete();
-        var saved = org.mockito.ArgumentCaptor.forClass(
-                com.yowyob.tiibntick.core.delivery.domain.model.aggregate.DeliveryPerson.class);
-        verify(deliveryPersons).save(saved.capture());
-        assertThat(saved.getValue().getTenantId()).as("acts in the courier's tenant").isEqualTo(courierTenant);
-    }
-
-    @Test
-    void updateStatus_notAdmin_neverLooksInOtherTenants() {
-        UUID id = UUID.randomUUID();
-        stubFind(id, freelancer(id, FreelancerStatus.PENDING));
-        when(tenantContextHolder.currentTenantId()).thenReturn(Mono.just(TENANT));
-        when(deliveryPersons.findById(TENANT, id)).thenReturn(Mono.empty());
-        when(tenantContextHolder.callerIsPlatformAdmin()).thenReturn(Mono.just(false));
-
-        StepVerifier.create(service.updateStatus(id, FreelancerStatus.APPROVED))
-                .expectError(FreelancerNotFoundException.class).verify();
-        verify(deliveryPersons, never()).findByIdInAnyTenant(any());
     }
 
     // ── D-181: startup catch-up of PENDING couriers ───────────────────────

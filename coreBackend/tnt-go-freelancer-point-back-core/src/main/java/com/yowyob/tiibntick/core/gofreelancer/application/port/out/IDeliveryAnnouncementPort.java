@@ -103,9 +103,4 @@ public interface IDeliveryAnnouncementPort {
 
     /** Announcements on which one of these delivery persons (any of their ids) has a response. */
     Flux<AnnouncementSnapshot> findRespondedBy(UUID tenantId, Collection<UUID> deliveryPersonIds);
-
-    /** Lot C-56 — tenant the announcement was published in, or empty if unknown. */
-    default Mono<UUID> tenantOf(UUID announcementId) {
-        return Mono.empty();
-    }
 }

@@ -120,14 +120,9 @@ public class TntSecurityConfig {
     @Value("${tnt.auth.dev-actor-id:709f0069-c5ed-4d50-8ad0-b6c67a9eb630}")
     private String devActorId;
 
-    // Same property as tnt-roles-core's TntRolesProperties#systemTenantId (SystemTenantConsistencyCheck fails the
-    // start-up if they ever disagree).
-    @Value("${tnt.roles.system-tenant-id}")
-    private String systemTenantId;
-
     /**
      * Registry of the platform administrators (decisions D-159 to D-175). Optional so that a slice without
-     * tnt-roles-core's auto-configuration still builds the converter: TNT_ADMIN then only comes from the owner rule.
+     * tnt-roles-core's auto-configuration still builds the converter: TNT_ADMIN then only comes from the first-administrator list.
      */
     @Autowired(required = false)
     private com.yowyob.tiibntick.core.roles.application.port.in.ManagePlatformAdminsUseCase platformAdmins;
@@ -365,7 +360,6 @@ public class TntSecurityConfig {
             //    Decision D-162: entries that would make the holder a platform administrator (ROLE_TNT_ADMIN…,
             //    "*", a permission only TNT_ADMIN holds or a wildcard covering one) are dropped.
             Object permClaim = jwt.getClaim("permissions");
-            boolean ownerOfSystemTenant = false;
             if (permClaim instanceof List<?> permList) {
                 permList.stream()
                         .filter(String.class::isInstance)
@@ -383,22 +377,6 @@ public class TntSecurityConfig {
                         .distinct()
                         .map(SimpleGrantedAuthority::new)
                         .forEach(authorities::add);
-
-                // Kernel OWNER of TiiBnTick's own system tenant → grant all TiiBnTick roles and
-                // fine-grained authority strings. ROLE_OWNER/tenant:admin only means "owner of
-                // THIS particular Kernel tenant" — it must not be treated as system-wide
-                // TNT_ADMIN unless that tenant is TiiBnTick's system tenant, otherwise every
-                // self-registered tenant owner on the platform would get full admin rights.
-                boolean isKernelOwner = permList.stream()
-                        .filter(String.class::isInstance)
-                        .map(String.class::cast)
-                        .anyMatch(p -> p.startsWith("ROLE_OWNER") || p.equals("tenant:admin"));
-                // Compared as UUIDs: the start-up checks trim the configured value and accept any case, so
-                // a text comparison would refuse the owner on a value the application started with.
-                UUID systemTenant = uuidOrNull(systemTenantId.trim());
-                boolean ownsSystemTenant = systemTenant != null
-                        && systemTenant.equals(uuidOrNull(jwt.getClaimAsString("tid")));
-                ownerOfSystemTenant = isKernelOwner && ownsSystemTenant;
             }
 
             // 3. Synthetic authorities for tnt-auth-core TntSecurityContext enrichment
@@ -414,21 +392,20 @@ public class TntSecurityConfig {
             if (agencyId != null) authorities.add(new SimpleGrantedAuthority("AGENCY_" + agencyId));
             if (orgId    != null) authorities.add(new SimpleGrantedAuthority("ORG_"    + orgId));
 
-            // 4. Platform administrator (decisions D-159 to D-175): the Kernel owner of the system tenant, or an
-            //    account holding an active grant in the Core registry — whatever the tenant of this login. Both
-            //    receive the same set (D-167); the owner's protected SYSTEM_OWNER grant is recorded on the way
-            //    (D-161), so that a later login in another tenant still finds it.
-            final boolean owner = ownerOfSystemTenant;
-            UUID subject = uuidOrNull(jwt.getSubject());
+            // 4. Platform administrator (decisions D-159 to D-175, D-215): an account of the first-administrator list
+            //    (deployment allow-list, recorded as a protected grant on the way), or an account holding an active
+            //    grant in the Core registry — whatever the tenant of this login. Both receive the same set (D-167).
+            //    The token never decides: a Kernel owner of any tenant, including the unique one, is NOT an administrator.
+            final UUID subject = uuidOrNull(jwt.getSubject());
+            final boolean firstAdmin = platformAdmins != null && platformAdmins.isFirstAdminAccount(subject);
             Mono<Boolean> admin;
-            if (owner) {
-                authorities.add(new SimpleGrantedAuthority(PlatformAdminAuthorities.SYSTEM_TENANT_OWNER_MARKER));
-                admin = platformAdmins == null || subject == null ? Mono.just(true)
-                        : platformAdmins.ensureSystemOwner(subject).thenReturn(true)
-                                .onErrorResume(e -> {
-                                    log.warn("SYSTEM_OWNER grant of {} not recorded: {}", subject, e.getMessage());
-                                    return Mono.just(true);
-                                });
+            if (firstAdmin) {
+                admin = platformAdmins.ensureFirstAdmin(subject).thenReturn(true)
+                        .onErrorResume(e -> {
+                            // the allow-list itself is the proof: the account stays administrator
+                            log.warn("FIRST_ADMIN grant of {} not recorded: {}", subject, e.getMessage());
+                            return Mono.just(true);
+                        });
             } else {
                 admin = platformAdmins == null || subject == null ? Mono.just(false)
                         : platformAdmins.isPlatformAdmin(subject)
@@ -449,7 +426,7 @@ public class TntSecurityConfig {
                                 log.warn("Scoped roles of {} not confirmed ({}): dropped", subject, e.getMessage());
                                 return Mono.just(java.util.Set.of());
                             });
-            return admin.defaultIfEmpty(owner).zipWith(confirmed).flatMapMany(t -> {
+            return admin.defaultIfEmpty(firstAdmin).zipWith(confirmed).flatMapMany(t -> {
                 if (t.getT1()) {
                     PlatformAdminAuthorities.AUTHORITIES.stream()
                             .map(SimpleGrantedAuthority::new)

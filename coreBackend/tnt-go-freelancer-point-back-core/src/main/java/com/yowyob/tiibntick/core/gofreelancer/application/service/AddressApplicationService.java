@@ -45,7 +45,7 @@ public class AddressApplicationService implements AddressUseCase {
     private Mono<Caller> caller() {
         return currentUser.resolveCurrentContextOrAnonymous()
                 .defaultIfEmpty(TntSecurityContext.anonymous())
-                .map(ctx -> new Caller(ctx.tenantId() != null ? ctx.tenantId() : TenantContextHolder.SYSTEM_TENANT,
+                .map(ctx -> new Caller(ctx.tenantId() != null ? ctx.tenantId() : TenantContextHolder.PLATFORM_TENANT,
                         ctx.isFullyAuthenticated() ? ctx.userId() : null));
     }
 
@@ -90,10 +90,23 @@ public class AddressApplicationService implements AddressUseCase {
         return searchAddresses(query, null);
     }
 
+    /** Country and city of the fallback address when the caller names none (the platform's home market). */
+    @org.springframework.beans.factory.annotation.Value("${tnt.gofp.addresses.default-country:CM}")
+    private String defaultCountry = "CM";
+    @org.springframework.beans.factory.annotation.Value("${tnt.gofp.addresses.default-city:Yaoundé}")
+    private String defaultCity = "Yaoundé";
+
     @Override
     public Flux<AddressDTO> searchAddresses(String query, String city) {
-        log.info("Recherche d'adresse pour : {} (ville : {})", query, city);
+        return searchAddresses(query, city, null);
+    }
+
+    @Override
+    public Flux<AddressDTO> searchAddresses(String query, String city, String country) {
+        log.info("Recherche d'adresse pour : {} (ville : {}, pays : {})", query, city, country);
         boolean hasCity = city != null && !city.isBlank();
+        String countryCode = country != null && country.trim().matches("(?i)[a-z]{2}")
+                ? country.trim().toUpperCase(java.util.Locale.ROOT) : defaultCountry;
 
         Flux<AddressDTO> localResults = caller().flatMapMany(c -> coreAddresses.search(c.tenantId(), query)
                 .concatMap(a -> toDto(c, a)));
@@ -109,8 +122,8 @@ public class AddressApplicationService implements AddressUseCase {
                             Address addressVO = Address.builder()
                                     .street(query)
                                     .landmark(query)
-                                    .city(hasCity ? city.trim() : "Yaoundé")
-                                    .country("CM")
+                                    .city(hasCity ? city.trim() : defaultCity)
+                                    .country(countryCode)
                                     .coordinates(geo)
                                     .build();
                             return new AddressDTO(UUID.randomUUID(), addressVO, null);

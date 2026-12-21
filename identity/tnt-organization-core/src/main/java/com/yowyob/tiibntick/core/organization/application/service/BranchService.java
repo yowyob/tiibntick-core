@@ -64,6 +64,22 @@ public class BranchService implements ManageBranchUseCase {
                                      String name,
                                      String address,
                                      ServiceZone serviceZone) {
+        return createBranch(organizationId, null, agencyId, tenantId, name, address, serviceZone);
+    }
+
+    /**
+     * {@inheritDoc}
+     * Requires permission: {@code branch:write}.
+     */
+    @Override
+    @RequirePermission(resource = "branch", action = "write")
+    public Mono<Branch> createBranch(UUID organizationId,
+                                     UUID kernelAgencyId,
+                                     OrganizationId agencyId,
+                                     UUID tenantId,
+                                     String name,
+                                     String address,
+                                     ServiceZone serviceZone) {
         return kernelOrganizationPort.existsAndActive(organizationId)
                 .flatMap(exists -> {
                     if (!exists) {
@@ -71,9 +87,23 @@ public class BranchService implements ManageBranchUseCase {
                                 "Kernel organization not found or inactive: " + organizationId));
                     }
                     Branch branch = Branch.create(
-                            organizationId, agencyId, tenantId, name, address, serviceZone);
+                            organizationId, kernelAgencyId, agencyId, tenantId, name, address, serviceZone);
                     return branchRepository.save(branch);
                 });
+    }
+
+    /**
+     * {@inheritDoc}
+     * Requires permission: {@code branch:read}. A branch of another tenant is never returned.
+     */
+    @Override
+    @RequirePermission(resource = "branch", action = "read")
+    public Mono<Branch> findBranchByKernelAgency(UUID tenantId, UUID kernelAgencyId) {
+        if (tenantId == null || kernelAgencyId == null) {
+            return Mono.empty();
+        }
+        return branchRepository.findByKernelAgencyId(kernelAgencyId)
+                .filter(branch -> tenantId.equals(branch.getTenantId()));
     }
 
     /**

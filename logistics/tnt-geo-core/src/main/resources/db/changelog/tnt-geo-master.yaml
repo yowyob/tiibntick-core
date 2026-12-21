@@ -46,5 +46,8 @@ databaseChangeLog:
       file: db/changelog/v1.0/07_relay_hubs_branch_id_nullable.sql
       relativeToChangelogFile: false
   - include:
+      file: db/changelog/v1.0/08_relay_hubs_kernel_ids.sql
+      relativeToChangelogFile: false
+  - include:
       file: db/changelog/gdd-l4-geo.yaml
       relativeToChangelogFile: false

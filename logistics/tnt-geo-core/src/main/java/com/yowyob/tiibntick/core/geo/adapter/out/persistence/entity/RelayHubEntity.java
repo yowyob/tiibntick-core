@@ -64,6 +64,12 @@ public class RelayHubEntity implements Persistable<UUID> {
     @Column("revoked_by_actor_id")
     private UUID revokedByActorId;
 
+    @Column("kernel_organization_id")
+    private UUID kernelOrganizationId;
+
+    @Column("kernel_agency_id")
+    private UUID kernelAgencyId;
+
     public RelayHubEntity() {}
 
     public static RelayHubEntity fromDomain(RelayHub hub) {
@@ -82,11 +88,13 @@ public class RelayHubEntity implements Persistable<UUID> {
         e.revocationReason = hub.revocationReason();
         e.revokedAt = hub.revokedAt();
         e.revokedByActorId = hub.revokedByActorId();
+        e.kernelOrganizationId = hub.kernelOrganizationId();
+        e.kernelAgencyId = hub.kernelAgencyId();
         return e;
     }
 
     public RelayHub toDomain() {
-        return RelayHub.rehydrate(
+        RelayHub hub = RelayHub.rehydrate(
                 id, tenantId, branchId,
                 RoadNodeId.of(nodeId),
                 capacitySlots, currentOccupancy,
@@ -96,6 +104,8 @@ public class RelayHubEntity implements Persistable<UUID> {
                 createdAt, updatedAt,
                 revocationReason, revokedAt, revokedByActorId
         );
+        hub.restoreKernelAgency(kernelOrganizationId, kernelAgencyId);
+        return hub;
     }
 
     @Override public boolean isNew()         { return isNew; }
@@ -105,6 +115,10 @@ public class RelayHubEntity implements Persistable<UUID> {
     public void setId(UUID id)              { this.id = id; }
     public UUID getTenantId()               { return tenantId; }
     public void setTenantId(UUID t)         { this.tenantId = t; }
+    public UUID getKernelOrganizationId()   { return kernelOrganizationId; }
+    public void setKernelOrganizationId(UUID k) { this.kernelOrganizationId = k; }
+    public UUID getKernelAgencyId()         { return kernelAgencyId; }
+    public void setKernelAgencyId(UUID k)   { this.kernelAgencyId = k; }
     public UUID getBranchId()               { return branchId; }
     public void setBranchId(UUID b)         { this.branchId = b; }
     public String getNodeId()               { return nodeId; }

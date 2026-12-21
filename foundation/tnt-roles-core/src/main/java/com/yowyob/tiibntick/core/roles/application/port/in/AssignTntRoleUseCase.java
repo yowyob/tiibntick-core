@@ -27,13 +27,13 @@ public interface AssignTntRoleUseCase {
      *                     to resolve permissions by {@code (tenantId, userId)}; it is distinct
      *                     from {@code scopeId}, which for AGENCY/ORGANIZATION-scoped roles is an
      *                     agency/org id, not a tenant id. Ignored for SYSTEM-scoped roles
-     *                     (TNT_ADMIN), whose tenant is always the configured system tenant
+     *                     (TNT_ADMIN), whose tenant is always the configured platform tenant
      *                     regardless of what is passed here
      * @param targetUserId Kernel user/actor id to grant the role to
      * @param roleCode     TiiBnTick role code (e.g. "TNT_ADMIN", "AGENCY_MANAGER")
      * @param scopeId      id of the scope instance the role applies within (tenant/org/agency id);
      *                     ignored for SYSTEM-scoped roles (TNT_ADMIN), whose scope is the
-     *                     configured system tenant regardless of what is passed here
+     *                     configured platform tenant regardless of what is passed here
      * @return the resulting assignment, including the scope actually used
      */
     Mono<TntRoleAssignmentResult> assignRole(UUID tenantId, UUID targetUserId, String roleCode, UUID scopeId);

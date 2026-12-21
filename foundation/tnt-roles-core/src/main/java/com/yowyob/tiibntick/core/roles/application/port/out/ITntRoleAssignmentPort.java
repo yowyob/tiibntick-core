@@ -22,7 +22,7 @@ public interface ITntRoleAssignmentPort {
      * @param targetUserId Kernel user/actor id to grant the role to
      * @param roleCode     TiiBnTick role code (see {@code TntRole})
      * @param scopeType    Kernel scope type the role applies within (SYSTEM/TENANT/ORGANIZATION/AGENCY)
-     * @param scopeId      id of the scope instance (system tenant id, tenant id, org id or agency id)
+     * @param scopeId      id of the scope instance (platform tenant id, tenant id, org id or agency id)
      * @return the Kernel-assigned assignment id
      */
     Mono<UUID> assignRole(UUID targetUserId, String roleCode, String scopeType, UUID scopeId);
@@ -48,7 +48,7 @@ public interface ITntRoleAssignmentPort {
      * using the caller's own bearer token (relayed by the Kernel web client).
      *
      * <p>The Kernel resolves the tenant from the token's {@code tid} claim, not from any header,
-     * so a role definition that only exists in the system tenant is invisible to a user working
+     * so a role definition that only exists in the platform tenant is invisible to a user working
      * in another tenant. This operation therefore looks the role up in the caller's tenant,
      * creates it there from {@code definition} when it is missing (on-demand tenant
      * provisioning, idempotent), and then grants it. An assignment that already exists is

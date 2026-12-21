@@ -7,7 +7,7 @@ import java.util.UUID;
 
 /**
  * Outbound port — tells the world that a platform administrator was granted or revoked (decision D-172): audit
- * event, e-mail to the beneficiary and to the system-tenant owner. Every implementation is best-effort: an alert
+ * event, e-mail to the beneficiary and to the first administrators. Every implementation is best-effort: an alert
  * that fails never undoes the grant or the revocation, the registry row being the durable record.
  *
  * @author MANFOUO Braun
@@ -34,18 +34,18 @@ public interface IPlatformAdminAlertPort {
         }
     }
 
-    /** {@code systemOwnerUserId} may be null when the system-tenant owner has not logged in yet. */
-    Mono<Void> granted(PlatformRoleGrant grant, UUID systemOwnerUserId);
+    /** {@code firstAdminUserIds} are the accounts of the deployment allow-list (decision D-215); empty when none is configured. */
+    Mono<Void> granted(PlatformRoleGrant grant, java.util.Collection<UUID> firstAdminUserIds);
 
-    Mono<Void> revoked(PlatformRoleGrant grant, UUID systemOwnerUserId);
+    Mono<Void> revoked(PlatformRoleGrant grant, java.util.Collection<UUID> firstAdminUserIds);
 
     /** Same as {@link #granted(PlatformRoleGrant, UUID)}, with what the request tells about the recipients. */
-    default Mono<Void> granted(PlatformRoleGrant grant, UUID systemOwnerUserId, Context context) {
-        return granted(grant, systemOwnerUserId);
+    default Mono<Void> granted(PlatformRoleGrant grant, java.util.Collection<UUID> firstAdminUserIds, Context context) {
+        return granted(grant, firstAdminUserIds);
     }
 
     /** Same as {@link #revoked(PlatformRoleGrant, UUID)}, with what the request tells about the recipients. */
-    default Mono<Void> revoked(PlatformRoleGrant grant, UUID systemOwnerUserId, Context context) {
-        return revoked(grant, systemOwnerUserId);
+    default Mono<Void> revoked(PlatformRoleGrant grant, java.util.Collection<UUID> firstAdminUserIds, Context context) {
+        return revoked(grant, firstAdminUserIds);
     }
 }

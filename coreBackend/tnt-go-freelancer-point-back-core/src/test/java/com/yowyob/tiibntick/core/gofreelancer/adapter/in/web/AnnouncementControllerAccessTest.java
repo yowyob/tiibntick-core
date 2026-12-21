@@ -104,6 +104,19 @@ class AnnouncementControllerAccessTest {
     }
 
     @Test
+    @DisplayName("D-228: /mine lists the caller's own announcements, whatever id the URL could have carried")
+    void mineIsTheCallers() {
+        when(useCase.getAnnouncementsByClientId(OWNER)).thenReturn(reactor.core.publisher.Flux.just(new AnnouncementResponseDTO()));
+        when(useCase.getAnnouncementsByClientId(STRANGER)).thenReturn(reactor.core.publisher.Flux.empty());
+        as(OWNER, "ROLE_CLIENT").get().uri("/api/announcements/mine").exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.length()").isEqualTo(1);
+        as(STRANGER, "ROLE_CLIENT").get().uri("/api/announcements/mine").exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.length()").isEqualTo(0);
+        verify(useCase).getAnnouncementsByClientId(OWNER);
+        verify(useCase).getAnnouncementsByClientId(STRANGER);
+    }
+
+    @Test
     @DisplayName("a stranger cannot choose the courier of someone else's announcement")
     void strangerCannotElect() {
         assign(as(STRANGER, "ROLE_CLIENT"), "{\"clientId\":\"" + STRANGER + "\",\"responseId\":\"" + RESPONSE + "\"}")

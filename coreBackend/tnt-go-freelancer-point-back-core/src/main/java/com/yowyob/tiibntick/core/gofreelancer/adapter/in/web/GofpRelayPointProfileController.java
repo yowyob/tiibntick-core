@@ -66,13 +66,19 @@ public class GofpRelayPointProfileController {
 
     // ── The caller's own relay point ──────────────────────────────────────
 
-    /** The caller's relay point (most recent when several), 404 when the caller has none. */
+    /** The caller's current relay point (the one of the token's aid, else the most recent), 404 when none. */
     @GetMapping("/mine")
     public Mono<ResponseEntity<GofpRelayPoint>> getMine(@CurrentUser(required = false) TntSecurityContext ctx) {
-        return guard.myRelayPoints(ctx).next()
+        return guard.currentRelayPoint(ctx)
                 .flatMap(directory::withOccupancy)
                 .map(ResponseEntity::ok)
                 .defaultIfEmpty(ResponseEntity.notFound().build());
+    }
+
+    /** D-225: every relay point of the caller (an owner can have several, one per Kernel agency), most recent first. */
+    @GetMapping("/mine/all")
+    public Flux<GofpRelayPoint> getAllMine(@CurrentUser(required = false) TntSecurityContext ctx) {
+        return guard.myRelayPoints(ctx).concatMap(directory::withOccupancy);
     }
 
     /** Creates (pending) or updates the caller's own relay point; the owner is always the caller. */
@@ -92,7 +98,7 @@ public class GofpRelayPointProfileController {
     /** Parcels the caller's relay point should receive and has not received yet. */
     @GetMapping("/mine/expected-parcels")
     public Flux<RelayExpectedParcelView> getMyExpectedParcels(@CurrentUser(required = false) TntSecurityContext ctx) {
-        return guard.myRelayPoints(ctx).next().flatMapMany(directory::expectedParcels);
+        return guard.currentRelayPoint(ctx).flatMapMany(directory::expectedParcels);
     }
 
     // ── Reads ─────────────────────────────────────────────────────────────
@@ -145,6 +151,17 @@ public class GofpRelayPointProfileController {
     @GetMapping("/active-approved")
     public Flux<RelayPointPublicView> getActiveApproved() {
         return directory.publicViews(directory.available(relayPointUseCase.findActiveApproved()));
+    }
+
+    /**
+     * D-226: relay points that accept deposits near a position, nearest first, with their straight-line distance.
+     * {@code radiusKm} 10 and {@code limit} 20 by default (200 and 50 at most).
+     */
+    @GetMapping("/nearby")
+    public Flux<com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.response.NearbyRelayPointView> getNearby(
+            @RequestParam double lat, @RequestParam double lon,
+            @RequestParam(defaultValue = "10") double radiusKm, @RequestParam(defaultValue = "20") int limit) {
+        return directory.nearby(relayPointUseCase.findActiveApproved(), lat, lon, radiusKm, limit);
     }
 
     /** Relay points by status (e.g. pending ones awaiting approval): staff only. */

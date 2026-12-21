@@ -46,8 +46,6 @@ class TntJwtSelfServiceRolesTest {
                 .claim("permissions", List.of("ROLE_OWNER", "ROLE_FREELANCER#TENANT:x", "ROLE_TNT_ADMIN"))
                 .build();
         TntSecurityConfig config = new TntSecurityConfig();
-        org.springframework.test.util.ReflectionTestUtils.setField(config, "systemTenantId",
-                com.yowyob.tiibntick.common.tenant.SystemTenant.id().toString());
         ReactiveJwtAuthenticationConverter converter = config.tntJwtAuthenticationConverter();
 
         Set<String> authorities = converter.convert(jwt).block().getAuthorities().stream()

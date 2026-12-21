@@ -94,7 +94,7 @@ public class GofpNotifyPushAdapter implements PushNotificationPort {
         String configured = notifyProperties.getKernel().getDefaultTenantId();
         return configured != null && !configured.isBlank()
                 ? configured
-                : TenantContextHolder.SYSTEM_TENANT.toString();
+                : TenantContextHolder.PLATFORM_TENANT.toString();
     }
 
     @Override

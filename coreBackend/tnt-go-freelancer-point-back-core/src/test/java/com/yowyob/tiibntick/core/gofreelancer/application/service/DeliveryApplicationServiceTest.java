@@ -49,10 +49,10 @@ import static org.mockito.Mockito.when;
 
 /**
  * Proves that tracking and assistance presence lookups use:
- *   (F-R3) the tenant from the reactive security context, not SYSTEM_TENANT;
+ *   (F-R3) the tenant from the reactive security context, not PLATFORM_TENANT;
  *   (F-R3) the resolved coreUserId (JWT sub proxy), not the raw assignedFreelancerId.
  *
- * <p>Covers: resolved presence lookup (C1), SYSTEM_TENANT warn log (C2),
+ * <p>Covers: resolved presence lookup (C1), PLATFORM_TENANT warn log (C2),
  * tenant-scoped cache keys (C3), SSE context propagation (C4),
  * delivery-need path with and without delivery row (T2).
  *
@@ -146,7 +146,7 @@ class DeliveryApplicationServiceTest {
         verify(getPresenceUseCase, never())
                 .getPresence(eq(freelancerId.toString()), anyString());
         verify(getPresenceUseCase, never())
-                .getPresence(anyString(), eq(TenantContextHolder.SYSTEM_TENANT.toString()));
+                .getPresence(anyString(), eq(TenantContextHolder.PLATFORM_TENANT.toString()));
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -184,7 +184,7 @@ class DeliveryApplicationServiceTest {
         verify(getPresenceUseCase, never())
                 .getPresence(eq(freelancerId.toString()), anyString());
         verify(getPresenceUseCase, never())
-                .getPresence(anyString(), eq(TenantContextHolder.SYSTEM_TENANT.toString()));
+                .getPresence(anyString(), eq(TenantContextHolder.PLATFORM_TENANT.toString()));
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -192,8 +192,8 @@ class DeliveryApplicationServiceTest {
     // ══════════════════════════════════════════════════════════════════════
 
     @Test
-    void trackDelivery_announcementWithoutNeed_usesAnnouncementAddressesInItsOwnTenant() {
-        UUID announcementTenant = UUID.randomUUID();
+    void trackDelivery_announcementWithoutNeed_usesAnnouncementAddresses() {
+        UUID announcementTenant = tenantId;
         when(tenantContextHolder.currentTenantId()).thenReturn(Mono.just(tenantId));
         Delivery delivery = delivery();
         delivery.setDeliveryNeedId(null);
@@ -201,7 +201,6 @@ class DeliveryApplicationServiceTest {
         var port = org.mockito.Mockito.mock(
                 com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryAnnouncementPort.class);
         ReflectionTestUtils.setField(service, "announcementPort", port);
-        when(port.tenantOf(announcementId)).thenReturn(Mono.just(announcementTenant));
         var snapshot = new com.yowyob.tiibntick.core.gofreelancer.application.port.out.dto.AnnouncementSnapshot(
                 announcementId, announcementTenant, UUID.randomUUID(), "t", "d", null, null, null, null, "XAF",
                 "FIXED_PRICE",
@@ -262,13 +261,13 @@ class DeliveryApplicationServiceTest {
     }
 
     // ══════════════════════════════════════════════════════════════════════
-    // C2 — SYSTEM_TENANT fallback emits warn on getDeliveryAssistance
+    // C2 — PLATFORM_TENANT fallback emits warn on getDeliveryAssistance
     // ══════════════════════════════════════════════════════════════════════
 
     @Test
     void getDeliveryAssistance_systemTenantFallback_emitsWarnLog() {
         when(tenantContextHolder.currentTenantId())
-                .thenReturn(Mono.just(TenantContextHolder.SYSTEM_TENANT));
+                .thenReturn(Mono.just(TenantContextHolder.PLATFORM_TENANT));
 
         Delivery delivery = deliveryWithFreelancer();
         DeliveryNeed need = deliveryNeed();
@@ -287,18 +286,18 @@ class DeliveryApplicationServiceTest {
 
         assertThat(appender.list)
                 .filteredOn(e -> e.getLevel() == Level.WARN)
-                .anyMatch(e -> e.getFormattedMessage().contains("SYSTEM_TENANT")
+                .anyMatch(e -> e.getFormattedMessage().contains("PLATFORM_TENANT")
                         && e.getFormattedMessage().contains(deliveryId.toString()));
     }
 
     // ══════════════════════════════════════════════════════════════════════
-    // C2 — SYSTEM_TENANT fallback emits warn on trackDelivery (buildTrackingDTO)
+    // C2 — PLATFORM_TENANT fallback emits warn on trackDelivery (buildTrackingDTO)
     // ══════════════════════════════════════════════════════════════════════
 
     @Test
     void trackDelivery_systemTenantFallback_emitsWarnLog() {
         when(tenantContextHolder.currentTenantId())
-                .thenReturn(Mono.just(TenantContextHolder.SYSTEM_TENANT));
+                .thenReturn(Mono.just(TenantContextHolder.PLATFORM_TENANT));
 
         Announcement announcement = announcement();
         Delivery delivery = delivery();
@@ -319,7 +318,7 @@ class DeliveryApplicationServiceTest {
 
         assertThat(appender.list)
                 .filteredOn(e -> e.getLevel() == Level.WARN)
-                .anyMatch(e -> e.getFormattedMessage().contains("SYSTEM_TENANT")
+                .anyMatch(e -> e.getFormattedMessage().contains("PLATFORM_TENANT")
                         && e.getFormattedMessage().contains(announcementId.toString()));
     }
 
@@ -357,7 +356,7 @@ class DeliveryApplicationServiceTest {
         verify(getPresenceUseCase, times(2))
                 .getPresence(resolvedUserId.toString(), tenantId.toString());
         verify(getPresenceUseCase, never())
-                .getPresence(anyString(), eq(TenantContextHolder.SYSTEM_TENANT.toString()));
+                .getPresence(anyString(), eq(TenantContextHolder.PLATFORM_TENANT.toString()));
     }
 
     // ══════════════════════════════════════════════════════════════════════

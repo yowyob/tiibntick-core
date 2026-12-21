@@ -471,6 +471,13 @@
 
         <!-- Testcontainers Postgres — TntSchedulerLockConfigIntegrationTest (Chantier D · S2)
              and ReconciliationRepositoryAdapterIntegrationTest-style patterns used elsewhere. -->
+        <!-- Fake Yowyob Location & Maps server for the maps integration test (D-226) -->
+        <dependency>
+            <groupId>com.squareup.okhttp3</groupId>
+            <artifactId>mockwebserver</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>postgresql</artifactId>

@@ -3,13 +3,17 @@ package com.yowyob.tiibntick.core.agency.org.application.service;
 import com.yowyob.tiibntick.common.exception.TntConflictException;
 import com.yowyob.tiibntick.common.exception.TntNotFoundException;
 import com.yowyob.tiibntick.core.agency.org.adapter.in.web.dto.AgencyRelayHubResponse;
+import com.yowyob.tiibntick.core.agency.org.adapter.out.clients.GeoRelayHubPort;
 import com.yowyob.tiibntick.core.agency.org.adapter.out.clients.OrganizationCorePort;
+import com.yowyob.tiibntick.core.agency.org.adapter.out.persistence.AgencyBranchR2dbcRepository;
 import com.yowyob.tiibntick.core.agency.org.adapter.out.persistence.AgencyRegistryR2dbcRepository;
 import com.yowyob.tiibntick.core.agency.org.adapter.out.persistence.AgencyRelayHubR2dbcRepository;
+import com.yowyob.tiibntick.core.agency.org.adapter.out.persistence.entity.AgencyBranchEntity;
 import com.yowyob.tiibntick.core.agency.org.adapter.out.persistence.entity.AgencyRegistryEntity;
 import com.yowyob.tiibntick.core.agency.org.adapter.out.persistence.entity.AgencyRelayHubEntity;
 import com.yowyob.tiibntick.core.agency.org.application.mapper.AgencyOrgMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
@@ -18,6 +22,7 @@ import reactor.core.publisher.Mono;
 import java.time.Instant;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AgencyRelayHubService {
@@ -29,6 +34,8 @@ public class AgencyRelayHubService {
     private final AgencyRelayHubR2dbcRepository hubRepo;
     private final AgencyRegistryR2dbcRepository agencyRepo;
     private final OrganizationCorePort organizationCore;
+    private final AgencyBranchR2dbcRepository branchRepo;
+    private final GeoRelayHubPort geoHubs;
 
     public Flux<AgencyRelayHubResponse> listByAgency(UUID tenantId, UUID agencyId) {
         return requireAgency(agencyId, tenantId)
@@ -55,6 +62,7 @@ public class AgencyRelayHubService {
                                     .tenantId(input.tenantId())
                                     .agencyId(input.agencyId())
                                     .branchId(input.branchId())
+                                    .kernelAgencyId(input.kernelAgencyId())
                                     .name(input.name())
                                     .code(input.code())
                                     .status(STATUS_ACTIVE)
@@ -91,6 +99,7 @@ public class AgencyRelayHubService {
                     hub.setUpdatedAt(Instant.now());
                     return hubRepo.save(hub);
                 })
+                .flatMap(hub -> mirrorInGeo(hub).thenReturn(hub))
                 .map(AgencyOrgMapper::toHubResponse);
     }
 
@@ -174,6 +183,7 @@ public class AgencyRelayHubService {
         return organizationCore.registerHub(new OrganizationCorePort.RegisterHubRequest(
                         agency.getTenantId(),
                         agency.getKernelOrganizationId(),
+                        hub.getKernelAgencyId(),
                         hub.getName(),
                         hub.getCapacityUnits(),
                         wkt,
@@ -182,7 +192,40 @@ public class AgencyRelayHubService {
                     hub.setCoreHubId(coreHubId);
                     hub.setUpdatedAt(Instant.now());
                     return hubRepo.save(hub);
-                });
+                })
+                .flatMap(saved -> mirrorInGeo(saved, agency).thenReturn(saved));
+    }
+
+    /**
+     * D-224: the geo-core row that lets the platform find this relay point. Created under {@code coreHubId}; owned by
+     * the Core branch of the point, or by the Core agency when it has no branch (a null owner would read as a
+     * TiiBnTick POINT relay point). Skipped, with a log line, when the point has no coordinates or no Core id yet.
+     */
+    private Mono<Void> mirrorInGeo(AgencyRelayHubEntity hub) {
+        if (hub.getCoreHubId() == null) {
+            return Mono.empty();
+        }
+        return agencyRepo.findByIdAndTenantId(hub.getAgencyId(), hub.getTenantId())
+                .flatMap(agency -> mirrorInGeo(hub, agency));
+    }
+
+    private Mono<Void> mirrorInGeo(AgencyRelayHubEntity hub, AgencyRegistryEntity agency) {
+        if (hub.getCoreHubId() == null || hub.getLatitude() == null || hub.getLongitude() == null) {
+            return Mono.empty();
+        }
+        Mono<UUID> owner = hub.getBranchId() == null
+                ? Mono.justOrEmpty(agency.getCoreAgencyId())
+                : branchRepo.findByIdAndTenantId(hub.getBranchId(), hub.getTenantId())
+                        .mapNotNull(AgencyBranchEntity::getCoreBranchId)
+                        .switchIfEmpty(Mono.justOrEmpty(agency.getCoreAgencyId()));
+        return owner
+                .flatMap(ownerId -> geoHubs.registerAgencyHub(new GeoRelayHubPort.RegisterAgencyHubRequest(
+                        hub.getCoreHubId(), hub.getTenantId(), ownerId,
+                        hub.getLatitude(), hub.getLongitude(), hub.getName(), hub.getAddrCity(),
+                        hub.getCapacityUnits() != null ? hub.getCapacityUnits() : 1,
+                        hub.getOperatorUserId() != null ? hub.getOperatorUserId().toString() : null)))
+                .switchIfEmpty(Mono.fromRunnable(() -> log.warn(
+                        "Relay point {} has no Core branch or Core agency yet: no geo-core mirror", hub.getId())));
     }
 
     private Mono<AgencyRelayHubEntity> requireHub(UUID hubId, UUID tenantId) {
@@ -192,7 +235,7 @@ public class AgencyRelayHubService {
     }
 
     public record CreateHubInput(
-            UUID tenantId, UUID agencyId, UUID branchId,
+            UUID tenantId, UUID agencyId, UUID branchId, UUID kernelAgencyId,
             String name, String code,
             String addrCity, String addrCountry, String addrStreet, String addrQuarter,
             Double latitude, Double longitude,

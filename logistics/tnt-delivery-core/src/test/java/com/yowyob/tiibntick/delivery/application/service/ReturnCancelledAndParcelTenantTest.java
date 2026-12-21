@@ -1,7 +1,7 @@
 package com.yowyob.tiibntick.delivery.application.service;
 
 import com.yowyob.tiibntick.common.kafka.TntEventActor;
-import com.yowyob.tiibntick.common.tenant.SystemTenant;
+import com.yowyob.tiibntick.common.tenant.PlatformTenant;
 import com.yowyob.tiibntick.core.delivery.application.port.out.DeliveryAnnouncementRepository;
 import com.yowyob.tiibntick.core.delivery.application.port.out.DeliveryEventPublisher;
 import com.yowyob.tiibntick.core.delivery.application.port.out.DeliveryRepository;
@@ -114,7 +114,7 @@ class ReturnCancelledAndParcelTenantTest {
         Parcel noTenant = Parcel.create(new PackageSpecification(1, 10, 10, 10, false, false, "Box"));
         assertThat(noTenant.getDomainEvents()).filteredOn(AggregateEvent.class::isInstance)
                 .map(e -> ((AggregateEvent) e).tenantId())
-                .containsExactly(SystemTenant.id());
+                .containsExactly(PlatformTenant.id());
 
         Parcel explicitNull = Parcel.create(new PackageSpecification(1, 10, 10, 10, false, false, "Box"), null,
                 SENDER, TntEventActor.system());
@@ -123,7 +123,7 @@ class ReturnCancelledAndParcelTenantTest {
                 TntEventActor.system(), null, null);
         assertThat(explicitNull.getDomainEvents()).filteredOn(AggregateEvent.class::isInstance)
                 .map(e -> ((AggregateEvent) e).tenantId())
-                .containsExactly(SystemTenant.id());
+                .containsExactly(PlatformTenant.id());
 
         // a parcel read back from the database has no operation tenant: its next event still has one
         Parcel reloaded = Parcel.builder().id(UUID.randomUUID()).trackingCode("TNT-20261126-ABCDEFGH")
@@ -134,7 +134,7 @@ class ReturnCancelledAndParcelTenantTest {
                 TntEventActor.system(), null, null);
         assertThat(reloaded.getDomainEvents()).filteredOn(AggregateEvent.class::isInstance)
                 .map(e -> ((AggregateEvent) e).tenantId())
-                .containsExactly(SystemTenant.id());
+                .containsExactly(PlatformTenant.id());
     }
 
     private static Delivery newDelivery(Parcel parcel, DeliveryKind kind, UUID parent) {

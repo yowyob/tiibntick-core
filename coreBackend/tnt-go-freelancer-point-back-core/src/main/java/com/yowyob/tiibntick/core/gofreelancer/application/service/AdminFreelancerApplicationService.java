@@ -35,7 +35,7 @@ public class AdminFreelancerApplicationService implements AdminFreelancerUseCase
     private final GofpFreelancerUseCase freelancerUseCase;
     private final EmailPort emailPort;
 
-    private static final UUID DEFAULT_TENANT = TenantContextHolder.SYSTEM_TENANT;
+    private static final UUID DEFAULT_TENANT = TenantContextHolder.PLATFORM_TENANT;
 
     @Override
     public Flux<FreelancerDetailsResponse> getPendingFreelancers() {

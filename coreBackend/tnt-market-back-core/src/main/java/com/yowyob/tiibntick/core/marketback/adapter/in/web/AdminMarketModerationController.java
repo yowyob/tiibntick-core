@@ -1,6 +1,7 @@
 package com.yowyob.tiibntick.core.marketback.adapter.in.web;
 
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
 import com.yowyob.tiibntick.core.marketback.application.port.in.IManageMarketListingUseCase;
 import com.yowyob.tiibntick.core.marketback.application.port.in.IManageProviderReviewUseCase;
@@ -10,7 +11,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -54,7 +54,7 @@ public class AdminMarketModerationController extends AdminMarketSupport {
 
     @Operation(summary = "Listings waiting for moderation (TNT_ADMIN)")
     @GetMapping("/listings/pending-moderation")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-moderation-admin", action = "read")
     public Flux<MarketListingResponse> pendingListings(
             @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
@@ -63,7 +63,7 @@ public class AdminMarketModerationController extends AdminMarketSupport {
 
     @Operation(summary = "Approve a listing pending review: generates its SEO slug and publishes it (TNT_ADMIN)")
     @PostMapping("/listings/{id}/approve")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-moderation-admin", action = "manage")
     public Mono<MarketListingResponse> approveListing(
             @PathVariable UUID id,
             @RequestParam(required = false) UUID tenantId,
@@ -76,7 +76,7 @@ public class AdminMarketModerationController extends AdminMarketSupport {
 
     @Operation(summary = "Reject a listing pending review, with a reason (TNT_ADMIN)")
     @PostMapping("/listings/{id}/reject")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-moderation-admin", action = "manage")
     public Mono<MarketListingResponse> rejectListing(
             @PathVariable UUID id,
             @RequestParam String reason,
@@ -90,7 +90,7 @@ public class AdminMarketModerationController extends AdminMarketSupport {
 
     @Operation(summary = "Suspend a listing for a policy violation, with a reason (TNT_ADMIN)")
     @PostMapping("/listings/{id}/suspend")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-moderation-admin", action = "manage")
     public Mono<MarketListingResponse> suspendListing(
             @PathVariable UUID id,
             @RequestParam String reason,
@@ -105,7 +105,7 @@ public class AdminMarketModerationController extends AdminMarketSupport {
 
     @Operation(summary = "One listing, whatever its status (TNT_ADMIN)")
     @GetMapping("/listings/{id}")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-moderation-admin", action = "read")
     public Mono<MarketListingResponse> listing(
             @PathVariable UUID id,
             @RequestParam(required = false) UUID tenantId,
@@ -115,7 +115,7 @@ public class AdminMarketModerationController extends AdminMarketSupport {
 
     @Operation(summary = "The listings of one provider, whatever their status (TNT_ADMIN)")
     @GetMapping("/listings/by-provider/{providerId}")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-moderation-admin", action = "read")
     public Flux<MarketListingResponse> listingsOfProvider(
             @PathVariable UUID providerId,
             @RequestParam(required = false) UUID tenantId,
@@ -125,7 +125,7 @@ public class AdminMarketModerationController extends AdminMarketSupport {
 
     @Operation(summary = "Take a published listing off the public site, with a reason (TNT_ADMIN)")
     @PostMapping("/listings/{id}/unpublish")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-moderation-admin", action = "manage")
     public Mono<MarketListingResponse> unpublishListing(
             @PathVariable UUID id,
             @RequestParam String reason,
@@ -139,7 +139,7 @@ public class AdminMarketModerationController extends AdminMarketSupport {
 
     @Operation(summary = "Archive a listing and remove it from the search index, with a reason (TNT_ADMIN)")
     @DeleteMapping("/listings/{id}")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-moderation-admin", action = "manage")
     public Mono<Void> archiveListing(
             @PathVariable UUID id,
             @RequestParam String reason,
@@ -156,7 +156,7 @@ public class AdminMarketModerationController extends AdminMarketSupport {
 
     @Operation(summary = "Reviews waiting for moderation (TNT_ADMIN)")
     @GetMapping("/reviews/pending")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-moderation-admin", action = "read")
     public Flux<ProviderReviewResponse> pendingReviews(
             @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
@@ -165,7 +165,7 @@ public class AdminMarketModerationController extends AdminMarketSupport {
 
     @Operation(summary = "Approve (publish) a pending review (TNT_ADMIN)")
     @PostMapping("/reviews/{id}/approve")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-moderation-admin", action = "manage")
     public Mono<ProviderReviewResponse> approveReview(
             @PathVariable UUID id,
             @RequestParam(required = false) UUID tenantId,
@@ -178,7 +178,7 @@ public class AdminMarketModerationController extends AdminMarketSupport {
 
     @Operation(summary = "Reject a pending review, with a reason (TNT_ADMIN)")
     @PostMapping("/reviews/{id}/reject")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-moderation-admin", action = "manage")
     public Mono<ProviderReviewResponse> rejectReview(
             @PathVariable UUID id,
             @RequestParam String reason,
@@ -192,7 +192,7 @@ public class AdminMarketModerationController extends AdminMarketSupport {
 
     @Operation(summary = "One review, whatever its status (TNT_ADMIN)")
     @GetMapping("/reviews/{id}")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-moderation-admin", action = "read")
     public Mono<ProviderReviewResponse> review(
             @PathVariable UUID id,
             @RequestParam(required = false) UUID tenantId,
@@ -202,7 +202,7 @@ public class AdminMarketModerationController extends AdminMarketSupport {
 
     @Operation(summary = "Send a published review back to moderation, with a reason (TNT_ADMIN)")
     @PostMapping("/reviews/{id}/flag")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-moderation-admin", action = "manage")
     public Mono<ProviderReviewResponse> flagReview(
             @PathVariable UUID id,
             @RequestParam String reason,

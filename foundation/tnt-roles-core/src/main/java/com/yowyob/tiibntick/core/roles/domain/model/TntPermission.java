@@ -21,24 +21,15 @@ public final class TntPermission {
     // MISSION — Core logistics unit (a delivery job)
     // ─────────────────────────────────────────────────────────────
 
-    public static final String MISSION_CREATE   = "mission:create";
-    public static final String MISSION_READ     = "mission:read";
     public static final String MISSION_ASSIGN   = "mission:assign";
-    public static final String MISSION_REASSIGN = "mission:reassign";
-    public static final String MISSION_CANCEL   = "mission:cancel";
     public static final String MISSION_START    = "mission:start";
     public static final String MISSION_COMPLETE = "mission:complete";
-    public static final String MISSION_DISPUTE  = "mission:dispute";
 
     // ─────────────────────────────────────────────────────────────
     // DELIVERY — Physical parcel lifecycle
     // ─────────────────────────────────────────────────────────────
 
-    public static final String DELIVERY_READ    = "delivery:read";
-    public static final String DELIVERY_TRACK   = "delivery:track";
     public static final String DELIVERY_CONFIRM = "delivery:confirm";
-    public static final String DELIVERY_RETURN  = "delivery:return";
-    public static final String DELIVERY_PROOF   = "delivery:proof";
     /** Cancel a delivery: its sender, its assigned deliverer or an agency manager. */
     public static final String DELIVERY_CANCEL  = "delivery:cancel";
     /** Create a delivery directly, without publishing an announcement first (agency flow). */
@@ -49,9 +40,7 @@ public final class TntPermission {
     // ─────────────────────────────────────────────────────────────
 
     public static final String ANNOUNCEMENT_CREATE  = "announcement:create";
-    public static final String ANNOUNCEMENT_READ    = "announcement:read";
     public static final String ANNOUNCEMENT_UPDATE  = "announcement:update";
-    public static final String ANNOUNCEMENT_DELETE  = "announcement:delete";
     public static final String ANNOUNCEMENT_RESPOND = "announcement:respond";
     public static final String ANNOUNCEMENT_ELECT   = "announcement:elect";
 
@@ -73,7 +62,6 @@ public final class TntPermission {
     public static final String ACTOR_READ    = "actor:read";
     public static final String ACTOR_WRITE   = "actor:write";
     public static final String ACTOR_APPROVE = "actor:approve";
-    public static final String ACTOR_SUSPEND = "actor:suspend";
 
     // ─────────────────────────────────────────────────────────────
     // RATING / LOYALTY — Generic grants for the third-party ratings and the loyalty account
@@ -90,23 +78,17 @@ public final class TntPermission {
     // ─────────────────────────────────────────────────────────────
 
     /** Read one's own freelancer profile ({@code GET /api/v1/freelancers/me}). */
-    public static final String FREELANCER_READ = "freelancer:read";
 
     // ─────────────────────────────────────────────────────────────
     // ROUTE & GEO — Route optimization and geolocation
     // ─────────────────────────────────────────────────────────────
 
-    public static final String ROUTE_READ    = "route:read";
     public static final String ROUTE_COMPUTE = "route:compute";
-    public static final String GEO_READ      = "geo:read";
 
     // ─────────────────────────────────────────────────────────────
     // RELAY — Relay point / hub operations
     // ─────────────────────────────────────────────────────────────
 
-    public static final String RELAY_READ    = "relay:read";
-    public static final String RELAY_WRITE   = "relay:write";
-    public static final String RELAY_OPERATE = "relay:operate";
     /**
      * Revoke a relay point / hub for good, with a reason (maintainer decision D-129). Deliberately granted to no
      * role's defaultPermissions: only TNT_ADMIN's "*" wildcard satisfies it (platform administrator only).
@@ -125,7 +107,6 @@ public final class TntPermission {
 
     public static final String BILLING_READ  = "billing:read";
     public static final String BILLING_WRITE = "billing:write";
-    public static final String BILLING_POST  = "billing:post";
     public static final String INVOICE_READ  = "invoice:read";
     public static final String INVOICE_ISSUE = "invoice:issue";
 
@@ -137,7 +118,6 @@ public final class TntPermission {
     public static final String WALLET_WRITE   = "wallet:write";
     public static final String WALLET_ADMIN   = "wallet:admin";
     public static final String PAYMENT_PROCESS = "payment:process";
-    public static final String PAYMENT_REFUND  = "payment:refund";
 
     // ─────────────────────────────────────────────────────────────
     // REPORT — Analytics and financial reports
@@ -160,11 +140,7 @@ public final class TntPermission {
     // ADMIN — Administrative operations (used by tnt-administration-core)
     // ─────────────────────────────────────────────────────────────
 
-    public static final String ADMIN_ROLES       = "admin:roles";
-    public static final String ADMIN_USERS       = "admin:users";
-    public static final String ADMIN_AUDIT       = "admin:audit";
     public static final String ADMIN_SETTINGS    = "admin:settings";
-    public static final String ADMIN_GOVERN      = "admin:govern";
 
     // ─────────────────────────────────────────────────────────────
     // PLATFORM — Platform-client identity management (tnt-platform-gateway-core
@@ -184,6 +160,24 @@ public final class TntPermission {
      * {@code @RequirePermission(resource = "tnt:platform", action = "admin")}.
      */
     public static final String TNT_PLATFORM_ADMIN = "tnt:platform:admin";
+
+    // ─────────────────────────────────────────────────────────────
+    // ADMINISTRATION — fine authorities of the platform administrator (PlatformAdminAuthorities.AUTHORITIES),
+    // checked by the administration services as @RequirePermission(resource = "administration",
+    // action = "roles:read"...). Held by no TntRole: only TNT_ADMIN ("*") satisfies them.
+    // ─────────────────────────────────────────────────────────────
+
+    public static final String ADMINISTRATION_PERMISSIONS_READ = "administration:permissions:read";
+    public static final String ADMINISTRATION_ROLES_READ       = "administration:roles:read";
+    public static final String ADMINISTRATION_ROLES_WRITE      = "administration:roles:write";
+    public static final String ADMINISTRATION_SETTINGS_READ    = "administration:settings:read";
+    public static final String ADMINISTRATION_SETTINGS_WRITE   = "administration:settings:write";
+
+    /**
+     * Cancelling an invoice ({@code InvoiceService#cancel}). Held by no role: administrator only until the
+     * maintainer decides which business role may cancel (see questions-savio-tenant-unique / permissions file).
+     */
+    public static final String INVOICE_CANCEL = "invoice:cancel";
 
     // ─────────────────────────────────────────────────────────────
     // ORGANIZATION DELIVERY SETTINGS — per-organization overrides of the platform delivery
@@ -217,25 +211,16 @@ public final class TntPermission {
     // MEDIA — QR codes, delivery proofs, PDF bordereaux
     // ─────────────────────────────────────────────────────────────
 
-    public static final String MEDIA_READ   = "media:read";
-    public static final String MEDIA_UPLOAD = "media:upload";
-    public static final String MEDIA_DELETE = "media:delete";
 
     // ─────────────────────────────────────────────────────────────
     // SETTINGS — Tenant-level configuration
     // ─────────────────────────────────────────────────────────────
 
-    public static final String SETTINGS_READ  = "settings:read";
-    public static final String SETTINGS_WRITE = "settings:write";
 
     // ─────────────────────────────────────────────────────────────
     // PRODUCT / INVENTORY — Service offers and logistics inventory
     // ─────────────────────────────────────────────────────────────
 
-    public static final String PRODUCT_READ    = "product:read";
-    public static final String PRODUCT_WRITE   = "product:write";
-    public static final String INVENTORY_READ  = "inventory:read";
-    public static final String INVENTORY_WRITE = "inventory:write";
 
     // ─────────────────────────────────────────────────────────────
     // RESOURCE — Vehicles and logistics equipment
@@ -246,12 +231,88 @@ public final class TntPermission {
     public static final String RESOURCE_RESERVE = "resource:reserve";
 
     // ─────────────────────────────────────────────────────────────
+    // ROUTE PERMISSIONS (D-179) — one permission per kind of action, replacing the former hasRole(...) checks
+    // Each one is carried by the roles that could call the route before (see TntRole); TNT_ADMIN holds all through "*".
+    // freelancer-org:owner is held by NO role: the routes it guards were reachable only through the FREELANCER_OWNER token
+    // role, which no token carries, so they stay administrator-only until an ownership check exists.
+    // ─────────────────────────────────────────────────────────────
+
+    public static final String DELIVERER_READ = "deliverer:read";
+    public static final String DELIVERY_FAIL = "delivery:fail";
+    public static final String DELIVERY_LIST_COURIER = "delivery:list-courier";
+    public static final String DELIVERY_LIST_SENDER = "delivery:list-sender";
+    public static final String DELIVERY_LIST_STATUS = "delivery:list-status";
+    public static final String DELIVERY_RELAY_HANDOFF = "delivery:relay-handoff";
+    public static final String DELIVERY_CANCEL_ORDER = "delivery:cancel-order";
+    public static final String DELIVERY_VIEW_OPS = "delivery:view-ops";
+    public static final String FREELANCER_ORG_ASSIGN = "freelancer-org:assign";
+    public static final String FREELANCER_ORG_JOIN = "freelancer-org:join";
+    public static final String FREELANCER_ORG_MODERATE = "freelancer-org:moderate";
+    public static final String FREELANCER_ORG_OWNER = "freelancer-org:owner";
+    public static final String FREELANCER_ORG_READ = "freelancer-org:read";
+    public static final String FREELANCER_ORG_SEARCH = "freelancer-org:search";
+    public static final String FREELANCER_ASSOCIATE = "freelancer:associate";
+    public static final String FREELANCER_LIST = "freelancer:list";
+    public static final String GEOFENCE_CHECK = "geofence:check";
+    public static final String HUB_MANAGE = "hub:manage";
+    public static final String HUB_OCCUPANCY = "hub:occupancy";
+    public static final String HUB_READ = "hub:read";
+    public static final String HUB_SEARCH = "hub:search";
+    public static final String KYC_VALIDATE = "kyc:validate";
+    public static final String LOCATION_UPDATE = "location:update";
+    public static final String MISSION_RELEASE = "mission:release";
+    public static final String NOTIFICATION_PREFERENCES = "notification:preferences";
+    public static final String NOTIFICATION_READ = "notification:read";
+    public static final String NOTIFICATION_SEND = "notification:send";
+    public static final String NOTIFICATION_SUPPORT = "notification:support";
+    public static final String POI_MANAGE = "poi:manage";
+
+    // ─────────────────────────────────────────────────────────────
+    // PLATFORM ADMINISTRATION SCREENS (D-179) — "<domain>-admin:read|manage"
+    // Deliberately granted to no TntRole: only the "*" of TNT_ADMIN satisfies them (like PLATFORM_CLIENTS_MANAGE).
+    // gofp-admin:read / gofp-admin:manage are the Go-Freelancer instance of the same scheme (they were checked but undeclared).
+    // ─────────────────────────────────────────────────────────────
+
+    public static final String AGENCY_ADMIN_READ = "agency-admin:read";
+    public static final String ANNOUNCEMENT_ADMIN_MANAGE = "announcement-admin:manage";
+    public static final String ANNOUNCEMENT_ADMIN_READ = "announcement-admin:read";
+    public static final String AUDIT_ADMIN_READ = "audit-admin:read";
+    public static final String BILLING_TEMPLATE_ADMIN_MANAGE = "billing-template-admin:manage";
+    public static final String BILLING_TEMPLATE_ADMIN_READ = "billing-template-admin:read";
+    public static final String CHAT_ADMIN_MANAGE = "chat-admin:manage";
+    public static final String CHAT_ADMIN_READ = "chat-admin:read";
+    public static final String DELIVERY_ADMIN_MANAGE = "delivery-admin:manage";
+    public static final String DELIVERY_ADMIN_READ = "delivery-admin:read";
+    public static final String DISPUTE_ADMIN_READ = "dispute-admin:read";
+    public static final String ESCROW_ADMIN_MANAGE = "escrow-admin:manage";
+    public static final String ESCROW_ADMIN_READ = "escrow-admin:read";
+    public static final String FREELANCER_ORG_ADMIN_READ = "freelancer-org-admin:read";
+    public static final String FREELANCER_ORG_ADMIN_MANAGE = "freelancer-org-admin:manage";
+    public static final String GEO_ADMIN_READ = "geo-admin:read";
+    public static final String GOFP_ADMIN_MANAGE = "gofp-admin:manage";
+    public static final String GOFP_ADMIN_READ = "gofp-admin:read";
+    public static final String I18N_ADMIN_MANAGE = "i18n-admin:manage";
+    public static final String INCIDENT_ADMIN_READ = "incident-admin:read";
+    public static final String MARKET_COMMERCE_ADMIN_MANAGE = "market-commerce-admin:manage";
+    public static final String MARKET_COMMERCE_ADMIN_READ = "market-commerce-admin:read";
+    public static final String MARKET_MODERATION_ADMIN_MANAGE = "market-moderation-admin:manage";
+    public static final String MARKET_MODERATION_ADMIN_READ = "market-moderation-admin:read";
+    public static final String MARKET_PROVIDER_ADMIN_READ = "market-provider-admin:read";
+    public static final String NOTIFY_ADMIN_MANAGE = "notify-admin:manage";
+    public static final String NOTIFY_ADMIN_READ = "notify-admin:read";
+    public static final String PARCEL_ADMIN_MANAGE = "parcel-admin:manage";
+    public static final String PARCEL_ADMIN_READ = "parcel-admin:read";
+    public static final String RATING_ADMIN_MANAGE = "rating-admin:manage";
+    public static final String RATING_ADMIN_READ = "rating-admin:read";
+    public static final String SELECTION_ADMIN_READ = "selection-admin:read";
+    public static final String TP_ADMIN_READ = "tp-admin:read";
+
+    // ─────────────────────────────────────────────────────────────
     // SYSTEM — Super-admin / platform-wide
     // ─────────────────────────────────────────────────────────────
 
     public static final String SYSTEM_ADMIN  = "system:admin";
     public static final String TENANT_ADMIN  = "tenant:admin";
-    public static final String ORG_ADMIN_PERM = "org:admin";
 
     /**
      * Wildcard — grants all permissions. Reserved for TNT_ADMIN system role only.

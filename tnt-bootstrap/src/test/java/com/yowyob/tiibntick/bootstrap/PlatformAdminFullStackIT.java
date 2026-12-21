@@ -1,7 +1,7 @@
 package com.yowyob.tiibntick.bootstrap;
 
 import com.yowyob.tiibntick.common.kafka.TntTopics;
-import com.yowyob.tiibntick.common.tenant.SystemTenant;
+import com.yowyob.tiibntick.common.tenant.PlatformTenant;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
@@ -43,7 +43,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Platform administrators end to end (decisions D-159 to D-175) on the real application: real security chains,
+ * Platform administrators end to end (decisions D-159 to D-175, D-215) on the real application: real security chains,
  * real JWT converter, real {@code @RequirePermission} aspect and {@code @PreAuthorize}, real registry on PostgreSQL,
  * real audit topic on Kafka. Only the signature check of the Kernel token is replaced (the decoder hands back the
  * claims of the scenario), since no test may reach the production Kernel.
@@ -53,10 +53,13 @@ import static org.mockito.Mockito.when;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient(timeout = "PT30S")
 @EnabledIfEnvironmentVariable(named = "TNT_IT_KAFKA_BOOTSTRAP", matches = ".+")
-@DisplayName("TNT_ADMIN registry end to end — any tenant, owner protected, forged claims refused")
+@DisplayName("TNT_ADMIN registry end to end — any tenant, first administrators protected, forged claims refused")
 class PlatformAdminFullStackIT {
 
-    private static final UUID SYSTEM = SystemTenant.id();
+    private static final UUID SYSTEM = PlatformTenant.id();
+    // the first administrators (D-215): fixed for the whole class because the allow-list is read at start-up
+    private static final UUID FIRST = UUID.randomUUID();
+    private static final UUID SECOND = UUID.randomUUID();
     private static final Map<String, Jwt> TOKENS = new ConcurrentHashMap<>();
     private static final ParameterizedTypeReference<List<Map<String, Object>>> LIST = new ParameterizedTypeReference<>() {};
     private static final ParameterizedTypeReference<Map<String, Object>> MAP = new ParameterizedTypeReference<>() {};
@@ -71,7 +74,8 @@ class PlatformAdminFullStackIT {
         registry.add("DB_PASSWORD", () -> env("TNT_IT_DB_PASSWORD", "tiibntick_pass"));
         registry.add("REDIS_HOST", () -> env("TNT_IT_REDIS_HOST", "localhost"));
         registry.add("REDIS_PORT", () -> env("TNT_IT_REDIS_PORT", "6379"));
-        registry.add("TNT_SYSTEM_TENANT_ID", SYSTEM::toString);
+        registry.add("TNT_PLATFORM_TENANT_ID", SYSTEM::toString);
+        registry.add("TNT_FIRST_ADMIN_USER_IDS", () -> FIRST + "," + SECOND);
         registry.add("ELASTICSEARCH_ENABLED", () -> "false");
         registry.add("TNT_SENTIMENT_ENABLED", () -> "false");
         registry.add("JWT_AUTO_GENERATE_KEY_PAIR", () -> "true");
@@ -94,8 +98,8 @@ class PlatformAdminFullStackIT {
     @Autowired DatabaseClient db;
 
     // fresh accounts per run: the l7 database is kept between runs
-    final UUID formerOwner = UUID.randomUUID();
-    final UUID owner = UUID.randomUUID();
+    final UUID formerOwner = SECOND;
+    final UUID owner = FIRST;
     final UUID alice = UUID.randomUUID();
     final UUID bob = UUID.randomUUID();
     final UUID stranger = UUID.randomUUID();
@@ -142,30 +146,27 @@ class PlatformAdminFullStackIT {
         db.sql("INSERT INTO i18n.user_language_preference (user_id, language, source) VALUES (:u, 'en', 'USER')")
                 .bind("u", owner).fetch().rowsUpdated().block();
 
-        // 0. a former Kernel owner of the system tenant logged in first
-        get("/api/v1/admin/platform-admins", token(formerOwner, SYSTEM, List.of("ROLE_OWNER"))).exchange()
+        // 0. the second first administrator logs in, from another tenant: FIRST_ADMIN recorded (D-215)
+        get("/api/v1/admin/platform-admins", token(formerOwner, otherTenant, List.of())).exchange()
                 .expectStatus().isOk();
-        assertThat(grantRow(formerOwner).get("grant_kind")).isEqualTo("SYSTEM_OWNER");
+        assertThat(grantRow(formerOwner).get("grant_kind")).isEqualTo("FIRST_ADMIN");
 
-        // 1. first login of the owner in the system tenant: SYSTEM_OWNER recorded (D-161)
+        // 0b. D-211: the Kernel owner of the unique tenant is NOT an administrator when not in the list
+        get("/api/v1/admin/platform-admins", token(stranger, SYSTEM, List.of("ROLE_OWNER", "tenant:admin"))).exchange()
+                .expectStatus().isForbidden();
+
+        // 1. first login of the first administrator in the unique tenant: FIRST_ADMIN recorded, source = the unique tenant
         get("/api/v1/admin/platform-admins", ownerInSystem).exchange().expectStatus().isOk();
         Map<String, Object> ownerRow = grantRow(owner);
-        assertThat(ownerRow.get("grant_kind")).isEqualTo("SYSTEM_OWNER");
+        assertThat(ownerRow.get("grant_kind")).isEqualTo("FIRST_ADMIN");
         assertThat(ownerRow.get("source_tenant_id")).isEqualTo(SYSTEM);
-        // 1b. D-177: the ownership changed hands, the former owner stays TNT_ADMIN as an ordinary, revocable grant
-        Map<String, Object> formerRow = grantRow(formerOwner);
-        assertThat(formerRow.get("grant_kind")).isEqualTo("ASSIGNED");
-        assertThat(formerRow.get("granted_by")).isEqualTo(owner);
-        assertThat(formerRow.get("revoked_at")).isNull();
-        assertThat(db.sql("SELECT count(*) AS n FROM tnt_platform_role_grants WHERE user_id = :u AND grant_kind = "
-                        + "'SYSTEM_OWNER' AND revoke_reason LIKE 'system-tenant ownership transferred%'")
-                .bind("u", formerOwner).fetch().one().block().get("n")).isEqualTo(1L);
+        assertThat(grantRow(formerOwner).get("revoked_at")).isNull();
 
         // 2. the owner logged in another tenant is still TNT_ADMIN and grants from there (D-159, D-164)
         String ownerElsewhere = token(owner, otherTenant, List.of());
         Map<String, Object> aliceGrant = web.post().uri("/api/v1/admin/platform-admins")
                 .headers(h -> h.setBearerAuth(ownerElsewhere)).contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("targetUserId", alice.toString()))
+                .bodyValue(Map.of("targetUserId", alice.toString(), "targetEmail", "alice@example.com"))
                 .exchange().expectStatus().isCreated().expectBody(MAP).returnResult().getResponseBody();
         assertThat(aliceGrant.get("sourceTenantId")).isEqualTo(otherTenant.toString());
         assertThat(aliceGrant.get("grantedBy")).isEqualTo(owner.toString());
@@ -178,21 +179,20 @@ class PlatformAdminFullStackIT {
         var toOwner = mails.getAllValues().stream().filter(m -> owner.toString().equals(m.recipientId())
                 && "notify.roles.platform_admin.granted".equals(m.templateCode())
                 && alice.toString().equals(m.variables().get("userId"))).findFirst().orElseThrow();
-        assertThat(toOwner.channel()).isEqualTo(com.yowyob.tiibntick.core.notify.domain.enums.NotificationChannel.EMAIL);
+        // the Core keeps no address (2026-12-13): the owner is reached on its live channel, in its own language
         assertThat(toOwner.locale()).isEqualTo("en");
-        assertThat(toOwner.subject()).isEqualTo("TiiBnTick — TNT_ADMIN role granted to account " + alice);
-        assertThat(toOwner.body()).contains("was granted to account " + alice).contains(otherTenant.toString());
-        var toAlice = mails.getAllValues().stream().filter(m -> alice.toString().equals(m.recipientId())).findFirst()
+        assertThat(toOwner.body()).contains("role granted to account " + alice).contains(otherTenant.toString());
+        var toAlice = mails.getAllValues().stream().filter(m -> alice.toString().equals(m.recipientId())
+                && m.channel() == com.yowyob.tiibntick.core.notify.domain.enums.NotificationChannel.EMAIL).findFirst()
                 .orElseThrow();
         assertThat(toAlice.locale()).isEqualTo("fr");
         assertThat(toAlice.subject()).isEqualTo("TiiBnTick — rôle TNT_ADMIN attribué au compte " + alice);
         var inApp = org.mockito.ArgumentCaptor.forClass(String.class);
         var inAppTitle = org.mockito.ArgumentCaptor.forClass(String.class);
-        // also, in English: the ownership transfer of step 1 (D-177) and the owner's own SYSTEM_OWNER grant
-        verify(inboxPort, timeout(10_000).atLeast(4)).send(eq(owner), eq("tiibntick-admin"), inAppTitle.capture(),
+        // also, in English: the other first administrator's recorded grant and the owner's own FIRST_ADMIN grant
+        verify(inboxPort, timeout(10_000).atLeast(3)).send(eq(owner), eq("tiibntick-admin"), inAppTitle.capture(),
                 inApp.capture(), anyMap());
         assertThat(inAppTitle.getAllValues()).contains(
-                "TiiBnTick — TNT_ADMIN role revoked for account " + formerOwner,
                 "TiiBnTick — TNT_ADMIN role granted to account " + formerOwner,
                 "TiiBnTick — TNT_ADMIN role granted to account " + owner,
                 "TiiBnTick — TNT_ADMIN role granted to account " + alice);
@@ -223,15 +223,15 @@ class PlatformAdminFullStackIT {
         get("/api/v1/admin/platform-admins", forged).exchange().expectStatus().isForbidden();
         get("/api/v1/admin/i18n/messages/missing", forged).exchange().expectStatus().isForbidden();
 
-        // 5. the owner's grant cannot be revoked, even by an administrator (D-163); the mass revocation is the owner's
+        // 5. a first administrator's grant cannot be revoked, even by an administrator (D-215)
         String ownerGrantId = web.get().uri("/api/v1/admin/platform-admins").headers(h -> h.setBearerAuth(aliceToken))
                 .exchange().expectBody(LIST).returnResult().getResponseBody().stream()
                 .filter(g -> owner.toString().equals(g.get("userId"))).findFirst().orElseThrow()
                 .get("id").toString();
         web.delete().uri("/api/v1/admin/platform-admins/" + ownerGrantId).headers(h -> h.setBearerAuth(aliceToken))
                 .exchange().expectStatus().isEqualTo(409);
-        web.post().uri("/api/v1/admin/platform-admins/revocations/foreign-tenant/preview")
-                .headers(h -> h.setBearerAuth(aliceToken)).exchange().expectStatus().isForbidden();
+        web.delete().uri("/api/v1/admin/platform-admins/" + ownerGrantId).headers(h -> h.setBearerAuth(ownerInSystem))
+                .exchange().expectStatus().isEqualTo(409);
 
         // 6. the former roles endpoint sends TNT_ADMIN to the registry (D-171), source = the caller's tenant
         web.post().uri("/api/v1/admin/roles/assignments").headers(h -> h.setBearerAuth(aliceToken))
@@ -245,26 +245,18 @@ class PlatformAdminFullStackIT {
         assertThat(db.sql("SELECT count(*) AS n FROM tnt_user_role_assignments WHERE user_id = :u").bind("u", bob)
                 .fetch().one().block().get("n")).isEqualTo(0L);
 
-        // 7. mass revocation of the grants obtained from another tenant, preview then confirmation (D-165)
-        Map<String, Object> preview = web.post().uri("/api/v1/admin/platform-admins/revocations/foreign-tenant/preview")
-                .headers(h -> h.setBearerAuth(ownerElsewhere)).exchange().expectStatus().isOk()
-                .expectBody(MAP).returnResult().getResponseBody();
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> listed = (List<Map<String, Object>>) preview.get("grants");
-        assertThat(listed).extracting(g -> g.get("userId")).contains(alice.toString(), bob.toString())
-                .doesNotContain(owner.toString());
-        web.post().uri("/api/v1/admin/platform-admins/revocations/foreign-tenant")
-                .headers(h -> h.setBearerAuth(ownerInSystem)).contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("confirmationToken", preview.get("confirmationToken"), "reason", "IT D-165"))
-                .exchange().expectStatus().isOk();
+        // 7. any administrator revokes an assigned grant (D-166); the first administrator does it from another tenant
+        web.delete().uri("/api/v1/admin/platform-admins/" + aliceGrant.get("id") + "?reason=IT D-166")
+                .headers(h -> h.setBearerAuth(ownerElsewhere)).exchange().expectStatus().isOk();
         Map<String, Object> aliceRow = grantRow(alice);
         assertThat(aliceRow.get("revoked_at")).isNotNull();
         assertThat(aliceRow.get("revoked_by")).isEqualTo(owner);
-        assertThat(aliceRow.get("revoke_reason")).isEqualTo("IT D-165");
+        assertThat(aliceRow.get("revoke_reason")).isEqualTo("IT D-166");
         assertThat(grantRow(owner).get("revoked_at")).isNull();
+        assertThat(grantRow(bob).get("revoked_at")).as("another assigned grant is untouched").isNull();
         verify(inboxPort, timeout(10_000)).send(eq(owner), eq("tiibntick-admin"),
                 eq("TiiBnTick — TNT_ADMIN role revoked for account " + alice),
-                eq("🛡️ TNT_ADMIN role of account " + alice + " revoked by " + owner + ". Reason: IT D-165"), anyMap());
+                eq("🛡️ TNT_ADMIN role of account " + alice + " revoked by " + owner + ". Reason: IT D-166"), anyMap());
 
         // 8. the revocation takes effect at once on this instance
         get("/api/v1/admin/platform-admins", aliceToken).exchange().expectStatus().isForbidden();
@@ -296,7 +288,7 @@ class PlatformAdminFullStackIT {
         // 9. audit events on Kafka (D-172)
         List<String> events = auditEventsOf(alice);
         assertThat(events).anyMatch(e -> e.contains("\"type\":\"GRANTED\""))
-                .anyMatch(e -> e.contains("\"type\":\"REVOKED\"") && e.contains("IT D-165"));
+                .anyMatch(e -> e.contains("\"type\":\"REVOKED\"") && e.contains("IT D-166"));
     }
 
     @Autowired org.springframework.security.oauth2.server.resource.authentication.ReactiveJwtAuthenticationConverter converter;

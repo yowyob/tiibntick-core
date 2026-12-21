@@ -132,7 +132,7 @@ public class DeliveryApplicationService implements DeliveryUseCase {
     @Override
     public Mono<DeliveryResponseDTO> updateDelivery(UUID id, DeliveryUpdateDTO dto) {
         return tenantContextHolder.currentTenantId()
-                .defaultIfEmpty(TenantContextHolder.SYSTEM_TENANT)
+                .defaultIfEmpty(TenantContextHolder.PLATFORM_TENANT)
                 .flatMap(tenantId -> deliveryRepository.findById(id)
                         .switchIfEmpty(Mono.error(new IllegalArgumentException("Delivery not found: " + id)))
                         .flatMap(delivery -> lifecyclePort.findState(tenantId, id)
@@ -158,7 +158,7 @@ public class DeliveryApplicationService implements DeliveryUseCase {
     @Override
     public Mono<DeliveryResponseDTO> cancelDelivery(UUID id, UUID requesterId, String reason) {
         return tenantContextHolder.currentTenantId()
-                .defaultIfEmpty(TenantContextHolder.SYSTEM_TENANT)
+                .defaultIfEmpty(TenantContextHolder.PLATFORM_TENANT)
                 .flatMap(tenantId -> deliveryRepository.findById(id)
                         .switchIfEmpty(Mono.error(new IllegalArgumentException("Delivery not found: " + id)))
                         // The core state machine refuses a terminal/illegal state (409); nothing is written then.
@@ -243,9 +243,9 @@ public class DeliveryApplicationService implements DeliveryUseCase {
     public Mono<DeliveryAssistanceDTO> getDeliveryAssistance(UUID id) {
         return tenantContextHolder.currentTenantId()
                 .flatMap(tenantId -> {
-                    if (TenantContextHolder.SYSTEM_TENANT.equals(tenantId)) {
+                    if (TenantContextHolder.PLATFORM_TENANT.equals(tenantId)) {
                         log.warn("getDeliveryAssistance called without HTTP security context for delivery {} — " +
-                                "presence lookup will use SYSTEM_TENANT and likely return empty", id);
+                                "presence lookup will use PLATFORM_TENANT and likely return empty", id);
                     }
                     return deliveryRepository.findById(id)
                             .switchIfEmpty(Mono.error(new IllegalArgumentException("Delivery not found: " + id)))
@@ -391,16 +391,14 @@ public class DeliveryApplicationService implements DeliveryUseCase {
     /**
      * Tracking of a delivery born from an announcement published directly in the Core, which has no Go need:
      * the route comes from the announcement's own pickup and delivery addresses. The announcement is read
-     * in <em>its</em> tenant, not the caller's — the courier may belong to another tenant than the client.
+     * under the unique tenant.
      */
     private Mono<DeliveryTrackingDTO> buildTrackingDTOFromAnnouncement(UUID announcementId, Delivery delivery,
                                                                        UUID callerTenant) {
         if (announcementPort == null) {
             return Mono.error(new IllegalArgumentException("Announcement not found: " + announcementId));
         }
-        return announcementPort.tenantOf(announcementId)
-                .defaultIfEmpty(callerTenant)
-                .flatMap(tenant -> announcementPort.findById(tenant, announcementId))
+        return announcementPort.findById(callerTenant, announcementId)
                 .switchIfEmpty(Mono.error(new IllegalArgumentException("Announcement not found: " + announcementId)))
                 .flatMap(snapshot -> {
                     DeliveryTrackingDTO dto = new DeliveryTrackingDTO();
@@ -491,9 +489,9 @@ public class DeliveryApplicationService implements DeliveryUseCase {
     private Mono<DeliveryTrackingDTO> buildTrackingDTO(
             Announcement announcement, DeliveryNeed deliveryNeed, Delivery delivery, UUID tenantId) {
 
-        if (TenantContextHolder.SYSTEM_TENANT.equals(tenantId)) {
+        if (TenantContextHolder.PLATFORM_TENANT.equals(tenantId)) {
             log.warn("buildTrackingDTO called without HTTP security context for announcement {} — " +
-                    "presence lookup will use SYSTEM_TENANT and likely return empty", announcement.getId());
+                    "presence lookup will use PLATFORM_TENANT and likely return empty", announcement.getId());
         }
 
         DeliveryTrackingDTO dto = new DeliveryTrackingDTO();
@@ -547,9 +545,9 @@ public class DeliveryApplicationService implements DeliveryUseCase {
     private Mono<DeliveryTrackingDTO> buildTrackingDTOFromDeliveryNeed(
             DeliveryNeed deliveryNeed, Delivery delivery, UUID tenantId) {
 
-        if (TenantContextHolder.SYSTEM_TENANT.equals(tenantId)) {
+        if (TenantContextHolder.PLATFORM_TENANT.equals(tenantId)) {
             log.warn("buildTrackingDTOFromDeliveryNeed called without HTTP security context for need {} — " +
-                    "presence lookup will use SYSTEM_TENANT and likely return empty", deliveryNeed.getId());
+                    "presence lookup will use PLATFORM_TENANT and likely return empty", deliveryNeed.getId());
         }
 
         DeliveryTrackingDTO dto = new DeliveryTrackingDTO();

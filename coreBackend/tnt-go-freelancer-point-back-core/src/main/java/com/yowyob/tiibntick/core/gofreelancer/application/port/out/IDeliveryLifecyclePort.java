@@ -130,11 +130,6 @@ public interface IDeliveryLifecyclePort {
                                               Instant pickupWindowStart, Instant pickupWindowEnd,
                                               Instant deliveryWindowStart, Instant deliveryWindowEnd);
 
-    /** Lot C-56 — tenant the delivery lives in (the shipper's), or empty if unknown. */
-    default Mono<UUID> tenantOf(UUID deliveryId) {
-        return Mono.empty();
-    }
-
     /** ASSIGNED -> PICKED_UP (row D4). */
     Mono<CoreDeliveryState> confirmPickup(UUID tenantId, UUID deliveryId, UUID deliveryPersonId);
 

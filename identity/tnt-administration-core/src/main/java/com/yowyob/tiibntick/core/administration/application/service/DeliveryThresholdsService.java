@@ -3,7 +3,7 @@ package com.yowyob.tiibntick.core.administration.application.service;
 import com.yowyob.tiibntick.common.exception.TntConflictException;
 import com.yowyob.tiibntick.common.exception.TntValidationException;
 import com.yowyob.tiibntick.common.exception.TntValidationException.FieldViolation;
-import com.yowyob.tiibntick.common.tenant.SystemTenant;
+import com.yowyob.tiibntick.common.tenant.PlatformTenant;
 import com.yowyob.tiibntick.core.administration.application.port.in.ManageDeliveryThresholdsUseCase;
 import com.yowyob.tiibntick.core.administration.application.port.in.ResolveDeliveryThresholdsUseCase;
 import com.yowyob.tiibntick.core.administration.application.port.out.AgencyOrganizationPort;
@@ -213,7 +213,7 @@ public class DeliveryThresholdsService implements ResolveDeliveryThresholdsUseCa
     }
 
     private Mono<Void> publish(UUID tenantId, DeliveryThresholdsChanged event) {
-        UUID tenant = tenantId != null ? tenantId : SystemTenant.id();
+        UUID tenant = tenantId != null ? tenantId : PlatformTenant.id();
         return events.publish(tenant, DeliveryThresholdsChanged.EVENT_TYPE, DeliveryThresholdsChanged.MODULE,
                 event.aggregateId(), event.toPayload());
     }

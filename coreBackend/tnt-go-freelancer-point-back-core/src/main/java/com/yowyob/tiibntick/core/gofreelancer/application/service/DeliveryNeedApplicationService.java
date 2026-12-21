@@ -70,6 +70,28 @@ public class DeliveryNeedApplicationService implements DeliveryNeedUseCase {
     }
 
     /**
+     * D-226: the distance and duration a price is computed on are decided by the Core (route from the coordinates of the
+     * two addresses), not taken from the browser. Injection optionnelle (setter) : absente, les chiffres du client sont
+     * gardés comme avant.
+     */
+    private RouteMetricsService routeMetrics;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRouteMetrics(RouteMetricsService routeMetrics) {
+        this.routeMetrics = routeMetrics;
+    }
+
+    /** D-226: figures the need is stored with: the Core's route when it can compute one, else the caller's, floored. */
+    private Mono<RouteMetricsService.RouteMetrics> metricsOf(AddressDTO pickup, AddressDTO delivery,
+                                                             DeliveryNeedRequestDTO request) {
+        if (routeMetrics == null) {
+            return Mono.just(new RouteMetricsService.RouteMetrics(request.getDistance(), request.getDuration(), "CLIENT"));
+        }
+        return routeMetrics.resolve(pickup.getAddress(), delivery.getAddress(), request.getDistance(),
+                request.getDuration(), request.getTransportMethod());
+    }
+
+    /**
      * Relay points, to check the destination the sender chose (D-140). Injection optionnelle (setter) : absente, la
      * destination n'est pas vérifiée (comme avant).
      */
@@ -372,7 +394,8 @@ public class DeliveryNeedApplicationService implements DeliveryNeedUseCase {
 
         return requireProposableTarget(request.getTargetRelayPointId())
                 .then(Mono.zip(pickupMono, deliveryMono))
-                .flatMap(addresses -> persistPacketIfPresent(request.getPacket())
+                .flatMap(addresses -> metricsOf(addresses.getT1(), addresses.getT2(), request)
+                        .flatMap(metrics -> persistPacketIfPresent(request.getPacket())
                         .map(Optional::of)
                         .defaultIfEmpty(Optional.empty())
                         .flatMap(packetId -> {
@@ -389,8 +412,8 @@ public class DeliveryNeedApplicationService implements DeliveryNeedUseCase {
                                     .paymentMethod(request.getPaymentMethod())
                                     .transportMethod(request.getTransportMethod())
                                     .requiredVehicleType(requiredVehicleOf(request.getRequiredVehicleType()))
-                                    .distance(request.getDistance())
-                                    .duration(request.getDuration())
+                                    .distance(metrics.distanceKm())
+                                    .duration(metrics.durationMinutes())
                                     .pickupDeadline(request.getPickupDeadline())
                                     .targetRelayPointId(request.getTargetRelayPointId())
                                     .requestedStorageDays(request.getRequestedStorageDays())
@@ -420,7 +443,7 @@ public class DeliveryNeedApplicationService implements DeliveryNeedUseCase {
                                                 return deliveryNeedRepository.save(saved);
                                             }))
                                     .flatMap(saved -> inApp(n -> n.relayChosen(saved)).thenReturn(saved));
-                        }))
+                        })))
                 .flatMap(this::enrich);
     }
 
@@ -658,19 +681,13 @@ public class DeliveryNeedApplicationService implements DeliveryNeedUseCase {
         }
         UUID responderId = freelancer.getCoreFreelancerId() != null
                 ? freelancer.getCoreFreelancerId() : freelancer.getId();
-        // Lot C-56 — l'élection lit l'annonce dans SON tenant : le livreur qui accepte une invitation
-        // porte son propre `tid`, qui peut différer de celui de l'expéditeur (sinon 404).
         return needAnnouncements.openAnnouncementOf(need.getId())
-                .flatMap(announcement -> needAnnouncements.tenantOf(announcement.id())
-                        .map(java.util.Optional::of)
-                        .defaultIfEmpty(java.util.Optional.empty())
-                        .flatMap(tenant -> TenantContextHolder.underTenant(tenant.orElse(null),
-                                serverPrice(need, freelancer)
-                                        .flatMap(quote -> needAnnouncements.responseAt(announcement.id(),
-                                                responderId, java.math.BigDecimal.valueOf(quote.totalPrice()),
-                                                quote.currency()))
-                                        .flatMap(responseId -> announcements.assignResponse(
-                                                announcement.id(), need.getUserId(), responseId))))
+                .flatMap(announcement -> serverPrice(need, freelancer)
+                        .flatMap(quote -> needAnnouncements.responseAt(announcement.id(),
+                                responderId, java.math.BigDecimal.valueOf(quote.totalPrice()),
+                                quote.currency()))
+                        .flatMap(responseId -> announcements.assignResponse(
+                                announcement.id(), need.getUserId(), responseId))
                         .then(deliveryNeedRepository.findById(need.getId())));
     }
 

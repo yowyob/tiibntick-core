@@ -28,7 +28,6 @@
     <parameter name="deliveryAddress" class="java.lang.String"/>
     <parameter name="packageDescription" class="java.lang.String"/>
     <parameter name="createdAt" class="java.lang.String"/>
-    <parameter name="REPORT_LOCALE" class="java.util.Locale" isForPrompting="false"/>
 
     <queryString><![CDATA[]]></queryString>
 

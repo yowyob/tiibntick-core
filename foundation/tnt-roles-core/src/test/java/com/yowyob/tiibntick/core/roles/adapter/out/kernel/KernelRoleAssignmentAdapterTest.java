@@ -39,7 +39,7 @@ class KernelRoleAssignmentAdapterTest {
         WebClient webClient = WebClient.builder()
                 .baseUrl(mockWebServer.url("/").toString())
                 .build();
-        // provisioningPort/systemTenantId are unused by revokeAssignment — a mock is enough.
+        // provisioningPort/platformTenantId are unused by revokeAssignment — a mock is enough.
         ITntRoleProvisioningPort provisioningPort = mock(ITntRoleProvisioningPort.class);
         // La declaration du vocabulaire DOIT etre stubbee : la methode du port a un defaut neutre,
         // mais un mock remplace ce defaut et rend null -- un defaut d'interface n'est pas un filet

@@ -67,6 +67,12 @@ public class HubRepositoryAdapter implements HubRepositoryPort {
 
     /** {@inheritDoc} */
     @Override
+    public Mono<HubRelais> findByKernelAgencyId(UUID kernelAgencyId) {
+        return repository.findFirstByKernelAgencyId(kernelAgencyId).map(this::toDomain);
+    }
+
+    /** {@inheritDoc} */
+    @Override
     public Flux<HubRelais> findAllByTenantId(UUID tenantId) {
         return repository.findByTenantId(tenantId).map(this::toDomain);
     }
@@ -83,6 +89,7 @@ public class HubRepositoryAdapter implements HubRepositoryPort {
         return HubRelaisEntity.builder()
                 .id(hub.getId().value())
                 .organizationId(hub.getOrganizationId())
+                .kernelAgencyId(hub.getKernelAgencyId())
                 .tenantId(hub.getTenantId())
                 .name(hub.getName())
                 .maxParcelCapacity(hub.getMaxParcelCapacity())
@@ -105,6 +112,7 @@ public class HubRepositoryAdapter implements HubRepositoryPort {
         return new HubRelais(
                 OrganizationId.of(entity.getId()),
                 entity.getOrganizationId(),
+                entity.getKernelAgencyId(),
                 entity.getTenantId(),
                 entity.getName(),
                 entity.getMaxParcelCapacity(),

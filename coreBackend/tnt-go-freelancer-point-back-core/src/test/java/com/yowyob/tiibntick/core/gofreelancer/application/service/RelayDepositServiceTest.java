@@ -113,11 +113,8 @@ class RelayDepositServiceTest {
                 .thenReturn(Mono.just(mock(com.yowyob.tiibntick.core.delivery.domain.model.aggregate.Delivery.class)));
         lenient().when(relayHubPort.releaseSlot(any(), any()))
                 .thenReturn(Mono.just(mock(com.yowyob.tiibntick.core.geo.domain.model.RelayHub.class)));
-        lenient().when(lifecycle.tenantOf(deliveryId)).thenReturn(Mono.just(shipperTenant));
     }
 
-    /** Lot C-56 — the delivery lives in the shipper's tenant, not in the system tenant. */
-    private final UUID shipperTenant = UUID.randomUUID();
 
     private static void assertCoded(Throwable e, int status, String code) {
         assertThat(e).isInstanceOf(RelayRetrievalException.class);
@@ -348,16 +345,15 @@ class RelayDepositServiceTest {
     // ── D-190: retrieval in the delivery's tenant, in sequence, typed refusals ──────────────────
 
     @Test
-    @org.junit.jupiter.api.DisplayName("D-190: the delivery is closed in its own tenant (the shipper's), never the system tenant")
-    void markAsRetrieved_closesTheDeliveryInItsOwnTenant() {
+    @org.junit.jupiter.api.DisplayName("D-190, D-211: the delivery is closed under the unique tenant")
+    void markAsRetrieved_closesTheDeliveryInTheUniqueTenant() {
         givenValidDepositAndOtp();
 
         StepVerifier.create(service.markAsRetrieved(depositId, OTP)).expectNextCount(1).verifyComplete();
 
         org.mockito.ArgumentCaptor<CompleteDeliveryCommand> cmd = org.mockito.ArgumentCaptor.forClass(CompleteDeliveryCommand.class);
         verify(deliveryLifecycleUseCase).completeDelivery(cmd.capture());
-        assertThat(cmd.getValue().tenantId()).isEqualTo(shipperTenant);
-        assertThat(cmd.getValue().tenantId()).isNotEqualTo(TenantContextHolder.SYSTEM_TENANT);
+        assertThat(cmd.getValue().tenantId()).isEqualTo(TenantContextHolder.PLATFORM_TENANT);
     }
 
     @Test
@@ -372,7 +368,7 @@ class RelayDepositServiceTest {
         order.verify(otpService).verifyOtp(OTP, "hash");
         order.verify(deliveryLifecycleUseCase).completeDelivery(any(CompleteDeliveryCommand.class));
         order.verify(pickupHubPackageUseCase).pickupPackage(anyString(), any());
-        order.verify(relayHubPort).releaseSlot(hubId, TenantContextHolder.SYSTEM_TENANT);
+        order.verify(relayHubPort).releaseSlot(hubId, TenantContextHolder.PLATFORM_TENANT);
     }
 
     @Test
@@ -449,7 +445,7 @@ class RelayDepositServiceTest {
         StepVerifier.create(service.reserveDeposit(packetId, clientId, hubId, 0.0, UUID.randomUUID()))
                 .assertNext(r -> assertThat(r.placeReserved()).isTrue()).verifyComplete();
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(relayHubPort, depositHubPackageUseCase);
-        order.verify(relayHubPort).reserveSlot(hubId, TenantContextHolder.SYSTEM_TENANT);
+        order.verify(relayHubPort).reserveSlot(hubId, TenantContextHolder.PLATFORM_TENANT);
         order.verify(depositHubPackageUseCase).depositPackage(any());
     }
 
@@ -463,7 +459,7 @@ class RelayDepositServiceTest {
 
         StepVerifier.create(service.reserveDeposit(packetId, clientId, hubId, 0.0, UUID.randomUUID()))
                 .expectErrorMessage("db down").verify();
-        verify(relayHubPort).releaseSlot(hubId, TenantContextHolder.SYSTEM_TENANT);
+        verify(relayHubPort).releaseSlot(hubId, TenantContextHolder.PLATFORM_TENANT);
     }
 
     @Test
@@ -477,7 +473,7 @@ class RelayDepositServiceTest {
         StepVerifier.create(service.cancelReservedDeposit(reserved)).verifyComplete();
         org.mockito.InOrder order = org.mockito.Mockito.inOrder(cancelHubDepositUseCase, relayHubPort);
         order.verify(cancelHubDepositUseCase).cancelDeposit(depositId);
-        order.verify(relayHubPort).releaseSlot(hubId, TenantContextHolder.SYSTEM_TENANT);
+        order.verify(relayHubPort).releaseSlot(hubId, TenantContextHolder.PLATFORM_TENANT);
     }
     @Test
     @org.junit.jupiter.api.DisplayName("a retrieval whose inventory exit failed after the closing is replayable: the delivery is not closed twice")
@@ -496,7 +492,7 @@ class RelayDepositServiceTest {
         com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryLifecyclePort.CoreDeliveryState delivered =
                 mock(com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryLifecyclePort.CoreDeliveryState.class);
         when(delivered.status()).thenReturn("DELIVERED");
-        when(lifecycle.findState(shipperTenant, deliveryId)).thenReturn(Mono.just(delivered));
+        when(lifecycle.findState(TenantContextHolder.PLATFORM_TENANT, deliveryId)).thenReturn(Mono.just(delivered));
         when(pickupHubPackageUseCase.pickupPackage(anyString(), any())).thenAnswer(inv -> Mono.fromRunnable(
                 () -> stored.set(stored.get().markPickedUp(inv.getArgument(1)))));
 
@@ -504,6 +500,6 @@ class RelayDepositServiceTest {
                 .expectNextMatches(saved -> saved.getStatus() == RelayDepositStatus.RETRIEVED)
                 .verifyComplete();
         verify(deliveryLifecycleUseCase, org.mockito.Mockito.times(1)).completeDelivery(any(CompleteDeliveryCommand.class));
-        verify(relayHubPort).releaseSlot(hubId, TenantContextHolder.SYSTEM_TENANT);
+        verify(relayHubPort).releaseSlot(hubId, TenantContextHolder.PLATFORM_TENANT);
     }
 }

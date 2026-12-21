@@ -22,7 +22,7 @@ import java.util.UUID;
 public class PlatformRoleGrantRepositoryAdapter implements PlatformRoleGrantRepository {
 
     private static final String COLUMNS = "id, role_code, user_id, grant_kind, granted_by, source_tenant_id, "
-            + "system_tenant_at_grant, granted_at, revoked_at, revoked_by, revoke_reason, revoke_batch_id";
+            + "granted_at, revoked_at, revoked_by, revoke_reason, revoke_batch_id";
 
     private final DatabaseClient db;
 
@@ -52,23 +52,15 @@ public class PlatformRoleGrantRepositoryAdapter implements PlatformRoleGrantRepo
     }
 
     @Override
-    public Flux<PlatformRoleGrant> findActiveFromOtherTenants(String roleCode, UUID systemTenantId) {
-        return db.sql("SELECT " + COLUMNS + " FROM tnt_platform_role_grants WHERE role_code = :role "
-                        + "AND revoked_at IS NULL AND source_tenant_id <> :system ORDER BY id")
-                .bind("role", roleCode).bind("system", systemTenantId)
-                .map(PlatformRoleGrantRepositoryAdapter::map).all();
-    }
-
-    @Override
     public Mono<PlatformRoleGrant> insertIfNoActive(PlatformRoleGrant g) {
         return db.sql("INSERT INTO tnt_platform_role_grants (id, role_code, user_id, grant_kind, granted_by, "
-                        + "source_tenant_id, system_tenant_at_grant, granted_at) "
-                        + "VALUES (:id, :role, :user, :kind, :by, :source, :system, :at) "
+                        + "source_tenant_id, granted_at) "
+                        + "VALUES (:id, :role, :user, :kind, :by, :source, :at) "
                         + "ON CONFLICT (role_code, user_id) WHERE revoked_at IS NULL DO NOTHING "
                         + "RETURNING " + COLUMNS)
                 .bind("id", g.id()).bind("role", g.roleCode()).bind("user", g.userId())
                 .bind("kind", g.kind().name()).bind("by", g.grantedBy()).bind("source", g.sourceTenantId())
-                .bind("system", g.systemTenantAtGrant()).bind("at", g.grantedAt())
+                .bind("at", g.grantedAt())
                 .map(PlatformRoleGrantRepositoryAdapter::map).one();
     }
 
@@ -91,7 +83,6 @@ public class PlatformRoleGrantRepositoryAdapter implements PlatformRoleGrantRepo
                 PlatformGrantKind.valueOf(row.get("grant_kind", String.class)),
                 row.get("granted_by", UUID.class),
                 row.get("source_tenant_id", UUID.class),
-                row.get("system_tenant_at_grant", UUID.class),
                 instant(row.get("granted_at", OffsetDateTime.class)),
                 instant(row.get("revoked_at", OffsetDateTime.class)),
                 row.get("revoked_by", UUID.class),

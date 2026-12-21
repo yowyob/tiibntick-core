@@ -77,58 +77,53 @@ public class TntRoleTemplateRegistry {
         templates.add(new TntRoleTemplate("AGENCY_MANAGER", "Agency Manager", "AGENCY",
                 Set.of("agency:read", "agency:write", "agency:manage",
                         "branch:read", "branch:write", "branch:manage",
-                        "mission:create", "mission:assign", "mission:start", "mission:complete",
-                        "actor:read", "actor:write", "actor:approve", "actor:suspend",
+                        "mission:assign", "mission:start", "mission:complete",
+                        "actor:read", "actor:write", "actor:approve",
                         "billing:read", "billing:write",
                         "invoice:read", "invoice:issue",
                         "report:read", "report:export",
                         "dispute:create", "dispute:read", "dispute:resolve",
-                        "delivery:read", "delivery:track", "delivery:confirm",
+                        "delivery:confirm",
                         "administration:assignments:write"),
                 false));
 
         templates.add(new TntRoleTemplate("BRANCH_MANAGER", "Branch Manager", "AGENCY",
                 Set.of("branch:read", "branch:write",
-                        "mission:create", "mission:assign",
-                        "delivery:read", "delivery:track",
+                        "mission:assign",
                         "actor:read",
-                        "relay:read", "relay:write", "relay:operate",
                         "report:read"),
                 false));
 
         templates.add(new TntRoleTemplate("PERMANENT_DELIVERER", "Permanent Deliverer", "AGENCY",
-                Set.of("mission:create", "mission:start", "mission:complete",
-                        "delivery:read", "delivery:track", "delivery:confirm", "delivery:proof",
-                        "wallet:read",
-                        "media:read", "media:upload"),
+                Set.of("mission:start", "mission:complete",
+                        "delivery:confirm",
+                        "wallet:read"
+                        ),
                 false));
 
         templates.add(new TntRoleTemplate("FREELANCER", "Freelancer Deliverer", "TENANT",
-                Set.of("announcement:read", "announcement:respond",
+                Set.of("announcement:respond",
                         "mission:start", "mission:complete",
-                        "delivery:read", "delivery:confirm", "delivery:proof",
-                        "wallet:read",
-                        "media:read", "media:upload"),
+                        "delivery:confirm",
+                        "wallet:read"
+                        ),
                 false));
 
         templates.add(new TntRoleTemplate("RELAY_OPERATOR", "Relay Point Operator", "AGENCY",
-                Set.of("relay:read", "relay:write", "relay:operate",
-                        "delivery:read", "delivery:track",
-                        "media:read", "media:upload",
+                Set.of(
                         "report:read"),
                 false));
 
         templates.add(new TntRoleTemplate("CLIENT", "Client", "TENANT",
                 Set.of("announcement:create",
-                        "delivery:read", "delivery:track",
                         "wallet:read", "wallet:write", "payment:process",
                         "invoice:read",
-                        "dispute:create", "dispute:read",
-                        "media:read"),
+                        "dispute:create", "dispute:read"
+                        ),
                 false));
 
         templates.add(new TntRoleTemplate("SUPPORT_AGENT", "Support Agent", "TENANT",
-                Set.of("delivery:read", "delivery:track",
+                Set.of(
                         "actor:read",
                         "dispute:read", "dispute:resolve",
                         "billing:read",
@@ -137,22 +132,21 @@ public class TntRoleTemplateRegistry {
                 false));
 
         templates.add(new TntRoleTemplate("MEDIATOR", "Dispute Mediator", "TENANT",
-                Set.of("delivery:read", "delivery:track",
+                Set.of(
                         "actor:read",
                         "billing:read", "invoice:read",
                         "dispute:read", "dispute:resolve",
                         "incident:read", "incident:manage",
-                        "media:read", "media:upload",
                         "trust:read", "trust:verify"),
                 false));
 
         templates.add(new TntRoleTemplate("ORG_ADMIN", "Organization Admin", "ORGANIZATION",
-                Set.of("org:admin",
+                Set.of(
                         "agency:read", "agency:write", "agency:manage",
                         "actor:read", "actor:write",
                         "billing:read", "billing:write",
-                        "report:read", "report:export",
-                        "admin:roles", "admin:users", "admin:audit"),
+                        "report:read", "report:export"
+                        ),
                 false));
 
         templates.add(new TntRoleTemplate("TNT_ADMIN", "TiiBnTick Super Admin", "SYSTEM",
@@ -205,22 +199,22 @@ public class TntRoleTemplateRegistry {
 
         templates.add(new TntRoleTemplate("TNT_AGENCY_ADMIN", "Agency Admin", "AGENCY",
                 Set.of("administration:read", "administration:assignments:write",
-                        "delivery:read", "delivery:write", "delivery:dispatch", "delivery:track",
+                        "delivery:write", "delivery:dispatch",
                         "sales:read", "sales:write", "accounting:read",
-                        "freelancer:read", "point-relais:read",
+                        "point-relais:read",
                         "dispute:read", "dispute:create",
-                        "announcement:read", "announcement:write", "announcement:elect"),
+                        "announcement:write", "announcement:elect"),
                 false));
 
         templates.add(new TntRoleTemplate("TNT_DISPATCHER", "Dispatcher", "AGENCY",
-                Set.of("delivery:read", "delivery:write", "delivery:dispatch", "delivery:track",
+                Set.of("delivery:write", "delivery:dispatch",
                         "sales:read", "sales:write",
-                        "announcement:read", "announcement:elect"),
+                        "announcement:elect"),
                 false));
 
         templates.add(new TntRoleTemplate("TNT_CUSTOMER_SERVICE", "Customer Service Agent", "AGENCY",
-                Set.of("delivery:read", "delivery:track", "sales:read",
-                        "dispute:read", "dispute:create", "announcement:read"),
+                Set.of("sales:read",
+                        "dispute:read", "dispute:create"),
                 false));
 
         templates.add(new TntRoleTemplate("TNT_CASHIER", "Cashier", "AGENCY",
@@ -228,24 +222,24 @@ public class TntRoleTemplateRegistry {
                 false));
 
         templates.add(new TntRoleTemplate("TNT_FREELANCER", "Freelancer Courier", "AGENCY",
-                Set.of("delivery:track", "freelancer:mission:take",
-                        "announcement:read", "announcement:respond"),
+                Set.of("freelancer:mission:take",
+                        "announcement:respond"),
                 false));
 
         templates.add(new TntRoleTemplate("TNT_FREELANCER_SENIOR", "Senior Freelancer Courier", "AGENCY",
-                Set.of("delivery:read", "delivery:track", "freelancer:mission:take",
-                        "announcement:read", "announcement:respond", "dispute:read"),
+                Set.of("freelancer:mission:take",
+                        "announcement:respond", "dispute:read"),
                 false));
 
         templates.add(new TntRoleTemplate("TNT_POINT_RELAIS_OPERATOR", "Point Relais Operator", "AGENCY",
-                Set.of("point-relais:read", "point-relais:receive", "point-relais:handover",
-                        "delivery:track"),
+                Set.of("point-relais:read", "point-relais:receive", "point-relais:handover"
+                        ),
                 false));
 
         templates.add(new TntRoleTemplate("TNT_POINT_RELAIS_MANAGER", "Point Relais Manager", "AGENCY",
                 Set.of("point-relais:read", "point-relais:write",
-                        "point-relais:receive", "point-relais:handover",
-                        "delivery:read", "delivery:track"),
+                        "point-relais:receive", "point-relais:handover"
+                        ),
                 false));
 
         templates.add(new TntRoleTemplate("TNT_BLOCKCHAIN_AUDITOR", "Blockchain Auditor", "ORGANIZATION",
@@ -261,7 +255,7 @@ public class TntRoleTemplateRegistry {
                 false));
 
         templates.add(new TntRoleTemplate("TNT_CLIENT", "Client", "AGENCY",
-                Set.of("delivery:track", "announcement:write", "announcement:read",
+                Set.of("announcement:write",
                         "dispute:create"),
                 false));
 
@@ -284,15 +278,15 @@ public class TntRoleTemplateRegistry {
                         "billing_invoice:emit_own",
                         "billing_invoice:read",
                         // Delivery and announcements
-                        "delivery:read", "delivery:track", "delivery:confirm", "delivery:proof",
-                        "announcement:read", "announcement:respond", "announcement:elect",
+                        "delivery:confirm",
+                        "announcement:respond", "announcement:elect",
                         "mission:start", "mission:complete",
                         // Wallet and finance
                         "wallet:read", "wallet:write",
                         // Dispute
                         "dispute:create", "dispute:read",
                         // Profile and media
-                        "media:read", "media:upload", "profile:manage_own"),
+                        "profile:manage_own"),
                 false));
 
         templates.add(new TntRoleTemplate("FREELANCER_SUB_DELIVERER", "FreelancerOrg Sub-Deliverer", "TENANT",
@@ -301,13 +295,12 @@ public class TntRoleTemplateRegistry {
                         "mission:view_assigned",
                         "mission:execute",
                         "mission:start", "mission:complete",
-                        "delivery:track", "delivery:confirm", "delivery:proof",
+                        "delivery:confirm",
                         // Profile and earnings
                         "profile:view_own",
                         "wallet:view_own_earnings",
-                        "wallet:read",
-                        // Media
-                        "media:read", "media:upload"),
+                        "wallet:read"
+                        ),
                 false));
 
         return List.copyOf(templates);

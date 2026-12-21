@@ -343,7 +343,7 @@ class FreelancerBillingPricingTest {
 
         assertThat(dto.getSource()).isEqualTo("POLICY");
         assertThat(store.values()).singleElement().satisfies(p -> {
-            assertThat(p.getTenantId()).isEqualTo(TenantContextHolder.SYSTEM_TENANT);
+            assertThat(p.getTenantId()).isEqualTo(TenantContextHolder.PLATFORM_TENANT);
             assertThat(p.getStatus()).isEqualTo(PolicyStatus.ACTIVE);
         });
     }

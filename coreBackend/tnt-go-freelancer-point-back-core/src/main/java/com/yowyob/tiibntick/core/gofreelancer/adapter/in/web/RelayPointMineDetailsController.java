@@ -32,7 +32,7 @@ public class RelayPointMineDetailsController {
     private final RelayPointHoursService service;
 
     private Mono<GofpRelayPoint> mine(TntSecurityContext ctx) {
-        return guard.myRelayPoints(ctx).next();
+        return guard.currentRelayPoint(ctx);
     }
 
     @GetMapping("/opening-hours")

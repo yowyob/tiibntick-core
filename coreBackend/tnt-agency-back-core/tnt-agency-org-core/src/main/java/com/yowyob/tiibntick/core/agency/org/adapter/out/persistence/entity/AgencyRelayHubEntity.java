@@ -60,6 +60,10 @@ public class AgencyRelayHubEntity implements Persistable<UUID>, TntPersistableEn
     @Column("core_hub_id")
     private UUID coreHubId;
 
+    /** Kernel AGENCY (site) this relay point corresponds to; the token's {@code aid} (D-224). Nullable. */
+    @Column("kernel_agency_id")
+    private UUID kernelAgencyId;
+
     @Column("addr_street")
     private String addrStreet;
 

@@ -51,6 +51,9 @@ public interface BranchRepositoryPort {
      */
     Flux<Branch> findByOrganizationId(UUID organizationId);
 
+    /** D-224: the branch recorded for a Kernel agency (the token's {@code aid}), empty when none. */
+    Mono<Branch> findByKernelAgencyId(UUID kernelAgencyId);
+
     /**
      * Returns all active Branches for a given tenant.
      *

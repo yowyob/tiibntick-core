@@ -64,6 +64,7 @@ une plateforme d'administration.
 | Révoquer définitivement un point relais Go-Freelancer, motif obligatoire (D-129, § 6.1) | `PUT /api/v1/admin/tnt-go-freelancer/relay-points/{id}/revoke`, corps `{"reason": "..."}` | `relay:revoke` (administrateur de la plateforme seulement) |
 | Révoquer définitivement un hub relais du cœur, motif obligatoire (D-129, § 6.1) | `POST /api/v1/geo/tenants/{tenantId}/hubs/{hubId}/revoke`, corps `{"reason": "..."}` | `relay:revoke` (gardée pour la révocation, D-141 ; administrateur seulement) |
 | Approuver, refuser (motif obligatoire), suspendre (motif facultatif), réactiver un hub relais du cœur (D-141) | `POST /api/v1/geo/tenants/{tenantId}/hubs/{hubId}/approve`, `/reject` (corps `{"reason": "..."}`), `/suspend` (corps `{"reason": "..."}` facultatif), `/reactivate` ; 200 avec `approvalStatus` et `operatingStatus` (aussi quand le hub a déjà ce statut), 400 motif de refus absent, 403 sans la permission, 404 hub inconnu, 409 transition refusée. Le relais Go-Freelancer adossé au hub recopie le changement et son opérateur est notifié | `relay:approve` (donnée à aucun rôle : administrateur de TiiBnTick seulement) |
+| Suspendre ou révoquer la ligne geo-core d'un **point relais d'agence** (D-224) : elle est créée `APPROVED` avec le point, sa gestion reste dans Agency ; mêmes routes que ci-dessus | `POST /api/v1/geo/tenants/{tenantId}/hubs/{hubId}/suspend`, `/revoke` (l'identifiant du hub est le `coreHubId` du point d'agence) | `relay:approve` (suspendre) ou `relay:revoke` (révoquer) : administrateur de TiiBnTick seulement |
 | Approuver ou rejeter un point relais (`PENDING` → `APPROVED` / `REJECTED` seulement, D-138) | `PATCH /api/v1/gofp/relay-point-profiles/{id}/status?status=APPROVED\|REJECTED\|SUSPENDED[&reason=…][&loginUrl=…]` (D-199 : `reason` = motif dit à l'exploitant lors d'un `REJECTED`, `loginUrl` = lien du courriel, tous deux facultatifs ; c'est la seule route d'approbation, les routes `/pending`, liste filtrée, détail et `/validate` ajoutées par la PR #32 ont été retirées comme redondantes, D-198) : passe par la même machine et par le hub du cœur (`APPROVED` sur un relais suspendu = réactivation ; `PENDING` → 409 ; `REVOKED` → 400, voir la route de révocation). 200 avec le relais, 404, 409. L'approbation crée le hub du cœur s'il manque (relais avec coordonnées GPS) puis l'approuve. Notification `notify.gofp.relay_status.*` | `gofp-admin:manage` (D-142) |
 | Consulter ou fixer le tarif de stockage d'un point relais (D-196) | `GET` / `PUT /api/v1/gofp/relay-point-profiles/{id}/pricing` (table `logistics_pricing`, celle que lit le calculateur `POST /api/pricing/calculate/logistics/{id}`) : prix par jour / kg / m³, franchise, pénalité, suppléments, frais de base. Réservé au propriétaire du relais ou au personnel (403 sinon, 404 relais inconnu) ; un champ absent du PUT garde sa valeur | propriétaire du relais, `TNT_ADMIN` ou `SUPPORT_AGENT` |
 | Activer, suspendre ou révoquer un client | `PUT /api/v1/admin/tnt-go-freelancer/clients/{id}/activate`, `/suspend`, `/revoke` | `gofp-admin:manage` |
@@ -602,29 +603,27 @@ La plateforme d'administration doit offrir :
   **trace d'idempotence** (`event_bus.processed_events`, groupe `gofp-in-app`), et **renvoyer** un message perdu
   (action journalisée, section 4 bis).
 
-### 6.7 Administrateurs de la plateforme — TNT_ADMIN (décisions D-159 à D-175, 2026-11-27)
+### 6.7 Administrateurs de la plateforme — TNT_ADMIN (décisions D-159 à D-175, 2026-11-27 ; révisé le 2026-12-20, D-211 et D-215)
 
 Conception : [registre-administrateurs-plateforme.md](../architecture/chantiers/registre-administrateurs-plateforme.md).
 
 - **Écran « Administrateurs »** : liste des TNT_ADMIN actifs et de l'historique (`GET /api/v1/admin/platform-admins`) :
-  bénéficiaire, type (SYSTEM_OWNER / ASSIGNED), attributeur, **tenant d'obtention**, tenant système à l'attribution,
+  bénéficiaire, type (FIRST_ADMIN / ASSIGNED), attributeur, **tenant d'obtention** (audit), indicateur « protégé »,
   dates, auteur et motif de révocation.
 - **Exemption MFA d'un compte** (`POST /api/v1/auth/users/{userId}/mfa-exemption`, relayée au Kernel avec le jeton de
   l'administrateur ; ajoutée au Core le 2026-12-13 avec les autres routes `/api/auth/*`) : écran « Comptes » avec accorder
   ou lever l'exemption ; les droits sont jugés par le Kernel. La réinitialisation du mot de passe d'un compte
   (`/users/{userId}/reset-password`) s'y trouve déjà.
-- **Attribuer** TNT_ADMIN à un compte Kernel, sans qu'il soit membre du tenant système (tout TNT_ADMIN).
+- **Attribuer** TNT_ADMIN à un compte Kernel, sans condition d'appartenance (tout TNT_ADMIN).
   Le formulaire propose un champ **adresse e-mail du bénéficiaire** (facultatif, `targetEmail`, contrôle de forme
   seulement) : le Core ne garde aucune adresse et le Kernel ne sait pas en retrouver une à partir d'un identifiant de
   compte (K20 prouvé négatif le 2026-12-12). L'adresse sert uniquement à l'alerte de cette attribution, elle n'est jamais
   stockée. Sans elle, le bénéficiaire ne reçoit que le message dans l'application.
-- **Révoquer** un ASSIGNED (tout TNT_ADMIN, motif). L'entrée SYSTEM_OWNER du tenant système en vigueur n'a **pas**
-  de bouton de révocation (409 côté Core).
-- **Révocation de masse** des TNT_ADMIN dont le tenant d'obtention diffère du tenant système : aperçu, puis
-  confirmation avec le jeton de l'aperçu (SYSTEM_OWNER seulement).
-- **Réclamer la propriété** : bouton pour le propriétaire connecté dans le tenant système (l'entrée est aussi créée
-  automatiquement à sa connexion).
-- **Alertes** : chaque attribution ou révocation dépose un message in-app au propriétaire **et** au bénéficiaire, et
+- **Révoquer** un ASSIGNED (tout TNT_ADMIN, motif). L'entrée d'un **premier administrateur** (compte de la liste
+  `TNT_FIRST_ADMIN_USER_IDS`, protégée tant qu'il y figure) n'a **pas** de bouton de révocation (409 côté Core).
+- ~~Révocation de masse par tenant d'obtention~~ et ~~Réclamer la propriété~~ : **supprimées** le 2026-12-20 (plus de
+  tenant système ; le premier administrateur est enregistré automatiquement à sa première connexion).
+- **Alertes** : chaque attribution ou révocation dépose un message in-app à **tous les premiers administrateurs** et au bénéficiaire, et
   envoie un courriel à ceux dont le Core a une adresse (bénéficiaire : adresse saisie à l'attribution ; propriétaire :
   sa propre adresse quand c'est lui qui fait la demande) ; chacun le reçoit dans la langue de son compte. Textes modifiables dans le
   catalogue i18n (`notify.roles.platform_admin.granted|revoked`, variantes objet, corps, in-app).
@@ -1257,3 +1256,52 @@ d'écriture manquant (42501) s'en distingue (« executeMany; SQL […] »).
 Toute erreur de base est désormais journalisée avec sa cause (`[Database] … SQLSTATE …`) et la réponse 500 porte toujours le
 SQLSTATE (` [SQLSTATE 22001]`). À prévoir pour la console : un écran « Santé du schéma » (colonnes attendues par les
 entités contre `information_schema`, changesets exécutés) pour un administrateur sans accès à la base.
+
+### 7.3 septies Tenant unique, premier administrateur et catalogue des rôles (2026-12-19)
+
+Besoins d'administration créés par D-211 à D-218 (plan : `architecture/chantiers/tenant-unique-et-catalogue-des-roles.md`) :
+
+| Besoin | Qui | Détail |
+|---|---|---|
+| Désigner les premiers administrateurs | administrateur du déploiement | variable `TNT_FIRST_ADMIN_USER_IDS` (identifiants de comptes Kernel, deux comptes au 2026-12-20, à augmenter) ; remplace le propriétaire du tenant système ; ne se modifie que par déploiement ; la liste n'est jamais dans le dépôt |
+| Entrée protégée « premier administrateur » | console, lecture seule | affichée dans le registre des administrateurs ; irrévocable par un autre administrateur ; reçoit les alertes d'attribution et de révocation (D-172) |
+| Catalogue des rôles | console, lecture seule | rôle, portée, permissions, routes ; rôles propres au Kernel listés à part ; généré depuis le code, pas de route dédiée (D-218) |
+| Tenant d'accueil `tnt.platform.tenant-id` (`TNT_PLATFORM_TENANT_ID`) | administrateur du déploiement | valeur de repli, aucun droit ; remplace `TNT_SYSTEM_TENANT_ID`, supprimée (2026-12-20). La changer exigerait une migration des données : aucune n'est prévue |
+
+Pas d'écran d'abonnement : le Core ne contrôle pas l'abonnement (D-217).
+
+### 7.x Permissions des écrans d'administration (D-179 soldée, D-219 — 2026-12-20)
+
+Chaque route d'administration exige désormais une **permission** (`@RequirePermission`), plus un code de rôle. Elles suivent le modèle `<domaine>-admin:read` (lectures) / `<domaine>-admin:manage` (actions) et ne sont portées par **aucun rôle** : seul `TNT_ADMIN` les satisfait (le Core l'ajoute depuis le registre, jamais depuis le jeton). Domaines : `agency-admin`, `announcement-admin`, `audit-admin`, `billing-template-admin`, `chat-admin`, `delivery-admin`, `dispute-admin`, `escrow-admin`, `freelancer-org-admin`, `geo-admin`, `gofp-admin`, `i18n-admin`, `incident-admin`, `market-commerce-admin`, `market-moderation-admin`, `market-provider-admin`, `notify-admin`, `parcel-admin`, `rating-admin`, `selection-admin`, `tp-admin`. Liste exacte et porteurs : [catalogue des rôles](../architecture/catalogue-des-roles.md). Pour déléguer un écran à un autre rôle (par exemple la modération KYC au support), ajouter la permission correspondante à ce rôle dans `TntRole` : aucune route à modifier.
+
+### 7.y Validation KYC, modération et propriété des organisations de livreurs (D-220 — 2026-12-20)
+
+| Besoin | Qui | Écran / action | Garde |
+|---|---|---|---|
+| Valider les documents KYC d'un acteur | agent de support (`SUPPORT_AGENT`) ou administrateur | file KYC : valider / rejeter | `kyc:validate` |
+| Relever le niveau KYC d'une organisation de livreurs (BASIC, FULL), la suspendre ou lever la suspension | agent de support ou administrateur | fiche organisation de livreurs | `freelancer-org:moderate` |
+| Vérifier, activer, mettre sur liste noire une organisation de livreurs | administrateur seulement | fiche organisation de livreurs | `freelancer-org-admin:manage` |
+| Agir pour le compte du propriétaire d'une organisation de livreurs (inscription, zone, invitations) | administrateur seulement | fiche organisation de livreurs | `freelancer-org-admin:manage` contourne le contrôle de propriété |
+
+Un livreur qui agit sur l'organisation d'un autre reçoit 403 : l'appelant doit être le propriétaire nommé par la requête (`FreelancerOrgAccessPolicy`). L'écran d'administration doit donc afficher le propriétaire et signaler qu'une action faite par l'administrateur l'est « pour le compte de ».
+
+### 7.z Cartographie Yowyob Location & Maps : ce que l'administrateur règle et observe (D-226 — 2026-12-21)
+
+| Besoin | Réglage ou signal | Où |
+|---|---|---|
+| Adresse du service, délais | `tnt.maas.base-url` (défaut `https://map.yowyob.com/maas-api/v1`), `connect-timeout-ms`, `read-timeout-seconds` | configuration du Core (variables `TNT_MAAS_*`) |
+| Protection du quota partagé | taille du cache de tuiles (`tile-cache-mb`, 64 par défaut), durées de conservation (`tile-cache-minutes`, `style-cache-minutes`) | configuration du Core |
+| Jeux de tuiles et styles relayés | listes `tile-sets` et `styles` (`basemap` seulement) ; les couches qui dépendent de l'organisation (trafic, zones de sécurité) ne sont pas offertes | configuration du Core |
+| Droits du client `tibntick-backend` chez MAAS | permissions `maps:*` et quota par client : modifiés **par Savio** côté MAAS (`maas.kernel.client-permissions`, `client-quotas`) ; relèvement du quota à demander plus tard | MAAS |
+| Surveillance | un 403 de MAAS (`FORBIDDEN_PERMISSION`) = permission manquante pour le client ; un 429 = quota partagé épuisé ; un 502/503 = MAAS en panne ; la référence `correlationId` est dans le message et dans le journal du Core | journal du Core |
+| Distance du prix (D-227) | le Core calcule la route avec MAAS ; si MAAS est en panne, la distance est le maximum entre le chiffre du navigateur et la ligne droite (le journal porte « Route computation failed ») ; à surveiller : une hausse de ces avertissements = prix calculés sur la ligne droite | journal du Core |
+| Pays et ville de repli des adresses (D-227) | `tnt.gofp.addresses.default-country` (CM), `default-city` (Yaoundé) ; l'écran peut aussi passer `country` | configuration du Core |
+
+## Flotte, envois et colis non retirés d'un point relais POINT (D-228)
+
+Besoins d'administration créés par ce lot (rien n'existe encore côté plateforme d'administration) :
+
+- **Supervision des flottes de points relais** : liste des véhicules par point relais, leur état (disponible, affecté, en maintenance, hors service), leur conducteur ; mise hors service forcée d'un véhicule (litige, sinistre) avec motif tracé au journal immuable.
+- **Agrément des conducteurs** : un livreur n'est conducteur d'un véhicule de point que s'il est `APPROVED` et actif ; la suspension d'un livreur devrait retirer ses affectations de véhicule (non automatique aujourd'hui : à ajouter côté Core).
+- **Échéance de garde officielle des colis non retirés** : le Core connaît `relayStorageExpiresAt` par livraison mais ne l'expose pas au point relais ; à ajouter (lecture par dépôt) pour que l'écran montre l'échéance réelle et non une estimation à partir des jours gratuits de la politique de frais.
+- **Contrôle d'accès des routes génériques de flotte et de `GET /api/announcements/client/{id}`** (voir D-228, points 4 et 5) : arbitrage du mainteneur à prévoir.

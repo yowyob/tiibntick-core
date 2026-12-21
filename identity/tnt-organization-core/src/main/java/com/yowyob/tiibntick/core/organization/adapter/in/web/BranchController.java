@@ -1,6 +1,7 @@
 package com.yowyob.tiibntick.core.organization.adapter.in.web;
 
 import com.yowyob.tiibntick.core.organization.application.port.in.ManageBranchUseCase;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.organization.domain.enums.DeliveryZoneType;
 import com.yowyob.tiibntick.core.organization.domain.enums.ZoneAccessDifficulty;
 import com.yowyob.tiibntick.core.organization.domain.model.Branch;
@@ -13,7 +14,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -43,7 +43,7 @@ public class BranchController {
 
     @Operation(summary = "List all branches belonging to an agency")
     @GetMapping
-    @PreAuthorize("hasAnyRole('AGENCY_MANAGER','BRANCH_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "branch", action = "read")
     public Flux<Branch> listBranches(
             @PathVariable UUID tenantId,
             @PathVariable UUID agencyId) {
@@ -52,7 +52,7 @@ public class BranchController {
 
     @Operation(summary = "Get branch by ID")
     @GetMapping("/{branchId}")
-    @PreAuthorize("hasAnyRole('AGENCY_MANAGER','BRANCH_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "branch", action = "read")
     public Mono<Branch> getBranch(
             @PathVariable UUID tenantId,
             @PathVariable UUID agencyId,
@@ -60,12 +60,25 @@ public class BranchController {
         return manageBranchUseCase.findBranchById(OrganizationId.of(branchId));
     }
 
+    @Operation(summary = "Get the branch of a Kernel agency (the token's aid claim), 404 when none (D-224)")
+    @GetMapping("/by-kernel-agency/{kernelAgencyId}")
+    @RequirePermission(resource = "branch", action = "read")
+    public Mono<Branch> getBranchByKernelAgency(
+            @PathVariable UUID tenantId,
+            @PathVariable UUID agencyId,
+            @PathVariable UUID kernelAgencyId) {
+        return manageBranchUseCase.findBranchByKernelAgency(tenantId, kernelAgencyId)
+                .filter(branch -> branch.getAgencyId().value().equals(agencyId))
+                .switchIfEmpty(Mono.error(new org.springframework.web.server.ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "No branch for Kernel agency " + kernelAgencyId)));
+    }
+
     // ─── Command endpoints ─────────────────────────────────────────────────────
 
     @Operation(summary = "Create a new branch under an agency")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "agency", action = "manage")
     public Mono<Branch> createBranch(
             @PathVariable UUID tenantId,
             @PathVariable UUID agencyId,
@@ -87,6 +100,7 @@ public class BranchController {
 
         return manageBranchUseCase.createBranch(
                 request.organizationId(),
+                request.kernelAgencyId(),
                 OrganizationId.of(agencyId),
                 tenantId,
                 request.name(),
@@ -96,7 +110,7 @@ public class BranchController {
 
     @Operation(summary = "Deactivate a branch (temporary closure)")
     @PostMapping("/{branchId}/deactivate")
-    @PreAuthorize("hasAnyRole('AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "agency", action = "manage")
     public Mono<Branch> deactivateBranch(
             @PathVariable UUID tenantId,
             @PathVariable UUID agencyId,
@@ -110,12 +124,14 @@ public class BranchController {
      * Request body for branch creation.
      *
      * @param organizationId Kernel organization UUID (must be active in RT-comops)
+     * @param kernelAgencyId Kernel agency (site) this branch corresponds to (D-224), optional
      * @param name           Branch operating name
      * @param address        Physical address (may be informal for African markets)
      * @param serviceZone    Optional geographic coverage zone
      */
     public record CreateBranchRequest(
             UUID organizationId,
+            UUID kernelAgencyId,
             @NotBlank String name,
             String address,
             ServiceZoneRequest serviceZone

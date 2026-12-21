@@ -57,7 +57,7 @@ import static org.mockito.Mockito.*;
  */
 class RelayPointSuspensionAndRecipientTest {
 
-    private static final UUID SYSTEM = TenantContextHolder.SYSTEM_TENANT;
+    private static final UUID SYSTEM = TenantContextHolder.PLATFORM_TENANT;
 
     private final GofpRelayPointRepository relayPoints = mock(GofpRelayPointRepository.class);
     private final IRelayOperatorRepository operators = mock(IRelayOperatorRepository.class);

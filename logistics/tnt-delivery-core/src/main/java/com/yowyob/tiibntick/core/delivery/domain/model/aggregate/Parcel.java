@@ -1,7 +1,7 @@
 package com.yowyob.tiibntick.core.delivery.domain.model.aggregate;
 
 import com.yowyob.tiibntick.common.kafka.TntAggregateType;
-import com.yowyob.tiibntick.common.tenant.SystemTenant;
+import com.yowyob.tiibntick.common.tenant.PlatformTenant;
 import com.yowyob.tiibntick.common.kafka.TntEventActor;
 import com.yowyob.tiibntick.core.delivery.domain.event.AggregateEvent;
 import com.yowyob.tiibntick.core.delivery.domain.event.DeliveryDomainEvent;
@@ -487,7 +487,7 @@ public class Parcel implements EventSource {
     }
 
     private static UUID orSystemTenant(UUID tenantId) {
-        return tenantId != null ? tenantId : SystemTenant.id();
+        return tenantId != null ? tenantId : PlatformTenant.id();
     }
 
     private void touch() {

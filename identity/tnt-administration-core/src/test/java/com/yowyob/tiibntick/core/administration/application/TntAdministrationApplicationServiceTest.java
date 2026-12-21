@@ -33,7 +33,7 @@ class TntAdministrationApplicationServiceTest {
     private TntAdministrationApplicationService service;
 
     // 90 + organization:delivery-settings:read/write (lot L1, delivery thresholds)
-    private static final int EXPECTED_PERMISSION_COUNT = 92;
+    private static final int EXPECTED_PERMISSION_COUNT = 73;
 
     @BeforeEach
     void setUp() {

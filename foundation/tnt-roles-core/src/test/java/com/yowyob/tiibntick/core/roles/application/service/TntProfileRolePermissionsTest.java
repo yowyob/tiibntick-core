@@ -38,7 +38,7 @@ class TntProfileRolePermissionsTest {
     /** Every guard hit by the livreur screens: invoices & revenues, wallet, payments, profile. */
     @ParameterizedTest(name = "FREELANCER may {0}:{1}")
     @CsvSource({
-            "invoice,read", "report,own", "wallet,read", "wallet,write", "payment,process", "freelancer,read",
+            "invoice,read", "report,own", "wallet,read", "wallet,write", "payment,process",
     })
     @DisplayName("a FREELANCER JWT alone grants every permission of the livreur billing / wallet screens")
     void freelancerHasWhatItsScreensNeed(String resource, String action) {
@@ -115,9 +115,9 @@ class TntProfileRolePermissionsTest {
 
     @ParameterizedTest(name = "FREELANCER may {0}:{1} (logistics)")
     @CsvSource({
-            "delivery,confirm", "mission,start", "mission,complete", "delivery,cancel", "delivery,proof",
+            "delivery,confirm", "mission,start", "mission,complete", "delivery,cancel",
             "dispute,create", "dispute,read", "incident,create", "incident,read",
-            "media,upload", "media,read", "geo,read", "route,read", "announcement,respond",
+            "announcement,respond",
     })
     void freelancerHasWhatTheLogisticsScreensNeed(String resource, String action) {
         StepVerifier.create(check("FREELANCER", resource, action)).expectNext(true).verifyComplete();
@@ -125,8 +125,7 @@ class TntProfileRolePermissionsTest {
 
     @ParameterizedTest(name = "CLIENT may {0}:{1} (logistics)")
     @CsvSource({
-            "announcement,create", "delivery,track", "delivery,cancel",
-            "dispute,create", "dispute,read", "media,upload", "geo,read", "route,read",
+            "announcement,create", "delivery,cancel", "dispute,create", "dispute,read",
     })
     void clientHasWhatTheLogisticsScreensNeed(String resource, String action) {
         StepVerifier.create(check("CLIENT", resource, action)).expectNext(true).verifyComplete();
@@ -148,7 +147,7 @@ class TntProfileRolePermissionsTest {
     @ParameterizedTest(name = "MEDIATOR may {0}:{1}")
     @CsvSource({
             "dispute,read", "dispute,resolve", "incident,read", "incident,manage",
-            "media,upload", "media,read", "delivery,read", "delivery,track", "actor,read",
+            "actor,read",
     })
     @DisplayName("a MEDIATOR JWT alone is enough to arbitrate disputes and handle incidents")
     void mediatorHasWhatArbitrationNeeds(String resource, String action) {

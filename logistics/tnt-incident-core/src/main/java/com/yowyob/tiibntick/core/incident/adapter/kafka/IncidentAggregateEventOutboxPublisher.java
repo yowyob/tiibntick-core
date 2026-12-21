@@ -6,7 +6,7 @@ import com.yowyob.tiibntick.common.kafka.TntAggregateEvent;
 import com.yowyob.tiibntick.common.kafka.TntAggregateType;
 import com.yowyob.tiibntick.common.kafka.TntEventJson;
 import com.yowyob.tiibntick.common.kafka.TntEventMasking;
-import com.yowyob.tiibntick.common.tenant.SystemTenant;
+import com.yowyob.tiibntick.common.tenant.PlatformTenant;
 import com.yowyob.tiibntick.core.incident.domain.model.Incident;
 import com.yowyob.tiibntick.core.incident.domain.model.IncidentTransition;
 import com.yowyob.tiibntick.core.incident.port.outbound.IIncidentAggregateEventPublisher;
@@ -59,7 +59,7 @@ public class IncidentAggregateEventOutboxPublisher implements IIncidentAggregate
 
     List<DomainEventEnvelope> envelopes(Incident saved, List<IncidentTransition> pending) {
         Map<String, Object> payload = payload(saved, masking.getIfAvailable(TntEventMasking::withDefaults));
-        String tenant = (saved.getTenantId() != null ? saved.getTenantId() : SystemTenant.id()).toString();
+        String tenant = (saved.getTenantId() != null ? saved.getTenantId() : PlatformTenant.id()).toString();
         long firstVersion = saved.getEventSequence() - pending.size() + 1;
         List<DomainEventEnvelope> out = new ArrayList<>(pending.size());
         UUID causation = null;

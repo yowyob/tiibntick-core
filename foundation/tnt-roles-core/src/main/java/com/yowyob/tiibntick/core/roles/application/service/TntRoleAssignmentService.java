@@ -33,7 +33,7 @@ import java.util.UUID;
  * Kernel HTTP call.
  *
  * <p>SYSTEM-scoped roles (only {@code TNT_ADMIN} today) are always assigned within
- * TiiBnTick's system tenant ({@code tnt.roles.system-tenant-id}) regardless of the
+ * TiiBnTick's platform tenant ({@code tnt.platform.tenant-id}) regardless of the
  * caller-supplied {@code tenantId}/{@code scopeId} — this is what makes the resulting
  * {@code ROLE_TNT_ADMIN} authority meaningful once
  * {@code TntSecurityConfig#tntJwtAuthenticationConverter} checks the JWT's {@code tid}
@@ -50,7 +50,7 @@ public class TntRoleAssignmentService implements AssignTntRoleUseCase {
     private final RoleSyncOutboxRepository outboxRepository;
     private final TransactionalOperator transactionalOperator;
     private final ObjectMapper objectMapper;
-    private final UUID systemTenantId;
+    private final UUID platformTenantId;
     private final IPermissionChangeNotifier permissionChangeNotifier;
     /** Optional: when present, a grant is also pushed to the Kernel right away with the caller's bearer. */
     private final ITntRoleAssignmentPort kernelAssignmentPort;
@@ -61,10 +61,10 @@ public class TntRoleAssignmentService implements AssignTntRoleUseCase {
                                      RoleSyncOutboxRepository outboxRepository,
                                      TransactionalOperator transactionalOperator,
                                      ObjectMapper objectMapper,
-                                     UUID systemTenantId,
+                                     UUID platformTenantId,
                                      IPermissionChangeNotifier permissionChangeNotifier) {
         this(roleRepository, assignmentRepository, outboxRepository, transactionalOperator, objectMapper,
-                systemTenantId, permissionChangeNotifier, null, null);
+                platformTenantId, permissionChangeNotifier, null, null);
     }
 
     public TntRoleAssignmentService(RoleRepository roleRepository,
@@ -72,7 +72,7 @@ public class TntRoleAssignmentService implements AssignTntRoleUseCase {
                                      RoleSyncOutboxRepository outboxRepository,
                                      TransactionalOperator transactionalOperator,
                                      ObjectMapper objectMapper,
-                                     UUID systemTenantId,
+                                     UUID platformTenantId,
                                      IPermissionChangeNotifier permissionChangeNotifier,
                                      ITntRoleAssignmentPort kernelAssignmentPort,
                                      TntRoleDefinitionRegistry definitionRegistry) {
@@ -83,7 +83,7 @@ public class TntRoleAssignmentService implements AssignTntRoleUseCase {
         this.outboxRepository = outboxRepository;
         this.transactionalOperator = transactionalOperator;
         this.objectMapper = objectMapper;
-        this.systemTenantId = systemTenantId;
+        this.platformTenantId = platformTenantId;
         this.permissionChangeNotifier = permissionChangeNotifier;
     }
 
@@ -107,28 +107,28 @@ public class TntRoleAssignmentService implements AssignTntRoleUseCase {
             if (platformAdmins == null) {
                 return Mono.error(new IllegalStateException("The platform admin registry is not wired"));
             }
-            return PlatformAdminCallers.current()
+            return PlatformAdminCallers.current(platformAdmins)
                     .switchIfEmpty(Mono.error(new org.springframework.web.server.ResponseStatusException(
                             org.springframework.http.HttpStatus.UNAUTHORIZED, "Authentication required")))
                     .flatMap(caller -> platformAdmins.grant(caller, targetUserId))
                     .map(g -> new TntRoleAssignmentResult(g.id(), g.userId(), role.code(),
-                            RoleScopeType.SYSTEM.name(), systemTenantId));
+                            RoleScopeType.SYSTEM.name(), platformTenantId));
         }
         RoleScopeType scopeType = role.scopeType();
 
-        UUID resolvedScopeId = scopeType == RoleScopeType.SYSTEM ? systemTenantId : scopeId;
+        UUID resolvedScopeId = scopeType == RoleScopeType.SYSTEM ? platformTenantId : scopeId;
         if (resolvedScopeId == null) {
             return Mono.error(TntRoleException.missingScopeId(role.code(), scopeType.name()));
         }
 
-        UUID resolvedTenantId = scopeType == RoleScopeType.SYSTEM ? systemTenantId : tenantId;
-        if (resolvedTenantId == null) {
-            return Mono.error(TntRoleException.missingTenantId(role.code()));
-        }
+        // D-212/D-213: every account and every space sit in the unique tenant, so an assignment without a tenant
+        // (no aggregate to take it from) goes to the unique tenant; the isolation between spaces is the scope
+        // (organisation / agency id), never the tenant.
+        UUID resolvedTenantId = scopeType == RoleScopeType.SYSTEM || tenantId == null ? platformTenantId : tenantId;
 
-        // Canonical role definitions live once, under the system tenant — same invariant as
+        // The role definition is unique (D-213): declared once under the unique tenant — same invariant as
         // TntRoleInitializationService, which is the only writer of these rows.
-        return roleRepository.findByTenantId(systemTenantId)
+        return roleRepository.findByTenantId(platformTenantId)
                 .filter(localRole -> localRole.code().equalsIgnoreCase(role.code()))
                 .next()
                 .switchIfEmpty(Mono.error(TntRoleException.roleNotSeeded(role.code())))

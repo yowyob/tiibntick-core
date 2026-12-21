@@ -192,4 +192,32 @@ class HubRelaisServiceTest {
         assertThat(captor.getAllValues()).extracting(HubRelaisUpdatedEvent::updateReason)
                 .containsExactly("SUSPENDED", "RESUMED");
     }
+
+    @Test
+    @DisplayName("D-224: createHub() records the Kernel agency id on the saved hub")
+    void createHub_recordsKernelAgencyId() {
+        UUID kernelAgency = UUID.randomUUID();
+        when(kernelOrganizationPort.existsAndActive(KERNEL_ORG_ID)).thenReturn(Mono.just(true));
+        when(hubRepositoryPort.save(any(HubRelais.class))).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+
+        StepVerifier.create(hubRelaisService.createHub(
+                        KERNEL_ORG_ID, kernelAgency, TENANT_ID, "Hub Tongolo", 20, DOUALA_WKT, null, null))
+                .expectNextMatches(hub -> kernelAgency.equals(hub.getKernelAgencyId())
+                        && KERNEL_ORG_ID.equals(hub.getOrganizationId()))
+                .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("D-224: findHubByKernelAgency() resolves the aid claim to the hub of THIS tenant only")
+    void findHubByKernelAgency_isTenantScoped() {
+        UUID kernelAgency = UUID.randomUUID();
+        HubRelais hub = HubRelais.create(KERNEL_ORG_ID, kernelAgency, TENANT_ID, "Hub", 20, DOUALA_WKT, null, null);
+        when(hubRepositoryPort.findByKernelAgencyId(kernelAgency)).thenReturn(Mono.just(hub));
+
+        StepVerifier.create(hubRelaisService.findHubByKernelAgency(TENANT_ID, kernelAgency))
+                .expectNext(hub).verifyComplete();
+        StepVerifier.create(hubRelaisService.findHubByKernelAgency(UUID.randomUUID(), kernelAgency))
+                .verifyComplete();
+        StepVerifier.create(hubRelaisService.findHubByKernelAgency(TENANT_ID, null)).verifyComplete();
+    }
 }

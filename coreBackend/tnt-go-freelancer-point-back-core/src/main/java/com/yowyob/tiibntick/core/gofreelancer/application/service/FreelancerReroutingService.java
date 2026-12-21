@@ -49,7 +49,7 @@ public class FreelancerReroutingService {
     public Mono<Void> rerouteDelivery(UUID deliveryId, String tenantId,
                                        String newRouteId, String reason) {
 
-        return deliveryQueryUseCase.findDeliveryById(TenantContextHolder.SYSTEM_TENANT, deliveryId)
+        return deliveryQueryUseCase.findDeliveryById(TenantContextHolder.PLATFORM_TENANT, deliveryId)
                 .switchIfEmpty(Mono.error(new IllegalArgumentException(
                         "Livraison introuvable : " + deliveryId)))
                 .flatMap(coreDelivery -> {
@@ -105,7 +105,7 @@ public class FreelancerReroutingService {
      * @return Mono completing when broadcast and notification are dispatched
      */
     public Mono<Void> handleAutomaticReroutingAlert(ReroutingAlert alert, UUID deliveryId) {
-        return deliveryQueryUseCase.findDeliveryById(TenantContextHolder.SYSTEM_TENANT, deliveryId)
+        return deliveryQueryUseCase.findDeliveryById(TenantContextHolder.PLATFORM_TENANT, deliveryId)
                 .filter(coreDelivery -> DeliveryStatus.IN_TRANSIT.equals(coreDelivery.getStatus()))
                 .flatMap(coreDelivery -> {
                     UUID freelancerId = coreDelivery.getDeliveryPersonId();

@@ -17,6 +17,7 @@ public record AgencyRelayHubResponse(
         Integer retentionDelayHours,
         String openingHours,
         UUID coreHubId,
+        UUID kernelAgencyId,
         String addrCity,
         String addrCountry,
         String addrStreet,

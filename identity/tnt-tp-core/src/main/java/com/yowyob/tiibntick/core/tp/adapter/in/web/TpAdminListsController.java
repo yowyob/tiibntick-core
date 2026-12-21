@@ -4,7 +4,6 @@ import com.yowyob.tiibntick.common.admin.AdminListQuery;
 import com.yowyob.tiibntick.common.admin.AdminPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.security.access.prepost.PreAuthorize;
 import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import org.springframework.http.ResponseEntity;
 import org.springframework.r2dbc.core.DatabaseClient;
@@ -59,7 +58,7 @@ public class TpAdminListsController {
             description = "Filters: tenantId, ratedId (the person or business rated), subjectKind; q searches the "
                     + "comment and the mission. Newest first, 100 per page at most.")
     @GetMapping("/admin/ratings")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "tp-admin", action = "read")
     public Mono<ResponseEntity<List<Map<String, Object>>>> ratings(
             @RequestParam(required = false) String q, @RequestParam(required = false) UUID tenantId,
             @RequestParam(required = false) UUID ratedId, @RequestParam(required = false) String subjectKind,

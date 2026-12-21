@@ -63,6 +63,7 @@ public class OrganizationCoreClient implements OrganizationCorePort {
     public Mono<UUID> registerBranch(RegisterBranchRequest request) {
         return manageBranch.createBranch(
                         request.kernelOrganizationId(),
+                        request.kernelAgencyId(),
                         OrganizationId.of(request.coreAgencyId()),
                         request.tenantId(),
                         request.name(),
@@ -82,6 +83,7 @@ public class OrganizationCoreClient implements OrganizationCorePort {
     public Mono<UUID> registerHub(RegisterHubRequest request) {
         return manageHub.createHub(
                         request.kernelOrganizationId(),
+                        request.kernelAgencyId(),
                         request.tenantId(),
                         request.name(),
                         request.maxParcelCapacity(),

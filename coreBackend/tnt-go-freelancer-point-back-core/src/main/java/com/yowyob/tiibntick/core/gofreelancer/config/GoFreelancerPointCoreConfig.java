@@ -37,7 +37,7 @@ import java.util.Arrays;
         basePackages = "com.yowyob.tiibntick.core.gofreelancer.adapter.out.persistence.repository"
 )
 @EnableConfigurationProperties({GofpDeliveryOtpProperties.class, GofpProvisioningProperties.class,
-        GofpCourierPricingProperties.class})
+        GofpCourierPricingProperties.class, GofpMapsProperties.class})
 public class GoFreelancerPointCoreConfig {
 
     @Autowired

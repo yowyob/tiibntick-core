@@ -131,12 +131,6 @@ public class NeedAnnouncementService {
                         }));
     }
 
-    /** Lot C-56 — tenant où l'annonce a été publiée (vide si inconnu : le tenant de l'appelant s'applique). */
-    public Mono<UUID> tenantOf(UUID announcementId) {
-        Mono<UUID> tenant = deliveryAnnouncementPort.tenantOf(announcementId);
-        return tenant == null ? Mono.empty() : tenant.onErrorResume(e -> Mono.empty());
-    }
-
     /** Lot C-52 — l'un de ces livreurs a-t-il déjà répondu (postulé) sur cette annonce ? */
     public Mono<Boolean> hasResponseFrom(UUID announcementId, java.util.Collection<UUID> responderIds) {
         return tenantContextHolder.currentTenantId()

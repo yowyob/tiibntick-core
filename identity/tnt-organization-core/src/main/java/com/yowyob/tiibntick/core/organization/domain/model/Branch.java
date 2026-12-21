@@ -36,6 +36,13 @@ public class Branch {
      */
     private final UUID organizationId;
 
+    /**
+     * Kernel AGENCY (site) this branch corresponds to (D-224): the id carried by the token's {@code aid} claim.
+     * Nullable for rows registered before D-224. Distinct from {@link #organizationId}, the company's Kernel
+     * organization.
+     */
+    private final UUID kernelAgencyId;
+
     /** Internal ID of the parent {@link Agency}. */
     private final OrganizationId agencyId;
 
@@ -84,6 +91,21 @@ public class Branch {
                   boolean active,
                   Instant createdAt,
                   Instant updatedAt) {
+        this(id, organizationId, null, agencyId, tenantId, name, address, serviceZone, active, createdAt, updatedAt);
+    }
+
+    /** Full constructor with the Kernel agency id (D-224). */
+    public Branch(OrganizationId id,
+                  UUID organizationId,
+                  UUID kernelAgencyId,
+                  OrganizationId agencyId,
+                  UUID tenantId,
+                  String name,
+                  String address,
+                  ServiceZone serviceZone,
+                  boolean active,
+                  Instant createdAt,
+                  Instant updatedAt) {
         if (organizationId == null) {
             throw new IllegalArgumentException("Branch.organizationId (Kernel key) must not be null");
         }
@@ -95,6 +117,7 @@ public class Branch {
         }
         this.id = id;
         this.organizationId = organizationId;
+        this.kernelAgencyId = kernelAgencyId;
         this.agencyId = agencyId;
         this.tenantId = tenantId;
         this.name = name;
@@ -122,10 +145,25 @@ public class Branch {
                                 String name,
                                 String address,
                                 ServiceZone serviceZone) {
+        return create(organizationId, null, agencyId, tenantId, name, address, serviceZone);
+    }
+
+    /**
+     * Same as {@link #create(UUID, OrganizationId, UUID, String, String, ServiceZone)} with the Kernel agency id
+     * (D-224); {@code kernelAgencyId} may be null.
+     */
+    public static Branch create(UUID organizationId,
+                                UUID kernelAgencyId,
+                                OrganizationId agencyId,
+                                UUID tenantId,
+                                String name,
+                                String address,
+                                ServiceZone serviceZone) {
         Instant now = Instant.now();
         return new Branch(
                 OrganizationId.generate(),
                 organizationId,
+                kernelAgencyId,
                 agencyId,
                 tenantId,
                 name,
@@ -179,6 +217,8 @@ public class Branch {
 
     public OrganizationId getId() { return id; }
     public UUID getOrganizationId() { return organizationId; }
+    /** Kernel agency (site) of this branch, or null when not recorded (D-224). */
+    public UUID getKernelAgencyId() { return kernelAgencyId; }
     public OrganizationId getAgencyId() { return agencyId; }
     public UUID getTenantId() { return tenantId; }
     public String getName() { return name; }

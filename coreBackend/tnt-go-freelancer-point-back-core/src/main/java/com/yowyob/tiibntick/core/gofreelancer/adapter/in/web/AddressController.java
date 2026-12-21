@@ -44,8 +44,9 @@ public class AddressController {
 
     @GetMapping(value = "/search", produces = org.springframework.http.MediaType.APPLICATION_JSON_VALUE)
     public Flux<AddressDTO> searchAddresses(@RequestParam String query,
-                                            @RequestParam(required = false) String city) {
-        return addressUseCase.searchAddresses(query, city);
+                                            @RequestParam(required = false) String city,
+                                            @RequestParam(required = false) String country) {
+        return addressUseCase.searchAddresses(query, city, country);
     }
 
     @PutMapping("/{id}")

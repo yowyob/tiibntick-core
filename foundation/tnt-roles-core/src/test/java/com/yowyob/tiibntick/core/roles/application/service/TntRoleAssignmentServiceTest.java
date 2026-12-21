@@ -95,13 +95,19 @@ class TntRoleAssignmentServiceTest {
     }
 
     @Test
-    void assignRole_agencyScopedRoleWithoutTenantId_shouldError() {
+    void assignRole_agencyScopedRoleWithoutTenantId_goesToTheUniqueTenant() {
+        // D-212: no tenant to take from an aggregate -> the unique tenant; the scope (agency id) isolates the space
+        Role localRole = canonicalRole("AGENCY_MANAGER", RoleScopeType.AGENCY);
+        when(roleRepository.findByTenantId(SYSTEM_TENANT_ID)).thenReturn(Flux.just(localRole));
+        ArgumentCaptor<UserRoleAssignment> saved = ArgumentCaptor.forClass(UserRoleAssignment.class);
+        when(assignmentRepository.save(saved.capture())).thenAnswer(i -> Mono.just(i.getArgument(0)));
+        when(outboxRepository.save(any())).thenAnswer(i -> Mono.just(i.getArgument(0)));
+
         StepVerifier.create(service.assignRole(null, TARGET_USER_ID, "AGENCY_MANAGER", SCOPE_ID))
-                .expectErrorSatisfies(err -> {
-                    assertThat(err).isInstanceOf(TntRoleException.class);
-                    assertThat(((TntRoleException) err).getCode()).isEqualTo("ROLE_MISSING_TENANT_ID");
-                })
-                .verify();
+                .assertNext(r -> assertThat(r.scopeId()).isEqualTo(SCOPE_ID))
+                .verifyComplete();
+        assertThat(saved.getValue().tenantId()).isEqualTo(SYSTEM_TENANT_ID);
+        assertThat(saved.getValue().scopeId()).isEqualTo(SCOPE_ID);
     }
 
     @Test

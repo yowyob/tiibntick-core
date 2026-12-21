@@ -1,10 +1,10 @@
 package com.yowyob.tiibntick.core.agency.org.adapter.in.web;
 
 import com.yowyob.tiibntick.common.admin.AdminListQuery;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.common.admin.AdminPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.ResponseEntity;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,7 +38,7 @@ public class AgencyAdminListController {
             description = "Filters: status, type, tenantId; q searches name, code, registration number, city and "
                     + "e-mail. Newest first, 100 per page at most, X-Total-Count.")
     @GetMapping
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "agency-admin", action = "read")
     public Mono<ResponseEntity<List<Map<String, Object>>>> list(
             @RequestParam(required = false) String q, @RequestParam(required = false) String status,
             @RequestParam(required = false) String type, @RequestParam(required = false) UUID tenantId,

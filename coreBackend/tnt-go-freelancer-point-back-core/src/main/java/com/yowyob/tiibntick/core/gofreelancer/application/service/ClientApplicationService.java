@@ -29,7 +29,7 @@ public class ClientApplicationService implements ClientUseCase {
     private final IFindClientUseCase findClientUseCase;
     private final TenantContextHolder tenantContextHolder;
 
-    private static final UUID DEFAULT_TENANT = TenantContextHolder.SYSTEM_TENANT;
+    private static final UUID DEFAULT_TENANT = TenantContextHolder.PLATFORM_TENANT;
 
     @Override
     public Mono<ClientResponseDTO> createClient(ClientDTO dto) {

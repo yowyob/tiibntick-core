@@ -1,6 +1,7 @@
 package com.yowyob.tiibntick.core.i18n.adapter.in.web;
 
 import com.yowyob.kernel.i18n.application.service.MessageCatalog;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.kernel.i18n.application.service.MessageCatalogAdminService;
 import com.yowyob.kernel.i18n.domain.model.MessageEntry;
 import com.yowyob.kernel.i18n.domain.model.MessageVersion;
@@ -9,7 +10,6 @@ import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -26,7 +26,7 @@ import java.util.Map;
 /** TNT_ADMIN-only management of the message catalog (no screen: used through the API / Swagger). */
 @RestController
 @RequestMapping("/api/v1/admin/i18n")
-@PreAuthorize("hasRole('TNT_ADMIN')")
+@RequirePermission(resource = "i18n-admin", action = "manage")
 @Tag(name = "i18n admin", description = "Message catalog management — TNT_ADMIN only")
 public class I18nAdminController {
 

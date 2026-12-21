@@ -540,4 +540,16 @@
         <sql>ALTER TABLE delivery_needs ALTER COLUMN signature_url TYPE TEXT</sql>
     </changeSet>
 
+    <!-- D-225 (2026-12-21): a TiiBnTick POINT relay point is a Kernel AGENCY inside the Kernel ORGANIZATION that is its
+         owner's network. Both ids are kept (nullable, additive); one Kernel agency is at most one relay point. -->
+    <changeSet id="kid-l1-001-relay-point-kernel-ids" author="TiiBnTickTeam" labels="kernel-ids">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="gofp_relay_points"/>
+        </preConditions>
+        <sql>ALTER TABLE gofp_relay_points ADD COLUMN IF NOT EXISTS kernel_organization_id UUID</sql>
+        <sql>ALTER TABLE gofp_relay_points ADD COLUMN IF NOT EXISTS kernel_agency_id UUID</sql>
+        <sql>CREATE UNIQUE INDEX IF NOT EXISTS uq_gofp_relay_points_kernel_agency ON gofp_relay_points (kernel_agency_id) WHERE kernel_agency_id IS NOT NULL</sql>
+        <sql>CREATE INDEX IF NOT EXISTS idx_gofp_relay_points_kernel_org ON gofp_relay_points (kernel_organization_id) WHERE kernel_organization_id IS NOT NULL</sql>
+    </changeSet>
+
 </databaseChangeLog>

@@ -42,6 +42,12 @@ public class HubRelais {
      */
     private final UUID organizationId;
 
+    /**
+     * Kernel AGENCY (site) this agency relay point corresponds to (D-224). Nullable for rows registered before
+     * D-224. Distinct from {@link #organizationId}, the company's Kernel organization.
+     */
+    private final UUID kernelAgencyId;
+
     /** Multi-tenant isolation key. */
     private final UUID tenantId;
 
@@ -106,6 +112,23 @@ public class HubRelais {
                      boolean operational,
                      Instant createdAt,
                      Instant updatedAt) {
+        this(id, organizationId, null, tenantId, name, maxParcelCapacity, geographicPointWkt, openingHours,
+                operatorId, operational, createdAt, updatedAt);
+    }
+
+    /** Full constructor with the Kernel agency id (D-224). */
+    public HubRelais(OrganizationId id,
+                     UUID organizationId,
+                     UUID kernelAgencyId,
+                     UUID tenantId,
+                     String name,
+                     int maxParcelCapacity,
+                     String geographicPointWkt,
+                     String openingHours,
+                     UUID operatorId,
+                     boolean operational,
+                     Instant createdAt,
+                     Instant updatedAt) {
         if (organizationId == null) {
             throw new IllegalArgumentException("HubRelais.organizationId (Kernel key) must not be null");
         }
@@ -117,6 +140,7 @@ public class HubRelais {
         }
         this.id = id;
         this.organizationId = organizationId;
+        this.kernelAgencyId = kernelAgencyId;
         this.tenantId = tenantId;
         this.name = name;
         this.maxParcelCapacity = maxParcelCapacity;
@@ -147,10 +171,24 @@ public class HubRelais {
                                    String geographicPointWkt,
                                    String openingHours,
                                    UUID operatorId) {
+        return create(organizationId, null, tenantId, name, maxParcelCapacity, geographicPointWkt, openingHours,
+                operatorId);
+    }
+
+    /** Same as the short factory with the Kernel agency id (D-224); {@code kernelAgencyId} may be null. */
+    public static HubRelais create(UUID organizationId,
+                                   UUID kernelAgencyId,
+                                   UUID tenantId,
+                                   String name,
+                                   int maxParcelCapacity,
+                                   String geographicPointWkt,
+                                   String openingHours,
+                                   UUID operatorId) {
         Instant now = Instant.now();
         return new HubRelais(
                 OrganizationId.generate(),
                 organizationId,
+                kernelAgencyId,
                 tenantId,
                 name,
                 maxParcelCapacity,
@@ -218,6 +256,8 @@ public class HubRelais {
 
     public OrganizationId getId() { return id; }
     public UUID getOrganizationId() { return organizationId; }
+    /** Kernel agency (site) of this relay point, or null when not recorded (D-224). */
+    public UUID getKernelAgencyId() { return kernelAgencyId; }
     public UUID getTenantId() { return tenantId; }
     public String getName() { return name; }
     public int getMaxParcelCapacity() { return maxParcelCapacity; }

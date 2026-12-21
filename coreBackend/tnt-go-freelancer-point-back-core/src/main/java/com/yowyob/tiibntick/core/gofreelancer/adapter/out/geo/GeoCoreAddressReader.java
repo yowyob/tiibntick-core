@@ -23,7 +23,7 @@ public class GeoCoreAddressReader implements AddressReactiveRepository {
     @Override
     public Mono<AddressEntity> findById(UUID id) {
         return tenants.currentTenantId()
-                .defaultIfEmpty(TenantContextHolder.SYSTEM_TENANT)
+                .defaultIfEmpty(TenantContextHolder.PLATFORM_TENANT)
                 .flatMap(tenant -> addresses.findById(tenant, id))
                 .onErrorResume(GeoNotFoundException.class, e -> Mono.empty())
                 .map(GeoCoreAddressReader::toEntity);

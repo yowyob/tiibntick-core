@@ -141,30 +141,11 @@ public class GofpFreelancerService implements GofpFreelancerUseCase {
      */
     @Override
     public Mono<GofpFreelancer> updateStatus(UUID id, FreelancerStatus status) {
-        return courierTenantForAdmin(id)
-                .flatMap(tenant -> TenantContextHolder.underTenant(tenant.orElse(null), applyStatus(id, status)));
+        return applyStatus(id, status);
     }
 
     /**
-     * Decision D-182: a courier absent from the caller's tenant is looked up everywhere when the caller is a platform
-     * administrator; the whole transition then runs in the courier's own tenant (status read and written there). Empty
-     * = the caller's tenant, unchanged. The cross-tenant access is written to {@code tnt.audit.freelancer-approval}.
-     */
-    private Mono<java.util.Optional<UUID>> courierTenantForAdmin(UUID id) {
-        return tenantContextHolder.currentTenantId()
-                .flatMap(tenantId -> deliveryPersonRepository.findById(tenantId, id)
-                        .map(local -> java.util.Optional.<UUID>empty())
-                        .switchIfEmpty(Mono.defer(() -> tenantContextHolder.callerIsPlatformAdmin()
-                                .filter(Boolean::booleanValue)
-                                .flatMap(admin -> deliveryPersonRepository.findByIdInAnyTenant(id))
-                                .doOnNext(dp -> audit.info("TNT_ADMIN (token tenant {}) changes courier {} of tenant {}"
-                                        + " (D-182)", tenantId, id, dp.getTenantId()))
-                                .map(dp -> java.util.Optional.of(dp.getTenantId())))))
-                .defaultIfEmpty(java.util.Optional.empty());
-    }
-
-    /**
-     * The transition itself, in the current tenant. The delivery person is looked up first: a courier without one here
+     * The transition itself. The delivery person is looked up first: a courier without one here
      * is not found (404) — its status would otherwise read as the PENDING default and give a misleading 409.
      */
     private Mono<GofpFreelancer> applyStatus(UUID id, FreelancerStatus status) {

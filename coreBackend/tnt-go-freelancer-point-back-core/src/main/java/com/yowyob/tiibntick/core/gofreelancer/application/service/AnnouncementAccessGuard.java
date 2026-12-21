@@ -177,7 +177,7 @@ public class AnnouncementAccessGuard {
 
     private Mono<AnnouncementSnapshot> snapshot(UUID announcementId) {
         return tenantContextHolder.currentTenantId()
-                .defaultIfEmpty(TenantContextHolder.SYSTEM_TENANT)
+                .defaultIfEmpty(TenantContextHolder.PLATFORM_TENANT)
                 .flatMap(tenantId -> deliveryAnnouncementPort.findById(tenantId, announcementId))
                 .switchIfEmpty(Mono.error(new IllegalArgumentException("Announcement not found: " + announcementId)));
     }

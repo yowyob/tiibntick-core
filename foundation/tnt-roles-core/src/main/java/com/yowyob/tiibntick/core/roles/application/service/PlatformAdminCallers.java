@@ -1,7 +1,7 @@
 package com.yowyob.tiibntick.core.roles.application.service;
 
+import com.yowyob.tiibntick.core.roles.application.port.in.ManagePlatformAdminsUseCase;
 import com.yowyob.tiibntick.core.roles.application.port.in.ManagePlatformAdminsUseCase.Caller;
-import com.yowyob.tiibntick.core.roles.domain.model.PlatformAdminAuthorities;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
@@ -12,7 +12,8 @@ import java.util.UUID;
 
 /**
  * Reads the acting {@link Caller} from the reactive security context populated by the JWT converter: the subject
- * (Kernel user id), the synthetic {@code TENANT_<tid>} authority and the owner marker the Core adds itself.
+ * (Kernel user id) and the synthetic {@code TENANT_<tid>} authority (audit only). Whether the account is a first
+ * administrator is decided by the deployment allow-list, never by anything the token says.
  *
  * @author MANFOUO Braun
  */
@@ -21,26 +22,23 @@ public final class PlatformAdminCallers {
     private PlatformAdminCallers() {
     }
 
-    public static Mono<Caller> current() {
+    public static Mono<Caller> current(ManagePlatformAdminsUseCase admins) {
         return ReactiveSecurityContextHolder.getContext()
                 .map(SecurityContext::getAuthentication)
                 .filter(Authentication::isAuthenticated)
-                .map(PlatformAdminCallers::of);
+                .map(auth -> of(auth, admins));
     }
 
-    public static Caller of(Authentication auth) {
+    public static Caller of(Authentication auth, ManagePlatformAdminsUseCase admins) {
         UUID tenant = null;
-        boolean owner = false;
         for (GrantedAuthority a : auth.getAuthorities()) {
             String s = a.getAuthority();
-            if (s == null) continue;
-            if (s.equals(PlatformAdminAuthorities.SYSTEM_TENANT_OWNER_MARKER)) {
-                owner = true;
-            } else if (tenant == null && s.startsWith("TENANT_")) {
+            if (s != null && tenant == null && s.startsWith("TENANT_")) {
                 tenant = uuid(s.substring("TENANT_".length()));
             }
         }
-        return new Caller(uuid(auth.getName()), tenant, owner);
+        UUID user = uuid(auth.getName());
+        return new Caller(user, tenant, user != null && admins != null && admins.isFirstAdminAccount(user));
     }
 
     private static UUID uuid(String s) {

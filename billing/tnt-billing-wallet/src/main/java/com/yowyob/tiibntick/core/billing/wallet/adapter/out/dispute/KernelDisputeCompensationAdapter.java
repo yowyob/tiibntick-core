@@ -1,6 +1,6 @@
 package com.yowyob.tiibntick.core.billing.wallet.adapter.out.dispute;
 
-import com.yowyob.tiibntick.common.tenant.SystemTenant;
+import com.yowyob.tiibntick.common.tenant.PlatformTenant;
 import com.yowyob.tiibntick.core.billing.wallet.application.port.in.ICompensationUseCase;
 import com.yowyob.tiibntick.core.billing.wallet.application.port.in.command.PayCompensationCommand;
 import com.yowyob.tiibntick.core.billing.wallet.domain.exception.WalletSettlementException;
@@ -38,7 +38,7 @@ public class KernelDisputeCompensationAdapter implements IDisputeCompensationPor
         }
         UUID tenant = uuid(tenantId);
         return Mono.defer(() -> compensations.payDisputeCompensation(new PayCompensationCommand(
-                        tenant != null ? tenant : SystemTenant.id(), disputeId, beneficiary, amount, currency)))
+                        tenant != null ? tenant : PlatformTenant.id(), disputeId, beneficiary, amount, currency)))
                 .map(paid -> paid.kernelCompensationId().toString())
                 .onErrorMap(WalletSettlementException.class,
                         e -> new DisputeCompensationException(e.getCode(), e.getHttpStatus(), e.getMessage()));

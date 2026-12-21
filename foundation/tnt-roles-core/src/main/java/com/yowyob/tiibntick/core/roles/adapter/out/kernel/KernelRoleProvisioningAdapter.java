@@ -42,15 +42,15 @@ public class KernelRoleProvisioningAdapter implements ITntRoleProvisioningPort {
     }
 
     /**
-     * @param systemTenantId le tenant sous lequel DECLARER le vocabulaire. Les permissions d'une
+     * @param platformTenantId le tenant sous lequel DECLARER le vocabulaire. Les permissions d'une
      *     solution ne dependent pas du tenant : elles decrivent TNT, pas un locataire. Les declarer
      *     sous le tenant de chaque role etait un contresens, et le noyau le refusait en 401 des que
      *     ce tenant n'etait pas celui ou le compte de service a sa session. Null (essais) retombe
      *     sur le tenant de l'appel, c'est-a-dire le comportement precedent.
      */
-    public KernelRoleProvisioningAdapter(WebClient kernelWebClient, UUID systemTenantId) {
+    public KernelRoleProvisioningAdapter(WebClient kernelWebClient, UUID platformTenantId) {
         this.kernelWebClient = kernelWebClient;
-        this.systemTenantId = systemTenantId;
+        this.platformTenantId = platformTenantId;
     }
 
     @Override
@@ -200,7 +200,7 @@ public class KernelRoleProvisioningAdapter implements ITntRoleProvisioningPort {
     private final java.util.Map<UUID, Mono<Void>> vocabulaireParTenant = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** Tenant de DECLARATION du vocabulaire ; null en essais, voir le constructeur. */
-    private final UUID systemTenantId;
+    private final UUID platformTenantId;
 
     @Override
     public Mono<Void> declareSolutionVocabulary(UUID tenantId) {
@@ -209,7 +209,7 @@ public class KernelRoleProvisioningAdapter implements ITntRoleProvisioningPort {
 
     /** Le tenant sous lequel declarer : le tenant systeme s'il est connu, sinon celui de l'appel. */
     private UUID tenantDeclaration(UUID tenantAppel) {
-        return systemTenantId != null ? systemTenantId : tenantAppel;
+        return platformTenantId != null ? platformTenantId : tenantAppel;
     }
 
     private Mono<Void> declarerVocabulaire(UUID tenantId) {

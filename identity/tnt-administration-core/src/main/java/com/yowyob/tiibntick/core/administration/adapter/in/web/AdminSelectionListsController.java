@@ -1,10 +1,10 @@
 package com.yowyob.tiibntick.core.administration.adapter.in.web;
 
 import com.yowyob.tiibntick.common.admin.AdminListQuery;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.common.admin.AdminPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.ResponseEntity;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,7 +41,7 @@ public class AdminSelectionListsController {
     @Operation(summary = "Role grants (TNT_ADMIN)",
             description = "Filters: userId, tenantId, roleCode. Newest first, 100 per page at most.")
     @GetMapping("/roles/assignments")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "selection-admin", action = "read")
     public Mono<ResponseEntity<List<Map<String, Object>>>> assignments(
             @RequestParam(required = false) UUID userId, @RequestParam(required = false) UUID tenantId,
             @RequestParam(required = false) String roleCode, @RequestParam(defaultValue = "0") int page,
@@ -60,7 +60,7 @@ public class AdminSelectionListsController {
             description = "Filters: status (registration status), kycStatus (KYC level), tenantId; q searches the trade "
                     + "name and the tax id. Newest first, 100 per page at most.")
     @GetMapping("/freelancer-orgs")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "selection-admin", action = "read")
     public Mono<ResponseEntity<List<Map<String, Object>>>> freelancerOrgs(
             @RequestParam(required = false) String q, @RequestParam(required = false) String status,
             @RequestParam(required = false) String kycStatus, @RequestParam(required = false) String tenantId,
@@ -80,7 +80,7 @@ public class AdminSelectionListsController {
             description = "id and name (the name of its first agency, when it has one); q searches both. The Kernel "
                     + "owns the list of tenants: this is the set the Core has data for.")
     @GetMapping("/tenants")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "selection-admin", action = "read")
     public Mono<ResponseEntity<List<Map<String, Object>>>> tenants(
             @RequestParam(required = false) String q, @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
@@ -102,7 +102,7 @@ public class AdminSelectionListsController {
                     + "Kernel owns the user accounts and offers no search: this is the set the Core has seen "
                     + "(a Go profile, or a role grant).")
     @GetMapping("/users")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "selection-admin", action = "read")
     public Mono<ResponseEntity<List<Map<String, Object>>>> users(
             @RequestParam(required = false) String q, @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {

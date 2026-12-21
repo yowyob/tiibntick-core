@@ -5,6 +5,24 @@ Chantier ouvert le 2026-11-27 sur `feat/single-system-tenant`. Décisions D-159 
 du mainteneur du 2026-11-27 (section 1 du registre). Ce document fait foi pour la conception ; toute décision qui le
 change est une nouvelle entrée du registre, puis une mise à jour ici.
 
+> **Révision du 2026-12-20 (D-211 à D-218, chantier [tenant unique](tenant-unique-et-catalogue-des-roles.md)).**
+> Il n'y a plus de tenant système ni de « propriétaire du tenant système ». Ce qui change dans ce document :
+> - **Premiers administrateurs** : liste blanche de comptes `TNT_FIRST_ADMIN_USER_IDS` (identifiants de compte Kernel,
+>   séparés par des virgules ; vide = aucun). Un compte listé reçoit à sa première connexion, **quel que soit son `tid`**,
+>   une entrée **`FIRST_ADMIN`** protégée (remplace `SYSTEM_OWNER`) ; son entrée `ASSIGNED` éventuelle est close
+>   (motif `superseded by the FIRST_ADMIN grant`). La protection suit la liste **courante** : retiré de la liste, un compte
+>   devient un administrateur ordinaire, révocable.
+> - **Supprimés** : la règle C1 (propriétaire Kernel du tenant système), l'endpoint `claim-ownership`, la révocation de
+>   masse par tenant d'obtention (aperçu + confirmation), le transfert de propriété (D-177), le marqueur
+>   `TNT_SYSTEM_TENANT_OWNER`. Le propriétaire Kernel du tenant unique n'est **pas** administrateur.
+> - **Alertes** : envoyées à **tous** les premiers administrateurs (au lieu du seul propriétaire) et au bénéficiaire.
+> - **Tenant d'obtention** (`source_tenant_id`) : audit seulement ; repli sur `tnt.platform.tenant-id` si le jeton n'en a pas.
+> - **Base** : changeset `platform-admins:006` (`006_platform_grants_first_admin_kind.sql`) : `SYSTEM_OWNER` → `ASSIGNED`
+>   pour les lignes existantes, contrainte `grant_kind IN ('FIRST_ADMIN','ASSIGNED')`, `system_tenant_at_grant` devient
+>   nullable (plus écrit, colonne conservée).
+> Les sections ci-dessous qui parlent de SYSTEM_OWNER, de la règle C1, de la révocation de masse ou du transfert
+> (§ 3.3, 3.6, D-161, D-163, D-165, D-177) décrivent l'état antérieur ; cette révision prévaut.
+
 ## 1. Constat (2026-11-27, vérifié dans le code)
 
 | # | Constat | Preuve |
@@ -50,10 +68,10 @@ change est une nouvelle entrée du registre, puis une mise à jour ici.
 | `id` uuid PK | identifiant de l'attribution |
 | `role_code` | `TNT_ADMIN` (contrainte : seule valeur admise aujourd'hui, D-174) |
 | `user_id` | `sub` Kernel du bénéficiaire |
-| `grant_kind` | `SYSTEM_OWNER` ou `ASSIGNED` |
-| `granted_by` | `sub` de l'attributeur (lui-même pour SYSTEM_OWNER) |
+| `grant_kind` | `FIRST_ADMIN` (protégé, D-215) ou `ASSIGNED` (avant le 2026-12-20 : `SYSTEM_OWNER`) |
+| `granted_by` | `sub` de l'attributeur (lui-même pour FIRST_ADMIN) |
 | `source_tenant_id` | tenant d'obtention = `tid` de l'attributeur (D-164) |
-| `system_tenant_at_grant` | tenant système en vigueur à l'attribution |
+| `system_tenant_at_grant` | obsolète (D-211) : nullable, plus écrit |
 | `granted_at` | date |
 | `revoked_at`, `revoked_by`, `revoke_reason`, `revoke_batch_id` | révocation (jamais de suppression : l'historique reste) |
 
@@ -81,9 +99,7 @@ de l'évaluateur n'accorde plus jamais TNT_ADMIN depuis `tnt_user_role_assignmen
 | `GET /` (`?includeRevoked=true`) | TNT_ADMIN | attributions actives (et historique) |
 | `POST /` `{targetUserId}` | TNT_ADMIN | attribution ASSIGNED ; idempotente si déjà active |
 | `DELETE /{grantId}` `?reason=` | TNT_ADMIN | révocation d'un ASSIGNED ; 409 sur l'entrée protégée |
-| `POST /claim-ownership` | propriétaire connecté dans le tenant système | crée/rend son entrée SYSTEM_OWNER |
-| `POST /revocations/foreign-tenant/preview` | SYSTEM_OWNER | liste des actives dont le tenant d'obtention ≠ tenant système + jeton de confirmation (5 min) |
-| `POST /revocations/foreign-tenant` `{confirmationToken, reason}` | SYSTEM_OWNER | révoque exactement la liste de l'aperçu ; 409 si elle a changé |
+| ~~`POST /claim-ownership`~~, ~~`POST /revocations/foreign-tenant[/preview]`~~ | — | **supprimés le 2026-12-20** (D-211/D-215) |
 
 `POST/DELETE /api/v1/admin/roles/assignments` avec `TNT_ADMIN` passent par le même service (D-171).
 

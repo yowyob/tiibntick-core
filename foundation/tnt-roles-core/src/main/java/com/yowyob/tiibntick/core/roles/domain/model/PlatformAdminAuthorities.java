@@ -17,19 +17,13 @@ import java.util.Set;
  * <p>Kernel role codes and permissions live per tenant, and a tenant owner can create any role code with any
  * permission in their own tenant: an entry of the token's {@code roles}/{@code permissions} claims that names
  * TNT_ADMIN, or a permission only TNT_ADMIN holds (or a wildcard covering one), is therefore never trusted.
- * TNT_ADMIN only comes from the Core: the system-tenant owner rule or the registry {@code tnt_platform_role_grants}.
+ * TNT_ADMIN only comes from the Core: the first-administrator allow-list or the registry {@code tnt_platform_role_grants}.
  *
  * @author MANFOUO Braun
  */
 public final class PlatformAdminAuthorities {
 
     public static final String ROLE_TNT_ADMIN = "ROLE_TNT_ADMIN";
-
-    /**
-     * Marker authority added only by the Core's own owner rule (token of the system tenant carrying the Kernel
-     * owner permission). Lets the platform-admin API recognise the system-tenant owner without re-reading claims.
-     */
-    public static final String SYSTEM_TENANT_OWNER_MARKER = "TNT_SYSTEM_TENANT_OWNER";
 
     /** D-167: the same set for the owner and for every granted administrator — no business role. */
     public static final List<String> AUTHORITIES = List.of(
@@ -57,8 +51,7 @@ public final class PlatformAdminAuthorities {
         }
         String base = entry.contains("#") ? entry.substring(0, entry.indexOf('#')) : entry;
         String upper = base.trim().toUpperCase(Locale.ROOT);
-        if (upper.equals(PlatformRoleGrant.TNT_ADMIN) || upper.equals(ROLE_TNT_ADMIN)
-                || upper.equals(SYSTEM_TENANT_OWNER_MARKER)) {
+        if (upper.equals(PlatformRoleGrant.TNT_ADMIN) || upper.equals(ROLE_TNT_ADMIN)) {
             return true;
         }
         String trimmed = base.trim();

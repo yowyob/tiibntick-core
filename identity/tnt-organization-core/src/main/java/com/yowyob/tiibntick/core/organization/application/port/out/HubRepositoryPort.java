@@ -64,4 +64,7 @@ public interface HubRepositoryPort {
      * @return a {@link Flux} of all HubRelais for the tenant
      */
     Flux<HubRelais> findAllByTenantId(UUID tenantId);
+
+    /** D-224: the agency relay point recorded for a Kernel agency, empty when none. */
+    Mono<HubRelais> findByKernelAgencyId(UUID kernelAgencyId);
 }

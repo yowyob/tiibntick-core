@@ -74,7 +74,7 @@ public class IncidentEventConsumer {
         String role = incident.path("reportedByRole").asText(null);
         String reporter = incident.path("reportedByActorId").asText(null);
         if (role == null || reporter == null || !COURIER_ROLES.contains(role)
-                || reporter.equals(String.valueOf(com.yowyob.tiibntick.common.tenant.SystemTenant.systemActorId()))) {
+                || reporter.equals(String.valueOf(com.yowyob.tiibntick.common.tenant.PlatformTenant.systemActorId()))) {
             return null;
         }
         try {

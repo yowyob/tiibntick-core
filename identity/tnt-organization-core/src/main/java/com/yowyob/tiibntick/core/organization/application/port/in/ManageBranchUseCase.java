@@ -38,6 +38,21 @@ public interface ManageBranchUseCase {
                               ServiceZone serviceZone);
 
     /**
+     * Same as {@link #createBranch(UUID, OrganizationId, UUID, String, String, ServiceZone)} and records the Kernel
+     * AGENCY (site) the branch corresponds to (D-224); {@code kernelAgencyId} may be null.
+     */
+    Mono<Branch> createBranch(UUID organizationId,
+                              UUID kernelAgencyId,
+                              OrganizationId agencyId,
+                              UUID tenantId,
+                              String name,
+                              String address,
+                              ServiceZone serviceZone);
+
+    /** D-224: the branch of a Kernel agency in this tenant (the token's {@code aid}), empty when none. */
+    Mono<Branch> findBranchByKernelAgency(UUID tenantId, UUID kernelAgencyId);
+
+    /**
      * Retrieves a Branch by its TiiBnTick internal ID.
      *
      * @param id the TiiBnTick branch ID

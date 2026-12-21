@@ -1,10 +1,10 @@
 package com.yowyob.tiibntick.core.incident.adapter.web;
 
 import com.yowyob.tiibntick.core.incident.adapter.persistence.IncidentAdminQueryAdapter;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -37,7 +37,7 @@ public class IncidentAdminController {
             description = "Newest first, 100 per page at most, X-Total-Count = total behind the filters. Filters: "
                     + "status, severity, tenantId, agencyId, q (reference, tracking code, description).")
     @GetMapping
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "incident-admin", action = "read")
     public Mono<ResponseEntity<List<Map<String, Object>>>> list(
             @RequestParam(required = false) String status, @RequestParam(required = false) String severity,
             @RequestParam(required = false) UUID tenantId, @RequestParam(required = false) UUID agencyId,

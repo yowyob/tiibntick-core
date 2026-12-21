@@ -123,7 +123,7 @@ public class GofpNotifyEmailAdapter implements EmailPort {
         String configured = notifyProperties.getKernel().getDefaultTenantId();
         return configured != null && !configured.isBlank()
                 ? configured
-                : TenantContextHolder.SYSTEM_TENANT.toString();
+                : TenantContextHolder.PLATFORM_TENANT.toString();
     }
 
     private static boolean isUuid(String value) {

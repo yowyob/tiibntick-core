@@ -1,106 +1,39 @@
 package com.yowyob.tiibntick.core.gofreelancer.application.service;
 
-import com.yowyob.tiibntick.core.auth.application.port.in.ResolveCurrentUserUseCase;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
 import java.util.UUID;
 
 /**
- * Helper that resolves the current tenant UUID from the reactive security context.
+ * Go-Freelancer has no tenant of its own (decisions D-211, D-214, chantier « tenant unique », 2026-12-20).
  *
- * <p>Replaces every hardcoded system-tenant UUID
- * scattered across the module's application services. Falls back to the default system tenant
- * only for Kafka-listener-driven flows (no HTTP context, tenantId read from event payload).
+ * <p>Every account and every space sit in the one Kernel tenant ({@code tnt.platform.tenant-id}); the isolation between
+ * spaces is made by the identifiers of the people and of their organisations, never by the tenant. This class only
+ * hands that single value to the shared Core tables and ports that still take a tenant argument (Agency and Market
+ * write the same tables). Nothing here reads the tenant of the caller's token and nothing changes tenant halfway
+ * through a flow (the former market perimeter switch, D-208, and {@code underTenant}, C-56, are gone).
  *
  * @author François-Charles ATANGA
  */
-@Slf4j
 @Component
-@RequiredArgsConstructor
 public class TenantContextHolder {
 
-    /**
-     * System tenant — used only for background/Kafka flows without an HTTP security context.
-     * It is THE TiiBnTick system tenant ({@code TNT_SYSTEM_TENANT_ID}), shared with the roles
-     * module — never a Go-Freelancer-specific value.
-     */
-    public static final UUID SYSTEM_TENANT = com.yowyob.tiibntick.common.tenant.SystemTenant.id();
+    /** The unique tenant, for the shared Core tables and for flows without an HTTP context (Kafka, schedulers). */
+    public static final UUID PLATFORM_TENANT = com.yowyob.tiibntick.common.tenant.PlatformTenant.id();
 
-    private final ResolveCurrentUserUseCase resolveCurrentUserUseCase;
-
-    /**
-     * Resolves the tenant UUID from the current reactive security context.
-     * Falls back to {@link #SYSTEM_TENANT} if the request is unauthenticated
-     * (e.g. Kafka listener, scheduled task).
-     */
+    /** The unique tenant, as a publisher so existing reactive flows keep their shape. */
     public Mono<UUID> currentTenantId() {
-        return Mono.deferContextual(view -> view.hasKey(TENANT_OVERRIDE)
-                ? Mono.just(view.<UUID>get(TENANT_OVERRIDE))
-                : marketPerimeter ? Mono.just(SYSTEM_TENANT) : callerTenantId());
+        return Mono.just(PLATFORM_TENANT);
     }
 
-    /**
-     * Decision D-208 (market perimeter): every Go-Freelancer read and write happens in ONE tenant, the market tenant
-     * ({@link #SYSTEM_TENANT}), whatever the {@code tid} of the caller; the token only identifies the person. Set
-     * {@code tnt.gofreelancer.market-perimeter.enabled=false} to go back to the caller's own tenant (rollback).
-     * Explicit {@link #underTenant} overrides still win.
-     */
-    @org.springframework.beans.factory.annotation.Value("${tnt.gofreelancer.market-perimeter.enabled:true}")
-    private boolean marketPerimeter = true;
-
-    /** Test and wiring hook for {@link #marketPerimeter}. */
-    public void setMarketPerimeter(boolean marketPerimeter) {
-        this.marketPerimeter = marketPerimeter;
+    /** The unique tenant for non-reactive code (Kafka consumers). */
+    public static UUID platformTenant() {
+        return PLATFORM_TENANT;
     }
 
-    /** The market tenant (D-208). */
+    /** The tenant Go writes its shared rows under: the unique tenant. */
     public static UUID marketTenant() {
-        return SYSTEM_TENANT;
-    }
-
-    /**
-     * Lot C-56 — runs {@code work} as if the current tenant were {@code tenantId} (the tenant an
-     * announcement was published in), whatever the caller's {@code tid}. A courier answering or
-     * accepting an announcement of another tenant then reads it where it lives instead of getting
-     * « Announcement not found ». {@code null} = no change.
-     */
-    public static <T> Mono<T> underTenant(UUID tenantId, Mono<T> work) {
-        return tenantId == null ? work : work.contextWrite(ctx -> ctx.put(TENANT_OVERRIDE, tenantId));
-    }
-
-    /** Reactor-context key of {@link #underTenant}. */
-    static final String TENANT_OVERRIDE = TenantContextHolder.class.getName() + ".override";
-
-    private Mono<UUID> callerTenantId() {
-        return resolveCurrentUserUseCase.resolveCurrentContextOrAnonymous()
-                .map(ctx -> {
-                    if (ctx.tenantId() != null) {
-                        return ctx.tenantId();
-                    }
-                    log.debug("No tenant in security context — falling back to SYSTEM_TENANT");
-                    return SYSTEM_TENANT;
-                });
-    }
-
-    /**
-     * Decision D-182: whether the caller is a platform administrator ({@code ROLE_TNT_ADMIN}, granted only by the
-     * Core's JWT converter from its registry, whatever the tenant of the login).
-     */
-    public Mono<Boolean> callerIsPlatformAdmin() {
-        return resolveCurrentUserUseCase.resolveCurrentContextOrAnonymous()
-                .map(ctx -> ctx.hasRole("ROLE_TNT_ADMIN"))
-                .defaultIfEmpty(false)
-                .onErrorReturn(false);
-    }
-
-    /**
-     * Returns {@link #SYSTEM_TENANT} for use in non-reactive (Kafka consumer) contexts.
-     * Prefer {@link #currentTenantId()} in reactive flows.
-     */
-    public static UUID systemTenant() {
-        return SYSTEM_TENANT;
+        return PLATFORM_TENANT;
     }
 }

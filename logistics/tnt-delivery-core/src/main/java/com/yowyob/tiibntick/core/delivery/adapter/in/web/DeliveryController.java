@@ -1,6 +1,7 @@
 package com.yowyob.tiibntick.core.delivery.adapter.in.web;
 
 import com.yowyob.tiibntick.core.delivery.adapter.in.web.response.PublicTrackingResponse;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.delivery.application.tracking.PublicTrackingRateLimiter;
 import com.yowyob.tiibntick.core.delivery.domain.exception.DeliveryNotFoundException;
 import com.yowyob.tiibntick.core.delivery.domain.model.enums.DeliveryFailureReason;
@@ -25,7 +26,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -62,7 +62,7 @@ public class DeliveryController {
                description = "For callers that already know sender/recipient/parcel and don't need a "
                            + "bidding step (e.g. an agency dispatching from a client intake).")
     @PostMapping
-    @PreAuthorize("hasAnyRole('AGENCY_MANAGER','BRANCH_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "delivery", action = "create-direct")
     public Mono<DeliveryDetailResponse> createDirect(
             @PathVariable UUID tenantId,
             @Valid @RequestBody CreateDirectDeliveryRequest req) {
@@ -72,7 +72,7 @@ public class DeliveryController {
 
     @Operation(summary = "Get delivery by ID")
     @GetMapping("/{deliveryId}")
-    @PreAuthorize("hasAnyRole('PERMANENT_DELIVERER','FREELANCER','AGENCY_MANAGER','BRANCH_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "delivery", action = "view-ops")
     public Mono<DeliveryDetailResponse> getById(
             @PathVariable UUID tenantId,
             @PathVariable UUID deliveryId) {
@@ -109,7 +109,7 @@ public class DeliveryController {
 
     @Operation(summary = "List deliveries by sender")
     @GetMapping("/sender/{senderId}")
-    @PreAuthorize("hasAnyRole('CLIENT','AGENCY_MANAGER','SUPPORT_AGENT','TNT_ADMIN')")
+    @RequirePermission(resource = "delivery", action = "list-sender")
     public Flux<DeliveryDetailResponse> listBySender(
             @PathVariable UUID tenantId,
             @PathVariable UUID senderId) {
@@ -119,7 +119,7 @@ public class DeliveryController {
 
     @Operation(summary = "List deliveries by delivery person")
     @GetMapping("/delivery-person/{deliveryPersonId}")
-    @PreAuthorize("hasAnyRole('PERMANENT_DELIVERER','FREELANCER','AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "delivery", action = "list-courier")
     public Flux<DeliveryDetailResponse> listByDeliveryPerson(
             @PathVariable UUID tenantId,
             @PathVariable UUID deliveryPersonId) {
@@ -129,7 +129,7 @@ public class DeliveryController {
 
     @Operation(summary = "List deliveries by status")
     @GetMapping("/status/{status}")
-    @PreAuthorize("hasAnyRole('AGENCY_MANAGER','BRANCH_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "delivery", action = "list-status")
     public Flux<DeliveryDetailResponse> listByStatus(
             @PathVariable UUID tenantId,
             @PathVariable DeliveryStatus status) {
@@ -139,7 +139,7 @@ public class DeliveryController {
 
     @Operation(summary = "Delivery person confirms parcel pickup")
     @PostMapping("/{deliveryId}/pickup")
-    @PreAuthorize("hasAnyRole('PERMANENT_DELIVERER','FREELANCER')")
+    @RequirePermission(resource = "mission", action = "start")
     public Mono<DeliveryDetailResponse> confirmPickup(
             @PathVariable UUID tenantId,
             @PathVariable UUID deliveryId,
@@ -152,7 +152,7 @@ public class DeliveryController {
 
     @Operation(summary = "Delivery person starts transit")
     @PostMapping("/{deliveryId}/transit/start")
-    @PreAuthorize("hasAnyRole('PERMANENT_DELIVERER','FREELANCER')")
+    @RequirePermission(resource = "mission", action = "start")
     public Mono<DeliveryDetailResponse> startTransit(
             @PathVariable UUID tenantId,
             @PathVariable UUID deliveryId,
@@ -167,7 +167,7 @@ public class DeliveryController {
 
     @Operation(summary = "Deposit parcel at a relay hub (row D7)")
     @PostMapping("/{deliveryId}/relay/{relayPointId}/deposit")
-    @PreAuthorize("hasAnyRole('PERMANENT_DELIVERER','FREELANCER','RELAY_OPERATOR')")
+    @RequirePermission(resource = "delivery", action = "relay-handoff")
     public Mono<DeliveryDetailResponse> depositAtRelay(
             @PathVariable UUID tenantId,
             @PathVariable UUID deliveryId,
@@ -184,7 +184,7 @@ public class DeliveryController {
 
     @Operation(summary = "Resume transit from relay point")
     @PostMapping("/{deliveryId}/relay/resume")
-    @PreAuthorize("hasAnyRole('PERMANENT_DELIVERER','FREELANCER','RELAY_OPERATOR')")
+    @RequirePermission(resource = "delivery", action = "relay-handoff")
     public Mono<DeliveryDetailResponse> resumeFromRelay(
             @PathVariable UUID tenantId,
             @PathVariable UUID deliveryId,
@@ -197,7 +197,7 @@ public class DeliveryController {
 
     @Operation(summary = "Start the last leg towards the recipient (row D8)")
     @PostMapping("/{deliveryId}/out-for-delivery")
-    @PreAuthorize("hasAnyRole('PERMANENT_DELIVERER','FREELANCER')")
+    @RequirePermission(resource = "mission", action = "start")
     public Mono<DeliveryDetailResponse> outForDelivery(
             @PathVariable UUID tenantId,
             @PathVariable UUID deliveryId,
@@ -209,7 +209,7 @@ public class DeliveryController {
 
     @Operation(summary = "Update real-time delivery person location (Kalman ETA refinement)")
     @PostMapping("/{deliveryId}/location")
-    @PreAuthorize("hasAnyRole('PERMANENT_DELIVERER','FREELANCER')")
+    @RequirePermission(resource = "location", action = "update")
     public Mono<EtaResponse> updateLocation(
             @PathVariable UUID tenantId,
             @PathVariable UUID deliveryId,
@@ -224,7 +224,7 @@ public class DeliveryController {
 
     @Operation(summary = "Mark delivery as completed")
     @PostMapping("/{deliveryId}/complete")
-    @PreAuthorize("hasAnyRole('PERMANENT_DELIVERER','FREELANCER')")
+    @RequirePermission(resource = "mission", action = "complete")
     public Mono<DeliveryDetailResponse> complete(
             @PathVariable UUID tenantId,
             @PathVariable UUID deliveryId,
@@ -248,7 +248,7 @@ public class DeliveryController {
      */
     @Operation(summary = "Record a failed hand-over attempt (rows D9/D10)")
     @PostMapping({"/{deliveryId}/attempts/failed", "/{deliveryId}/fail"})
-    @PreAuthorize("hasAnyRole('PERMANENT_DELIVERER','FREELANCER','AGENCY_MANAGER')")
+    @RequirePermission(resource = "delivery", action = "fail")
     public Mono<DeliveryDetailResponse> fail(
             @PathVariable UUID tenantId,
             @PathVariable UUID deliveryId,
@@ -263,7 +263,7 @@ public class DeliveryController {
     @Operation(summary = "Cancel a delivery")
     @PostMapping("/{deliveryId}/cancel")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasAnyRole('CLIENT','AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "delivery", action = "cancel-order")
     public Mono<Void> cancel(
             @PathVariable UUID tenantId,
             @PathVariable UUID deliveryId,
@@ -287,7 +287,7 @@ public class DeliveryController {
                description = "Sets the FreelancerOrg and role (OWNER/SUB_DELIVERER) for this delivery. "
                            + "Updates platform to FREELANCER.")
     @PostMapping("/{deliveryId}/assign-freelancer")
-    @PreAuthorize("hasAnyRole('AGENCY_MANAGER','FREELANCER_OWNER','TNT_ADMIN')")
+    @RequirePermission(resource = "freelancer-org", action = "assign")
     public Mono<DeliveryDetailResponse> assignFreelancerOrg(
             @PathVariable UUID tenantId,
             @PathVariable UUID deliveryId,
@@ -307,7 +307,7 @@ public class DeliveryController {
     @Operation(summary = "List deliveries by FreelancerOrg ()",
                description = "Returns all deliveries assigned to the given FreelancerOrg.")
     @GetMapping("/by-freelancer")
-    @PreAuthorize("hasAnyRole('FREELANCER_OWNER','AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "freelancer-org", action = "read")
     public reactor.core.publisher.Flux<DeliveryDetailResponse> listByFreelancerOrg(
             @PathVariable UUID tenantId,
             @RequestParam String orgId) {

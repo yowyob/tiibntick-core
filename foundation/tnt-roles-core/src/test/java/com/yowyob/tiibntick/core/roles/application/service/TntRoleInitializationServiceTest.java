@@ -185,25 +185,23 @@ class TntRoleInitializationServiceTest {
                 .contains(TntPermission.ANNOUNCEMENT_ELECT);
     }
 
-    // ── Lot C-21: freelancer:read on FREELANCER, reached by existing holders ──
+    // ── Reconciliation: a stale copy gains a permission added to the role ──
 
     @Test
-    void freelancerRole_defaultPermissions_shouldContainFreelancerRead() {
-        // GET /api/v1/freelancers/me is @RequirePermission(resource="freelancer", action="read"):
-        // without it a FREELANCER gets 403 on its own profile.
-        assertThat(TntRole.FREELANCER.defaultPermissions()).contains(TntPermission.FREELANCER_READ);
-        assertThat(TntPermission.FREELANCER_READ).isEqualTo("freelancer:read");
+    void freelancerRole_defaultPermissions_shouldContainFreelancerOrgOwner() {
+        // Added with the ownership check of the freelancer micro-organisations (D-220).
+        assertThat(TntRole.FREELANCER.defaultPermissions()).contains(TntPermission.FREELANCER_ORG_OWNER);
     }
 
     @Test
-    void reconcileTenantCopies_staleFreelancerCopyInAgencyTenant_shouldGainFreelancerReadAndEnqueueUpdate() {
+    void reconcileTenantCopies_staleFreelancerCopyInAgencyTenant_shouldGainMissingPermissionAndEnqueueUpdate() {
         UUID agencyTenant = UUID.randomUUID();
-        Set<String> preC21 = new java.util.HashSet<>(TntRole.FREELANCER.defaultPermissions());
-        preC21.remove(TntPermission.FREELANCER_READ);
+        Set<String> staleSet = new java.util.HashSet<>(TntRole.FREELANCER.defaultPermissions());
+        staleSet.remove(TntPermission.FREELANCER_ORG_OWNER);
         Role staleCopy = new Role(UUID.randomUUID(), agencyTenant, "FREELANCER", "Freelancer Deliverer",
-                RoleScopeType.TENANT, preC21, false);
+                RoleScopeType.TENANT, staleSet, false);
         Role systemRow = new Role(UUID.randomUUID(), SYSTEM_TENANT_ID, "FREELANCER", "Freelancer Deliverer",
-                RoleScopeType.TENANT, preC21, false);
+                RoleScopeType.TENANT, staleSet, false);
 
         when(roleRepository.findAllByCode(any())).thenReturn(reactor.core.publisher.Flux.empty());
         when(roleRepository.findAllByCode("FREELANCER"))

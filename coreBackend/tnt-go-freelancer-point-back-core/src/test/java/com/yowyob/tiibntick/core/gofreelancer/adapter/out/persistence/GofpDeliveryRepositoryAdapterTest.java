@@ -120,10 +120,10 @@ class GofpDeliveryRepositoryAdapterTest {
     @DisplayName("no tenant in context: the system tenant is used")
     void systemTenantFallback() {
         when(tenants.currentTenantId()).thenReturn(Mono.empty());
-        when(core.findByStatus(TenantContextHolder.SYSTEM_TENANT, DeliveryStatus.CREATED)).thenReturn(Flux.empty());
+        when(core.findByStatus(TenantContextHolder.PLATFORM_TENANT, DeliveryStatus.CREATED)).thenReturn(Flux.empty());
 
         StepVerifier.create(adapter.findAllByStatus(DeliveryStatus.CREATED)).verifyComplete();
-        verify(core).findByStatus(TenantContextHolder.SYSTEM_TENANT, DeliveryStatus.CREATED);
+        verify(core).findByStatus(TenantContextHolder.PLATFORM_TENANT, DeliveryStatus.CREATED);
     }
 
     @Test

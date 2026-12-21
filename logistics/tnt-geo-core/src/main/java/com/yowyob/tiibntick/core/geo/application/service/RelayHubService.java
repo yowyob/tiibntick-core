@@ -100,6 +100,30 @@ public class RelayHubService implements IFindNearbyHubsUseCase, IManageRelayHubU
     }
 
     @Override
+    public Mono<RelayHub> registerAgencyHub(UUID hubId, UUID tenantId, UUID ownerId, GeoPoint position, String name,
+                                            String cityCode, int capacitySlots, String operatorActorId) {
+        return hubRepository.findById(hubId, tenantId)
+                .flatMap(existing -> existing.capacitySlots() == capacitySlots
+                        ? Mono.just(existing)
+                        : resizeHub(hubId, tenantId, capacitySlots))
+                .switchIfEmpty(Mono.defer(() -> nodeRepository
+                        .save(RoadNode.create(tenantId, NodeType.RELAY_HUB, position, name, cityCode, capacitySlots))
+                        .flatMap(node -> hubRepository.save(RelayHub.createAgencyHub(
+                                hubId, tenantId, ownerId, node.id(), capacitySlots, operatorActorId)))));
+    }
+
+    @Override
+    public Mono<RelayHub> assignKernelAgency(UUID hubId, UUID tenantId, UUID kernelOrganizationId,
+                                             UUID kernelAgencyId) {
+        return hubRepository.findById(hubId, tenantId)
+                .switchIfEmpty(Mono.error(new GeoNotFoundException("RelayHub", hubId.toString())))
+                .flatMap(hub -> {
+                    hub.assignKernelAgency(kernelOrganizationId, kernelAgencyId);
+                    return hubRepository.save(hub);
+                });
+    }
+
+    @Override
     public Mono<RelayHub> resizeHub(UUID hubId, UUID tenantId, int capacitySlots) {
         return hubRepository.findById(hubId, tenantId)
                 .switchIfEmpty(Mono.error(new GeoNotFoundException("RelayHub", hubId.toString())))

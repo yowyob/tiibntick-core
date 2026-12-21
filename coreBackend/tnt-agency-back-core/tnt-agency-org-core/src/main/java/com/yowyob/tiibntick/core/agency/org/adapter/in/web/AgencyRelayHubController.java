@@ -51,7 +51,7 @@ public class AgencyRelayHubController {
             @PathVariable UUID agencyId,
             @RequestBody CreateHubRequest req) {
         return hubService.create(new AgencyRelayHubService.CreateHubInput(
-                tenantId, agencyId, req.branchId(),
+                tenantId, agencyId, req.branchId(), req.kernelAgencyId(),
                 req.name(), req.code(),
                 req.addrCity(), req.addrCountry(), req.addrStreet(), req.addrQuarter(),
                 req.latitude(), req.longitude(),
@@ -126,6 +126,7 @@ public class AgencyRelayHubController {
 
     public record CreateHubRequest(
             UUID branchId,
+            UUID kernelAgencyId,
             @NotBlank String name,
             @NotBlank String code,
             @NotBlank String addrCity,

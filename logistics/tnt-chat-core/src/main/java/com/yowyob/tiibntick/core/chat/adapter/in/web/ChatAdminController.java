@@ -1,6 +1,7 @@
 package com.yowyob.tiibntick.core.chat.adapter.in.web;
 
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.chat.application.port.out.ChatAdminQueryPort;
 import com.yowyob.tiibntick.core.chat.application.service.ChatModerationService;
@@ -8,7 +9,6 @@ import com.yowyob.tiibntick.common.admin.AdminPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -47,7 +47,7 @@ public class ChatAdminController {
     @Operation(summary = "Counters of the whole chat (TNT_ADMIN)",
             description = "conversations, open/closed, messages, messages in the last 24 h, removed, open reports.")
     @GetMapping("/stats")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "chat-admin", action = "read")
     public Mono<Map<String, Object>> stats() {
         return query.stats();
     }
@@ -57,7 +57,7 @@ public class ChatAdminController {
                     + "the context id, the thread id and the participants' ids — never the message text. Most "
                     + "recently active first, 100 per page at most.")
     @GetMapping("/conversations")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "chat-admin", action = "read")
     public Mono<ResponseEntity<List<Map<String, Object>>>> conversations(
             @RequestParam(required = false) String q, @RequestParam(required = false) String status,
             @RequestParam(required = false) String contextType, @RequestParam(required = false) UUID contextId,
@@ -69,7 +69,7 @@ public class ChatAdminController {
     @Operation(summary = "Read a conversation (audited)",
             description = "A reason is mandatory; the read is journaled with the number of messages seen.")
     @GetMapping("/conversations/{conversationId}/messages")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "chat-admin", action = "read")
     public Mono<List<Map<String, Object>>> read(@PathVariable UUID conversationId, @RequestParam String reason,
                                                 @CurrentUser(required = false) TntSecurityContext ctx) {
         return moderation.readConversation(conversationId, admin(ctx), reason);
@@ -77,7 +77,7 @@ public class ChatAdminController {
 
     @Operation(summary = "Close a conversation", description = "Nobody can post until it is reopened. Reason mandatory.")
     @PostMapping("/conversations/{conversationId}/close")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "chat-admin", action = "manage")
     public Mono<Map<String, Object>> close(@PathVariable UUID conversationId, @RequestParam String reason,
                                            @CurrentUser(required = false) TntSecurityContext ctx) {
         return moderation.close(conversationId, admin(ctx), reason);
@@ -85,7 +85,7 @@ public class ChatAdminController {
 
     @Operation(summary = "Reopen a conversation", description = "Reason mandatory.")
     @PostMapping("/conversations/{conversationId}/reopen")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "chat-admin", action = "manage")
     public Mono<Map<String, Object>> reopen(@PathVariable UUID conversationId, @RequestParam String reason,
                                             @CurrentUser(required = false) TntSecurityContext ctx) {
         return moderation.reopen(conversationId, admin(ctx), reason);
@@ -94,7 +94,7 @@ public class ChatAdminController {
     @Operation(summary = "Remove a message",
             description = "The row stays, the text is replaced; the original text is kept in the immutable journal.")
     @DeleteMapping("/messages/{messageId}")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "chat-admin", action = "manage")
     public Mono<Map<String, Object>> removeMessage(@PathVariable UUID messageId, @RequestParam String reason,
                                                    @CurrentUser(required = false) TntSecurityContext ctx) {
         return moderation.removeMessage(messageId, admin(ctx), reason);
@@ -104,7 +104,7 @@ public class ChatAdminController {
             description = "Filters: status (OPEN, RESOLVED, DISMISSED), reporterId; q searches the reason and the "
                     + "message id. Open reports first.")
     @GetMapping("/reports")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "chat-admin", action = "read")
     public Mono<ResponseEntity<List<Map<String, Object>>>> reports(
             @RequestParam(required = false) String q, @RequestParam(required = false) String status,
             @RequestParam(required = false) UUID reporterId, @RequestParam(defaultValue = "0") int page,
@@ -116,7 +116,7 @@ public class ChatAdminController {
             description = "removeMessage=true removes the reported message and marks the report RESOLVED; false "
                     + "dismisses it. Reason mandatory, journaled.")
     @PostMapping("/reports/{reportId}/resolve")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "chat-admin", action = "manage")
     public Mono<Map<String, Object>> resolve(@PathVariable UUID reportId, @RequestParam boolean removeMessage,
                                              @RequestParam String reason,
                                              @CurrentUser(required = false) TntSecurityContext ctx) {

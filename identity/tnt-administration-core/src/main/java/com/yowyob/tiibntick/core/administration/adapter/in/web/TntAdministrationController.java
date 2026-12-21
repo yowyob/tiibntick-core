@@ -1,6 +1,7 @@
 package com.yowyob.tiibntick.core.administration.adapter.in.web;
 
 import com.yowyob.tiibntick.core.administration.adapter.in.web.dto.request.UpdateTntPlatformOptionsRequest;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.administration.adapter.in.web.dto.response.*;
 import com.yowyob.tiibntick.core.administration.application.service.TntAdministrationApplicationService;
 import com.yowyob.tiibntick.core.administration.domain.model.TntPlatformOptions;
@@ -225,7 +226,7 @@ public class TntAdministrationController {
      * Approves basic KYC for a FreelancerOrg.
      */
     @PostMapping("/freelancer-orgs/{orgId}/kyc/basic/approve")
-    @PreAuthorize("hasAnyRole('TNT_ADMIN','SUPPORT_AGENT')")
+    @RequirePermission(resource = "freelancer-org", action = "moderate")
     @Operation(summary = "Approve basic KYC for a FreelancerOrg")
     public Mono<ResponseEntity<Void>> approveKycBasic(
             @PathVariable String orgId,
@@ -240,7 +241,7 @@ public class TntAdministrationController {
      * Approves full KYC for a FreelancerOrg.
      */
     @PostMapping("/freelancer-orgs/{orgId}/kyc/full/approve")
-    @PreAuthorize("hasAnyRole('TNT_ADMIN','SUPPORT_AGENT')")
+    @RequirePermission(resource = "freelancer-org", action = "moderate")
     @Operation(summary = "Approve full KYC for a FreelancerOrg")
     public Mono<ResponseEntity<Void>> approveKycFull(
             @PathVariable String orgId,
@@ -255,7 +256,7 @@ public class TntAdministrationController {
      * Rejects KYC verification with a reason.
      */
     @PostMapping("/freelancer-orgs/{orgId}/kyc/reject")
-    @PreAuthorize("hasAnyRole('TNT_ADMIN','SUPPORT_AGENT')")
+    @RequirePermission(resource = "freelancer-org", action = "moderate")
     @Operation(summary = "Reject KYC verification for a FreelancerOrg")
     public Mono<ResponseEntity<Void>> rejectKyc(
             @PathVariable String orgId,
@@ -271,7 +272,7 @@ public class TntAdministrationController {
      * Suspends a FreelancerOrg.
      */
     @PostMapping("/freelancer-orgs/{orgId}/suspend")
-    @PreAuthorize("hasAnyRole('TNT_ADMIN','SUPPORT_AGENT')")
+    @RequirePermission(resource = "freelancer-org", action = "moderate")
     @Operation(summary = "Suspend a FreelancerOrg")
     public Mono<ResponseEntity<Void>> suspendFreelancerOrg(
             @PathVariable String orgId,
@@ -287,7 +288,7 @@ public class TntAdministrationController {
      * Unsuspends a FreelancerOrg.
      */
     @PostMapping("/freelancer-orgs/{orgId}/unsuspend")
-    @PreAuthorize("hasAnyRole('TNT_ADMIN','SUPPORT_AGENT')")
+    @RequirePermission(resource = "freelancer-org", action = "moderate")
     @Operation(summary = "Unsuspend a FreelancerOrg")
     public Mono<ResponseEntity<Void>> unsuspendFreelancerOrg(
             @PathVariable String orgId,
@@ -302,7 +303,7 @@ public class TntAdministrationController {
      * Permanently blacklists a FreelancerOrg.
      */
     @PostMapping("/freelancer-orgs/{orgId}/blacklist")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "freelancer-org-admin", action = "manage")
     @Operation(summary = "Permanently blacklist a FreelancerOrg (irreversible)")
     public Mono<ResponseEntity<Void>> blacklistFreelancerOrg(
             @PathVariable String orgId,

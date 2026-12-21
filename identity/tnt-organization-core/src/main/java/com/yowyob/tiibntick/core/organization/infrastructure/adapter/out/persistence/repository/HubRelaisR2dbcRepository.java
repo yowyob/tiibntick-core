@@ -4,6 +4,7 @@ import com.yowyob.tiibntick.core.organization.infrastructure.adapter.out.persist
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.util.UUID;
 
@@ -54,4 +55,7 @@ public interface HubRelaisR2dbcRepository extends ReactiveCrudRepository<HubRela
      * @return a reactive stream of all HubRelais entities in the tenant
      */
     Flux<HubRelaisEntity> findByTenantId(UUID tenantId);
+
+    /** D-224: the agency relay point of a Kernel agency; indexed. */
+    Mono<HubRelaisEntity> findFirstByKernelAgencyId(UUID kernelAgencyId);
 }

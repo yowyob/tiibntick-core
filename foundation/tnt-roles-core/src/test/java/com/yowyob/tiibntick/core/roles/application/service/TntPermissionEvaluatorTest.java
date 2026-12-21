@@ -49,7 +49,7 @@ class TntPermissionEvaluatorTest {
     @Test
     void can_withExactPermission_shouldReturnTrue() {
         when(permissionResolver.resolvePermissions(any(), any()))
-                .thenReturn(Mono.just(Set.of(TntPermission.MISSION_CREATE)));
+                .thenReturn(Mono.just(Set.of("mission:create")));
 
         TntPermissionContext ctx = TntPermissionContext.of(USER_ID, TENANT_ID);
 
@@ -125,7 +125,7 @@ class TntPermissionEvaluatorTest {
     @Test
     void can_withNoMatchingPermission_shouldReturnFalse() {
         when(permissionResolver.resolvePermissions(any(), any()))
-                .thenReturn(Mono.just(Set.of(TntPermission.DELIVERY_READ)));
+                .thenReturn(Mono.just(Set.of("delivery:read")));
 
         TntPermissionContext ctx = TntPermissionContext.of(USER_ID, TENANT_ID);
 
@@ -137,7 +137,7 @@ class TntPermissionEvaluatorTest {
     @Test
     void cannot_invertsCanResult() {
         when(permissionResolver.resolvePermissions(any(), any()))
-                .thenReturn(Mono.just(Set.of(TntPermission.DELIVERY_READ)));
+                .thenReturn(Mono.just(Set.of("delivery:read")));
 
         TntPermissionContext ctx = TntPermissionContext.of(USER_ID, TENANT_ID);
 
@@ -219,7 +219,7 @@ class TntPermissionEvaluatorTest {
     void assertCanFromCurrentContext_withPermission_shouldCompleteEmpty() {
         var auth = new UsernamePasswordAuthenticationToken(
                 "user", "pass",
-                List.of(new SimpleGrantedAuthority(TntPermission.MISSION_CREATE))
+                List.of(new SimpleGrantedAuthority("mission:create"))
         );
         var secCtx = Mono.just(new SecurityContextImpl(auth));
 

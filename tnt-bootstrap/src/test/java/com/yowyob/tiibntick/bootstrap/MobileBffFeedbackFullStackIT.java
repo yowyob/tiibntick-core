@@ -1,6 +1,6 @@
 package com.yowyob.tiibntick.bootstrap;
 
-import com.yowyob.tiibntick.common.tenant.SystemTenant;
+import com.yowyob.tiibntick.common.tenant.PlatformTenant;
 import com.yowyob.tiibntick.common.vo.Address;
 import com.yowyob.tiibntick.common.vo.GeoCoordinates;
 import com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.request.AddressDTO;
@@ -50,7 +50,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("Mobile/BFF feedback — independent courier's vehicle, courier auto-approval, admin anywhere, relay capacity")
 class MobileBffFeedbackFullStackIT {
 
-    private static final UUID SYSTEM = SystemTenant.id();
+    private static final UUID SYSTEM = PlatformTenant.id();
     private static final Map<String, Jwt> TOKENS = new ConcurrentHashMap<>();
     private static final ParameterizedTypeReference<Map<String, Object>> MAP = new ParameterizedTypeReference<>() {};
 
@@ -64,7 +64,7 @@ class MobileBffFeedbackFullStackIT {
         registry.add("DB_PASSWORD", () -> env("TNT_IT_DB_PASSWORD", "tiibntick_pass"));
         registry.add("REDIS_HOST", () -> env("TNT_IT_REDIS_HOST", "localhost"));
         registry.add("REDIS_PORT", () -> env("TNT_IT_REDIS_PORT", "6379"));
-        registry.add("TNT_SYSTEM_TENANT_ID", SYSTEM::toString);
+        registry.add("TNT_PLATFORM_TENANT_ID", SYSTEM::toString);
         registry.add("ELASTICSEARCH_ENABLED", () -> "false");
         registry.add("TNT_SENTIMENT_ENABLED", () -> "false");
         registry.add("JWT_AUTO_GENERATE_KEY_PAIR", () -> "true");
@@ -118,10 +118,10 @@ class MobileBffFeedbackFullStackIT {
     }
 
     @Test
-    @DisplayName("D-181 + D-184 + D-182: an independent courier is approved at creation, saves his vehicle (no 500), "
-            + "and a TNT_ADMIN logged elsewhere suspends him")
+    @DisplayName("D-181 + D-184: an independent courier is approved at creation, saves his vehicle (no 500), "
+            + "and a TNT_ADMIN suspends him (one tenant, D-211)")
     void courierFlow() {
-        UUID courierTenant = UUID.randomUUID();
+        UUID courierTenant = SYSTEM;
         UUID user = UUID.randomUUID();
         String courierToken = token(user, courierTenant, List.of());
 
@@ -147,18 +147,12 @@ class MobileBffFeedbackFullStackIT {
         assertThat(envelope.get("kafka_partition_key")).isEqualTo(envelope.get("aggregate_id"));
         assertThat((String) envelope.get("p")).contains("\"ownerActorId\":\"" + user + "\"");
 
-        // D-182: someone with the gofp-admin permission in another tenant, but not TNT_ADMIN, does not find him (404,
-        // not the misleading 409 of a status read as the PENDING default)
-        UUID otherTenant = UUID.randomUUID();
-        web.patch().uri("/api/v1/gofp/freelancer-profiles/" + profile + "/status?status=SUSPENDED")
-                .headers(h -> h.setBearerAuth(token(UUID.randomUUID(), otherTenant, List.of("gofp-admin:manage"))))
-                .exchange().expectStatus().isNotFound();
-
-        // D-182: a TNT_ADMIN logged in another tenant suspends him, in the courier's own tenant
+        // D-182, D-211: a TNT_ADMIN suspends him (there is one tenant now, no cross-tenant search)
+        UUID otherTenant = SYSTEM;
         UUID admin = UUID.randomUUID();
-        db.sql("INSERT INTO tnt_platform_role_grants (id, role_code, user_id, grant_kind, granted_by, source_tenant_id, "
-                        + "system_tenant_at_grant) VALUES (gen_random_uuid(), 'TNT_ADMIN', :u, 'ASSIGNED', :u, :t, :s)")
-                .bind("u", admin).bind("t", otherTenant).bind("s", SYSTEM).fetch().rowsUpdated().block();
+        db.sql("INSERT INTO tnt_platform_role_grants (id, role_code, user_id, grant_kind, granted_by, source_tenant_id) "
+                        + "VALUES (gen_random_uuid(), 'TNT_ADMIN', :u, 'ASSIGNED', :u, :t)")
+                .bind("u", admin).bind("t", otherTenant).fetch().rowsUpdated().block();
         web.patch().uri("/api/v1/gofp/freelancer-profiles/" + profile + "/status?status=SUSPENDED")
                 .headers(h -> h.setBearerAuth(token(admin, otherTenant, List.of())))
                 .exchange().expectStatus().isOk()
@@ -175,7 +169,7 @@ class MobileBffFeedbackFullStackIT {
     @DisplayName("D-181: the mobile app's path — freelancer profile in actor-core, then the projection filter — gives an "
             + "APPROVED delivery person in the courier's tenant")
     void mobileRegistrationIsApproved() {
-        UUID tenant = UUID.randomUUID();
+        UUID tenant = SYSTEM;
         UUID user = UUID.randomUUID();
         String t = token(user, tenant, List.of());
         Map<String, Object> created = web.post().uri("/api/v1/freelancers").headers(h -> h.setBearerAuth(t))

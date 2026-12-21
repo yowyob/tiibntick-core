@@ -83,7 +83,8 @@ public class R2dbcRelayHubRepository implements IRelayHubRepository {
         String sql = String.format(java.util.Locale.ROOT, """
                 SELECT h.id, h.tenant_id, h.branch_id, h.node_id,
                        h.capacity_slots, h.current_occupancy, h.operator_actor_id,
-                       h.status, h.approval_status, h.created_at, h.updated_at
+                       h.status, h.approval_status, h.kernel_organization_id, h.kernel_agency_id,
+                       h.created_at, h.updated_at
                 FROM tnt_geography.relay_hubs h
                 INNER JOIN tnt_geography.road_nodes n ON n.id = h.node_id
                 WHERE h.tenant_id = :tenantId
@@ -114,6 +115,8 @@ public class R2dbcRelayHubRepository implements IRelayHubRepository {
                     e.setOperatorActorId(row.get("operator_actor_id", String.class));
                     e.setStatus(row.get("status", String.class));
                     e.setApprovalStatus(row.get("approval_status", String.class));
+                    e.setKernelOrganizationId(row.get("kernel_organization_id", UUID.class));
+                    e.setKernelAgencyId(row.get("kernel_agency_id", UUID.class));
                     e.setCreatedAt(row.get("created_at", Instant.class));
                     e.setUpdatedAt(row.get("updated_at", Instant.class));
                     return e;

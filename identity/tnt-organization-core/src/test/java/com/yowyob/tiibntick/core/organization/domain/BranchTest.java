@@ -116,4 +116,20 @@ class BranchTest {
         // Then
         assertThat(branch.getAddress()).isEqualTo("New Address — Rue Joss, Douala");
     }
+
+    @Test
+    @DisplayName("D-224: a branch keeps the Kernel agency id apart from the Kernel organization id")
+    void create_keepsKernelAgencyId() {
+        UUID kernelAgency = UUID.randomUUID();
+        Branch branch = Branch.create(KERNEL_ORG_ID, kernelAgency, AGENCY_ID, TENANT_ID, "Biyem-Assi", null, null);
+
+        assertThat(branch.getKernelAgencyId()).isEqualTo(kernelAgency);
+        assertThat(branch.getOrganizationId()).isEqualTo(KERNEL_ORG_ID).isNotEqualTo(kernelAgency);
+    }
+
+    @Test
+    @DisplayName("D-224: the short factory leaves the Kernel agency id empty (rows registered before D-224)")
+    void create_withoutKernelAgencyId() {
+        assertThat(Branch.create(KERNEL_ORG_ID, AGENCY_ID, TENANT_ID, "Akwa", null, null).getKernelAgencyId()).isNull();
+    }
 }

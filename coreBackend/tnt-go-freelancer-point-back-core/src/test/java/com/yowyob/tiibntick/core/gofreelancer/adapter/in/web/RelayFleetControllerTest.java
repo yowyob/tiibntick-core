@@ -1,0 +1,256 @@
+package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
+
+import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
+import com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpFreelancerRepository;
+import com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpRelayPointRepository;
+import com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpUserRepository;
+import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpUser;
+import com.yowyob.tiibntick.core.gofreelancer.application.service.RelayFleetService;
+import com.yowyob.tiibntick.core.gofreelancer.application.service.RelayPointAccessGuard;
+import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpFreelancer;
+import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpRelayPoint;
+import com.yowyob.tiibntick.core.gofreelancer.domain.model.enums.freelancer.FreelancerStatus;
+import com.yowyob.tiibntick.core.gofreelancer.domain.model.enums.relaypoint.RelayPointStatus;
+import com.yowyob.tiibntick.core.resource.application.port.in.AgencyFleetUseCase;
+import com.yowyob.tiibntick.core.resource.application.port.in.AssignVehicleCommand;
+import com.yowyob.tiibntick.core.resource.application.port.in.CreateVehicleCommand;
+import com.yowyob.tiibntick.core.resource.domain.exception.VehicleNotFoundException;
+import com.yowyob.tiibntick.core.resource.domain.exception.VehicleStatusTransitionException;
+import com.yowyob.tiibntick.core.resource.domain.model.Vehicle;
+import com.yowyob.tiibntick.core.resource.domain.model.VehicleStatus;
+import com.yowyob.tiibntick.core.resource.domain.model.VehicleType;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+import java.time.Instant;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/** D-228 — the owner of a relay point runs its own fleet; nobody else's vehicles are reachable through these routes. */
+@DisplayName("My relay point — fleet")
+class RelayFleetControllerTest {
+
+    static final UUID TENANT = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    static final UUID OWNER_USER = UUID.fromString("11111111-0000-0000-0000-000000000228");
+    static final UUID OWNER_FREELANCER = UUID.fromString("22222222-0000-0000-0000-000000000228");
+    static final UUID ORG = UUID.fromString("0a0a0a0a-0000-0000-0000-000000000228");
+    static final UUID AGENCY = UUID.fromString("0b0b0b0b-0000-0000-0000-000000000228");
+    static final UUID OTHER_AGENCY = UUID.fromString("0c0c0c0c-0000-0000-0000-000000000228");
+    static final UUID DRIVER = UUID.fromString("0d0d0d0d-0000-0000-0000-000000000228");
+    static final String BASE = "/api/v1/gofp/relay-point-profiles/mine/fleet";
+
+    private final GofpRelayPointRepository relayPoints = mock(GofpRelayPointRepository.class);
+    private final GofpFreelancerRepository freelancers = mock(GofpFreelancerRepository.class);
+    private final GofpUserRepository users = mock(GofpUserRepository.class);
+    private final AgencyFleetUseCase fleet = mock(AgencyFleetUseCase.class);
+
+    private final Vehicle mine = Vehicle.register(TENANT, ORG, AGENCY, "LT-123-AB", "Yamaha", "Crypton", 2022,
+            VehicleType.MOTORCYCLE, 60, 0.3);
+    private final Vehicle foreign = Vehicle.register(TENANT, ORG, OTHER_AGENCY, "XX-999-ZZ", "Toyota", "Hilux", 2020,
+            VehicleType.CAR, 900, 3);
+
+    private void relay(RelayPointStatus status, UUID agency, UUID org) {
+        when(relayPoints.findAllByCoreFreelancerId(OWNER_FREELANCER)).thenAnswer(i -> Flux.just(GofpRelayPoint.builder()
+                .id(UUID.randomUUID()).coreRelayPointId(UUID.randomUUID()).coreFreelancerId(OWNER_FREELANCER)
+                .kernelAgencyId(agency).kernelOrganizationId(org).status(status).createdAt(Instant.now()).build()));
+    }
+
+    @BeforeEach
+    void setUp() {
+        when(freelancers.findByCoreUserId(any())).thenReturn(Mono.empty());
+        when(freelancers.findByCoreUserId(OWNER_USER)).thenReturn(Mono.just(GofpFreelancer.builder()
+                .id(OWNER_FREELANCER).coreFreelancerId(OWNER_FREELANCER).coreUserId(OWNER_USER).build()));
+        when(relayPoints.findAllByCoreFreelancerId(any())).thenReturn(Flux.empty());
+        relay(RelayPointStatus.APPROVED, AGENCY, ORG);
+        when(freelancers.findByCoreFreelancerId(DRIVER)).thenReturn(Mono.just(GofpFreelancer.builder()
+                .id(DRIVER).coreFreelancerId(DRIVER).status(FreelancerStatus.APPROVED).isActive(true).build()));
+    }
+
+    private WebTestClient as(UUID userId) {
+        TntSecurityContext ctx = TntSecurityContext.builder().userId(userId).tenantId(TENANT)
+                .authenticated(true).roles(Set.of()).build();
+        RelayFleetService service = new RelayFleetService(new RelayPointAccessGuard(relayPoints, freelancers), freelancers, users, fleet);
+        return WebTestClient.bindToController(new RelayFleetController(service))
+                .controllerAdvice(new GlobalExceptionHandler())
+                .argumentResolvers(cfg -> cfg.addCustomResolver(new RelayPointAccessControllerTest.FixedContextResolver(ctx)))
+                .build();
+    }
+
+    @Test
+    @DisplayName("lists only the vehicles of the relay's own agency")
+    void listsOwnAgency() {
+        when(fleet.listOfAgency(TENANT, AGENCY, null)).thenReturn(Flux.just(mine));
+        as(OWNER_USER).get().uri(BASE + "/vehicles").exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.length()").isEqualTo(1)
+                .jsonPath("$[0].registrationNumber").isEqualTo("LT-123-AB")
+                .jsonPath("$[0].status").isEqualTo("AVAILABLE");
+        verify(fleet).listOfAgency(TENANT, AGENCY, null);
+    }
+
+    @Test
+    @DisplayName("registers a vehicle in the relay's agency, ignoring any organisation or agency sent in the body")
+    void registerUsesTheRelayAgency() {
+        when(fleet.registerInAgency(any())).thenReturn(Mono.just(mine));
+        as(OWNER_USER).post().uri(BASE + "/vehicles").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"registrationNumber\":\"LT-123-AB\",\"brand\":\"Yamaha\",\"model\":\"Crypton\","
+                        + "\"yearOfManufacture\":2022,\"type\":\"MOTORCYCLE\",\"maxWeightKg\":60,\"maxVolumeM3\":0.3,"
+                        + "\"agencyId\":\"" + OTHER_AGENCY + "\",\"organizationId\":\"" + UUID.randomUUID() + "\"}")
+                .exchange().expectStatus().isOk();
+        ArgumentCaptor<CreateVehicleCommand> cmd = ArgumentCaptor.forClass(CreateVehicleCommand.class);
+        verify(fleet).registerInAgency(cmd.capture());
+        assertThat(cmd.getValue().agencyId()).isEqualTo(AGENCY);
+        assertThat(cmd.getValue().organizationId()).isEqualTo(ORG);
+        assertThat(cmd.getValue().tenantId()).isEqualTo(TENANT);
+    }
+
+    @Test
+    @DisplayName("a caller without a relay point gets 404 NO_RELAY_POINT and nothing is read or written")
+    void noRelayPoint() {
+        as(UUID.randomUUID()).get().uri(BASE + "/vehicles").exchange().expectStatus().isNotFound();
+        verify(fleet, never()).listOfAgency(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("a point not approved yet, or without its Kernel agency, has no fleet: 409 RELAY_NOT_READY")
+    void notReady() {
+        relay(RelayPointStatus.PENDING, AGENCY, ORG);
+        as(OWNER_USER).get().uri(BASE + "/vehicles").exchange().expectStatus().isEqualTo(409)
+                .expectBody().jsonPath("$.code").isEqualTo("RELAY_NOT_READY");
+        relay(RelayPointStatus.APPROVED, null, null);
+        as(OWNER_USER).post().uri(BASE + "/vehicles").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"registrationNumber\":\"A\",\"brand\":\"B\",\"model\":\"C\",\"yearOfManufacture\":2020,"
+                        + "\"type\":\"CAR\",\"maxWeightKg\":1,\"maxVolumeM3\":1}")
+                .exchange().expectStatus().isEqualTo(409);
+        verify(fleet, never()).registerInAgency(any());
+    }
+
+    @Test
+    @DisplayName("every action is asked for the relay's own agency; a vehicle outside it is answered 404 VEHICLE_NOT_FOUND")
+    void foreignVehicleIsInvisible() {
+        UUID id = foreign.id();
+        var notFound = new VehicleNotFoundException(id);
+        when(fleet.assignInAgency(eq(AGENCY), any())).thenReturn(Mono.error(notFound));
+        when(fleet.unassignInAgency(TENANT, AGENCY, id)).thenReturn(Mono.error(notFound));
+        when(fleet.sendToMaintenanceInAgency(eq(AGENCY), any())).thenReturn(Mono.error(notFound));
+        when(fleet.completeMaintenanceInAgency(eq(TENANT), eq(AGENCY), eq(id), any())).thenReturn(Mono.error(notFound));
+        when(fleet.retireInAgency(TENANT, AGENCY, id)).thenReturn(Mono.error(notFound));
+        for (String action : new String[] {"/driver/release", "/retire", "/maintenance/complete"}) {
+            as(OWNER_USER).post().uri(BASE + "/vehicles/" + id + action).exchange()
+                    .expectStatus().isNotFound().expectBody().jsonPath("$.code").isEqualTo("VEHICLE_NOT_FOUND");
+        }
+        as(OWNER_USER).post().uri(BASE + "/vehicles/" + id + "/driver").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"driverId\":\"" + DRIVER + "\"}").exchange().expectStatus().isNotFound();
+        as(OWNER_USER).post().uri(BASE + "/vehicles/" + id + "/maintenance").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"maintenanceType\":\"PREVENTIVE\",\"reason\":\"x\"}").exchange().expectStatus().isNotFound();
+        verify(fleet).unassignInAgency(TENANT, AGENCY, id);
+        verify(fleet).retireInAgency(TENANT, AGENCY, id);
+    }
+
+    @Test
+    @DisplayName("puts an approved, active courier at the wheel of an own vehicle")
+    void assignDriver() {
+        when(fleet.assignInAgency(eq(AGENCY), any())).thenReturn(Mono.just(mine.assign(DRIVER)));
+        as(OWNER_USER).post().uri(BASE + "/vehicles/" + mine.id() + "/driver").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"driverId\":\"" + DRIVER + "\"}").exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.status").isEqualTo("ASSIGNED")
+                .jsonPath("$.assignedDelivererId").isEqualTo(DRIVER.toString());
+        ArgumentCaptor<AssignVehicleCommand> cmd = ArgumentCaptor.forClass(AssignVehicleCommand.class);
+        verify(fleet).assignInAgency(eq(AGENCY), cmd.capture());
+        assertThat(cmd.getValue().delivererId()).isEqualTo(DRIVER);
+        assertThat(cmd.getValue().vehicleId()).isEqualTo(mine.id());
+    }
+
+    @Test
+    @DisplayName("an unknown, unapproved or inactive courier is refused: 422 DRIVER_NOT_ELIGIBLE")
+    void driverNotEligible() {
+        UUID pending = UUID.randomUUID();
+        when(freelancers.findByCoreFreelancerId(pending)).thenReturn(Mono.just(GofpFreelancer.builder()
+                .id(pending).coreFreelancerId(pending).status(FreelancerStatus.PENDING).isActive(true).build()));
+        UUID inactive = UUID.randomUUID();
+        when(freelancers.findByCoreFreelancerId(inactive)).thenReturn(Mono.just(GofpFreelancer.builder()
+                .id(inactive).coreFreelancerId(inactive).status(FreelancerStatus.APPROVED).isActive(false).build()));
+        when(freelancers.findByCoreFreelancerId(eq(UUID.fromString("00000000-0000-0000-0000-0000000000aa"))))
+                .thenReturn(Mono.empty());
+        for (String id : new String[] {pending.toString(), inactive.toString(), "00000000-0000-0000-0000-0000000000aa"}) {
+            as(OWNER_USER).post().uri(BASE + "/vehicles/" + mine.id() + "/driver").contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue("{\"driverId\":\"" + id + "\"}").exchange().expectStatus().isEqualTo(422)
+                    .expectBody().jsonPath("$.code").isEqualTo("DRIVER_NOT_ELIGIBLE");
+        }
+        as(OWNER_USER).post().uri(BASE + "/vehicles/" + mine.id() + "/driver").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{}").exchange().expectStatus().isEqualTo(422);
+        verify(fleet, never()).assignInAgency(any(), any());
+    }
+
+    @Test
+    @DisplayName("a state the vehicle cannot leave (already assigned, retired…) is answered 409 VEHICLE_STATE")
+    void stateRefused() {
+        when(fleet.retireInAgency(TENANT, AGENCY, mine.id()))
+                .thenReturn(Mono.error(new VehicleStatusTransitionException(mine.id(), VehicleStatus.ASSIGNED, VehicleStatus.RETIRED)));
+        as(OWNER_USER).post().uri(BASE + "/vehicles/" + mine.id() + "/retire").exchange()
+                .expectStatus().isEqualTo(409).expectBody().jsonPath("$.code").isEqualTo("VEHICLE_STATE");
+    }
+
+    @Test
+    @DisplayName("sends an own vehicle to maintenance, and back, with the reason and the type chosen by the owner")
+    void maintenanceRoundTrip() {
+        when(fleet.sendToMaintenanceInAgency(eq(AGENCY), any())).thenReturn(Mono.just(mine));
+        when(fleet.completeMaintenanceInAgency(eq(TENANT), eq(AGENCY), eq(mine.id()), any())).thenReturn(Mono.just(mine));
+        as(OWNER_USER).post().uri(BASE + "/vehicles/" + mine.id() + "/maintenance").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"maintenanceType\":\"CORRECTIVE\",\"reason\":\"Pneu crevé\"}").exchange().expectStatus().isOk();
+        as(OWNER_USER).post().uri(BASE + "/vehicles/" + mine.id() + "/maintenance/complete").exchange().expectStatus().isOk();
+        verify(fleet).sendToMaintenanceInAgency(eq(AGENCY), any());
+        verify(fleet).completeMaintenanceInAgency(eq(TENANT), eq(AGENCY), eq(mine.id()), any());
+    }
+
+    @Test
+    @DisplayName("finds drivers by name among approved, active couriers, never returning contact details")
+    void driverCandidates() {
+        UUID cu = UUID.randomUUID();
+        UUID cf = UUID.randomUUID();
+        when(freelancers.findAllByStatusAndIsActive(FreelancerStatus.APPROVED, true)).thenReturn(Flux.just(
+                GofpFreelancer.builder().id(cf).coreFreelancerId(cf).coreUserId(cu).status(FreelancerStatus.APPROVED)
+                        .isActive(true).rating(4.5).totalDeliveries(12).availabilityStatus("AVAILABLE").build()));
+        when(users.findByCoreUserId(cu)).thenReturn(Mono.just(GofpUser.builder().coreUserId(cu).firstName("Awa")
+                .lastName("Mballa").phone("+237600000000").email("awa@example.org").build()));
+        as(OWNER_USER).get().uri(BASE + "/drivers?q=mba").exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.length()").isEqualTo(1)
+                .jsonPath("$[0].id").isEqualTo(cf.toString())
+                .jsonPath("$[0].lastName").isEqualTo("Mballa")
+                .jsonPath("$[0].phone").doesNotExist().jsonPath("$[0].email").doesNotExist();
+        as(OWNER_USER).get().uri(BASE + "/drivers?q=zzz").exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.length()").isEqualTo(0);
+        as(OWNER_USER).get().uri(BASE + "/drivers?q=a").exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.length()").isEqualTo(0);
+    }
+
+    @Test
+    @DisplayName("lists the names of the couriers who drive the fleet today, from the agency's assigned vehicles only")
+    void fleetDriversAreThoseOfTheAssignedVehicles() {
+        UUID cu = UUID.randomUUID();
+        UUID cf = UUID.randomUUID();
+        Vehicle driven = mine.assign(cf);
+        when(fleet.listOfAgency(TENANT, AGENCY, com.yowyob.tiibntick.core.resource.domain.model.VehicleStatus.ASSIGNED))
+                .thenReturn(Flux.just(driven, driven));
+        when(freelancers.findByCoreFreelancerId(cf)).thenReturn(Mono.just(GofpFreelancer.builder().id(cf)
+                .coreFreelancerId(cf).coreUserId(cu).status(FreelancerStatus.SUSPENDED).isActive(false).build()));
+        when(users.findByCoreUserId(cu)).thenReturn(Mono.just(GofpUser.builder().coreUserId(cu).firstName("Awa")
+                .lastName("Mballa").phone("+237600000000").build()));
+        as(OWNER_USER).get().uri(BASE + "/drivers?assigned=true").exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.length()").isEqualTo(1).jsonPath("$[0].id").isEqualTo(cf.toString())
+                .jsonPath("$[0].firstName").isEqualTo("Awa").jsonPath("$[0].phone").doesNotExist();
+    }
+}

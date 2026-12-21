@@ -1,6 +1,7 @@
 package com.yowyob.tiibntick.core.organization.adapter.in.web;
 
 import com.yowyob.tiibntick.core.organization.application.port.in.ManageFreelancerOrgUseCase;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.organization.domain.model.FreelancerOrganization;
 import com.yowyob.tiibntick.core.organization.domain.vo.AssociatedDelivererRef;
 import com.yowyob.tiibntick.core.organization.domain.vo.OrganizationId;
@@ -13,7 +14,6 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -45,21 +45,21 @@ public class FreelancerOrgController {
 
     @Operation(summary = "Get FreelancerOrganization by internal ID")
     @GetMapping("/{orgId}")
-    @PreAuthorize("hasAnyRole('FREELANCER_OWNER','AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "freelancer-org", action = "read")
     public Mono<FreelancerOrganization> getById(@PathVariable UUID orgId) {
         return manageFreelancerOrgUseCase.findById(OrganizationId.of(orgId));
     }
 
     @Operation(summary = "Get FreelancerOrganization by owner actor ID")
     @GetMapping("/by-owner/{ownerActorId}")
-    @PreAuthorize("hasAnyRole('FREELANCER_OWNER','AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "freelancer-org", action = "read")
     public Mono<FreelancerOrganization> getByOwner(@PathVariable UUID ownerActorId) {
         return manageFreelancerOrgUseCase.findByOwnerActorId(ownerActorId);
     }
 
     @Operation(summary = "Find available FreelancerOrganizations near a geographic point")
     @GetMapping("/available")
-    @PreAuthorize("hasAnyRole('CLIENT','AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "freelancer-org", action = "search")
     public Flux<FreelancerOrganization> findAvailableInZone(
             @RequestParam double latitude,
             @RequestParam double longitude,
@@ -69,7 +69,7 @@ public class FreelancerOrgController {
 
     @Operation(summary = "List sub-deliverers of a FreelancerOrganization")
     @GetMapping("/{orgId}/sub-deliverers")
-    @PreAuthorize("hasAnyRole('FREELANCER_OWNER','AGENCY_MANAGER','TNT_ADMIN')")
+    @RequirePermission(resource = "freelancer-org", action = "read")
     public Flux<AssociatedDelivererRef> listSubDeliverers(@PathVariable UUID orgId) {
         return manageFreelancerOrgUseCase.listSubDeliverers(OrganizationId.of(orgId));
     }
@@ -79,7 +79,7 @@ public class FreelancerOrgController {
     @Operation(summary = "Register a new FreelancerOrganization")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('FREELANCER_OWNER','TNT_ADMIN')")
+    @RequirePermission(resource = "freelancer-org", action = "owner")
     public Mono<FreelancerOrganization> register(
             @Valid @RequestBody RegisterFreelancerOrgRequest request) {
         return manageFreelancerOrgUseCase.registerFreelancerOrg(
@@ -92,14 +92,14 @@ public class FreelancerOrgController {
 
     @Operation(summary = "Upgrade KYC to BASIC (national ID validated)")
     @PostMapping("/{orgId}/kyc/basic")
-    @PreAuthorize("hasAnyRole('TNT_ADMIN','SUPPORT_AGENT')")
+    @RequirePermission(resource = "freelancer-org", action = "moderate")
     public Mono<FreelancerOrganization> upgradeKycToBasic(@PathVariable UUID orgId) {
         return manageFreelancerOrgUseCase.upgradeKycToBasic(OrganizationId.of(orgId));
     }
 
     @Operation(summary = "Upgrade KYC to FULL (vehicle registration + insurance validated)")
     @PostMapping("/{orgId}/kyc/full")
-    @PreAuthorize("hasAnyRole('TNT_ADMIN','SUPPORT_AGENT')")
+    @RequirePermission(resource = "freelancer-org", action = "moderate")
     public Mono<FreelancerOrganization> upgradeKycToFull(@PathVariable UUID orgId) {
         return manageFreelancerOrgUseCase.upgradeKycToFull(OrganizationId.of(orgId));
     }
@@ -108,14 +108,14 @@ public class FreelancerOrgController {
 
     @Operation(summary = "Submit FreelancerOrganization for admin review")
     @PostMapping("/{orgId}/submit")
-    @PreAuthorize("hasAnyRole('FREELANCER_OWNER','TNT_ADMIN')")
+    @RequirePermission(resource = "freelancer-org", action = "owner")
     public Mono<FreelancerOrganization> submitForReview(@PathVariable UUID orgId) {
         return manageFreelancerOrgUseCase.submitForReview(OrganizationId.of(orgId));
     }
 
     @Operation(summary = "Verify (approve) a FreelancerOrganization — triggers DID issuance")
     @PostMapping("/{orgId}/verify")
-    @PreAuthorize("hasAnyRole('TNT_ADMIN')")
+    @RequirePermission(resource = "freelancer-org-admin", action = "manage")
     public Mono<FreelancerOrganization> verify(
             @PathVariable UUID orgId,
             @RequestParam UUID adminActorId) {
@@ -124,14 +124,14 @@ public class FreelancerOrgController {
 
     @Operation(summary = "Activate a verified FreelancerOrganization")
     @PostMapping("/{orgId}/activate")
-    @PreAuthorize("hasAnyRole('TNT_ADMIN')")
+    @RequirePermission(resource = "freelancer-org-admin", action = "manage")
     public Mono<FreelancerOrganization> activate(@PathVariable UUID orgId) {
         return manageFreelancerOrgUseCase.activateFreelancerOrg(OrganizationId.of(orgId));
     }
 
     @Operation(summary = "Suspend a FreelancerOrganization (temporary non-compliance)")
     @PostMapping("/{orgId}/suspend")
-    @PreAuthorize("hasAnyRole('TNT_ADMIN','SUPPORT_AGENT')")
+    @RequirePermission(resource = "freelancer-org", action = "moderate")
     public Mono<FreelancerOrganization> suspend(
             @PathVariable UUID orgId,
             @RequestParam String reason,
@@ -142,14 +142,14 @@ public class FreelancerOrgController {
 
     @Operation(summary = "Reactivate a suspended FreelancerOrganization")
     @PostMapping("/{orgId}/unsuspend")
-    @PreAuthorize("hasAnyRole('TNT_ADMIN')")
+    @RequirePermission(resource = "freelancer-org", action = "moderate")
     public Mono<FreelancerOrganization> unsuspend(@PathVariable UUID orgId) {
         return manageFreelancerOrgUseCase.unsuspendFreelancerOrg(OrganizationId.of(orgId));
     }
 
     @Operation(summary = "Permanently blacklist a FreelancerOrganization")
     @PostMapping("/{orgId}/blacklist")
-    @PreAuthorize("hasAnyRole('TNT_ADMIN')")
+    @RequirePermission(resource = "freelancer-org-admin", action = "manage")
     public Mono<FreelancerOrganization> blacklist(
             @PathVariable UUID orgId,
             @RequestParam UUID adminActorId) {
@@ -160,7 +160,7 @@ public class FreelancerOrgController {
 
     @Operation(summary = "Invite a sub-deliverer to join the FreelancerOrganization")
     @PostMapping("/{orgId}/sub-deliverers/invite")
-    @PreAuthorize("hasAnyRole('FREELANCER_OWNER','TNT_ADMIN')")
+    @RequirePermission(resource = "freelancer-org", action = "owner")
     public Mono<AssociatedDelivererRef> inviteSubDeliverer(
             @PathVariable UUID orgId,
             @Valid @RequestBody InviteSubDelivererRequest request) {
@@ -172,7 +172,7 @@ public class FreelancerOrgController {
 
     @Operation(summary = "Accept a sub-deliverer invitation")
     @PostMapping("/{orgId}/sub-deliverers/{delivererActorId}/accept")
-    @PreAuthorize("hasAnyRole('PERMANENT_DELIVERER','FREELANCER','FREELANCER_OWNER','TNT_ADMIN')")
+    @RequirePermission(resource = "freelancer-org", action = "join")
     public Mono<AssociatedDelivererRef> acceptInvitation(
             @PathVariable UUID orgId,
             @PathVariable UUID delivererActorId) {
@@ -182,7 +182,7 @@ public class FreelancerOrgController {
 
     @Operation(summary = "Revoke a sub-deliverer association")
     @PostMapping("/{orgId}/sub-deliverers/{delivererActorId}/revoke")
-    @PreAuthorize("hasAnyRole('FREELANCER_OWNER','TNT_ADMIN')")
+    @RequirePermission(resource = "freelancer-org", action = "owner")
     public Mono<AssociatedDelivererRef> revokeSubDeliverer(
             @PathVariable UUID orgId,
             @PathVariable UUID delivererActorId) {

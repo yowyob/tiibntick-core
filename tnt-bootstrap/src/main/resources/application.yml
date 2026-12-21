@@ -383,10 +383,14 @@ tnt:
   # ── Roles Core (tnt-roles-core L1) ────────────────────────────────────────
   # TiiBnTick RBAC vocabulary: TntRole enum, TntPermission constants, @RequirePermission AOP.
   # Delegates all persistence and cache operations to RT-comops-roles-core (Kernel).
+  # Locataire unique ou vivent tous les utilisateurs (D-216) : valeur de repli d'une donnee sans locataire et lieu
+  # des definitions de roles. Ce n'est PAS un locataire systeme : il ne confere aucun droit. Vide = valeur integree
+  # (PlatformTenant.DEFAULT_ID), pour un deploiement dont le fichier d'environnement est ancien (D-223).
+  platform:
+    tenant-id: ${TNT_PLATFORM_TENANT_ID:}
   roles:
-    # Stable UUID for the TiiBnTick system tenant — used to seed global role definitions.
-    # MUST be identical across all environments and deployments.
-    system-tenant-id: ${TNT_SYSTEM_TENANT_ID}
+    # First platform administrators (D-215): Kernel account ids, comma-separated. Empty = none.
+    first-admin-user-ids: ${TNT_FIRST_ADMIN_USER_IDS:}
     # Provision the 9 canonical TntRole definitions in Kernel DB at startup (idempotent).
     provision-on-startup: ${TNT_ROLES_PROVISION_ON_STARTUP:true}
     # TTL for the local in-process permission cache (seconds).
@@ -674,9 +678,12 @@ tnt:
     # No actor-core in isolated unit tests — no DB enrichment needed
     actor-resolution-enabled: false
     allow-anonymous-context: true
+  # Locataire unique ou vivent tous les utilisateurs (D-216) : valeur de repli d'une donnee sans locataire et lieu
+  # des definitions de roles. Ce n'est PAS un locataire systeme : il ne confere aucun droit. Vide = valeur integree
+  # (PlatformTenant.DEFAULT_ID), pour un deploiement dont le fichier d'environnement est ancien (D-223).
+  platform:
+    tenant-id: ${TNT_PLATFORM_TENANT_ID:}
   roles:
-    # Same single system tenant as every other profile (never a literal: SystemTenantConsistencyCheck refuses a mismatch)
-    system-tenant-id: ${TNT_SYSTEM_TENANT_ID}
     # Skip DB seeding during unit/integration tests (avoids Kernel DB dependency)
     provision-on-startup: false
     # Disable AOP permission enforcement in test slices — use @MockBean for TntPermissionEvaluator
@@ -743,6 +750,8 @@ tnt:
     actor-resolution-enabled: true
     allow-anonymous-context: false
   roles:
+    # First platform administrators (D-215): Kernel account ids, comma-separated. Empty = none.
+    first-admin-user-ids: ${TNT_FIRST_ADMIN_USER_IDS:}
     provision-on-startup: true
     aop-enabled: true
     permission-cache-ttl-seconds: 300
@@ -839,8 +848,14 @@ tnt:
     actor-resolution-enabled: true
     allow-anonymous-context: false
 
+  # Locataire unique ou vivent tous les utilisateurs (D-216) : valeur de repli d'une donnee sans locataire et lieu
+  # des definitions de roles. Ce n'est PAS un locataire systeme : il ne confere aucun droit. Vide = valeur integree
+  # (PlatformTenant.DEFAULT_ID), pour un deploiement dont le fichier d'environnement est ancien (D-223).
+  platform:
+    tenant-id: ${TNT_PLATFORM_TENANT_ID:}
   roles:
-    system-tenant-id: ${TNT_SYSTEM_TENANT_ID}
+    # First platform administrators (D-215): Kernel account ids, comma-separated. Empty = none.
+    first-admin-user-ids: ${TNT_FIRST_ADMIN_USER_IDS:}
     provision-on-startup: true
     aop-enabled: true
     permission-cache-ttl-seconds: 300
@@ -857,7 +872,7 @@ tnt:
       username: ${TNT_KERNEL_SERVICE_ACCOUNT_USERNAME:}
       password: ${TNT_KERNEL_SERVICE_ACCOUNT_PASSWORD:}
       # Locataire que le compte machine envoie en X-Tenant-Id pour se connecter. DISTINCT de
-      # tnt.roles.system-tenant-id, qui est l'espace ou les roles sont DECLARES : le noyau
+      # tnt.platform.tenant-id, qui est l'espace ou les roles sont DECLARES : le noyau
       # n'accepte la connexion que pour le locataire dans lequel il a cree tnt-service, et un
       # autre locataire sort en 401 (pas 403), ce qui ressemble a une cle d'API invalide.
       # Le defaut est celui que le noyau utilise pour creer ce compte.

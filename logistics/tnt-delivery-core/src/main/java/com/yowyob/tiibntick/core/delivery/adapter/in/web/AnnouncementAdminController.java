@@ -1,6 +1,7 @@
 package com.yowyob.tiibntick.core.delivery.adapter.in.web;
 
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
 import com.yowyob.tiibntick.core.delivery.application.port.in.DeliveryAnnouncementUseCase;
 import com.yowyob.tiibntick.core.delivery.application.port.in.MarketAdminUseCase;
@@ -9,7 +10,6 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -44,7 +44,7 @@ public class AnnouncementAdminController {
             description = "Newest first, 100 per page at most, X-Total-Count = total behind the filters. Every filter "
                     + "is optional; q searches the title and the cities.")
     @GetMapping
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "announcement-admin", action = "read")
     public Mono<ResponseEntity<List<Map<String, Object>>>> list(@RequestParam(required = false) String status,
                                                 @RequestParam(required = false) UUID tenantId,
                                                 @RequestParam(required = false) UUID clientId,
@@ -56,7 +56,7 @@ public class AnnouncementAdminController {
 
     @Operation(summary = "One announcement of any tenant (TNT_ADMIN)")
     @GetMapping("/{announcementId}")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "announcement-admin", action = "read")
     public Mono<Map<String, Object>> get(@PathVariable UUID announcementId) {
         return market.announcement(announcementId);
     }
@@ -66,7 +66,7 @@ public class AnnouncementAdminController {
                     + "and the announcement's tenant are audited.")
     @PostMapping("/{announcementId}/cancel")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "announcement-admin", action = "manage")
     public Mono<Void> cancel(@PathVariable UUID announcementId,
                              @Parameter(hidden = true) @CurrentUser TntUserIdentity admin,
                              @RequestParam String reason) {

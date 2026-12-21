@@ -12,7 +12,7 @@ import java.util.UUID;
  * <pre>
  * tnt:
  *   roles:
- *     system-tenant-id: ${TNT_SYSTEM_TENANT_ID}   # required, no default
+ *     first-admin-user-ids: ${TNT_FIRST_ADMIN_USER_IDS:}   # comma-separated Kernel account ids
  *     provision-on-startup: true
  *     permission-cache-ttl-seconds: 300
  *     aop-enabled: true
@@ -24,10 +24,11 @@ import java.util.UUID;
 public class TntRolesProperties {
 
     /**
-     * The UUID of the system tenant used for seeding global/system-scoped roles.
-     * Must be a stable, well-known UUID configured consistently across environments.
+     * The first platform administrators (decision D-215): Kernel account ids ({@code GET /me}). An account in this
+     * list becomes TNT_ADMIN at its first login and nobody else can revoke it while it stays listed. Empty = no
+     * first administrator (an administrator can then only come from an existing registry grant).
      */
-    private UUID systemTenantId = com.yowyob.tiibntick.common.tenant.SystemTenant.id();
+    private java.util.List<UUID> firstAdminUserIds = new java.util.ArrayList<>();
 
     /**
      * When true, {@link com.yowyob.tiibntick.core.roles.application.service.TntRoleInitializationService}
@@ -62,8 +63,18 @@ public class TntRolesProperties {
      */
     private final Permission permission = new Permission();
 
-    public UUID getSystemTenantId() { return systemTenantId; }
-    public void setSystemTenantId(UUID systemTenantId) { this.systemTenantId = systemTenantId; }
+    /** The unique tenant (decision D-216): where the role definitions are declared. Never a platform tenant. */
+    public UUID getPlatformTenantId() { return com.yowyob.tiibntick.common.tenant.PlatformTenant.id(); }
+
+    public java.util.List<UUID> getFirstAdminUserIds() { return firstAdminUserIds; }
+    public void setFirstAdminUserIds(java.util.List<UUID> firstAdminUserIds) {
+        this.firstAdminUserIds = firstAdminUserIds == null ? new java.util.ArrayList<>() : firstAdminUserIds;
+    }
+
+    /** The allow-list as a set (blank entries cannot exist: the binder rejects a non-UUID). */
+    public java.util.Set<UUID> firstAdminUserIdSet() {
+        return java.util.Set.copyOf(firstAdminUserIds);
+    }
 
     public boolean isProvisionOnStartup() { return provisionOnStartup; }
     public void setProvisionOnStartup(boolean provisionOnStartup) { this.provisionOnStartup = provisionOnStartup; }

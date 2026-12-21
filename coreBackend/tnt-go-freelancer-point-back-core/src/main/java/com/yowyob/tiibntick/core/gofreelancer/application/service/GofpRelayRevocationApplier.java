@@ -63,7 +63,7 @@ public class GofpRelayRevocationApplier implements IRelayHubRevocationListener {
         rp.setStatus(RelayPointStatus.REVOKED);
         rp.setIsActive(false);
         rp.setUpdatedAt(Instant.now());
-        UUID tenant = tenantId != null ? tenantId : TenantContextHolder.SYSTEM_TENANT;
+        UUID tenant = tenantId != null ? tenantId : TenantContextHolder.PLATFORM_TENANT;
         return relayPoints.save(rp)
                 .flatMap(saved -> deactivateOperator(tenant, saved.getCoreRelayPointId())
                         .then(notifyOperator(tenant, saved, reason, loginUrl))

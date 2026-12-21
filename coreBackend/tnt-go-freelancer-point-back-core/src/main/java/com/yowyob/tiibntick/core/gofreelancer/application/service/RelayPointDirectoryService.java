@@ -51,7 +51,7 @@ public class RelayPointDirectoryService {
         if (rp.getCoreRelayPointId() == null || relayHubs == null) {
             return Mono.just(rp);
         }
-        return relayHubs.findHub(rp.getCoreRelayPointId(), TenantContextHolder.SYSTEM_TENANT)
+        return relayHubs.findHub(rp.getCoreRelayPointId(), TenantContextHolder.PLATFORM_TENANT)
                 .map(hub -> {
                     rp.setParcelsHeld((long) hub.currentOccupancy());
                     rp.setFreePlaces((long) hub.availableSlots());
@@ -100,6 +100,38 @@ public class RelayPointDirectoryService {
         return address.map(java.util.Optional::of)
                 .defaultIfEmpty(java.util.Optional.empty())
                 .map(a -> reactor.util.function.Tuples.of(rp, a));
+    }
+
+    /** Most relay points a position is given back. */
+    static final int MAX_NEARBY = 50;
+    /** Widest search around a position, in kilometres. */
+    static final double MAX_RADIUS_KM = 200;
+
+    /**
+     * D-226: the relay points that accept deposits, within {@code radiusKm} of a position, nearest first (straight-line
+     * distance). Relay points without coordinates are left out: they cannot be placed.
+     */
+    public Flux<com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.response.NearbyRelayPointView> nearby(
+            Flux<GofpRelayPoint> relayPoints, double lat, double lon, double radiusKm, int limit) {
+        com.yowyob.tiibntick.core.gofreelancer.domain.model.maps.LatLon here;
+        try {
+            here = new com.yowyob.tiibntick.core.gofreelancer.domain.model.maps.LatLon(lat, lon);
+        } catch (IllegalArgumentException e) {
+            return Flux.error(new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, e.getMessage()));
+        }
+        double radius = Double.isFinite(radiusKm) && radiusKm > 0 ? Math.min(radiusKm, MAX_RADIUS_KM) : 10;
+        int max = limit > 0 ? Math.min(limit, MAX_NEARBY) : 20;
+        return publicViews(available(relayPoints))
+                .filter(v -> v.latitude() != null && v.longitude() != null)
+                .map(v -> new com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.response.NearbyRelayPointView(
+                        v, Math.round(RouteMetricsService.haversineKm(here,
+                                new com.yowyob.tiibntick.core.gofreelancer.domain.model.maps.LatLon(v.latitude(), v.longitude()))
+                                * 100.0) / 100.0, "STRAIGHT"))
+                .filter(n -> n.distanceKm() <= radius)
+                .sort(java.util.Comparator.comparingDouble(
+                        com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.response.NearbyRelayPointView::distanceKm))
+                .take(max);
     }
 
     public Flux<RelayPointPublicView> publicViews(Flux<GofpRelayPoint> relayPoints) {

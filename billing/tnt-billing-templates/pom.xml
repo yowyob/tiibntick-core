@@ -54,6 +54,11 @@
     </developers>
 
     <dependencies>
+        <!-- tnt-roles-core (L1): @RequirePermission on the administration routes (D-179) -->
+        <dependency>
+            <groupId>com.yowyob.tiibntick.core</groupId>
+            <artifactId>tnt-roles-core</artifactId>
+        </dependency>
 
         <!-- ─── Internal modules ────────────────────────────────────────── -->
         <!-- L0 event bus — transactional outbox (Chantier C · Audit n°3 · P5) -->

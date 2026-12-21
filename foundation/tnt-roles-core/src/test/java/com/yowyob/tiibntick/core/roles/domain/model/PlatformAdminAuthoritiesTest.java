@@ -11,7 +11,7 @@ class PlatformAdminAuthoritiesTest {
     void entriesThatWouldMakeAnAdministratorAreForgeable() {
         for (String forged : new String[]{"ROLE_TNT_ADMIN", "ROLE_TNT_ADMIN#TENANT:x", "tnt_admin", "TNT_ADMIN",
                 "ROLE_TNT_ADMIN#SYSTEM", "*", "*#TENANT:x", "system:admin", "system:*", "system:admin#TENANT:x",
-                "platform:clients", "tnt:platform:admin", "TNT_SYSTEM_TENANT_OWNER"}) {
+                "platform:clients", "tnt:platform:admin"}) {
             assertThat(PlatformAdminAuthorities.isForgeableAdminClaim(forged)).as(forged).isTrue();
         }
     }

@@ -1,6 +1,7 @@
 package com.yowyob.tiibntick.core.billing.templates.adapter.inbound.web;
 
 import com.yowyob.tiibntick.core.billing.templates.adapter.inbound.web.request.ApplyTemplateRequest;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.billing.templates.adapter.inbound.web.request.PreviewPriceRequest;
 import com.yowyob.tiibntick.core.billing.templates.adapter.inbound.web.request.SaveCustomTemplateRequest;
 import com.yowyob.tiibntick.core.billing.templates.adapter.inbound.web.response.*;
@@ -20,7 +21,6 @@ import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Flux;
@@ -318,7 +318,7 @@ public class PolicyTemplateController {
      * @return Flux of all templates
      */
     @GetMapping("/admin/all")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "billing-template-admin", action = "read")
     @Operation(summary = "[Admin] List all templates",
                description = "Returns all templates including inactive ones. Requires ADMIN role.")
     public Flux<PolicyTemplateResponse> listAllTemplates() {
@@ -333,7 +333,7 @@ public class PolicyTemplateController {
      * @return the updated template
      */
     @PostMapping("/admin/{templateCode}/activate")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "billing-template-admin", action = "manage")
     @Operation(summary = "[Admin] Activate a template")
     public Mono<PolicyTemplateResponse> activateTemplate(@PathVariable String templateCode) {
         log.info("POST /api/v1/billing/templates/admin/{}/activate", templateCode);
@@ -347,7 +347,7 @@ public class PolicyTemplateController {
      * @return the updated template
      */
     @PostMapping("/admin/{templateCode}/deactivate")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "billing-template-admin", action = "manage")
     @Operation(summary = "[Admin] Deactivate a template")
     public Mono<PolicyTemplateResponse> deactivateTemplate(@PathVariable String templateCode) {
         log.info("POST /api/v1/billing/templates/admin/{}/deactivate", templateCode);
@@ -362,7 +362,7 @@ public class PolicyTemplateController {
      * @return the updated template
      */
     @PatchMapping("/admin/{templateCode}/defaults")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "billing-template-admin", action = "manage")
     @Operation(summary = "[Admin] Update template default values",
                description = "Updates the default parameter values. Does not affect existing BillingPolicies.")
     public Mono<PolicyTemplateResponse> updateDefaults(

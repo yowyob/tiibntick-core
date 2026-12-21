@@ -1,6 +1,7 @@
 package com.yowyob.tiibntick.core.marketback.adapter.in.web;
 
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
 import com.yowyob.tiibntick.core.marketback.application.port.in.IManageMarketCampaignUseCase;
 import com.yowyob.tiibntick.core.marketback.application.port.in.IManageMarketOrderUseCase;
@@ -19,7 +20,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -72,7 +72,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "One service offer (TNT_ADMIN)")
     @GetMapping("/service-offers/{id}")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "read")
     public Mono<ServiceOfferResponse> offer(@PathVariable UUID id, @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
         return offers.getOffer(id, tenantOf(tenantId, admin));
@@ -80,7 +80,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "All the service offers of a listing (TNT_ADMIN)")
     @GetMapping("/listings/{listingId}/service-offers")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "read")
     public Flux<ServiceOfferResponse> offersOfListing(@PathVariable UUID listingId,
             @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
@@ -89,7 +89,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "Deactivate a service offer, with a reason (TNT_ADMIN)")
     @PostMapping("/service-offers/{id}/deactivate")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "manage")
     public Mono<ServiceOfferResponse> deactivateOffer(@PathVariable UUID id, @RequestParam String reason,
             @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
@@ -101,7 +101,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "Archive a service offer for good, with a reason (TNT_ADMIN)")
     @PostMapping("/service-offers/{id}/archive")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "manage")
     public Mono<ServiceOfferResponse> archiveOffer(@PathVariable UUID id, @RequestParam String reason,
             @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
@@ -115,7 +115,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "All the campaigns of a tenant (TNT_ADMIN)")
     @GetMapping("/campaigns")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "read")
     public Flux<MarketCampaignResponse> allCampaigns(@RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
         return campaigns.getAllCampaigns(tenantOf(tenantId, admin));
@@ -123,7 +123,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "The active campaigns of a tenant (TNT_ADMIN)")
     @GetMapping("/campaigns/active")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "read")
     public Flux<MarketCampaignResponse> activeCampaigns(@RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
         return campaigns.getActiveCampaigns(tenantOf(tenantId, admin));
@@ -131,7 +131,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "One campaign (TNT_ADMIN)")
     @GetMapping("/campaigns/{id}")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "read")
     public Mono<MarketCampaignResponse> campaign(@PathVariable UUID id, @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
         return campaigns.getCampaign(id, tenantOf(tenantId, admin));
@@ -139,7 +139,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "Pause a campaign, with a reason (TNT_ADMIN)")
     @PostMapping("/campaigns/{id}/pause")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "manage")
     public Mono<MarketCampaignResponse> pauseCampaign(@PathVariable UUID id, @RequestParam String reason,
             @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
@@ -151,7 +151,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "End a campaign, with a reason (TNT_ADMIN)")
     @PostMapping("/campaigns/{id}/end")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "manage")
     public Mono<MarketCampaignResponse> endCampaign(@PathVariable UUID id, @RequestParam String reason,
             @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
@@ -165,7 +165,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "One order (TNT_ADMIN)")
     @GetMapping("/orders/{id}")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "read")
     public Mono<MarketOrderResponse> order(@PathVariable UUID id, @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
         return orders.getOrder(id, tenantOf(tenantId, admin));
@@ -173,7 +173,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "The orders of a tenant in a given status (TNT_ADMIN)")
     @GetMapping("/orders/by-status/{status}")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "read")
     public Flux<MarketOrderResponse> ordersByStatus(@PathVariable OrderStatus status,
             @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
@@ -182,7 +182,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "The orders placed by a client (TNT_ADMIN)")
     @GetMapping("/orders/by-client/{clientId}")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "read")
     public Flux<MarketOrderResponse> ordersOfClient(@PathVariable UUID clientId,
             @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
@@ -191,7 +191,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "The orders received by a provider (TNT_ADMIN)")
     @GetMapping("/orders/by-provider/{providerId}")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "read")
     public Flux<MarketOrderResponse> ordersOfProvider(@PathVariable UUID providerId,
             @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
@@ -200,7 +200,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "Cancel an order, with a reason (TNT_ADMIN)")
     @PostMapping("/orders/{id}/cancel")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "manage")
     public Mono<MarketOrderResponse> cancelOrder(@PathVariable UUID id, @RequestParam String reason,
             @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
@@ -214,7 +214,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "One merchant contract (TNT_ADMIN)")
     @GetMapping("/contracts/{id}")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "read")
     public Mono<MerchantContractResponse> contract(@PathVariable UUID id, @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
         return contracts.getContract(id, tenantOf(tenantId, admin));
@@ -222,7 +222,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "The contracts of a merchant (TNT_ADMIN)")
     @GetMapping("/contracts/by-merchant/{merchantId}")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "read")
     public Flux<MerchantContractResponse> contractsOfMerchant(@PathVariable UUID merchantId,
             @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
@@ -231,7 +231,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "The contracts of a provider (TNT_ADMIN)")
     @GetMapping("/contracts/by-provider/{providerId}")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "read")
     public Flux<MerchantContractResponse> contractsOfProvider(@PathVariable UUID providerId,
             @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
@@ -240,7 +240,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "Terminate a merchant contract, with a reason (TNT_ADMIN)")
     @PostMapping("/contracts/{id}/terminate")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "manage")
     public Mono<MerchantContractResponse> terminateContract(@PathVariable UUID id, @RequestParam String reason,
             @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
@@ -254,7 +254,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "One quote request (TNT_ADMIN)")
     @GetMapping("/quote-requests/{id}")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "read")
     public Mono<QuoteRequestResponse> quote(@PathVariable UUID id, @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
         return quotes.getQuoteRequest(id, tenantOf(tenantId, admin));
@@ -262,7 +262,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "The quote requests of a client (TNT_ADMIN)")
     @GetMapping("/quote-requests/by-client/{clientId}")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "read")
     public Flux<QuoteRequestResponse> quotesOfClient(@PathVariable UUID clientId,
             @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
@@ -271,7 +271,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "The quote requests received by a provider (TNT_ADMIN)")
     @GetMapping("/quote-requests/by-provider/{providerId}")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "read")
     public Flux<QuoteRequestResponse> quotesOfProvider(@PathVariable UUID providerId,
             @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
@@ -280,7 +280,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "Cancel a quote request on behalf of its client, with a reason (TNT_ADMIN)")
     @PostMapping("/quote-requests/{id}/cancel")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "manage")
     public Mono<QuoteRequestResponse> cancelQuote(@PathVariable UUID id, @RequestParam String reason,
             @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
@@ -295,7 +295,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "Marketplace indicators of a tenant: listings, orders, completed orders (TNT_ADMIN)")
     @GetMapping("/stats/overview")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "read")
     public Mono<Map<String, Object>> overview(@RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
         String tenant = tenantOf(tenantId, admin);
@@ -313,7 +313,7 @@ public class AdminMarketCommerceController extends AdminMarketSupport {
 
     @Operation(summary = "Orders and revenue of one provider (TNT_ADMIN)")
     @GetMapping("/stats/provider/{providerId}")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "market-commerce-admin", action = "read")
     public Mono<Map<String, Object>> providerStats(@PathVariable UUID providerId,
             @RequestParam(required = false) UUID tenantId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {

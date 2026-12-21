@@ -48,7 +48,8 @@ public class VehicleApplicationService implements
         UpdateVehicleLocationUseCase,
         GetVehicleUseCase,
         ListVehiclesByAgencyUseCase,
-        ScheduleMaintenanceAlertUseCase {
+        ScheduleMaintenanceAlertUseCase,
+        AgencyFleetUseCase {
 
     private static final Logger log = LoggerFactory.getLogger(VehicleApplicationService.class);
 
@@ -85,6 +86,10 @@ public class VehicleApplicationService implements
     @Override
     @RequirePermission(resource = "resource", action = "write")
     public Mono<Vehicle> createVehicle(CreateVehicleCommand cmd) {
+        return doCreate(cmd);
+    }
+
+    private Mono<Vehicle> doCreate(CreateVehicleCommand cmd) {
         return vehicleRepository.existsByRegistrationNumber(cmd.tenantId(), cmd.registrationNumber())
                 .flatMap(exists -> {
                     if (exists) {
@@ -119,6 +124,10 @@ public class VehicleApplicationService implements
     @Override
     @RequirePermission(resource = "resource", action = "reserve")
     public Mono<Vehicle> assignVehicle(AssignVehicleCommand cmd) {
+        return doAssign(cmd);
+    }
+
+    private Mono<Vehicle> doAssign(AssignVehicleCommand cmd) {
         // Best-effort Kernel actor validation — non-blocking, never blocks assignment
         Mono<Void> actorCheck = kernelActorPort.isActiveActor(cmd.delivererId(), cmd.tenantId())
                 .doOnNext(isActive -> {
@@ -154,6 +163,10 @@ public class VehicleApplicationService implements
     @Override
     @RequirePermission(resource = "resource", action = "reserve")
     public Mono<Vehicle> unassignVehicle(UUID tenantId, UUID vehicleId) {
+        return doUnassign(tenantId, vehicleId);
+    }
+
+    private Mono<Vehicle> doUnassign(UUID tenantId, UUID vehicleId) {
         return loadVehicle(tenantId, vehicleId)
                 .flatMap(v -> {
                     UUID prevDeliverer = v.assignedDelivererId();
@@ -173,6 +186,10 @@ public class VehicleApplicationService implements
     @Override
     @RequirePermission(resource = "resource", action = "write")
     public Mono<Vehicle> sendToMaintenance(SendVehicleToMaintenanceCommand cmd) {
+        return doSendToMaintenance(cmd);
+    }
+
+    private Mono<Vehicle> doSendToMaintenance(SendVehicleToMaintenanceCommand cmd) {
         return loadVehicle(cmd.tenantId(), cmd.vehicleId())
                 .map(v -> {
                     MaintenanceSchedule schedule = cmd.scheduledDate() != null
@@ -200,6 +217,10 @@ public class VehicleApplicationService implements
     @Override
     @RequirePermission(resource = "resource", action = "write")
     public Mono<Vehicle> completeMaintenance(UUID tenantId, UUID vehicleId, LocalDate completionDate) {
+        return doCompleteMaintenance(tenantId, vehicleId, completionDate);
+    }
+
+    private Mono<Vehicle> doCompleteMaintenance(UUID tenantId, UUID vehicleId, LocalDate completionDate) {
         return loadVehicle(tenantId, vehicleId)
                 .map(Vehicle::completeMaintenance)
                 .flatMap(vehicleRepository::save)
@@ -215,6 +236,10 @@ public class VehicleApplicationService implements
     @Transactional
     @Override
     public Mono<Vehicle> retireVehicle(UUID tenantId, UUID vehicleId) {
+        return doRetire(tenantId, vehicleId);
+    }
+
+    private Mono<Vehicle> doRetire(UUID tenantId, UUID vehicleId) {
         return loadVehicle(tenantId, vehicleId)
                 .map(Vehicle::retire)
                 .flatMap(vehicleRepository::save)
@@ -277,6 +302,59 @@ public class VehicleApplicationService implements
                     return v.scheduleNextMaintenance(schedule);
                 })
                 .flatMap(vehicleRepository::save);
+    }
+
+    // ── AgencyFleetUseCase (D-228: rights over the agency are proven by the caller, no role check) ──
+
+    @Override
+    public Flux<Vehicle> listOfAgency(UUID tenantId, UUID agencyId, VehicleStatus statusFilter) {
+        return statusFilter != null
+                ? vehicleRepository.findByAgencyAndStatus(tenantId, agencyId, statusFilter)
+                : vehicleRepository.findByAgency(tenantId, agencyId);
+    }
+
+    @Transactional
+    @Override
+    public Mono<Vehicle> registerInAgency(CreateVehicleCommand cmd) {
+        return doCreate(cmd);
+    }
+
+    @Transactional
+    @Override
+    public Mono<Vehicle> assignInAgency(UUID agencyId, AssignVehicleCommand cmd) {
+        return inAgency(cmd.tenantId(), agencyId, cmd.vehicleId()).then(Mono.defer(() -> doAssign(cmd)));
+    }
+
+    @Transactional
+    @Override
+    public Mono<Vehicle> unassignInAgency(UUID tenantId, UUID agencyId, UUID vehicleId) {
+        return inAgency(tenantId, agencyId, vehicleId).then(Mono.defer(() -> doUnassign(tenantId, vehicleId)));
+    }
+
+    @Transactional
+    @Override
+    public Mono<Vehicle> sendToMaintenanceInAgency(UUID agencyId, SendVehicleToMaintenanceCommand cmd) {
+        return inAgency(cmd.tenantId(), agencyId, cmd.vehicleId()).then(Mono.defer(() -> doSendToMaintenance(cmd)));
+    }
+
+    @Transactional
+    @Override
+    public Mono<Vehicle> completeMaintenanceInAgency(UUID tenantId, UUID agencyId, UUID vehicleId, LocalDate date) {
+        return inAgency(tenantId, agencyId, vehicleId)
+                .then(Mono.defer(() -> doCompleteMaintenance(tenantId, vehicleId, date)));
+    }
+
+    @Transactional
+    @Override
+    public Mono<Vehicle> retireInAgency(UUID tenantId, UUID agencyId, UUID vehicleId) {
+        return inAgency(tenantId, agencyId, vehicleId).then(Mono.defer(() -> doRetire(tenantId, vehicleId)));
+    }
+
+    /** The vehicle, when it is in {@code agencyId}; "not found" otherwise, so another agency's fleet stays hidden. */
+    private Mono<Vehicle> inAgency(UUID tenantId, UUID agencyId, UUID vehicleId) {
+        return loadVehicle(tenantId, vehicleId)
+                .filter(v -> agencyId != null && agencyId.equals(v.agencyId()))
+                .switchIfEmpty(Mono.error(() -> new VehicleNotFoundException(vehicleId)));
     }
 
     // ── Private helpers ───────────────────────────────────────────────────────

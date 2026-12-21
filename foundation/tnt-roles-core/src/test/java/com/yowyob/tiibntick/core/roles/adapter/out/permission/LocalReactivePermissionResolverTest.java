@@ -25,7 +25,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Lot C-18 regression: canonical roles are provisioned under the system tenant and assigned
+ * Lot C-18 regression: canonical roles are provisioned under the unique platform tenant and assigned
  * to users of any tenant (TntRoleAssignmentService). The local resolver must find them there,
  * otherwise every FREELANCER assignment resolves to zero permissions (403 on subscribe).
  * Lot C-19.5: that fallback is limited to the canonical roles of {@link TntRoleDefinitionRegistry}.
@@ -33,7 +33,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class LocalReactivePermissionResolverTest {
 
-    private static final UUID SYSTEM_TENANT = com.yowyob.tiibntick.common.tenant.SystemTenant.id();
+    private static final UUID SYSTEM_TENANT = com.yowyob.tiibntick.common.tenant.PlatformTenant.id();
     private static final UUID USER_TENANT   = UUID.fromString("dbae6615-8f7e-4ef5-9e58-23a6179acf22");
     private static final UUID USER          = UUID.randomUUID();
 
@@ -161,6 +161,34 @@ class LocalReactivePermissionResolverTest {
 
         StepVerifier.create(resolver.resolvePermissions(USER_TENANT, USER))
                 .assertNext(perms -> assertThat(perms).isEmpty())
+                .verifyComplete();
+    }
+
+    @Test
+    void spacesSideBySideInTheUniqueTenant_areIsolatedByScope() {
+        // D-213: all spaces sit in the unique tenant; the agencies of two spaces are told apart by the scope only
+        UUID agencyOfSpaceA = UUID.randomUUID();
+        UUID agencyOfSpaceB = UUID.randomUUID();
+        Role manager = new Role(UUID.randomUUID(), SYSTEM_TENANT, "AGENCY_MANAGER", "Agency manager",
+                RoleScopeType.AGENCY, Set.of("parcel:read"), true);
+        UserRoleAssignment inA = UserRoleAssignment.assign(
+                SYSTEM_TENANT, USER, manager.id(), RoleScopeType.AGENCY, agencyOfSpaceA);
+
+        when(assignmentRepository.findByTenantIdAndUserId(SYSTEM_TENANT, USER)).thenReturn(Flux.just(inA));
+        when(roleRepository.findById(SYSTEM_TENANT, manager.id())).thenReturn(Mono.just(manager));
+
+        StepVerifier.create(resolver.resolvePermissions(SYSTEM_TENANT, USER))
+                .assertNext(perms -> {
+                    assertThat(perms).contains("parcel:read#AGENCY:" + agencyOfSpaceA);
+                    assertThat(perms).noneMatch(p -> p.contains(agencyOfSpaceB.toString()));
+                    assertThat(perms).doesNotContain("parcel:read");
+                })
+                .verifyComplete();
+        StepVerifier.create(resolver.scopedRoleEntries(SYSTEM_TENANT, USER).collectList())
+                .assertNext(entries -> {
+                    assertThat(entries).contains("AGENCY_MANAGER#AGENCY:" + agencyOfSpaceA);
+                    assertThat(entries).noneMatch(e -> e.contains(agencyOfSpaceB.toString()));
+                })
                 .verifyComplete();
     }
 }

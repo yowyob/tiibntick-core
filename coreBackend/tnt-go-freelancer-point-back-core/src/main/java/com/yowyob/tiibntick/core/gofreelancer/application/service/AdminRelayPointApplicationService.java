@@ -67,7 +67,7 @@ public class AdminRelayPointApplicationService implements AdminRelayPointUseCase
         this.defaultParcelCapacity = defaultParcelCapacity;
     }
 
-    private static final UUID DEFAULT_TENANT = TenantContextHolder.SYSTEM_TENANT;
+    private static final UUID DEFAULT_TENANT = TenantContextHolder.PLATFORM_TENANT;
 
     @Override
     public Flux<RelayPointDetailsResponse> getPendingRelayPoints() {
@@ -396,6 +396,10 @@ public class AdminRelayPointApplicationService implements AdminRelayPointUseCase
                             .defaultIfEmpty("")
                             .flatMap(operatorActorId -> relayHubPort.provisionHub(DEFAULT_TENANT, point, rp.getName(),
                                     cityCode, capacity, operatorActorId.isEmpty() ? null : operatorActorId))
+                            .flatMap(hub -> rp.getKernelAgencyId() == null
+                                    ? Mono.just(hub)
+                                    : relayHubPort.assignKernelAgency(hub.id(), hub.tenantId(),
+                                            rp.getKernelOrganizationId(), rp.getKernelAgencyId()))
                             .flatMap(hub -> {
                                 rp.setCoreRelayPointId(hub.id());
                                 rp.setUpdatedAt(Instant.now());

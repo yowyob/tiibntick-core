@@ -1,6 +1,7 @@
 package com.yowyob.tiibntick.core.delivery.adapter.in.web;
 
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
 import com.yowyob.tiibntick.core.delivery.application.port.in.DeliveryLifecycleUseCase;
 import com.yowyob.tiibntick.core.delivery.application.port.in.MarketAdminUseCase;
@@ -9,7 +10,6 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -45,7 +45,7 @@ public class DeliveryAdminController {
                     + "is optional. trackingCode is the parcel's code (exact, any case); q also searches it "
                     + "partially, with the recipient, the phone and the cities.")
     @GetMapping
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "delivery-admin", action = "read")
     public Mono<ResponseEntity<List<Map<String, Object>>>> list(
             @RequestParam(required = false) String status, @RequestParam(required = false) UUID tenantId,
             @RequestParam(required = false) UUID senderId, @RequestParam(required = false) UUID deliveryPersonId,
@@ -57,14 +57,14 @@ public class DeliveryAdminController {
 
     @Operation(summary = "One delivery of any tenant (TNT_ADMIN)")
     @GetMapping("/{deliveryId}")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "delivery-admin", action = "read")
     public Mono<Map<String, Object>> get(@PathVariable UUID deliveryId) {
         return market.delivery(deliveryId);
     }
 
     @Operation(summary = "Counts of announcements and deliveries by status, all tenants (TNT_ADMIN)")
     @GetMapping("/stats")
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "delivery-admin", action = "read")
     public Mono<Map<String, Object>> stats() {
         return market.stats();
     }
@@ -74,7 +74,7 @@ public class DeliveryAdminController {
                     + "The reason is mandatory; the administrator and the delivery's tenant are audited.")
     @PostMapping("/{deliveryId}/cancel")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('TNT_ADMIN')")
+    @RequirePermission(resource = "delivery-admin", action = "manage")
     public Mono<Void> cancel(@PathVariable UUID deliveryId,
                              @Parameter(hidden = true) @CurrentUser TntUserIdentity admin,
                              @RequestParam String reason) {

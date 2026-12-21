@@ -99,7 +99,7 @@ public class ResourceKafkaEventPublisher implements ResourceEventPublisherPort {
                 : resolver.resolveCurrentContextOrAnonymous()
                         .mapNotNull(com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext::tenantId)
                         .onErrorResume(e -> Mono.empty());
-        return caller.defaultIfEmpty(com.yowyob.tiibntick.common.tenant.SystemTenant.id());
+        return caller.defaultIfEmpty(com.yowyob.tiibntick.common.tenant.PlatformTenant.id());
     }
 
     // ── Agency Vehicle events ─────────────────────────────────────────────

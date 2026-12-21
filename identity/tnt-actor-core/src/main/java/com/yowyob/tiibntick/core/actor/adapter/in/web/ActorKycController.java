@@ -1,6 +1,7 @@
 package com.yowyob.tiibntick.core.actor.adapter.in.web;
 
 import com.yowyob.tiibntick.core.actor.adapter.in.web.dto.KycSubmitRequest;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.actor.adapter.in.web.dto.KycValidateRequest;
 import com.yowyob.tiibntick.core.actor.application.command.SubmitKycCommand;
 import com.yowyob.tiibntick.core.actor.application.command.ValidateKycCommand;
@@ -95,7 +96,7 @@ public class ActorKycController {
      * @return 204 No Content on success
      */
     @PutMapping("/{actorId}/validate")
-    @PreAuthorize("hasAnyRole('SUPPORT_AGENT','TNT_ADMIN')")
+    @RequirePermission(resource = "kyc", action = "validate")
     @Operation(summary = "Approve or reject KYC documents for an actor (KYC officer only)")
     public Mono<ResponseEntity<Void>> validateKyc(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
