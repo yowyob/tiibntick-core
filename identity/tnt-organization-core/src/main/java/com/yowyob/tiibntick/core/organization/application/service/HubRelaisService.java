@@ -108,6 +108,25 @@ public class HubRelaisService implements ManageHubUseCase {
 
     /**
      * {@inheritDoc}
+     * Requires permission: {@code hub:manage}.
+     */
+    @Override
+    @RequirePermission(resource = "hub", action = "manage")
+    public Mono<HubRelais> createHubForVerifiedOrganization(UUID organizationId,
+                                                            UUID kernelAgencyId,
+                                                            UUID tenantId,
+                                                            String name,
+                                                            int maxParcelCapacity,
+                                                            String geographicPointWkt,
+                                                            String openingHours,
+                                                            UUID operatorId) {
+        return hubRepository.save(HubRelais.create(
+                organizationId, kernelAgencyId, tenantId, name, maxParcelCapacity,
+                geographicPointWkt, openingHours, operatorId));
+    }
+
+    /**
+     * {@inheritDoc}
      * Requires permission: {@code hub:read}. A hub of another tenant is never returned.
      */
     @Override

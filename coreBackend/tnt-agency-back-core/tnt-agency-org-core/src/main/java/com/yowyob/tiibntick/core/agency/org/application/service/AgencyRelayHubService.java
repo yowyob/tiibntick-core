@@ -36,6 +36,7 @@ public class AgencyRelayHubService {
     private final OrganizationCorePort organizationCore;
     private final AgencyBranchR2dbcRepository branchRepo;
     private final GeoRelayHubPort geoHubs;
+    private final KernelAgencyBinding kernelAgencyBinding;
 
     public Flux<AgencyRelayHubResponse> listByAgency(UUID tenantId, UUID agencyId) {
         return requireAgency(agencyId, tenantId)
@@ -50,7 +51,8 @@ public class AgencyRelayHubService {
     @Transactional
     public Mono<AgencyRelayHubResponse> create(CreateHubInput input) {
         return loadAgency(input.agencyId(), input.tenantId())
-                .flatMap(agency -> hubRepo.existsByCode(input.code())
+                .flatMap(agency -> kernelAgencyBinding.require(agency, input.kernelAgencyId())
+                        .then(Mono.defer(() -> hubRepo.existsByCode(input.code())))
                         .flatMap(exists -> {
                             if (Boolean.TRUE.equals(exists)) {
                                 return Mono.error(new TntConflictException(

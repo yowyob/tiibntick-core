@@ -29,6 +29,7 @@ public class AgencyBranchService {
     private final AgencyBranchR2dbcRepository branchRepo;
     private final AgencyRegistryR2dbcRepository agencyRepo;
     private final OrganizationCorePort organizationCore;
+    private final KernelAgencyBinding kernelAgencyBinding;
 
     public Flux<AgencyBranchResponse> listByAgency(UUID tenantId, UUID agencyId) {
         return requireAgency(agencyId, tenantId)
@@ -43,7 +44,8 @@ public class AgencyBranchService {
     @Transactional
     public Mono<AgencyBranchResponse> create(CreateBranchInput input) {
         return loadAgency(input.agencyId(), input.tenantId())
-                .flatMap(agency -> branchRepo.existsByCode(input.code())
+                .flatMap(agency -> kernelAgencyBinding.require(agency, input.kernelAgencyId())
+                        .then(Mono.defer(() -> branchRepo.existsByCode(input.code())))
                         .flatMap(exists -> {
                             if (Boolean.TRUE.equals(exists)) {
                                 return Mono.error(new TntConflictException(

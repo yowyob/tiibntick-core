@@ -55,6 +55,20 @@ public interface ManageHubUseCase {
                               String openingHours,
                               UUID operatorId);
 
+    /**
+     * Same as {@link #createHub(UUID, UUID, UUID, String, int, String, String, UUID)} without the Kernel lookup of the
+     * organization: the caller already verified, with its own JWT, that the Kernel organization and the Kernel agency
+     * exist and belong together (the platform service account cannot read a company's private organization).
+     */
+    Mono<HubRelais> createHubForVerifiedOrganization(UUID organizationId,
+                                                     UUID kernelAgencyId,
+                                                     UUID tenantId,
+                                                     String name,
+                                                     int maxParcelCapacity,
+                                                     String geographicPointWkt,
+                                                     String openingHours,
+                                                     UUID operatorId);
+
     /** D-224: the agency relay point of a Kernel agency in this tenant, empty when none. */
     Mono<HubRelais> findHubByKernelAgency(UUID tenantId, UUID kernelAgencyId);
 

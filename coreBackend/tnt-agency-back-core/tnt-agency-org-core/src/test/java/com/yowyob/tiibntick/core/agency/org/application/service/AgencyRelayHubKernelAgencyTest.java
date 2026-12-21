@@ -36,6 +36,7 @@ class AgencyRelayHubKernelAgencyTest {
     private final AgencyBranchR2dbcRepository branchRepo = mock(AgencyBranchR2dbcRepository.class);
     private final OrganizationCorePort organizationCore = mock(OrganizationCorePort.class);
     private final GeoRelayHubPort geoHubs = mock(GeoRelayHubPort.class);
+    private final KernelAgencyBinding kernelAgencyBinding = mock(KernelAgencyBinding.class);
     private AgencyRelayHubService service;
 
     private final UUID tenant = UUID.randomUUID();
@@ -49,7 +50,9 @@ class AgencyRelayHubKernelAgencyTest {
 
     @BeforeEach
     void setUp() {
-        service = new AgencyRelayHubService(hubRepo, agencyRepo, organizationCore, branchRepo, geoHubs);
+        when(kernelAgencyBinding.require(any(), any())).thenReturn(Mono.empty());
+        service = new AgencyRelayHubService(hubRepo, agencyRepo, organizationCore, branchRepo, geoHubs,
+                kernelAgencyBinding);
         AgencyRegistryEntity agency = AgencyRegistryEntity.builder()
                 .id(agencyId).tenantId(tenant).kernelOrganizationId(kernelOrg).coreAgencyId(coreAgency).build();
         when(agencyRepo.findByIdAndTenantId(agencyId, tenant)).thenReturn(Mono.just(agency));

@@ -21,4 +21,7 @@ public interface AgencyRelayHubR2dbcRepository extends ReactiveCrudRepository<Ag
     Mono<AgencyRelayHubEntity> findByOperatorUserIdAndTenantId(UUID operatorUserId, UUID tenantId);
 
     Mono<Boolean> existsByCode(String code);
+
+    /** D-224: a Kernel agency (site) backs at most one branch or relay point. */
+    Mono<Boolean> existsByKernelAgencyId(UUID kernelAgencyId);
 }

@@ -5,6 +5,7 @@ import com.yowyob.tiibntick.core.agency.org.adapter.in.web.dto.AgencyRegistryRes
 import com.yowyob.tiibntick.core.agency.org.adapter.in.web.dto.AgencySettingsResponse;
 import com.yowyob.tiibntick.core.agency.org.application.mapper.AgencyOrgMapper;
 import com.yowyob.tiibntick.core.agency.org.application.service.AgencyRegistryService;
+import com.yowyob.tiibntick.core.agency.org.application.service.KernelAgencyBinding;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -40,6 +41,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 public class AgencyRegistryController {
 
     private final AgencyRegistryService registryService;
+    private final KernelAgencyBinding kernelAgencyBinding;
 
     @GetMapping
     @Operation(summary = "List agencies for tenant")
@@ -101,6 +103,18 @@ public class AgencyRegistryController {
             @PathVariable UUID agencyId) {
         return registryService.ensureKernelOrganization(tenantId, agencyId)
                 .map(AgencyOrgMapper::toAgencyResponse)
+                .map(ApiResponse::success);
+    }
+
+    @GetMapping("/{agencyId}/kernel-agencies")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Kernel agencies (sites) of the company's organization, for branch / relay point creation")
+    public Mono<ApiResponse<List<KernelAgencyBinding.Choice>>> listKernelAgencies(
+            @PathVariable UUID tenantId,
+            @PathVariable UUID agencyId) {
+        return registryService.getById(tenantId, agencyId)
+                .flatMapMany(kernelAgencyBinding::listChoices)
+                .collectList()
                 .map(ApiResponse::success);
     }
 

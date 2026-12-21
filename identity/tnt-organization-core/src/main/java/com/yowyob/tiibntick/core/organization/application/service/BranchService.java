@@ -94,6 +94,23 @@ public class BranchService implements ManageBranchUseCase {
 
     /**
      * {@inheritDoc}
+     * Requires permission: {@code branch:write}.
+     */
+    @Override
+    @RequirePermission(resource = "branch", action = "write")
+    public Mono<Branch> createBranchForVerifiedOrganization(UUID organizationId,
+                                                            UUID kernelAgencyId,
+                                                            OrganizationId agencyId,
+                                                            UUID tenantId,
+                                                            String name,
+                                                            String address,
+                                                            ServiceZone serviceZone) {
+        return branchRepository.save(Branch.create(
+                organizationId, kernelAgencyId, agencyId, tenantId, name, address, serviceZone));
+    }
+
+    /**
+     * {@inheritDoc}
      * Requires permission: {@code branch:read}. A branch of another tenant is never returned.
      */
     @Override

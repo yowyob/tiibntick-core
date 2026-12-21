@@ -81,14 +81,30 @@ public class OrganizationCoreClient implements OrganizationCorePort {
 
     @Override
     public Mono<UUID> registerBranch(RegisterBranchRequest request) {
-        return manageBranch.createBranch(
-                        request.kernelOrganizationId(),
-                        request.kernelAgencyId(),
-                        OrganizationId.of(request.coreAgencyId()),
-                        request.tenantId(),
-                        request.name(),
-                        request.address() != null ? request.address() : "",
-                        null)
+        OrganizationId coreAgency = OrganizationId.of(request.coreAgencyId());
+        String address = request.address() != null ? request.address() : "";
+        // With a Kernel agency, the organization/agency pair was just verified with the caller's own JWT
+        // (KernelAgencyBinding): the service account cannot read a company's private organization (403).
+        Mono<com.yowyob.tiibntick.core.organization.domain.model.Branch> created =
+                request.kernelAgencyId() != null
+                        ? manageBranch.createBranchForVerifiedOrganization(
+                                request.kernelOrganizationId(), request.kernelAgencyId(), coreAgency,
+                                request.tenantId(), request.name(), address, null)
+                        : manageBranch.createBranch(
+                                        request.kernelOrganizationId(), null, coreAgency,
+                                        request.tenantId(), request.name(), address, null)
+                                .onErrorResume(WebClientResponseException.class, e -> {
+                                    if (!isKernelAccessDenied(e)) {
+                                        return Mono.error(e);
+                                    }
+                                    log.warn("[OrgCore] Kernel refused to read organization {} (HTTP {}): "
+                                                    + "registering the branch from the verified organization",
+                                            request.kernelOrganizationId(), e.getStatusCode().value());
+                                    return manageBranch.createBranchForVerifiedOrganization(
+                                            request.kernelOrganizationId(), null, coreAgency,
+                                            request.tenantId(), request.name(), address, null);
+                                });
+        return created
                 .map(branch -> branch.getId().value())
                 .onErrorMap(OrganizationCoreClient::mapRegisterError)
                 .doOnSuccess(id -> log.info(
@@ -101,15 +117,30 @@ public class OrganizationCoreClient implements OrganizationCorePort {
 
     @Override
     public Mono<UUID> registerHub(RegisterHubRequest request) {
-        return manageHub.createHub(
-                        request.kernelOrganizationId(),
-                        request.kernelAgencyId(),
-                        request.tenantId(),
-                        request.name(),
-                        request.maxParcelCapacity(),
-                        request.geographicPointWkt(),
-                        request.openingHours(),
-                        null)
+        // Same as registerBranch: a Kernel agency means the organization/agency pair is already verified.
+        Mono<com.yowyob.tiibntick.core.organization.domain.model.HubRelais> created =
+                request.kernelAgencyId() != null
+                        ? manageHub.createHubForVerifiedOrganization(
+                                request.kernelOrganizationId(), request.kernelAgencyId(), request.tenantId(),
+                                request.name(), request.maxParcelCapacity(), request.geographicPointWkt(),
+                                request.openingHours(), null)
+                        : manageHub.createHub(
+                                        request.kernelOrganizationId(), null, request.tenantId(),
+                                        request.name(), request.maxParcelCapacity(),
+                                        request.geographicPointWkt(), request.openingHours(), null)
+                                .onErrorResume(WebClientResponseException.class, e -> {
+                                    if (!isKernelAccessDenied(e)) {
+                                        return Mono.error(e);
+                                    }
+                                    log.warn("[OrgCore] Kernel refused to read organization {} (HTTP {}): "
+                                                    + "registering the hub from the verified organization",
+                                            request.kernelOrganizationId(), e.getStatusCode().value());
+                                    return manageHub.createHubForVerifiedOrganization(
+                                            request.kernelOrganizationId(), null, request.tenantId(),
+                                            request.name(), request.maxParcelCapacity(),
+                                            request.geographicPointWkt(), request.openingHours(), null);
+                                });
+        return created
                 .map(hub -> hub.getId().value())
                 .onErrorMap(OrganizationCoreClient::mapRegisterError)
                 .doOnSuccess(id -> log.info(
@@ -118,6 +149,11 @@ public class OrganizationCoreClient implements OrganizationCorePort {
                 .doOnError(e -> log.warn(
                         "[OrgCore] Hub registration failed tenantId={}: {}",
                         request.tenantId(), e.getMessage()));
+    }
+
+    private static boolean isKernelAccessDenied(WebClientResponseException e) {
+        int status = e.getStatusCode().value();
+        return status == 401 || status == 403;
     }
 
     /**

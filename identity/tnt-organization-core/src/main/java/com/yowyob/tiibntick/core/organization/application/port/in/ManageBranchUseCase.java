@@ -49,6 +49,20 @@ public interface ManageBranchUseCase {
                               String address,
                               ServiceZone serviceZone);
 
+    /**
+     * Same as {@link #createBranch(UUID, UUID, OrganizationId, UUID, String, String, ServiceZone)} without the Kernel
+     * lookup of the organization: the caller already verified, with its own JWT, that the Kernel organization and
+     * the Kernel agency exist and belong together. Needed because the platform service account cannot read the
+     * private organization of a company (the Kernel answers 403).
+     */
+    Mono<Branch> createBranchForVerifiedOrganization(UUID organizationId,
+                                                     UUID kernelAgencyId,
+                                                     OrganizationId agencyId,
+                                                     UUID tenantId,
+                                                     String name,
+                                                     String address,
+                                                     ServiceZone serviceZone);
+
     /** D-224: the branch of a Kernel agency in this tenant (the token's {@code aid}), empty when none. */
     Mono<Branch> findBranchByKernelAgency(UUID tenantId, UUID kernelAgencyId);
 
