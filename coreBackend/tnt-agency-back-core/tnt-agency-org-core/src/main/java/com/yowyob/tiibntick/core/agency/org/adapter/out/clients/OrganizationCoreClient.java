@@ -7,6 +7,7 @@ import com.yowyob.tiibntick.core.organization.domain.vo.OrganizationId;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 
@@ -49,6 +50,25 @@ public class OrganizationCoreClient implements OrganizationCorePort {
                         request.name(),
                         request.commerceRegistryNumber(),
                         request.primaryCurrency())
+                // The Kernel organization of a candidate is private: the platform service account is not a
+                // member, so GET /api/organizations/{id} answers 401/403 even though the organization exists.
+                // Its ownership was already proven with the candidate's own JWT when it was linked to the
+                // dossier (OnboardingService.linkKernelOrganization) — do not block the approval on it.
+                .onErrorResume(WebClientResponseException.class, e -> {
+                    int status = e.getStatusCode().value();
+                    if (status != 401 && status != 403) {
+                        return Mono.error(e);
+                    }
+                    log.warn("[OrgCore] Kernel refused to read organization {} (HTTP {}): registering the agency "
+                                    + "from the organization linked and verified at onboarding",
+                            request.kernelOrganizationId(), status);
+                    return manageAgency.createAgencyForVerifiedOrganization(
+                            request.kernelOrganizationId(),
+                            request.tenantId(),
+                            request.name(),
+                            request.commerceRegistryNumber(),
+                            request.primaryCurrency());
+                })
                 .map(agency -> agency.getId().value())
                 .onErrorMap(OrganizationCoreClient::mapRegisterError)
                 .doOnSuccess(id -> log.info(

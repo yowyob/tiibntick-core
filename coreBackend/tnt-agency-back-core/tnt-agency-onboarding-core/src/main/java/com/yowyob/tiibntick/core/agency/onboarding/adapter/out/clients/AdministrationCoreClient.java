@@ -1,53 +1,51 @@
 package com.yowyob.tiibntick.core.agency.onboarding.adapter.out.clients;
 
+import com.yowyob.tiibntick.core.administration.application.port.in.ManageTntPlatformOptionsUseCase;
+import com.yowyob.tiibntick.core.administration.application.port.in.ProvisionTntRoleTemplatesUseCase;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 import java.util.UUID;
 
+/**
+ * In-process adapter onto {@code tnt-administration-core} use cases.
+ *
+ * <p>Previously this re-entered the HTTP stack ({@code POST /api/v1/admin/...}) with the
+ * administrator's JWT. The controllers read the tenant from that JWT (not from {@code X-Tenant-Id}),
+ * so the role templates and platform options were provisioned for the <b>administrator's</b> tenant
+ * instead of the candidate agency's, and the platform-admin authority checks could refuse the call.
+ * Calling the use cases directly provisions the right tenant, like {@link OrganizationCoreClient}.
+ */
 @Component
 public class AdministrationCoreClient implements AdministrationCorePort {
 
     private static final Logger log = LoggerFactory.getLogger(AdministrationCoreClient.class);
 
-    private static final String PROVISION_PATH = "/api/v1/admin/role-templates/provision";
-    private static final String INIT_OPTIONS_PATH = "/api/v1/admin/settings/tnt-platform-options/initialize";
-
-    private final WebClient webClient;
+    private final ProvisionTntRoleTemplatesUseCase roleTemplates;
+    private final ManageTntPlatformOptionsUseCase platformOptions;
     private final boolean failOnError;
 
     public AdministrationCoreClient(
-            @Qualifier("agencyPlatformWebClient") WebClient webClient,
+            ProvisionTntRoleTemplatesUseCase roleTemplates,
+            ManageTntPlatformOptionsUseCase platformOptions,
             @Value("${tnt.security.dev-auth:false}") boolean devAuthEnabled) {
-        this.webClient = webClient;
+        this.roleTemplates = roleTemplates;
+        this.platformOptions = platformOptions;
         this.failOnError = !devAuthEnabled;
     }
 
     @Override
     public Mono<Void> provisionRoleTemplates(UUID tenantId, UUID organizationId, UUID actorUserId) {
-        return webClient.post()
-                .uri(PROVISION_PATH)
-                .header("X-Tenant-Id", tenantId.toString())
-                .header("X-User-Id", actorUserId.toString())
-                .header("X-Organization-Id", organizationId.toString())
-                .retrieve()
-                .toBodilessEntity()
-                .then()
+        return roleTemplates.provisionForTenant(tenantId, organizationId, actorUserId)
                 .onErrorResume(e -> handleError("provisionRoleTemplates", tenantId, e));
     }
 
     @Override
     public Mono<Void> initializePlatformOptions(UUID tenantId) {
-        return webClient.post()
-                .uri(INIT_OPTIONS_PATH)
-                .header("X-Tenant-Id", tenantId.toString())
-                .retrieve()
-                .toBodilessEntity()
+        return platformOptions.initializeDefaultOptions(tenantId)
                 .then()
                 .onErrorResume(e -> handleError("initializePlatformOptions", tenantId, e));
     }

@@ -37,6 +37,15 @@ public interface OnboardingKernelPort {
     Mono<UUID> onboardApplicantBusinessActor(AgencyRegistryResponse agency, OnboardingApplication application);
 
     /**
+     * Verifies, <b>with the caller's own JWT</b> (the candidate owner), that the Kernel organization exists
+     * and is readable by them ({@code GET /api/organizations/{id}}). Called when the organization is linked
+     * to the dossier: the platform service account cannot read a candidate's private organization, so this
+     * is the one moment its ownership can be proven. Completes empty when verified; fails with a business
+     * error when the organization is unknown or not accessible to the caller.
+     */
+    Mono<Void> verifyOrganizationAsCaller(UUID organizationId);
+
+    /**
      * Phase 2 — full orchestration via Core {@code POST .../approve}.
      */
     Mono<ProvisionResult> provisionOrganization(ProvisionRequest request);

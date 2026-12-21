@@ -194,12 +194,16 @@ public class OnboardingService {
                                             agency.kernelOrganizationId(),
                                             app.getKernelBusinessActorId(), true));
                                 }
-                                return agencyRegistry.linkKernelIdentity(
+                                // The candidate (owner) is the only one who can read their private Kernel
+                                // organization: prove it now, with their own JWT, so that Approuver does not
+                                // depend on the platform service account being a member of it.
+                                return onboardingKernel.verifyOrganizationAsCaller(input.kernelOrganizationId())
+                                        .then(Mono.defer(() -> agencyRegistry.linkKernelIdentity(
                                                 input.tenantId(),
                                                 input.agencyId(),
                                                 input.kernelOrganizationId(),
                                                 app.getKernelBusinessActorId(),
-                                                agency.coreAgencyId())
+                                                agency.coreAgencyId())))
                                         .map(AgencyOrgMapper::toAgencyResponse)
                                         .map(saved -> new KernelOrganizationResult(
                                                 app.getAgencyId(), app.getId(),

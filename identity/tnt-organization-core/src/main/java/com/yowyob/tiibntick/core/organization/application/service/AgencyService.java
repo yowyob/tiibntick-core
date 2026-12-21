@@ -80,6 +80,23 @@ public class AgencyService implements ManageAgencyUseCase {
 
     /**
      * {@inheritDoc}
+     *
+     * <p>No Kernel lookup: the organization was verified with the owner's own JWT upstream.
+     * Requires permission: {@code agency:write}.
+     */
+    @Override
+    @RequirePermission(resource = "agency", action = "write")
+    public Mono<Agency> createAgencyForVerifiedOrganization(UUID organizationId,
+                                                            UUID tenantId,
+                                                            String name,
+                                                            String commerceRegistryNumber,
+                                                            String primaryCurrency) {
+        return agencyRepository.save(Agency.create(
+                organizationId, tenantId, name, commerceRegistryNumber, primaryCurrency));
+    }
+
+    /**
+     * {@inheritDoc}
      * Requires permission: {@code agency:read}.
      */
     @Override

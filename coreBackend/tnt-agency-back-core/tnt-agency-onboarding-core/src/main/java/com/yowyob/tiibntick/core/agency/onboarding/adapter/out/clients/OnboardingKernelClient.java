@@ -7,9 +7,15 @@ import com.yowyob.tiibntick.core.administration.onboarding.domain.model.AssignAg
 import com.yowyob.tiibntick.core.agency.onboarding.config.AgencyOnboardingProperties;
 import com.yowyob.tiibntick.core.agency.onboarding.domain.OnboardingApplication;
 import com.yowyob.tiibntick.core.agency.org.adapter.in.web.dto.AgencyRegistryResponse;
+import com.yowyob.tiibntick.common.exception.TntUnauthorizedException;
+import com.yowyob.tiibntick.common.exception.TntValidationException;
+import com.yowyob.tiibntick.core.administration.onboarding.domain.exception.AgencyOnboardingException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
@@ -40,15 +46,54 @@ public class OnboardingKernelClient implements OnboardingKernelPort {
 
     private final AgencyOnboardingUseCase agencyOnboarding;
     private final AgencyOnboardingProperties onboardingProperties;
+    private final WebClient kernelUserWebClient;
     private final boolean failOnError;
 
     public OnboardingKernelClient(
             AgencyOnboardingUseCase agencyOnboarding,
             AgencyOnboardingProperties onboardingProperties,
+            @Qualifier("kernelUserWebClient") WebClient kernelUserWebClient,
             @Value("${tnt.security.dev-auth:false}") boolean devAuthEnabled) {
         this.agencyOnboarding = agencyOnboarding;
         this.onboardingProperties = onboardingProperties;
+        this.kernelUserWebClient = kernelUserWebClient;
         this.failOnError = !devAuthEnabled;
+    }
+
+    @Override
+    public Mono<Void> verifyOrganizationAsCaller(UUID organizationId) {
+        if (!failOnError) {
+            return Mono.empty();
+        }
+        // kernelUserWebClient relays the caller's Bearer (the candidate owner at link time).
+        return kernelUserWebClient.get()
+                .uri("/api/organizations/{id}", organizationId)
+                .retrieve()
+                .toBodilessEntity()
+                .then()
+                .onErrorResume(WebClientResponseException.class, e -> {
+                    int status = e.getStatusCode().value();
+                    if (status == 404) {
+                        return Mono.error(new TntValidationException(
+                                "KERNEL_ORGANIZATION_NOT_FOUND",
+                                "Organisation Kernel introuvable : " + organizationId, null));
+                    }
+                    if (status == 401 || status == 403) {
+                        return Mono.error(new TntUnauthorizedException(
+                                "KERNEL_ORGANIZATION_FORBIDDEN",
+                                "Cette organisation Kernel n'est pas accessible avec votre compte : "
+                                        + "seul son propriétaire peut la lier à l'agence."));
+                    }
+                    return Mono.error(e);
+                })
+                // Kernel unreachable / 5xx: do not block the candidate; the admin review remains.
+                .onErrorResume(e -> !(e instanceof TntValidationException)
+                                && !(e instanceof TntUnauthorizedException),
+                        e -> {
+                            log.warn("[Core] Could not verify Kernel organization {} as caller: {}",
+                                    organizationId, e.getMessage());
+                            return Mono.empty();
+                        });
     }
 
     @Override
@@ -92,6 +137,15 @@ public class OnboardingKernelClient implements OnboardingKernelPort {
         // Null Bearer → Kernel service-account (see KernelOnboardingGatewayAdapter).
         return agencyOnboarding.assignOwnerRole(request, null)
                 .then()
+                // The candidate created this organization on the Kernel itself, so they already own it there;
+                // the platform service account is not a member and is refused (ACCESS_DENIED). The TiiBnTick
+                // side (local role + AGENCY_MANAGER staff) is still created by the approval.
+                .onErrorResume(e -> isKernelAccessDenied(e), e -> {
+                    log.warn("[Core] assignAgencyManagerRole skipped for organization {}: Kernel denied the "
+                                    + "service account on the candidate's private organization ({})",
+                            organizationId, e.getMessage());
+                    return Mono.empty();
+                })
                 .onErrorResume(e -> handleError("assignAgencyManagerRole", tenantId, e));
     }
 
@@ -180,6 +234,20 @@ public class OnboardingKernelClient implements OnboardingKernelPort {
                     "Core " + operation + " failed: " + e.getMessage(), e));
         }
         return Mono.empty();
+    }
+
+    private static boolean isKernelAccessDenied(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof WebClientResponseException w
+                    && (w.getStatusCode().value() == 403 || w.getStatusCode().value() == 401)) {
+                return true;
+            }
+            if (t instanceof AgencyOnboardingException a && a.getMessage() != null
+                    && a.getMessage().contains("ACCESS_DENIED")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String organizationCode(AgencyRegistryResponse agency) {

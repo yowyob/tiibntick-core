@@ -95,6 +95,22 @@ class AgencyServiceTest {
     }
 
     @Test
+    @DisplayName("createAgencyForVerifiedOrganization() should not query the Kernel (private org of a candidate)")
+    void createAgencyForVerifiedOrganization_shouldNotQueryKernel() {
+        when(agencyRepositoryPort.save(any(Agency.class)))
+                .thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+
+        StepVerifier.create(
+                agencyService.createAgencyForVerifiedOrganization(KERNEL_ORG_ID, TENANT_ID, "Agence Candidate", null, null))
+                .expectNextMatches(agency ->
+                        agency.getOrganizationId().equals(KERNEL_ORG_ID) &&
+                        agency.getTenantId().equals(TENANT_ID))
+                .verifyComplete();
+
+        org.mockito.Mockito.verifyNoInteractions(kernelOrganizationPort);
+    }
+
+    @Test
     @DisplayName("listAgenciesForTenant() should delegate to repository")
     void listAgenciesForTenant_shouldDelegateToRepository() {
         // Given

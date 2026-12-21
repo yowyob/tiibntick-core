@@ -39,6 +39,28 @@ public interface ManageAgencyUseCase {
                               String primaryCurrency);
 
     /**
+     * Creates an Agency for a Kernel organization that was <strong>already verified</strong> by the
+     * caller of the onboarding flow (the owner proved membership with their own JWT when linking the
+     * organization to the dossier).
+     *
+     * <p>Unlike {@link #createAgency}, no Kernel existence check is performed here. It exists because
+     * the platform service account is not a member of the private organizations created by candidates
+     * on the Kernel: reading them answers {@code 403 ACCESS_DENIED}, which would block the approval.
+     *
+     * @param organizationId         Kernel organization UUID (verified upstream)
+     * @param tenantId               Multi-tenant key
+     * @param name                   Agency operating name
+     * @param commerceRegistryNumber National registry number (nullable)
+     * @param primaryCurrency        ISO 4217 code (null → defaults to XAF)
+     * @return a {@link Mono} emitting the persisted {@link Agency}
+     */
+    Mono<Agency> createAgencyForVerifiedOrganization(UUID organizationId,
+                                                     UUID tenantId,
+                                                     String name,
+                                                     String commerceRegistryNumber,
+                                                     String primaryCurrency);
+
+    /**
      * Retrieves an Agency by its TiiBnTick internal ID.
      *
      * @param id the TiiBnTick agency ID
