@@ -3022,3 +3022,11 @@ Réponse recommandée donnée à l'utilisateur : annuler le retrait. Il ne sert 
 **Vérifié :** tests unitaires Link (47), géo, gofreelancer (794) ; `MapsFullStackIT` sur l'application réelle et PostgreSQL : flux de 20 Mio, reprise `Range`, cache par locataire, fournisseur de géocodage MAAS sans bean Nominatim.
 
 **Non vérifié / reste :** un 403 de MAAS sur les opérations (autorisation du client Kernel, à confirmer avec Savio) ; le comportement du cache sous charge réelle (le poids est borné, pas les durées) ; une annonce d'un front qui n'envoie ni coordonnées ni adresse localisable n'est pas appariée (journalisé).
+
+### D-238 · Tuiles de la carte : MAAS répondait 406 à l'en-tête Accept du Core · 2026-12-23
+
+**Constat (journal du front POINT, 2026-12-23, après redéploiement du Core) :** le style passe (200) mais presque toutes les tuiles `GET /api/v1/gofp/maps/tiles/basemap/{z}/{x}/{y}` répondent `502 Service cartographique : HTTP 406` ; les fronts affichent « Le fond de carte est indisponible ». Cause : `MaasMapsAdapter.tile` demandait `Accept: application/vnd.mapbox-vector-tile, application/octet-stream`, un type que MAAS ne sert pas pour la plupart des tuiles. Le client qui fonctionne côté Link n'envoie aucun `Accept` (`*/*`).
+
+**Décision prise (correction d'un défaut) :** la requête de tuile envoie `Accept: */*` et garde le `Content-Type` de la réponse de MAAS. Une réponse 404 portant l'enveloppe d'erreur de MAAS (`errorCode`) signifie « pas de tuile ici » : le Core répond `204` (tuile vide) au lieu d'une erreur ; un 404 sans enveloppe (page de proxy, service absent) reste une erreur. Le relais générique de Link envoyait déjà `Accept: */*`.
+
+**Vérifié :** tests unitaires (`MaasMapsAdapterTest` 13, module 795) et `MapsFullStackIT` 9/9. **Non vérifié :** l'affichage de la carte sur le Core de dev redéployé (à constater après redéploiement).

@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
@@ -144,9 +145,14 @@ public class MaasMapsAdapter implements IMapsPort {
     public Mono<MapTile> tile(String tileSetId, int z, int x, int y) {
         return bearer().flatMap(token -> maas.get()
                         .uri(b -> b.path("/tiles/tilesets/{id}/{z}/{x}/{y}").build(tileSetId, z, x, y))
-                        .headers(h -> h.setBearerAuth(token)).accept(VECTOR_TILE, MediaType.APPLICATION_OCTET_STREAM)
+                        .headers(h -> h.setBearerAuth(token)).accept(MediaType.ALL)
                         .retrieve().onStatus(HttpStatusCode::isError, this::toError).toEntity(byte[].class))
                 .onErrorMap(WebClientRequestException.class, MaasMapsAdapter::unreachable)
+                // No tile at this position (outside the loaded area): MAAS answers 404 with its own error envelope.
+                // That is an empty tile, not a failure; a bare 404 (proxy page, service not deployed) stays an error.
+                .onErrorResume(ResponseStatusException.class, e -> e.getStatusCode().value() == 404
+                                && e.getReason() != null && !e.getReason().contains("HTTP 404")
+                        ? Mono.just(ResponseEntity.ok().<byte[]>body(new byte[0])) : Mono.error(e))
                 .map(e -> new MapTile(e.getBody() == null ? new byte[0] : e.getBody(),
                         e.getHeaders().getContentType() == null ? VECTOR_TILE.toString()
                                 : e.getHeaders().getContentType().toString()));

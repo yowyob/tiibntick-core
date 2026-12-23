@@ -102,7 +102,10 @@ public class MapsController {
     @GetMapping("/tiles/{tileSet}/{z}/{x}/{y}")
     public Mono<ResponseEntity<byte[]>> tile(@PathVariable String tileSet, @PathVariable int z,
                                              @PathVariable int x, @PathVariable int y) {
-        return maps.tile(tileSet, z, x, y).map(t -> ResponseEntity.ok()
+        // Nothing at this position: 204, which the map draws as an empty tile.
+        return maps.tile(tileSet, z, x, y).map(t -> t.bytes().length == 0
+                ? ResponseEntity.<byte[]>noContent().cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate()).build()
+                : ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(t.contentType()))
                 .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())
                 .body(t.bytes()));

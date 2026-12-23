@@ -254,6 +254,25 @@ class MaasMapsAdapterTest {
     }
 
     @Test
+    @DisplayName("a tile is asked with Accept */* (MAAS answers 406 to a narrower type); no tile there is an empty tile, a bare 404 an error")
+    void tileAcceptAndNoTile() throws Exception {
+        maas.enqueue(new MockResponse().setHeader("Content-Type", "application/x-protobuf").setBody("abc"));
+        StepVerifier.create(asUser(service.tile("basemap", 5, 1, 1), "t")).assertNext(t -> {
+            assertThat(t.bytes()).isEqualTo("abc".getBytes());
+            assertThat(t.contentType()).isEqualTo("application/x-protobuf");
+        }).verifyComplete();
+        assertThat(maas.takeRequest().getHeader("Accept")).isEqualTo("*/*");
+
+        maas.enqueue(new MockResponse().setResponseCode(404).setHeader("Content-Type", "application/json")
+                .setBody("{\"errorCode\":\"TILE_NOT_FOUND\"}"));
+        StepVerifier.create(asUser(service.tile("basemap", 5, 2, 2), "t"))
+                .assertNext(t -> assertThat(t.bytes()).isEmpty()).verifyComplete();
+
+        maas.enqueue(new MockResponse().setResponseCode(404).setBody("page not found"));
+        StepVerifier.create(asUser(service.tile("basemap", 5, 3, 3), "t")).expectError(ResponseStatusException.class).verify();
+    }
+
+    @Test
     @DisplayName("a tile is fetched once from MAAS then served from the Core's cache; bytes and type are kept")
     void tileIsCached() throws Exception {
         byte[] tile = new byte[300_000]; // larger than the default 256 KB codec limit
