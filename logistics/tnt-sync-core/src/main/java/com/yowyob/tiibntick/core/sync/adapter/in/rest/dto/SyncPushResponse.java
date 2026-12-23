@@ -11,8 +11,28 @@ public record SyncPushResponse(
         int discarded,
         List<ConflictDto> conflicts,
         String newSyncToken,
-        String message
+        String message,
+        List<RejectedDto> rejected
 ) {
+    public SyncPushResponse(String sessionId, int operationsSubmitted, int operationsApplied, int conflictsDetected,
+                            int conflictsResolved, int discarded, List<ConflictDto> conflicts, String newSyncToken,
+                            String message) {
+        this(sessionId, operationsSubmitted, operationsApplied, conflictsDetected, conflictsResolved, discarded,
+                conflicts, newSyncToken, message, List.of());
+    }
+
+    /**
+     * An operation the server refused on purpose (missing permission, someone else's resource): not applied, not a
+     * conflict, never retried. The device undoes its optimistic change and shows {@code reason}.
+     */
+    public record RejectedDto(
+            String operationId,
+            String aggregateType,
+            String aggregateId,
+            String code,
+            String reason
+    ) {}
+
     public record ConflictDto(
             String aggregateType,
             String aggregateId,

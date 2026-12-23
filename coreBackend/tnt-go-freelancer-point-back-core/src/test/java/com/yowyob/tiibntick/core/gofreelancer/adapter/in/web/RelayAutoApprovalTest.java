@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
+import com.yowyob.tiibntick.core.gofreelancer.TeamFixtures;
+
 import com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility;
 import com.fasterxml.jackson.annotation.PropertyAccessor;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -131,7 +133,7 @@ class RelayAutoApprovalTest {
     private WebTestClient as(UUID userId, boolean autoApprove) {
         TntSecurityContext ctx = TntSecurityContext.builder().userId(userId).tenantId(UUID.randomUUID())
                 .authenticated(true).roles(Set.of("ROLE_FREELANCER")).build();
-        RelayPointAccessGuard guard = new RelayPointAccessGuard(relayPoints, freelancers);
+        RelayPointAccessGuard guard = new RelayPointAccessGuard(relayPoints, freelancers, TeamFixtures.emptyTeam());
         AdminRelayPointApplicationService admin = new AdminRelayPointApplicationService(kyc, email, push, relayPoints,
                 mock(IRelayOperatorRepository.class), mock(FreelancerVehicleApplicationService.class), hubs, addressUseCase,
                 mock(com.yowyob.tiibntick.core.geo.application.port.in.IRevokeRelayHubUseCase.class),
@@ -139,7 +141,7 @@ class RelayAutoApprovalTest {
                 hubApproval);
         GofpRelayPointProfileController controller = new GofpRelayPointProfileController(useCase, guard,
                 new RelayPointDirectoryService(addresses, mock(IDeliveryNeedRepository.class),
-                        mock(RelayDepositRepository.class), mock(IAnnouncementRepository.class), hubs));
+                        mock(RelayDepositRepository.class), mock(IAnnouncementRepository.class), hubs), TeamFixtures.noopTeamService());
         controller.setAutoApproval(new RelayAutoApproval(admin, relayPoints, autoApprove));
         return WebTestClient.bindToController(controller)
                 .controllerAdvice(new GlobalExceptionHandler())

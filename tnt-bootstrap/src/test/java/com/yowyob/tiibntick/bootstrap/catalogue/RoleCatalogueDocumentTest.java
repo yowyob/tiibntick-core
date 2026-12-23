@@ -20,11 +20,11 @@ class RoleCatalogueDocumentTest {
     private static final Path DOCUMENT = Path.of("..", "docs", "architecture", "catalogue-des-roles.md");
 
     @Test
-    @DisplayName("the catalogue lists the 11 TiiBnTick roles, and the document matches the code")
+    @DisplayName("the catalogue lists the 16 TiiBnTick roles, and the document matches the code")
     void documentMatchesTheCode() throws IOException {
         String generated = RoleCatalogueGenerator.generate();
 
-        assertThat(TntRole.values()).as("D-218: eleven TiiBnTick roles").hasSize(11);
+        assertThat(TntRole.values()).as("D-218 + roles chantier: sixteen TiiBnTick roles").hasSize(16);
         for (TntRole role : TntRole.values()) {
             assertThat(generated).contains("### " + role.code() + " — ");
         }

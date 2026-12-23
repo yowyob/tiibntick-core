@@ -5,7 +5,7 @@ import com.yowyob.tiibntick.core.auth.application.port.in.ResolveCurrentUserUseC
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.geo.application.service.AddressService;
 import com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.request.AddressDTO;
-import com.yowyob.tiibntick.core.gofreelancer.application.port.out.IGeolocationPort;
+import com.yowyob.tiibntick.core.gofreelancer.application.port.out.IAddressGeocoderPort;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.enums.address.AddressType;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Mono;
@@ -28,7 +28,7 @@ import static org.mockito.Mockito.when;
 class AddressSearchTest {
 
     private final InMemoryAddressBook book = new InMemoryAddressBook();
-    private final IGeolocationPort geo = mock(IGeolocationPort.class);
+    private final IAddressGeocoderPort geo = mock(IAddressGeocoderPort.class);
     private final ResolveCurrentUserUseCase currentUser = mock(ResolveCurrentUserUseCase.class);
     private final UUID tenant = UUID.randomUUID();
     private final UUID user = UUID.randomUUID();
@@ -104,25 +104,31 @@ class AddressSearchTest {
 
     @Test
     void theCityOfTheFormIsUsedToGeocodeAndCarriedByTheSuggestion() {
-        when(geo.getCoordinatesFromAddress("Bonanjo, Douala")).thenReturn(Mono.just(new double[] {4.05, 9.69}));
+        when(geo.geocode("Bonanjo, Douala")).thenReturn(Mono.just(new double[] {4.05, 9.69}));
 
         StepVerifier.create(service.searchAddresses("Bonanjo", "Douala")).assertNext(dto -> {
             assertThat(dto.getAddress().getCity()).isEqualTo("Douala");
             assertThat(dto.getAddress().getCoordinates()).isPresent();
         }).verifyComplete();
-        verify(geo).getCoordinatesFromAddress(eq("Bonanjo, Douala"));
+        verify(geo).geocode(eq("Bonanjo, Douala"));
     }
 
     @Test
     void withoutACityTheHistoricalDefaultStillApplies() {
-        when(geo.getCoordinatesFromAddress("Mvan")).thenReturn(Mono.just(new double[] {3.8, 11.5}));
+        when(geo.geocode("Mvan")).thenReturn(Mono.just(new double[] {3.8, 11.5}));
         StepVerifier.create(service.searchAddresses("Mvan"))
                 .assertNext(dto -> assertThat(dto.getAddress().getCity()).isEqualTo("Yaoundé")).verifyComplete();
     }
 
     @Test
+    void anAddressMapsDoesNotKnowGivesAnEmptyListNotInventedCoordinates() {
+        when(geo.geocode(anyString())).thenReturn(Mono.empty());
+        StepVerifier.create(service.searchAddresses("zzzz", "Yaoundé")).verifyComplete();
+    }
+
+    @Test
     void aGeocoderThatFailsGivesAnEmptyListNotAnError() {
-        when(geo.getCoordinatesFromAddress(anyString())).thenReturn(Mono.error(new IllegalStateException("nominatim 429")));
+        when(geo.geocode(anyString())).thenReturn(Mono.error(new IllegalStateException("maas 503")));
         StepVerifier.create(service.searchAddresses("Mvan", "Yaoundé")).verifyComplete();
     }
 }

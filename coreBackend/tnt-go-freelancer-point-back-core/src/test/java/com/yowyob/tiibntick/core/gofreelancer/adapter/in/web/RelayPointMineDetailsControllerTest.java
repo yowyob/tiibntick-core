@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
+import com.yowyob.tiibntick.core.gofreelancer.TeamFixtures;
+
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.gofreelancer.adapter.out.persistence.repository.RelayPointVisualsRepository;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpFreelancerRepository;
@@ -71,7 +73,7 @@ class RelayPointMineDetailsControllerTest {
     private WebTestClient as(UUID userId) {
         TntSecurityContext ctx = TntSecurityContext.builder().userId(userId).tenantId(UUID.randomUUID())
                 .authenticated(true).roles(Set.of()).build();
-        RelayPointAccessGuard guard = new RelayPointAccessGuard(relayPoints, freelancers);
+        RelayPointAccessGuard guard = new RelayPointAccessGuard(relayPoints, freelancers, TeamFixtures.emptyTeam());
         return WebTestClient.bindToController(
                         new RelayPointMineDetailsController(guard, new RelayPointHoursService(hoursRepo, visualsRepo)))
                 .controllerAdvice(new GlobalExceptionHandler())

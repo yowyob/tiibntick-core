@@ -2,10 +2,11 @@ package com.yowyob.tiibntick.core.geo.adapter.out.web;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.yowyob.tiibntick.core.geo.application.port.out.INominatimClient;
+import com.yowyob.tiibntick.core.geo.application.port.out.IGeocodingProvider;
 import com.yowyob.tiibntick.core.geo.domain.exception.GeoNotFoundException;
 import com.yowyob.tiibntick.core.geo.domain.model.AddressResult;
 import com.yowyob.tiibntick.core.geo.domain.model.GeoPoint;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Flux;
@@ -22,7 +23,8 @@ import reactor.core.publisher.Mono;
  * Author: MANFOUO Braun
  */
 @Component
-public class NominatimGeocodingAdapter implements INominatimClient {
+@ConditionalOnProperty(name = "tnt.geo.provider", havingValue = "nominatim")
+public class NominatimGeocodingAdapter implements IGeocodingProvider {
 
     //private static final String NOMINATIM_BASE_URL = "https://nominatim.openstreetmap.org";
     private static final String USER_AGENT = "TiiBnTick/2.0 (logistics@tiibntick.com)";

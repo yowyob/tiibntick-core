@@ -135,3 +135,22 @@ Hors périmètre, constaté : les gabarits de rôles du catalogue d'administrati
 - **`RELAY_OPERATOR` (point relais POINT) perd `hub:read`** (D-222) : ce droit ne garde que les points relais d'agence. Il garde `hub:search` et `hub:occupancy`, que le réseau de hubs de `tnt-geo-core` exige aussi (voir [agence-succursale-point-relais.md](agence-succursale-point-relais.md)).
 - `AdminMarketModerationControllerTest` et le test de sécurité des routes marché vérifient maintenant `@RequirePermission` sur une ressource `*-admin` que seul `TNT_ADMIN` porte.
 
+
+## 7. Rôles POINT et Market (D-229, 2026-12-22)
+
+Cinq rôles ajoutés (le catalogue passe de onze à seize rôles) : `RELAY_POINT_OWNER` (portée organisation), `RELAY_POINT_MANAGER`, `RELAY_POINT_DRIVER` (portée agence), `MARKET_PROVIDER`, `MARKET_MODERATOR` (portée espace).
+
+| Permission ajoutée | Exigée par | Rôles |
+|---|---|---|
+| `relay-point:read` | profil du point, colis attendus, horaires et visuels, tarifs (lecture), dépôts | propriétaire, gestionnaire, `RELAY_OPERATOR` |
+| `relay-point:manage` | ouverture / pause, stockage, remplacement des horaires | propriétaire, gestionnaire |
+| `relay-point:pricing` | écriture des frais du point | propriétaire |
+| `relay-point-fleet:read` | véhicules (un chauffeur ne voit que les siens), conducteurs de la flotte | propriétaire, gestionnaire, chauffeur |
+| `relay-point-fleet:write` | enregistrer un véhicule, confier / libérer, maintenance, candidats conducteurs | propriétaire, gestionnaire |
+| `relay-point-fleet:retire` | mise hors service définitive | propriétaire |
+| `relay-point-team:read` | liste de l'équipe | propriétaire, gestionnaire |
+| `relay-point-team:manage` | ajouter, changer le rôle, retirer un membre (jamais un gestionnaire, pour un gestionnaire) | propriétaire, gestionnaire |
+
+- `market-moderation-admin:read|manage` : désormais portées aussi par `MARKET_MODERATOR` (elles restent exigées par les cas d'usage de modération et par les routes d'administration). Elles ne sont donc plus « réservées à TNT_ADMIN » dans le document pour le Kernel.
+- **Ajoutées le 2026-12-23 (D-230, D-231)** : `relay-point-shipment:create` (opérateur, gestionnaire, propriétaire), `relay-point-shipment:select` (gestionnaire, propriétaire) ; côté prestataire `market-listing:write`, `market-offer:write`, `market-campaign:write`, `market-contract:write`, `market-quote:respond`, `market-order:manage` (`MARKET_PROVIDER`) ; côté acheteur `market-order:create`, `market-quote:create`, `market-review:create`, `market-contract:sign` (`CLIENT`). Les permissions du Market s'évaluent sur la personne transmise par le backend Market (mode `log` par défaut).
+- **Changement de comportement :** les routes du point relais ne se contentent plus de « propriétaire ou personnel de la plateforme » ; un membre actif de l'équipe y accède selon les permissions de son rôle, un propriétaire reste servi par sa propriété (sans affectation de rôle nécessaire). `GET /api/v1/gofp/relay-point-profiles/mine` répond 403 (et non plus 404) à un chauffeur, qui n'a pas `relay-point:read`.

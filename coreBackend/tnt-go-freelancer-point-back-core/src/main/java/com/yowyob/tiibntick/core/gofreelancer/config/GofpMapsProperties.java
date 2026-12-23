@@ -15,6 +15,14 @@ public class GofpMapsProperties {
     /** Base address of the MAAS API, without a trailing slash. */
     private String baseUrl = "https://map.yowyob.com/maas-api/v1";
 
+    /**
+     * Credentials of the Kernel client the users' tokens are issued for ({@code X-Client-Id} / {@code X-Api-Key}). MAAS
+     * answers 401 {@code CLIENT_CREDENTIALS_REQUIRED} without them, whatever the user's token. They default to the
+     * Kernel client of the Core ({@code tnt.kernel.client-id} / {@code api-key}); never logged, never sent to a browser.
+     */
+    private String clientId = "";
+    private String apiKey = "";
+
     private int connectTimeoutMs = 3000;
     private int readTimeoutSeconds = 10;
 

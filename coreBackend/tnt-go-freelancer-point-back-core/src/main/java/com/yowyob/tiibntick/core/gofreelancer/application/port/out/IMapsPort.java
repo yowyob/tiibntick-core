@@ -21,6 +21,12 @@ public interface IMapsPort {
 
     Flux<PlaceSuggestion> autocomplete(String prefix, Double lat, Double lon);
 
+    /** Full-text place search ({@code places/search}); {@code category} and {@code radiusMeters} are optional filters. */
+    Flux<PlaceSuggestion> search(String query, Double lat, Double lon, String category, Double radiusMeters);
+
+    /** Places around a point ({@code places/nearby}), {@code radiusMeters} metres at most. */
+    Flux<PlaceSuggestion> nearby(double lat, double lon, double radiusMeters);
+
     Flux<GeocodeMatch> geocode(String query);
 
     /** Empty when nothing is near the point. */

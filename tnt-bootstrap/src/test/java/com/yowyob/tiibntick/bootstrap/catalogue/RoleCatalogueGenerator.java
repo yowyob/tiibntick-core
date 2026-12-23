@@ -31,7 +31,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * Builds the role catalogue of TiiBnTick (decision D-218, chantier « tenant unique »): the 11 {@link TntRole}s with
+ * Builds the role catalogue of TiiBnTick (decision D-218, chantier « tenant unique »): the {@link TntRole}s (sixteen since the roles chantier of 2026-12-22) with
  * every permission they grant, then for every declared permission the roles that hold it and the routes that require
  * it, then the gaps, then the roles that routes read from the token without being a {@link TntRole} (Kernel roles).
  *
@@ -79,7 +79,7 @@ final class RoleCatalogueGenerator {
                 .append("par `RoleCatalogueGenerator`. Ne pas modifier à la main : le test `RoleCatalogueDocumentTest` échoue ")
                 .append("quand ce fichier diffère du code. Pour le régénérer : ")
                 .append("`mvn -o test -pl tnt-bootstrap -Dtest=RoleCatalogueDocumentTest -Dcatalogue.update=true`.\n")
-                .append("> Décision D-218 (chantier « tenant unique », 2026-12-20) : onze rôles TiiBnTick, rôles propres au Kernel ")
+                .append("> Décision D-218 (chantier « tenant unique », 2026-12-20) : onze rôles TiiBnTick, portés à seize par le chantier « rôles POINT et Market » (2026-12-22), rôles propres au Kernel ")
                 .append("listés à part, aucune route d'administration du catalogue.\n\n");
 
         md.append("## 1. Les rôles TiiBnTick\n\n");
@@ -249,24 +249,34 @@ final class RoleCatalogueGenerator {
     }
 
     /**
-     * Permissions checked by code ({@code hasPermission("resource", "action")}) in the main sources of every module:
-     * the realtime streams, the Go-Freelancer administration flags... They are enforced even without annotation.
+     * Permissions checked by code ({@code hasPermission("resource", "action")}, or {@code @MarketPermission(resource =
+     * "...", action = "...")} on the Market use cases) in the main sources of every module: the realtime streams, the
+     * Go-Freelancer administration flags... They are enforced even without {@code @RequirePermission}.
      */
     private void scanProgrammaticChecks() {
         java.nio.file.Path root = java.nio.file.Path.of("..");
         java.util.regex.Pattern call = java.util.regex.Pattern.compile(
                 "hasPermission\\(\\s*\"([a-z0-9:-]+)\"\\s*,\\s*\"([a-z0-9:-]+)\"\\s*\\)");
+        java.util.regex.Pattern market = java.util.regex.Pattern.compile(
+                "@MarketPermission\\(\\s*resource\\s*=\\s*\"([a-z0-9:-]+)\"\\s*,\\s*action\\s*=\\s*\"([a-z0-9:-]+)\"\\s*\\)");
         try (java.util.stream.Stream<java.nio.file.Path> files = java.nio.file.Files.walk(root)) {
             files.filter(f -> f.toString().endsWith(".java") && f.toString().contains("/src/main/java/")
                             && !f.toString().contains("/target/") && !f.toString().contains("worktrees"))
                     .sorted()
                     .forEach(f -> {
                         try {
-                            java.util.regex.Matcher m = call.matcher(java.nio.file.Files.readString(f));
+                            String source = java.nio.file.Files.readString(f);
+                            java.util.regex.Matcher m = call.matcher(source);
                             while (m.find()) {
                                 servicesByPermission.computeIfAbsent(m.group(1) + ":" + m.group(2), k -> new ArrayList<>())
                                         .add(new Route("code", f.getFileName().toString().replace(".java", "")
                                                 + " (hasPermission)"));
+                            }
+                            java.util.regex.Matcher mk = market.matcher(source);
+                            while (mk.find()) {
+                                servicesByPermission.computeIfAbsent(mk.group(1) + ":" + mk.group(2), k -> new ArrayList<>())
+                                        .add(new Route("code", f.getFileName().toString().replace(".java", "")
+                                                + " (@MarketPermission)"));
                             }
                         } catch (java.io.IOException e) {
                             throw new java.io.UncheckedIOException(e);

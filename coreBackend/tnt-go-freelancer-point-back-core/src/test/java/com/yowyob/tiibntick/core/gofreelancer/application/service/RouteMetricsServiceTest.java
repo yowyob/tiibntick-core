@@ -41,6 +41,8 @@ class RouteMetricsServiceTest {
     private static RouteMetricsService with(Function<List<LatLon>, Mono<RouteEstimate>> route, List<String> modes) {
         IMapsPort port = new IMapsPort() {
             public Flux<PlaceSuggestion> autocomplete(String p, Double a, Double b) { return Flux.empty(); }
+            public Flux<PlaceSuggestion> search(String q, Double a, Double b, String c, Double r) { return Flux.empty(); }
+            public Flux<PlaceSuggestion> nearby(double a, double b, double r) { return Flux.empty(); }
             public Flux<GeocodeMatch> geocode(String q) { return Flux.empty(); }
             public Mono<ReverseGeocode> reverse(double a, double b) { return Mono.empty(); }
             public Mono<RouteEstimate> route(List<LatLon> w, String mode) { modes.add(mode); return route.apply(w); }

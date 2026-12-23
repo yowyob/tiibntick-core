@@ -117,14 +117,41 @@ public class AnnouncementApplicationService implements AnnouncementUseCase {
         this.routeMetrics = routeMetrics;
     }
 
+    /** D-237: addresses typed without a map pick are located now, with the sender's token, so the matching need not. */
+    private AddressLocator addressLocator;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setAddressLocator(AddressLocator addressLocator) {
+        this.addressLocator = addressLocator;
+    }
+
     @Override
     @RequirePermission(resource = "announcement", action = "create")
     public Mono<AnnouncementResponseDTO> createAnnouncement(AnnouncementRequestDTO request) {
+        return publishNew(request);
+    }
+
+    @Override
+    public Mono<AnnouncementResponseDTO> createAnnouncementForRelayPoint(AnnouncementRequestDTO request) {
+        return publishNew(request);
+    }
+
+    private Mono<AnnouncementResponseDTO> publishNew(AnnouncementRequestDTO request) {
         return tenantContextHolder.currentTenantId()
-                .flatMap(tenantId -> withCoreRoute(request).flatMap(checked -> {
+                .flatMap(tenantId -> withCoordinates(request).then(Mono.defer(() -> withCoreRoute(request))).flatMap(checked -> {
                     PublishAnnouncementPortCommand cmd = toPublishCommand(tenantId, checked);
                     return deliveryAnnouncementPort.publish(cmd).map(this::toDTO);
                 }));
+    }
+
+    private Mono<Void> withCoordinates(AnnouncementRequestDTO request) {
+        if (addressLocator == null) return Mono.empty();
+        return Mono.when(locate(request.getPickupAddress()), locate(request.getDeliveryAddress()));
+    }
+
+    private Mono<Void> locate(AddressDTO dto) {
+        if (dto == null || dto.getAddress() == null) return Mono.empty();
+        return addressLocator.located(dto.getAddress()).doOnNext(dto::setAddress).then();
     }
 
     private Mono<AnnouncementRequestDTO> withCoreRoute(AnnouncementRequestDTO request) {

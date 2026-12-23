@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.marketback.application.service;
 
+import com.yowyob.tiibntick.core.marketback.application.security.MarketOwnership;
+import com.yowyob.tiibntick.core.marketback.application.security.MarketPermission;
 import com.yowyob.tiibntick.core.marketback.application.port.in.IManageMerchantContractUseCase;
 import com.yowyob.tiibntick.core.marketback.application.port.in.command.InitContractNegotiationCommand;
 import com.yowyob.tiibntick.core.marketback.application.port.in.command.RenewContractCommand;
@@ -32,6 +34,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class MerchantContractApplicationService implements IManageMerchantContractUseCase {
 
+    private final MarketOwnership ownership;
     private final IMerchantContractRepository contractRepository;
     private final IMarketEventPublisher eventPublisher;
 
@@ -50,6 +53,7 @@ public class MerchantContractApplicationService implements IManageMerchantContra
     // this is intentionally left unwired rather than forcing a guess.
 
     @Override
+    @MarketPermission(resource = "market-contract", action = "write")
     public Mono<MerchantContractResponse> initNegotiation(InitContractNegotiationCommand command) {
         log.debug("Initiating contract negotiation between merchant={} provider={}", command.merchantId(), command.providerId());
         ContractTerms terms = new ContractTerms(command.baseDiscountPct(), command.maxMonthlyOrders(),
@@ -63,14 +67,19 @@ public class MerchantContractApplicationService implements IManageMerchantContra
                 command.providerId(), MarketListingId.of(command.listingId()), terms, tiers,
                 command.startDate(), command.endDate());
 
-        return contractRepository.save(contract).map(this::toResponse);
+        return ownership.requireAnyActor(command.merchantId(), command.providerId(), command.tenantId())
+                .then(Mono.defer(() -> contractRepository.save(contract)))
+                .flatMap(saved -> ownership.recordOwner(MarketOwnership.CONTRACT, saved.getId().value(), command.tenantId()).thenReturn(saved))
+                .map(this::toResponse);
     }
 
     @Override
+    @MarketPermission(resource = "market-contract", action = "sign")
     @Transactional
     public Mono<MerchantContractResponse> signByMerchant(UUID contractId, UUID merchantId, String tenantId) {
         return contractRepository.findById(ContractId.of(contractId))
                 .switchIfEmpty(Mono.error(new MarketDomainException("Contract not found: " + contractId)))
+                .flatMap(c -> ownership.requireActor(c.getMerchantId(), tenantId).thenReturn(c))
                 .flatMap(contract -> {
                     contract.signByMerchant(merchantId);
                     return contractRepository.save(contract);
@@ -80,10 +89,12 @@ public class MerchantContractApplicationService implements IManageMerchantContra
     }
 
     @Override
+    @MarketPermission(resource = "market-contract", action = "write")
     @Transactional
     public Mono<MerchantContractResponse> countersignByProvider(UUID contractId, UUID providerId, String tenantId) {
         return contractRepository.findById(ContractId.of(contractId))
                 .switchIfEmpty(Mono.error(new MarketDomainException("Contract not found: " + contractId)))
+                .flatMap(c -> ownership.requireActor(c.getProviderId(), tenantId).thenReturn(c))
                 .flatMap(contract -> {
                     contract.countersignByProvider(providerId);
                     return contractRepository.save(contract);
@@ -93,9 +104,11 @@ public class MerchantContractApplicationService implements IManageMerchantContra
     }
 
     @Override
+    @MarketPermission(resource = "market-contract", action = "write")
     public Mono<MerchantContractResponse> terminateContract(UUID contractId, String reason, String tenantId) {
         return contractRepository.findById(ContractId.of(contractId))
                 .switchIfEmpty(Mono.error(new MarketDomainException("Contract not found: " + contractId)))
+                .flatMap(c -> ownership.requireAny(MarketOwnership.CONTRACT, contractId, tenantId, c.getMerchantId(), c.getProviderId()).thenReturn(c))
                 .flatMap(contract -> {
                     contract.terminate(reason);
                     return contractRepository.save(contract);
@@ -104,9 +117,11 @@ public class MerchantContractApplicationService implements IManageMerchantContra
     }
 
     @Override
+    @MarketPermission(resource = "market-contract", action = "write")
     public Mono<MerchantContractResponse> renewContract(UUID contractId, RenewContractCommand command, String tenantId) {
         return contractRepository.findById(ContractId.of(contractId))
                 .switchIfEmpty(Mono.error(new MarketDomainException("Contract not found: " + contractId)))
+                .flatMap(c -> ownership.requireAny(MarketOwnership.CONTRACT, contractId, tenantId, c.getMerchantId(), c.getProviderId()).thenReturn(c))
                 .flatMap(contract -> {
                     contract.renew(command.newEndDate());
                     return contractRepository.save(contract);

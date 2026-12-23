@@ -1305,3 +1305,28 @@ Besoins d'administration créés par ce lot (rien n'existe encore côté platefo
 - **Agrément des conducteurs** : un livreur n'est conducteur d'un véhicule de point que s'il est `APPROVED` et actif ; la suspension d'un livreur devrait retirer ses affectations de véhicule (non automatique aujourd'hui : à ajouter côté Core).
 - **Échéance de garde officielle des colis non retirés** : le Core connaît `relayStorageExpiresAt` par livraison mais ne l'expose pas au point relais ; à ajouter (lecture par dépôt) pour que l'écran montre l'échéance réelle et non une estimation à partir des jours gratuits de la politique de frais.
 - **Contrôle d'accès des routes génériques de flotte et de `GET /api/announcements/client/{id}`** (voir D-228, points 4 et 5) : arbitrage du mainteneur à prévoir.
+
+## Rôles POINT et Market : équipe d'un point relais, modération du Market (D-229)
+
+Besoins d'administration créés par ce lot (rien n'existe encore côté plateforme d'administration) :
+
+- **Supervision des équipes de points relais** : liste, par point relais, de ses membres (gestionnaires, opérateurs de guichet, chauffeurs), leur rôle, leur type de contrat (chauffeur permanent ou indépendant) et l'origine de leur appartenance (équipe ou flotte) ; retrait forcé d'un membre (litige, départ non déclaré) avec motif et trace dans le journal immuable. Aujourd'hui seuls le propriétaire et ses gestionnaires agissent, par `/api/v1/gofp/relay-point-profiles/mine/team`.
+- **Désignation des modérateurs du Market** : attribuer et retirer le rôle `MARKET_MODERATOR` à un compte (permissions `market-moderation-admin:read|manage`, qui servent déjà les routes `/api/v1/admin/market/**`). Aujourd'hui l'attribution passe par `/api/v1/admin/roles/assignments`, sans écran dédié.
+- **Réconciliation des rôles d'un point** : lister les membres dont l'affectation de rôle n'a pas été accordée (le Kernel injoignable au moment de l'ajout, accord « au mieux ») et la rejouer ; voir les entrées `DEAD` de la file de synchronisation des rôles que la création d'un rôle POINT a pu produire tant que le Kernel ne déclare pas les cinq nouveaux rôles.
+- **Permissions propres du Market (D-231) et propriété (D-233), faites : à piloter depuis l'administration.** (a) **Mode** `tnt.market.permissions.mode` : défaut `identified` (refus réel) ; afficher, avant tout retour à `log`, ce que cela désactive. (b) **Aucune attribution de masse n'est nécessaire** : l'enrôlement se fait à la première action (prestataire connu → `MARKET_PROVIDER`, acheteur → `CLIENT`) ; prévoir toutefois, pour le cas d'un prestataire non reconnu, l'attribution compte par compte (`POST /api/v1/admin/roles/assignments`) avec une recherche de compte à partir du prestataire affiché (le Kernel ne relie pas acteur et compte : à demander). (c) **Journal des refus** : lister, par personne, les permissions refusées et les ressources d'autrui visées (aujourd'hui seulement dans les journaux du Core). (d) **Rattacher un propriétaire** à une ressource historique (annonce créée avant D-233) et **réaffecter** une ressource quand une équipe change. (e) **Administrateur du Market** : `market-commerce-admin:manage` contourne la propriété ; l'attribuer depuis l'administration. (f) **Vue des clients plateforme** (Market, Link) indiquant s'ils transmettent la personne.
+- **Envois au guichet (D-230) : supervision.** Liste des envois pris au guichet par point, qui les a créés et qui a choisi/payé le livreur (aujourd'hui l'employé n'apparaît pas : le client est le propriétaire) ; **seuil de paiement** à définir (au-delà, seul le propriétaire confirme) ; journal des paiements lancés par un gestionnaire.
+- **File hors ligne (D-232) :** surveillance des opérations hors ligne en échec ou en conflit (aucune vue n'existe) ; le défaut `chk_offline_op_type` est corrigé.
+
+
+## Cartographie : opérations d'administration de Yowyob Location & Maps (D-236)
+
+Disponibles pour les administrateurs de la plateforme (permission `gofp-admin:manage`) sur `/api/v1/platform/link/maas-admin/<chemin MAAS>` ; la liste exacte est sur `GET /api/v1/platform/link/maas-admin`. Aucun écran n'existe encore : à construire avec l'écran de modération.
+
+| Besoin d'écran | Opérations MAAS |
+|---|---|
+| Modérer avis, photos, horaires proposés | `places/moderation/reviews/flagged`, `places/moderation/photos/pending`, `places/moderation/opening-hours/pending` et leurs `decision` |
+| Valider les lieux proposés par les utilisateurs | `places/contributions/{id}/approve`, `.../reject` |
+| Modérer les incidents de trafic | `moderation/pending`, `moderation/{id}/review`, `moderation/ingest` |
+| Données géographiques | `geo-data/regions/{region}/ingestions`, `.../releases/latest`, `geo-data/jobs/{id}` |
+| Statistiques de mobilité | `analytics/fleet/summary`, `analytics/flows`, `analytics/matrix`, `analytics/zones/{id}/frequency` |
+| Zones, profils de routage, paquets hors-ligne | `geofence/zones` (POST), `routing/profiles` (POST, PUT), `offline/packages` (POST) |

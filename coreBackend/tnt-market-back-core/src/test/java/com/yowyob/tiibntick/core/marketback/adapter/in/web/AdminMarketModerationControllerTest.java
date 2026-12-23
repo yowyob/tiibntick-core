@@ -182,7 +182,9 @@ class AdminMarketModerationControllerTest {
 
     /**
      * Every public route carries {@code @RequirePermission} on a {@code *-admin} resource that no role but TNT_ADMIN
-     * holds (its "*" satisfies it), so the route stays reserved to the administrator.
+     * holds (its "*" satisfies it), so the route stays reserved to the administrator. The one exception is the
+     * moderation of the Market, which the dedicated {@code MARKET_MODERATOR} role also holds (roles chantier of
+     * 2026-12-22) — and no other role.
      */
     static void assertEveryRouteGuarded(Class<?> controller, int expectedRoutes) {
         long routes = Arrays.stream(controller.getDeclaredMethods())
@@ -195,7 +197,9 @@ class AdminMarketModerationControllerTest {
                     String permission = guard.resource() + ":" + guard.action();
                     for (com.yowyob.tiibntick.core.roles.domain.model.TntRole role
                             : com.yowyob.tiibntick.core.roles.domain.model.TntRole.values()) {
-                        if (role != com.yowyob.tiibntick.core.roles.domain.model.TntRole.TNT_ADMIN) {
+                        boolean moderator = role == com.yowyob.tiibntick.core.roles.domain.model.TntRole.MARKET_MODERATOR
+                                && guard.resource().equals("market-moderation-admin");
+                        if (role != com.yowyob.tiibntick.core.roles.domain.model.TntRole.TNT_ADMIN && !moderator) {
                             assertThat(role.defaultPermissions()).as(m.getName() + " / " + role).doesNotContain(permission);
                         }
                     }

@@ -1,7 +1,11 @@
 package com.yowyob.tiibntick.core.marketback.application.service;
 
+import com.yowyob.tiibntick.core.marketback.application.security.MarketOwnership;
+import com.yowyob.tiibntick.core.marketback.application.security.MarketPermission;
+import com.yowyob.tiibntick.core.marketback.application.security.MarketProviderRoleGrants;
 import com.yowyob.tiibntick.core.actor.application.port.out.IKernelActorPort;
 import com.yowyob.tiibntick.core.geo.domain.model.GeoPoint;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.marketback.application.port.in.IManageMarketListingUseCase;
 import com.yowyob.tiibntick.core.marketback.application.port.in.command.CreateMarketListingCommand;
 import com.yowyob.tiibntick.core.marketback.application.port.in.command.UpdateMarketListingCommand;
@@ -49,6 +53,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class MarketListingApplicationService implements IManageMarketListingUseCase {
 
+    private final MarketOwnership ownership;
     private final IMarketListingRepository listingRepository;
     private final IMarketEventPublisher eventPublisher;
     private final IMarketNotificationPort notificationPort;
@@ -56,6 +61,7 @@ public class MarketListingApplicationService implements IManageMarketListingUseC
     private final SeoSlugService seoSlugService;
     private final IKernelActorPort actorPort;
     private final KernelOrganizationPort organizationPort;
+    private final MarketProviderRoleGrants providerRoles;
 
     @Override
     @Transactional
@@ -92,9 +98,12 @@ public class MarketListingApplicationService implements IManageMarketListingUseC
                     List<Object> events = saved.pullDomainEvents();
                     return Flux.fromIterable(events)
                             .flatMap(event -> eventPublisher.publish(event, command.tenantId()))
+                            .then(ownership.recordOwner(MarketOwnership.LISTING, saved.getId().value(), command.tenantId()))
                             .then(Mono.just(saved));
                 })
-                .map(this::toResponse);
+                .map(this::toResponse)
+                // the first listing makes its creator a Market provider (best effort, D-231)
+                .flatMap(created -> providerRoles.grantToCurrentUser(command.tenantId()).thenReturn(created));
     }
 
     /**
@@ -149,9 +158,11 @@ public class MarketListingApplicationService implements IManageMarketListingUseC
     }
 
     @Override
+    @MarketPermission(resource = "market-listing", action = "write")
     public Mono<MarketListingResponse> updateListing(UUID listingId, UpdateMarketListingCommand command, String tenantId) {
         return listingRepository.findById(MarketListingId.of(listingId), tenantId)
                 .switchIfEmpty(Mono.error(new ListingNotFoundException(listingId.toString())))
+                .flatMap(l -> ownership.requireOwner(MarketOwnership.LISTING, listingId, l.getProviderId()).thenReturn(l))
                 .flatMap(listing -> {
                     VitrineProfile newProfile = new VitrineProfile(
                             command.displayName() != null ? command.displayName() : listing.getVitrine().displayName(),
@@ -178,9 +189,11 @@ public class MarketListingApplicationService implements IManageMarketListingUseC
     }
 
     @Override
+    @MarketPermission(resource = "market-listing", action = "write")
     public Mono<MarketListingResponse> submitForReview(UUID listingId, String tenantId) {
         return listingRepository.findById(MarketListingId.of(listingId), tenantId)
                 .switchIfEmpty(Mono.error(new ListingNotFoundException(listingId.toString())))
+                .flatMap(l -> ownership.requireOwner(MarketOwnership.LISTING, listingId, l.getProviderId()).thenReturn(l))
                 .flatMap(listing -> {
                     listing.submitForReview();
                     return listingRepository.save(listing);
@@ -189,6 +202,7 @@ public class MarketListingApplicationService implements IManageMarketListingUseC
     }
 
     @Override
+    @RequirePermission(resource = "market-moderation-admin", action = "manage")
     @Transactional
     public Mono<MarketListingResponse> approveListing(UUID listingId, UUID adminId, String tenantId) {
         return listingRepository.findById(MarketListingId.of(listingId), tenantId)
@@ -216,6 +230,7 @@ public class MarketListingApplicationService implements IManageMarketListingUseC
     }
 
     @Override
+    @RequirePermission(resource = "market-moderation-admin", action = "manage")
     @Transactional
     public Mono<MarketListingResponse> rejectListing(UUID listingId, UUID adminId, String reason, String tenantId) {
         return listingRepository.findById(MarketListingId.of(listingId), tenantId)
@@ -234,9 +249,11 @@ public class MarketListingApplicationService implements IManageMarketListingUseC
     }
 
     @Override
+    @MarketPermission(resource = "market-listing", action = "write")
     public Mono<MarketListingResponse> unpublishListing(UUID listingId, String tenantId) {
         return listingRepository.findById(MarketListingId.of(listingId), tenantId)
                 .switchIfEmpty(Mono.error(new ListingNotFoundException(listingId.toString())))
+                .flatMap(l -> ownership.requireOwner(MarketOwnership.LISTING, listingId, l.getProviderId()).thenReturn(l))
                 .flatMap(listing -> {
                     listing.unpublish();
                     return listingRepository.save(listing);
@@ -246,6 +263,7 @@ public class MarketListingApplicationService implements IManageMarketListingUseC
     }
 
     @Override
+    @RequirePermission(resource = "market-moderation-admin", action = "manage")
     public Mono<MarketListingResponse> suspendListing(UUID listingId, String reason, String tenantId) {
         return listingRepository.findById(MarketListingId.of(listingId), tenantId)
                 .switchIfEmpty(Mono.error(new ListingNotFoundException(listingId.toString())))
@@ -279,6 +297,7 @@ public class MarketListingApplicationService implements IManageMarketListingUseC
     }
 
     @Override
+    @RequirePermission(resource = "market-moderation-admin", action = "read")
     public Flux<MarketListingResponse> getListingsPendingModeration(String tenantId) {
         return listingRepository.findByStatus(ListingStatus.PENDING_REVIEW, tenantId)
                 .map(this::toResponse);
@@ -297,10 +316,12 @@ public class MarketListingApplicationService implements IManageMarketListingUseC
     }
 
     @Override
+    @MarketPermission(resource = "market-listing", action = "write")
     public Mono<Void> deleteListing(UUID listingId, String tenantId) {
         MarketListingId id = MarketListingId.of(listingId);
         return listingRepository.findById(id, tenantId)
                 .switchIfEmpty(Mono.error(new ListingNotFoundException(listingId.toString())))
+                .flatMap(l -> ownership.requireOwner(MarketOwnership.LISTING, listingId, l.getProviderId()).thenReturn(l))
                 .flatMap(listing -> {
                     listing.archive();
                     return listingRepository.save(listing);

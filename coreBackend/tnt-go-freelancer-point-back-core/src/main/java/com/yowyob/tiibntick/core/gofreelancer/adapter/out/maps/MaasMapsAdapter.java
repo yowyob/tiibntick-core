@@ -68,6 +68,33 @@ public class MaasMapsAdapter implements IMapsPort {
     }
 
     @Override
+    public Flux<PlaceSuggestion> search(String query, Double lat, Double lon, String category, Double radiusMeters) {
+        return json(token -> maas.get().uri(b -> {
+            b.path("/places/search").queryParam("query", query);
+            if (lat != null && lon != null) b.queryParam("lat", lat).queryParam("lon", lon);
+            if (category != null) b.queryParam("category", category);
+            if (radiusMeters != null) b.queryParam("radiusMeters", radiusMeters);
+            return b.build();
+        }).headers(h -> h.setBearerAuth(token)).accept(MediaType.APPLICATION_JSON))
+                .flatMapMany(Flux::fromIterable)
+                .map(n -> new PlaceSuggestion(text(n, "label"), text(n, "ref"),
+                        number(n.path("location"), "lat"), number(n.path("location"), "lon"),
+                        text(n, "category"), text(n, "address")));
+    }
+
+    @Override
+    public Flux<PlaceSuggestion> nearby(double lat, double lon, double radiusMeters) {
+        return json(token -> maas.get().uri(b -> b.path("/places/nearby").queryParam("lat", lat)
+                .queryParam("lon", lon).queryParam("radiusMeters", radiusMeters).build())
+                .headers(h -> h.setBearerAuth(token)).accept(MediaType.APPLICATION_JSON))
+                .flatMapMany(Flux::fromIterable)
+                // `places/nearby` answers Place { id: { value }, name, category, location } (no label, no address).
+                .map(n -> new PlaceSuggestion(text(n, "name"), text(n.path("id"), "value"),
+                        number(n.path("location"), "lat"), number(n.path("location"), "lon"),
+                        text(n, "category"), null));
+    }
+
+    @Override
     public Flux<GeocodeMatch> geocode(String query) {
         return json(token -> maas.get().uri(b -> b.path("/geocode/forward").queryParam("query", query).build())
                 .headers(h -> h.setBearerAuth(token)).accept(MediaType.APPLICATION_JSON))

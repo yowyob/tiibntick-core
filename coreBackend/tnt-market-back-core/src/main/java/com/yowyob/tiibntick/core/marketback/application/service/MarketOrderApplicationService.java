@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.marketback.application.service;
 
+import com.yowyob.tiibntick.core.marketback.application.security.MarketOwnership;
+import com.yowyob.tiibntick.core.marketback.application.security.MarketPermission;
 import com.yowyob.tiibntick.core.actor.application.port.out.IKernelActorPort;
 import com.yowyob.tiibntick.core.billing.invoice.application.port.in.GenerateInvoiceUseCase;
 import com.yowyob.tiibntick.core.billing.invoice.application.port.in.command.GenerateInvoiceCommand;
@@ -109,6 +111,7 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
     /** Flat loyalty-point award per completed market order (placeholder formula — no tiered rule yet). */
     private static final int LOYALTY_POINTS_PER_COMPLETED_ORDER = 10;
 
+    private final MarketOwnership ownership;
     private final IMarketOrderRepository orderRepository;
     private final IServiceOfferRepository offerRepository;
     private final IQuoteRequestRepository quoteRepository;
@@ -126,6 +129,7 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
     private final ISettlementUseCase settlements;
 
     @Override
+    @MarketPermission(resource = "market-order", action = "create")
     @Transactional
     public Mono<MarketOrderResponse> placeOrder(PlaceMarketOrderCommand cmd) {
         log.debug("Placing MarketOrder for client={} offer={} tenant={}", cmd.clientId(), cmd.offerId(), cmd.tenantId());
@@ -158,7 +162,9 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
                                 List<Object> events = order.pullDomainEvents();
 
                                 return orderRepository.save(order)
-                                        .flatMap(saved -> eventPublisher.publishAll(events, cmd.tenantId()).thenReturn(saved));
+                                        .flatMap(saved -> eventPublisher.publishAll(events, cmd.tenantId())
+                                                .then(ownership.recordOwner(MarketOwnership.ORDER, saved.getId().value(), cmd.tenantId()))
+                                                .thenReturn(saved));
                             });
                 })
                 .map(this::toResponse);
@@ -179,11 +185,13 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
      * longer {@code SELECTED}, i.e. on a second call for the same quote.</p>
      */
     @Override
+    @MarketPermission(resource = "market-order", action = "create")
     @Transactional
     public Mono<MarketOrderResponse> placeOrderFromQuote(PlaceOrderFromQuoteCommand cmd) {
         log.debug("Placing MarketOrder from quote={} client={} tenant={}", cmd.quoteRequestId(), cmd.clientId(), cmd.tenantId());
         return quoteRepository.findById(QuoteRequestId.of(cmd.quoteRequestId()), cmd.tenantId())
                 .switchIfEmpty(Mono.error(new QuoteRequestNotFoundException(cmd.quoteRequestId().toString())))
+                .flatMap(q -> ownership.requireOwner(MarketOwnership.QUOTE_REQUEST, cmd.quoteRequestId(), q.getClientId()).thenReturn(q))
                 .flatMap(quote -> {
                     if (!quote.hasSelectedResponse()) {
                         return Mono.error(new MarketDomainException(
@@ -204,12 +212,15 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
 
                     return quoteRepository.save(quote)
                             .then(orderRepository.save(order))
-                            .flatMap(saved -> eventPublisher.publishAll(events, cmd.tenantId()).thenReturn(saved));
+                            .flatMap(saved -> eventPublisher.publishAll(events, cmd.tenantId())
+                                    .then(ownership.recordOwner(MarketOwnership.ORDER, saved.getId().value(), cmd.tenantId()))
+                                    .thenReturn(saved));
                 })
                 .map(this::toResponse);
     }
 
     @Override
+    @MarketPermission(resource = "market-order", action = "create")
     @Transactional
     public Mono<MarketOrderResponse> processPayment(UUID orderId, ProcessPaymentCommand cmd, String tenantId) {
         // ── Kernel wallet migration (business-critical — read before touching) ──────────────────
@@ -225,6 +236,7 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
         // transaction reference is stored but cannot be verified until the Kernel documents its
         // transaction schema.
         return findOrError(orderId, tenantId)
+                .flatMap(o -> ownership.requireAny(MarketOwnership.ORDER, orderId, tenantId, o.getClientId()).thenReturn(o))
                 .flatMap(order -> {
                     Money paidAmount = new Money(cmd.paidAmountXaf(), "XAF");
                     PaymentInfo payment = new PaymentInfo(cmd.paymentMethod(), cmd.transactionRef(),
@@ -265,8 +277,10 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
     }
 
     @Override
+    @MarketPermission(resource = "market-order", action = "manage")
     public Mono<MarketOrderResponse> confirmOrder(UUID orderId, String tenantId) {
         return findOrError(orderId, tenantId)
+                .flatMap(o -> ownership.requireActor(o.getProviderId(), tenantId).thenReturn(o))
                 .flatMap(order -> { order.confirm(); return orderRepository.save(order); })
                 .flatMap(saved -> generateInvoiceForOrder(tenantId, saved)
                         .flatMap(invoiceId -> {
@@ -313,8 +327,10 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
     }
 
     @Override
+    @MarketPermission(resource = "market-order", action = "manage")
     public Mono<MarketOrderResponse> dispatchOrder(UUID orderId, String deliveryMissionId, String tenantId) {
         return findOrError(orderId, tenantId)
+                .flatMap(o -> ownership.requireActor(o.getProviderId(), tenantId).thenReturn(o))
                 .flatMap(order -> {
                     order.dispatch(UUID.fromString(deliveryMissionId));
                     return orderRepository.save(order);
@@ -358,26 +374,32 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
     }
 
     @Override
+    @MarketPermission(resource = "market-order", action = "manage")
     public Mono<MarketOrderResponse> markInTransit(UUID orderId, String tenantId) {
         // TODO(market-migration): tnt-realtime-core's IBroadcastEtaUseCase#broadcastEtaUpdate needs
         // real GPS coordinates/ETA data that MarketOrder does not carry — no clean touchpoint here
         // without fabricating placeholder location data. Skipped deliberately (see class javadoc).
         return findOrError(orderId, tenantId)
+                .flatMap(o -> ownership.requireActor(o.getProviderId(), tenantId).thenReturn(o))
                 .flatMap(order -> { order.markInTransit(); return orderRepository.save(order); })
                 .map(this::toResponse);
     }
 
     @Override
+    @MarketPermission(resource = "market-order", action = "manage")
     public Mono<MarketOrderResponse> markDelivered(UUID orderId, String tenantId) {
         return findOrError(orderId, tenantId)
+                .flatMap(o -> ownership.requireActor(o.getProviderId(), tenantId).thenReturn(o))
                 .flatMap(order -> { order.markDelivered(); return orderRepository.save(order); })
                 .map(this::toResponse);
     }
 
     @Override
+    @MarketPermission(resource = "market-order", action = "manage")
     @Transactional
     public Mono<MarketOrderResponse> completeOrder(UUID orderId, String tenantId) {
         return findOrError(orderId, tenantId)
+                .flatMap(o -> ownership.requireActor(o.getProviderId(), tenantId).thenReturn(o))
                 .flatMap(order -> {
                     order.complete();
                     List<Object> events = order.pullDomainEvents();
@@ -485,8 +507,10 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
     }
 
     @Override
+    @MarketPermission(resource = "market-order", action = "create")
     public Mono<MarketOrderResponse> cancelOrder(UUID orderId, String reason, String tenantId) {
         return findOrError(orderId, tenantId)
+                .flatMap(o -> ownership.requireAny(MarketOwnership.ORDER, orderId, tenantId, o.getClientId(), o.getProviderId()).thenReturn(o))
                 .flatMap(order -> {
                     OrderStatus previousStatus = order.getStatus();
                     order.cancel(reason);

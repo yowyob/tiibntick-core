@@ -46,6 +46,23 @@ public class MapsController {
         return maps.autocomplete(prefix, lat, lon);
     }
 
+    /** Full-text place search, for when the person validates what they typed (Enter / « voir plus »). */
+    @GetMapping("/search")
+    public Flux<PlaceSuggestion> search(@RequestParam String query,
+                                        @RequestParam(required = false) Double lat,
+                                        @RequestParam(required = false) Double lon,
+                                        @RequestParam(required = false) String category,
+                                        @RequestParam(required = false) Double radiusMeters) {
+        return maps.search(query, lat, lon, category, radiusMeters);
+    }
+
+    /** Places around a position (1 km by default, 20 km at most). */
+    @GetMapping("/nearby")
+    public Flux<PlaceSuggestion> nearby(@RequestParam double lat, @RequestParam double lon,
+                                        @RequestParam(required = false) Double radiusMeters) {
+        return maps.nearby(lat, lon, radiusMeters);
+    }
+
     /** Position of a typed address or district. */
     @GetMapping("/geocode")
     public Flux<GeocodeMatch> geocode(@RequestParam String query) {

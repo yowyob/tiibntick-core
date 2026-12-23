@@ -40,6 +40,7 @@ public class RelayFleetService {
     private final GofpFreelancerRepository freelancers;
     private final GofpUserRepository users;
     private final AgencyFleetUseCase fleet;
+    private final RelayPointTeamService team;
 
     public record NewVehicle(String registrationNumber, String brand, String model, int yearOfManufacture,
                              String type, double maxWeightKg, double maxVolumeM3, boolean hasRefrigeration) {}
@@ -58,9 +59,9 @@ public class RelayFleetService {
     public Flux<DriverCandidate> driverCandidates(TntSecurityContext ctx, String q) {
         String needle = q == null ? "" : q.trim().toLowerCase(java.util.Locale.ROOT);
         if (needle.length() < 2) {
-            return point(ctx).thenMany(Flux.empty());
+            return point(ctx, a -> a.hasPermission("relay-point-fleet", "write")).thenMany(Flux.empty());
         }
-        return point(ctx).thenMany(freelancers.findAllByStatusAndIsActive(FreelancerStatus.APPROVED, true))
+        return point(ctx, a -> a.hasPermission("relay-point-fleet", "write")).thenMany(freelancers.findAllByStatusAndIsActive(FreelancerStatus.APPROVED, true))
                 .concatMap(f -> f.getCoreUserId() == null ? Mono.empty()
                         : users.findByCoreUserId(f.getCoreUserId()).map(u -> new DriverCandidate(f.getCoreFreelancerId(),
                                 u.getFirstName(), u.getLastName(), f.getRating(), f.getTotalDeliveries(),
@@ -77,7 +78,7 @@ public class RelayFleetService {
      * the wheel of each vehicle. Limited to the drivers of the caller's own agency vehicles.
      */
     public Flux<DriverCandidate> fleetDrivers(TntSecurityContext ctx) {
-        return point(ctx).flatMapMany(rp -> fleet.listOfAgency(ctx.tenantId(), rp.getKernelAgencyId(), VehicleStatus.ASSIGNED))
+        return point(ctx, a -> a.hasPermission("relay-point-fleet", "read")).flatMapMany(rp -> fleet.listOfAgency(ctx.tenantId(), rp.getKernelAgencyId(), VehicleStatus.ASSIGNED))
                 .map(Vehicle::assignedDelivererId)
                 .filter(java.util.Objects::nonNull)
                 .distinct()
@@ -88,28 +89,65 @@ public class RelayFleetService {
                                         f.getTotalDeliveries(), f.getAvailabilityStatus()))));
     }
 
-    /** The caller's current relay point, ready to hold a fleet (approved, with its Kernel agency). */
-    private Mono<GofpRelayPoint> point(TntSecurityContext ctx) {
-        return guard.currentRelayPoint(ctx)
+    /**
+     * The caller's current relay point and his authority on it, ready to hold a fleet (approved, with its Kernel agency),
+     * once he holds {@code needed} (the permission is written as a literal at the call site; 403 otherwise).
+     */
+    private Mono<RelayPointAccessGuard.Access> access(TntSecurityContext ctx,
+                                                      java.util.function.Predicate<RelayPointAccessGuard.Authority> needed) {
+        return guard.currentAccess(ctx)
                 .switchIfEmpty(Mono.error(RelayFleetException::noRelayPoint))
-                .flatMap(rp -> {
+                .flatMap(a -> {
+                    if (!needed.test(a.authority())) {
+                        return Mono.error(new org.springframework.security.access.AccessDeniedException(
+                                "Your role does not allow this on this relay point"));
+                    }
+                    GofpRelayPoint rp = a.point();
                     if (rp.getStatus() != RelayPointStatus.APPROVED) {
                         return Mono.error(RelayFleetException.notReady("The relay point is not approved yet"));
                     }
                     if (rp.getKernelAgencyId() == null || rp.getKernelOrganizationId() == null) {
                         return Mono.error(RelayFleetException.notReady("The relay point has no Kernel agency yet"));
                     }
-                    return Mono.just(rp);
+                    return Mono.just(a);
                 });
     }
 
+    private Mono<GofpRelayPoint> point(TntSecurityContext ctx,
+                                       java.util.function.Predicate<RelayPointAccessGuard.Authority> needed) {
+        return access(ctx, needed).map(RelayPointAccessGuard.Access::point);
+    }
+
+    /** Whether this courier still drives a vehicle of the point (after a release or a retirement). */
+    private Mono<Boolean> stillDrives(TntSecurityContext ctx, GofpRelayPoint rp, UUID driverId) {
+        return fleet.listOfAgency(ctx.tenantId(), rp.getKernelAgencyId(), VehicleStatus.ASSIGNED)
+                .any(v -> driverId.equals(v.assignedDelivererId()));
+    }
+
+    /** The courier at the wheel of this vehicle before a change, empty when none. */
+    private Mono<UUID> driverOf(TntSecurityContext ctx, GofpRelayPoint rp, UUID vehicleId) {
+        return fleet.listOfAgency(ctx.tenantId(), rp.getKernelAgencyId(), null)
+                .filter(v -> vehicleId.equals(v.id()) && v.assignedDelivererId() != null)
+                .map(Vehicle::assignedDelivererId)
+                .next();
+    }
+
+    /** The vehicles of the point; a member who may only read the fleet (a driver) sees the ones he drives. */
     public Flux<Vehicle> vehicles(TntSecurityContext ctx, String status) {
         VehicleStatus filter = status == null || status.isBlank() ? null : VehicleStatus.valueOf(status);
-        return point(ctx).flatMapMany(rp -> fleet.listOfAgency(ctx.tenantId(), rp.getKernelAgencyId(), filter));
+        return access(ctx, a -> a.hasPermission("relay-point-fleet", "read")).flatMapMany(a -> {
+            Flux<Vehicle> all = fleet.listOfAgency(ctx.tenantId(), a.point().getKernelAgencyId(), filter);
+            if (a.authority().hasPermission("relay-point-fleet", "write")) {
+                return all;
+            }
+            return freelancers.findByCoreUserId(ctx.userId())
+                    .flatMapMany(me -> all.filter(v -> me.getCoreFreelancerId() != null
+                            && me.getCoreFreelancerId().equals(v.assignedDelivererId())));
+        });
     }
 
     public Mono<Vehicle> register(TntSecurityContext ctx, NewVehicle v) {
-        return point(ctx).flatMap(rp -> fleet.registerInAgency(new CreateVehicleCommand(ctx.tenantId(),
+        return point(ctx, a -> a.hasPermission("relay-point-fleet", "write")).flatMap(rp -> fleet.registerInAgency(new CreateVehicleCommand(ctx.tenantId(),
                 rp.getKernelOrganizationId(), rp.getKernelAgencyId(), v.registrationNumber(), v.brand(), v.model(),
                 v.yearOfManufacture(), VehicleType.valueOf(v.type()), v.maxWeightKg(), v.maxVolumeM3(),
                 v.hasRefrigeration())));
@@ -117,10 +155,12 @@ public class RelayFleetService {
 
     /** Puts an approved, active independent courier at the wheel (the courier id is the {@code coreFreelancerId}). */
     public Mono<Vehicle> assignDriver(TntSecurityContext ctx, UUID vehicleId, UUID driverId) {
-        return point(ctx)
+        return point(ctx, a -> a.hasPermission("relay-point-fleet", "write"))
                 .flatMap(rp -> eligibleDriver(driverId)
                         .flatMap(driver -> fleet.assignInAgency(rp.getKernelAgencyId(),
-                                new AssignVehicleCommand(ctx.tenantId(), vehicleId, driver, null))))
+                                new AssignVehicleCommand(ctx.tenantId(), vehicleId, driver, null)))
+                        // the courier becomes a driver of the point (INDEPENDENT, from the fleet); best-effort role
+                        .flatMap(v -> team.driverAssigned(ctx, rp, driverId).onErrorResume(e -> Mono.empty()).thenReturn(v)))
                 .onErrorMap(VehicleNotFoundException.class, RelayFleetException::vehicleNotFound)
                 .onErrorMap(VehicleStatusTransitionException.class, e -> stateRefused(e));
     }
@@ -137,14 +177,26 @@ public class RelayFleetService {
     }
 
     public Mono<Vehicle> releaseDriver(TntSecurityContext ctx, UUID vehicleId) {
-        return point(ctx)
-                .flatMap(rp -> fleet.unassignInAgency(ctx.tenantId(), rp.getKernelAgencyId(), vehicleId))
+        return point(ctx, a -> a.hasPermission("relay-point-fleet", "write"))
+                .flatMap(rp -> driverOf(ctx, rp, vehicleId).map(java.util.Optional::of).defaultIfEmpty(java.util.Optional.empty())
+                        .flatMap(previous -> fleet.unassignInAgency(ctx.tenantId(), rp.getKernelAgencyId(), vehicleId)
+                                .flatMap(v -> driverLeft(ctx, rp, previous.orElse(null)).thenReturn(v))))
                 .onErrorMap(VehicleNotFoundException.class, RelayFleetException::vehicleNotFound)
                 .onErrorMap(VehicleStatusTransitionException.class, e -> stateRefused(e));
     }
 
+    /** The courier no longer has this vehicle: he leaves the team if the fleet was his only link to the point. */
+    private Mono<Void> driverLeft(TntSecurityContext ctx, GofpRelayPoint rp, UUID previousDriver) {
+        if (previousDriver == null) {
+            return Mono.empty();
+        }
+        return stillDrives(ctx, rp, previousDriver)
+                .flatMap(still -> team.driverReleased(ctx, rp, previousDriver, still))
+                .onErrorResume(e -> Mono.empty());
+    }
+
     public Mono<Vehicle> sendToMaintenance(TntSecurityContext ctx, UUID vehicleId, Maintenance m) {
-        return point(ctx)
+        return point(ctx, a -> a.hasPermission("relay-point-fleet", "write"))
                 .flatMap(rp -> fleet.sendToMaintenanceInAgency(rp.getKernelAgencyId(),
                         new SendVehicleToMaintenanceCommand(ctx.tenantId(), vehicleId,
                                 MaintenanceType.valueOf(m.maintenanceType()), m.reason(), m.scheduledDate(),
@@ -154,7 +206,7 @@ public class RelayFleetService {
     }
 
     public Mono<Vehicle> endMaintenance(TntSecurityContext ctx, UUID vehicleId, LocalDate date) {
-        return point(ctx)
+        return point(ctx, a -> a.hasPermission("relay-point-fleet", "write"))
                 .flatMap(rp -> fleet.completeMaintenanceInAgency(ctx.tenantId(), rp.getKernelAgencyId(), vehicleId,
                         date != null ? date : LocalDate.now()))
                 .onErrorMap(VehicleNotFoundException.class, RelayFleetException::vehicleNotFound)
@@ -162,8 +214,10 @@ public class RelayFleetService {
     }
 
     public Mono<Vehicle> retire(TntSecurityContext ctx, UUID vehicleId) {
-        return point(ctx)
-                .flatMap(rp -> fleet.retireInAgency(ctx.tenantId(), rp.getKernelAgencyId(), vehicleId))
+        return point(ctx, a -> a.hasPermission("relay-point-fleet", "retire"))
+                .flatMap(rp -> driverOf(ctx, rp, vehicleId).map(java.util.Optional::of).defaultIfEmpty(java.util.Optional.empty())
+                        .flatMap(previous -> fleet.retireInAgency(ctx.tenantId(), rp.getKernelAgencyId(), vehicleId)
+                                .flatMap(v -> driverLeft(ctx, rp, previous.orElse(null)).thenReturn(v))))
                 .onErrorMap(VehicleNotFoundException.class, RelayFleetException::vehicleNotFound)
                 .onErrorMap(VehicleStatusTransitionException.class, e -> stateRefused(e));
     }

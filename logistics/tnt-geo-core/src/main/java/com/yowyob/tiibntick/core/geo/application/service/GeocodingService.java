@@ -1,7 +1,7 @@
 package com.yowyob.tiibntick.core.geo.application.service;
 
 import com.yowyob.tiibntick.core.geo.application.port.in.IGeocodeUseCase;
-import com.yowyob.tiibntick.core.geo.application.port.out.INominatimClient;
+import com.yowyob.tiibntick.core.geo.application.port.out.IGeocodingProvider;
 import com.yowyob.tiibntick.core.geo.application.port.out.IPointOfInterestRepository;
 import com.yowyob.tiibntick.core.geo.domain.exception.GeoNotFoundException;
 import com.yowyob.tiibntick.core.geo.domain.model.AddressResult;
@@ -15,8 +15,8 @@ import java.util.UUID;
 /**
  * Application service for geocoding and reverse-geocoding.
  * Implements a two-tier strategy:
- *   1. Try Nominatim OSM API first.
- *   2. Fall back to local POI search if Nominatim fails or returns low confidence.
+ *   1. Ask the configured provider first (MAAS by default).
+ *   2. Fall back to local POI search if the provider fails or returns low confidence.
  *
  * Author: MANFOUO Braun
  */
@@ -25,12 +25,12 @@ public class GeocodingService implements IGeocodeUseCase {
 
     private static final double CONFIDENCE_THRESHOLD = 0.4;
 
-    private final INominatimClient nominatimClient;
+    private final IGeocodingProvider provider;
     private final IPointOfInterestRepository poiRepository;
 
-    public GeocodingService(INominatimClient nominatimClient,
+    public GeocodingService(IGeocodingProvider provider,
                             IPointOfInterestRepository poiRepository) {
-        this.nominatimClient = nominatimClient;
+        this.provider = provider;
         this.poiRepository = poiRepository;
     }
 
@@ -39,7 +39,7 @@ public class GeocodingService implements IGeocodeUseCase {
         if (address == null || address.isBlank()) {
             return Mono.error(new IllegalArgumentException("address must not be blank"));
         }
-        return nominatimClient.geocode(address, cityCode)
+        return provider.geocode(address, cityCode)
                 .flatMap(result -> {
                     if (result.confidence() >= CONFIDENCE_THRESHOLD) {
                         return Mono.just(result);
@@ -51,7 +51,7 @@ public class GeocodingService implements IGeocodeUseCase {
 
     @Override
     public Mono<AddressResult> reverseGeocode(GeoPoint point) {
-        return nominatimClient.reverseGeocode(point)
+        return provider.reverseGeocode(point)
                 .onErrorResume(ex -> Mono.just(
                         AddressResult.of(point.toWkt(), point, "Unknown location", "UNKNOWN", 0.0)
                 ));
@@ -73,10 +73,10 @@ public class GeocodingService implements IGeocodeUseCase {
                         poi.isVerified() ? 0.9 : 0.6
                 ));
 
-        Flux<AddressResult> nominatimResults = nominatimClient.searchNearby(center, radiusKm)
+        Flux<AddressResult> providerResults = provider.searchNearby(center, radiusKm)
                 .onErrorResume(ex -> Flux.empty());
 
-        return Flux.merge(poiResults, nominatimResults)
+        return Flux.merge(poiResults, providerResults)
                 .distinct(AddressResult::displayName)
                 .sort((a, b) -> Double.compare(
                         a.coordinates().haversineDistanceTo(center),
@@ -85,7 +85,7 @@ public class GeocodingService implements IGeocodeUseCase {
     }
 
     private Mono<AddressResult> fallbackToLocalPoi(String address, String cityCode,
-                                                    AddressResult nominatimResult) {
+                                                    AddressResult providerResult) {
         String upperCity = cityCode != null ? cityCode.toUpperCase() : "YDE";
         return poiRepository.findVerifiedByCity(null, upperCity)
                 .filter(poi -> poi.name().toLowerCase().contains(address.toLowerCase()))
@@ -97,7 +97,7 @@ public class GeocodingService implements IGeocodeUseCase {
                         poi.cityCode(),
                         0.75
                 ))
-                .defaultIfEmpty(nominatimResult);
+                .defaultIfEmpty(providerResult);
     }
 
     private Mono<AddressResult> fallbackToLocalPoiDirect(String address, String cityCode) {

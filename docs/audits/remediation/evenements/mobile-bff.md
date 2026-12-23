@@ -157,3 +157,13 @@ remplaçant) et, pour le remplaçant, le versement du fonds. La remise d'un coli
 (`handoverLatitude`, `handoverLongitude` de l'incident) : un point absent ou (0, 0) laisse le partage à
 l'administrateur.
 
+
+## 2026-12-22 — Équipe du point relais et chauffeurs (D-229)
+
+Pour l'application mobile (qui porte Go et POINT) : un chauffeur de point relais est un livreur avec le rôle `RELAY_POINT_DRIVER` (permanent ou indépendant, donnée `contractType`), qui peut travailler pour plusieurs points. Nouveautés côté Core : `GET /api/v1/gofp/relay-point-profiles/mine/place` (propriétaire ou non, rôles et permissions de l'appelant sur son point courant), `GET /api/v1/gofp/relay-point-profiles/mine/fleet/vehicles` ne rend à un chauffeur que ses propres véhicules, et `GET …/mine` répond 403 à un chauffeur (il n'a pas `relay-point:read`). Un rôle accordé n'apparaît dans le jeton qu'au renouvellement : rafraîchir la session après l'ajout à une équipe. Aucun changement de contrat pour les routes Go.
+
+
+## 2026-12-23 — Envois du guichet, Market et hors ligne (D-230, D-231, D-232)
+
+Pour l'application mobile et les BFF : (1) nouvelles routes du point `GET|POST /api/v1/gofp/relay-point-profiles/mine/shipments[/announcements|/delivery-needs]`, `GET …/{id}/responses`, `POST …/{id}/responses/{rid}/selection/challenge|confirm` : un opérateur crée, un gestionnaire ou le propriétaire choisit et paie ; le client et payeur est le propriétaire du point, et le code de confirmation du paiement lui est envoyé ; (2) **Market** : sur `/api/v1/platform/market/**`, le backend Market doit transmettre `Authorization: Bearer <jeton de la personne>` en plus de sa clé ; un 403 apparaît pour une personne sans le rôle une fois le mode `identified` activé (voir `docs/architecture/chantiers/market-utilisateur-final.md`) ; (3) `POST /api/v1/sync/push` n'échoue plus (500) pour une opération Market hors ligne.
+

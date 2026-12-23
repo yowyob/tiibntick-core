@@ -15,3 +15,11 @@ databaseChangeLog:
             path: changes/002_create_entity_version_trigger.sql
             relativeToChangelogFile: true
             splitStatements: false
+  - changeSet:
+      id: tnt-sync-003-allow-market-command-offline-op
+      author: MANFOUO Braun
+      changes:
+        - sqlFile:
+            path: changes/003_allow_market_command_offline_op.sql
+            relativeToChangelogFile: true
+            splitStatements: true

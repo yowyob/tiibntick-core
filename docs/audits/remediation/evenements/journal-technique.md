@@ -1060,3 +1060,27 @@ du code (503) et répondait `TENANT_REQUIRED` sur `/login`.
 passage par le contrôleur, 2 tests rouges.
 
 **Limites.** Les routes OIDC (`PlatformAuthOidcController`) ne sont pas concernées. Non vérifié contre le vrai Kernel.
+
+## 2026-12-22 — Rôles POINT et Market, équipe d'un point relais (D-229)
+
+**Fait.** Modération du Market protégée au niveau des cas d'usage (`MarketListingApplicationService`, `ProviderReviewApplicationService`) et de la synchronisation hors ligne (le modérateur est l'utilisateur authentifié) ; cinq rôles ajoutés à `TntRole` ; garde d'accès du point par autorité (propriétaire par propriété, membre par rôle) ; table `gofp_relay_point_team_members` (changeSet `rpt-l1-001-relay-point-team-members`) ; routes d'équipe ; attributions de rôle au mieux (propriétaire à l'enregistrement, chauffeur par la flotte, membre à l'ajout) et révocation.
+
+**Preuves.** `MarketModerationUseCaseGuardTest` (2, mutation : annotation retirée → rouge), `MarketEnforcementFullStackIT` (3), `RelayPointTeamFullStackIT` (5 ; mutation « toute permission accordée » → 3 scénarios rouges), `RelayFleetFullStackIT`, `RelayDepositRetrievalFullStackIT`, `PointKernelAgenciesFullStackIT` (verts), tests unitaires des modules rôles (364), acteurs (104), point/freelancer (775), Market (39).
+
+**Limites.** Les cinq rôles ne sont pas encore déclarés dans le Kernel (le document `roles-et-permissions-pour-le-kernel.md` le demande) : tant qu'ils ne le sont pas, la synchronisation des rôles vers le Kernel produit des entrées `DEAD`, sans effet sur le Core. Le rôle n'apparaît dans le jeton qu'à son renouvellement. Défaut préexistant : `chk_offline_op_type` refuse `MARKET_COMMAND` (500 sur `/api/v1/sync/push`).
+
+## 2026-12-23 — Envois du guichet, utilisateur final du Market, file hors ligne (D-230, D-231, D-232)
+
+**Fait.** (1) `chk_offline_op_type` élargie par le changeset `tnt-sync-003` ; `OfflineQueueSchemaFullStackIT` stocke chaque `OfflineOpType`. (2) Envois du guichet : permissions `relay-point-shipment:create|select`, routes `mine/shipments/**` (client et payeur = propriétaire), `RelayShipmentServiceTest` (7). (3) Market : `ForwardedEndUserWebFilter` sur `/api/v1/platform/**` (le jeton de la personne, transmis par le backend, devient l'authentification après le contrôle de portée), dix permissions `market-*` posées par `@MarketPermission` sur les cas d'usage, `MarketAccess` (modes `log` par défaut / `identified`), `MARKET_PROVIDER` attribué à la création de la première annonce.
+
+**Preuves.** `ForwardedEndUserWebFilterTest` (4), `MarketAccessTest` (4, dont l'aspect Mono et Flux), `MarketEndUserFullStackIT` (client plateforme réel, clé BCrypt, jetons transmis valides, invalides et sans permission), `RelayPointTeamFullStackIT` (6).
+
+**Limites.** Contrat de transmission à faire adopter par le backend Market (`docs/architecture/chantiers/market-utilisateur-final.md`) ; tant qu'il n'envoie pas le jeton, le mode `log` ne refuse rien. Propriété (agir seulement sur ses propres annonces) non vérifiée. Aucune attribution en masse de `MARKET_PROVIDER` possible (pas de lien acteur → compte dans le Kernel).
+
+## 2026-12-23 — Market : propriété, enrôlement, refus hors ligne (D-233)
+
+**Fait.** Table `tnt_market.market_resource_owners` (changeset `009`), garde de propriété dans les sept services applicatifs Market, enrôlement à la première action (`MarketEnrollment`, `MarketProviderRoleGrants`), mode `identified` par défaut, `rejected` dans la réponse de `POST /api/v1/sync/push` (`OfflineOperationRejectedException`, conversion dans `MarketOfflineOperationApplier`), `GET /api/v1/platform/market/me/access`.
+
+**Preuves.** `MarketAccessTest` (5), `MarketOwnershipTest` (7), `MarketEnrollmentTest` (5), `SyncBatchApplicationServiceTest`, `OfflineQueueDomainServiceTest` ; `MarketOwnershipFullStackIT` (7), `MarketEndUserFullStackIT` (5), `MarketEnforcementFullStackIT` (3), `LiquibaseMasterChangelogIntegrationTest` (3), `OfflineQueueSchemaFullStackIT`, `RoleCatalogueDocumentTest`, `NoRoleCodeCheckArchitectureTest` : 24 tests, 0 échec. Mutation : conversion du refus en `rejected` retirée → `refusedOfflineOperationIsReported` rouge (0 refus rapporté au lieu de 1). Les ITs ne disposent pas d'Elasticsearch : `IMarketSearchIndexPort` y est simulé.
+
+**Limites.** `providerId` non confronté à l'appelant à la création ; propriété historique sur indices d'identité ; `CLIENT` retiré = ré-enrôlé ; deux organisations ne partagent pas une ressource. Le Core doit être redéployé pour que le front Market reçoive `rejected` et `me/access` (sans eux, il reste utilisable : aucune permission inventée, aucun refus rapporté).

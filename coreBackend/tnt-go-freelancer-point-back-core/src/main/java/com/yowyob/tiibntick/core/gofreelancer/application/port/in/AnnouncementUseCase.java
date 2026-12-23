@@ -21,6 +21,13 @@ public interface AnnouncementUseCase {
     /** Publishes via delivery-core ({@code publishAnnouncement}). */
     Mono<AnnouncementResponseDTO> createAnnouncement(AnnouncementRequestDTO request);
 
+    /**
+     * Same as {@link #createAnnouncement} for a shipment taken at a relay point's counter on behalf of its owner. The
+     * caller's authority is NOT checked here with a global role: {@code RelayShipmentService} has already checked
+     * {@code relay-point-shipment:create} on that relay point, which is the only thing that lets an employee do this.
+     */
+    Mono<AnnouncementResponseDTO> createAnnouncementForRelayPoint(AnnouncementRequestDTO request);
+
     Flux<AnnouncementResponseDTO> getAllAnnouncements();
 
     /** Annonces ouvertes visibles d'un livreur situé par {@code criteria}. */

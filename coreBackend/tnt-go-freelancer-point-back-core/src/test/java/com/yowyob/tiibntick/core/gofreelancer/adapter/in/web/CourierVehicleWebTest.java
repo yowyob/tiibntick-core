@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
+import com.yowyob.tiibntick.core.gofreelancer.TeamFixtures;
+
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.gofreelancer.adapter.out.persistence.repository.FreelancerVehicleRepository;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.FileStoragePort;
@@ -104,7 +106,7 @@ class CourierVehicleWebTest {
                 .tenantId(UUID.randomUUID()).authenticated(userId != null).roles(Set.of(roles)).build();
         CourierVehicleService service = new CourierVehicleService(freelancers, vehicleRepo, storage, 64,
                 fleet, fleet, fleet);
-        RelayPointAccessGuard relayGuard = new RelayPointAccessGuard(mock(GofpRelayPointRepository.class), freelancers);
+        RelayPointAccessGuard relayGuard = new RelayPointAccessGuard(mock(GofpRelayPointRepository.class), freelancers, TeamFixtures.emptyTeam());
         return WebTestClient.bindToController(
                         new CourierVehicleController(service),
                         new GofpFileUploadController(uploads, relayGuard, service))

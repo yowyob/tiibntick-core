@@ -30,7 +30,9 @@ class TntRoleDefinitionRegistryTest {
                 .containsExactlyInAnyOrder(
                         "AGENCY_MANAGER", "BRANCH_MANAGER", "PERMANENT_DELIVERER",
                         "FREELANCER", "RELAY_OPERATOR", "AGENCY_HUB_OPERATOR", "CLIENT",
-                        "SUPPORT_AGENT", "MEDIATOR", "ORG_ADMIN", "TNT_ADMIN"
+                        "SUPPORT_AGENT", "MEDIATOR", "ORG_ADMIN", "TNT_ADMIN",
+                        "RELAY_POINT_OWNER", "RELAY_POINT_MANAGER", "RELAY_POINT_DRIVER",
+                        "MARKET_PROVIDER", "MARKET_MODERATOR"
                 );
     }
 

@@ -3,6 +3,10 @@ package com.yowyob.tiibntick.core.gofreelancer.application.service;
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpFreelancerRepository;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpRelayPointRepository;
+import com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpRelayPointTeamRepository;
+import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpRelayPointTeamMember;
+import com.yowyob.tiibntick.common.security.PermissionMatcher;
+import com.yowyob.tiibntick.core.roles.domain.model.TntRole;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpFreelancer;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpRelayPoint;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.enums.relaypoint.RelayPointStatus;
@@ -14,7 +18,12 @@ import reactor.core.publisher.Mono;
 
 import java.util.Comparator;
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * Who may act on a relay point and on the parcels it holds.
@@ -40,6 +49,22 @@ public class RelayPointAccessGuard {
 
     private final GofpRelayPointRepository relayPoints;
     private final GofpFreelancerRepository freelancers;
+    private final GofpRelayPointTeamRepository team;
+
+    /**
+     * What the caller may do on one relay point (chantier "POINT and Market roles"). Staff may do everything; the
+     * owner holds the permissions of {@code RELAY_POINT_OWNER} by <b>ownership</b> (no role assignment is needed, so no
+     * existing owner is locked out); a team member holds those of the role(s) he was given on this point. The role
+     * definitions are the {@link TntRole} enum, the single source of the permissions, never a role code compared here.
+     */
+    public record Authority(boolean staff, boolean owner, Set<String> held) {
+        public boolean hasPermission(String resource, String action) {
+            return staff || PermissionMatcher.matchesAny(held, resource, action);
+        }
+    }
+
+    /** A relay point and what the caller may do on it. */
+    public record Access(GofpRelayPoint point, Authority authority) {}
 
     public static boolean isStaff(TntSecurityContext ctx) {
         return DeliveryStatusApplicationService.isStaff(ctx);
@@ -74,12 +99,100 @@ public class RelayPointAccessGuard {
                                         "This relay point belongs to someone else")))));
     }
 
-    /** The caller's own relay points, most recent first (empty when the caller owns none). */
-    public Flux<GofpRelayPoint> myRelayPoints(TntSecurityContext ctx) {
+    /** The account (user id) of the owner of a relay point: the client and payer of the shipments taken at its counter. */
+    public Mono<UUID> ownerUserId(GofpRelayPoint rp) {
+        return freelancers.findByCoreFreelancerId(rp.getCoreFreelancerId())
+                .map(GofpFreelancer::getCoreUserId)
+                .switchIfEmpty(Mono.error(new IllegalStateException("The relay point has no owner account")));
+    }
+
+    /** The relay points the caller <b>owns</b>, most recent first (empty when the caller owns none). */
+    public Flux<GofpRelayPoint> ownedRelayPoints(TntSecurityContext ctx) {
         return caller(ctx).flatMapMany(c -> freelancers.findByCoreUserId(c)
                 .flatMapMany(owner -> relayPoints.findAllByCoreFreelancerId(owner.getCoreFreelancerId()))
                 .sort(Comparator.comparing(GofpRelayPoint::getCreatedAt,
                         Comparator.nullsLast(Comparator.<Instant>naturalOrder())).reversed()));
+    }
+
+    /** The relay points where the caller is an active team member, most recent first. */
+    private Flux<GofpRelayPoint> memberRelayPoints(UUID userId) {
+        return team.findActiveByUserId(userId)
+                .map(GofpRelayPointTeamMember::getRelayPointId)
+                .distinct()
+                .concatMap(relayPoints::findById);
+    }
+
+    /**
+     * The relay points the caller works on: the ones he owns, then the ones where he is an active team member, most
+     * recent first, each once.
+     */
+    public Flux<GofpRelayPoint> myRelayPoints(TntSecurityContext ctx) {
+        return caller(ctx).flatMapMany(c -> Flux.concat(ownedRelayPoints(ctx), memberRelayPoints(c))
+                .collectMap(GofpRelayPoint::getId, rp -> rp, LinkedHashMap::new)
+                .flatMapMany(m -> Flux.fromIterable(m.values()))
+                .sort(Comparator.comparing(GofpRelayPoint::getCreatedAt,
+                        Comparator.nullsLast(Comparator.<Instant>naturalOrder())).reversed()));
+    }
+
+    /** The relay points the caller works on where he holds {@code needed} (the permission is a literal at the call site). */
+    public Flux<GofpRelayPoint> myRelayPointsWith(TntSecurityContext ctx, Predicate<Authority> needed) {
+        return myRelayPoints(ctx).filterWhen(rp -> authorityOn(rp, ctx).map(needed::test));
+    }
+
+    /** What the caller may do on this relay point: staff, owner (by ownership) and/or the roles of his membership. */
+    public Mono<Authority> authorityOn(GofpRelayPoint rp, TntSecurityContext ctx) {
+        if (isStaff(ctx)) {
+            return Mono.just(new Authority(true, false, Set.of()));
+        }
+        return caller(ctx).flatMap(c -> freelancers.findByCoreUserId(c)
+                .map(f -> owns(f, rp)).defaultIfEmpty(false)
+                .flatMap(owner -> team.findActiveByUserId(c)
+                        .filter(m -> rp.getId() != null && rp.getId().equals(m.getRelayPointId()))
+                        .collectList()
+                        .map(rows -> {
+                            Set<String> held = new HashSet<>();
+                            if (owner) {
+                                held.addAll(TntRole.RELAY_POINT_OWNER.defaultPermissions());
+                            }
+                            for (GofpRelayPointTeamMember m : rows) {
+                                if (TntRole.isKnownRole(m.getRoleCode())) {
+                                    held.addAll(TntRole.fromCode(m.getRoleCode()).defaultPermissions());
+                                }
+                            }
+                            return new Authority(false, owner, held);
+                        })));
+    }
+
+    /**
+     * The relay point (by id or hub id) with the caller's authority on it. Unknown point → {@link IllegalArgumentException}
+     * (404 at the edge); a point where the caller is neither owner nor member nor staff → 403, so that another point's
+     * existence is not told apart from a refusal.
+     */
+    public Mono<Access> accessTo(UUID idOrHubId, TntSecurityContext ctx) {
+        return caller(ctx).flatMap(c -> resolve(idOrHubId)
+                .switchIfEmpty(Mono.error(new IllegalArgumentException("Relay point not found: " + idOrHubId)))
+                .flatMap(rp -> authorityOn(rp, ctx).flatMap(a -> a.staff() || a.owner() || !a.held().isEmpty()
+                        ? Mono.just(new Access(rp, a))
+                        : Mono.<Access>error(new AccessDeniedException("This relay point belongs to someone else")))));
+    }
+
+    /** The point, once the caller holds the permission {@code needed} (written as a literal at the call site). */
+    public Mono<GofpRelayPoint> requireOnPoint(UUID idOrHubId, TntSecurityContext ctx, Predicate<Authority> needed) {
+        return accessTo(idOrHubId, ctx).flatMap(a -> needed.test(a.authority())
+                ? Mono.just(a.point())
+                : Mono.<GofpRelayPoint>error(new AccessDeniedException("Your role does not allow this on this relay point")));
+    }
+
+    /** The caller's current relay point with his authority on it; empty when he works on none. */
+    public Mono<Access> currentAccess(TntSecurityContext ctx) {
+        return currentRelayPoint(ctx).flatMap(rp -> authorityOn(rp, ctx).map(a -> new Access(rp, a)));
+    }
+
+    /** The caller's current relay point, once he holds {@code needed} on it (403 otherwise, empty when none). */
+    public Mono<GofpRelayPoint> currentWith(TntSecurityContext ctx, Predicate<Authority> needed) {
+        return currentAccess(ctx).flatMap(a -> needed.test(a.authority())
+                ? Mono.just(a.point())
+                : Mono.<GofpRelayPoint>error(new AccessDeniedException("Your role does not allow this on this relay point")));
     }
 
     /**
@@ -135,7 +248,7 @@ public class RelayPointAccessGuard {
      * this is the owner's own entry point.
      */
     public Mono<GofpRelayPoint> prepareMine(GofpRelayPoint body, TntSecurityContext ctx) {
-        return ownerProfile(ctx).flatMap(owner -> myRelayPoints(ctx).collectList().map(all -> {
+        return ownerProfile(ctx).flatMap(owner -> ownedRelayPoints(ctx).collectList().map(all -> {
             GofpRelayPoint target = target(all, ctx);
             if (target != null) {
                 body.setCoreRelayPointId(target.getCoreRelayPointId());

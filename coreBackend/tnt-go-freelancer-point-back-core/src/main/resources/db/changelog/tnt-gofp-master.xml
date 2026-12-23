@@ -552,4 +552,30 @@
         <sql>CREATE INDEX IF NOT EXISTS idx_gofp_relay_points_kernel_org ON gofp_relay_points (kernel_organization_id) WHERE kernel_organization_id IS NOT NULL</sql>
     </changeSet>
 
+    <!-- Roles chantier (2026-12-22): the team of a relay point. One active row per (point, user, role); the contract type
+         (PERMANENT or INDEPENDENT) is data of a driver, not a role. Additive; skipped when the point table is absent. -->
+    <changeSet id="rpt-l1-001-relay-point-team-members" author="TiiBnTickTeam" labels="relay-point-team">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="gofp_relay_points"/>
+        </preConditions>
+        <sql>CREATE TABLE IF NOT EXISTS gofp_relay_point_team_members (
+                 id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                 relay_point_id UUID NOT NULL REFERENCES gofp_relay_points (id) ON DELETE CASCADE,
+                 user_id UUID NOT NULL,
+                 role_code VARCHAR(40) NOT NULL,
+                 contract_type VARCHAR(20),
+                 status VARCHAR(10) NOT NULL DEFAULT 'ACTIVE',
+                 source VARCHAR(10) NOT NULL DEFAULT 'TEAM',
+                 role_assignment_id UUID,
+                 invited_by UUID,
+                 created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                 revoked_at TIMESTAMPTZ,
+                 CONSTRAINT chk_relay_team_role CHECK (role_code IN ('RELAY_POINT_MANAGER', 'RELAY_OPERATOR', 'RELAY_POINT_DRIVER')),
+                 CONSTRAINT chk_relay_team_status CHECK (status IN ('ACTIVE', 'REVOKED')),
+                 CONSTRAINT chk_relay_team_contract CHECK (contract_type IS NULL OR contract_type IN ('PERMANENT', 'INDEPENDENT'))
+             )</sql>
+        <sql>CREATE UNIQUE INDEX IF NOT EXISTS uq_relay_team_active ON gofp_relay_point_team_members (relay_point_id, user_id, role_code) WHERE status = 'ACTIVE'</sql>
+        <sql>CREATE INDEX IF NOT EXISTS idx_relay_team_user_active ON gofp_relay_point_team_members (user_id) WHERE status = 'ACTIVE'</sql>
+    </changeSet>
+
 </databaseChangeLog>

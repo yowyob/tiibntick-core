@@ -1,0 +1,25 @@
+databaseChangeLog:
+  - changeSet:
+      id: 009-create-market-resource-owners
+      author: MANFOUO Braun
+      labels: market-schema-009
+      comment: >
+        D-233: who created each Market resource (listing, campaign, contract, quote request, order), so that only that
+        account (or an account of the same organization, or a platform administrator) may act on it. Additive and
+        idempotent; resources created before this table have no row and fall back to proof by actor identity.
+      changes:
+        - sql:
+            splitStatements: true
+            stripComments: true
+            sql: |
+              CREATE TABLE IF NOT EXISTS tnt_market.market_resource_owners (
+                  resource_type         VARCHAR(24)  NOT NULL,
+                  resource_id           UUID         NOT NULL,
+                  tenant_id             VARCHAR(64),
+                  owner_user_id         UUID         NOT NULL,
+                  owner_organization_id UUID,
+                  created_at            TIMESTAMPTZ  NOT NULL DEFAULT now(),
+                  PRIMARY KEY (resource_type, resource_id)
+              );
+              CREATE INDEX IF NOT EXISTS idx_market_resource_owners_user
+                  ON tnt_market.market_resource_owners (owner_user_id, resource_type);

@@ -168,7 +168,10 @@ public enum TntRole {
                     TRUST_READ, TRUST_VERIFY, TRUST_ANCHOR,
                     DISPUTE_CREATE,
                     INCIDENT_CREATE, INCIDENT_READ,
-                    ORGANIZATION_DELIVERY_SETTINGS_READ
+                    ORGANIZATION_DELIVERY_SETTINGS_READ,
+                    // The counter reads the stock, the expected parcels and the opening hours of its point,
+                    // and takes shipments for the point's customers (the owner's account pays: see RELAY_POINT_MANAGER)
+                    RELAY_POINT_READ, RELAY_POINT_SHIPMENT_CREATE
             )
     ),
 
@@ -215,7 +218,9 @@ public enum TntRole {
                     WALLET_READ, WALLET_WRITE,
                     PAYMENT_PROCESS,
                     TRUST_READ, TRUST_VERIFY,
-                    DISPUTE_CREATE, DISPUTE_READ
+                    DISPUTE_CREATE, DISPUTE_READ,
+                    // Market, buyer side
+                    MARKET_ORDER_CREATE, MARKET_QUOTE_CREATE, MARKET_REVIEW_CREATE, MARKET_CONTRACT_SIGN
                     // No INCIDENT_*: a client contests through a dispute, never reports a field incident.
             )
     ),
@@ -295,6 +300,99 @@ public enum TntRole {
                     ADMIN_SETTINGS,
                     ORGANIZATION_DELIVERY_SETTINGS_READ, ORGANIZATION_DELIVERY_SETTINGS_WRITE
             )
+    ),
+
+    /**
+     * Owner of a TiiBnTick POINT relay point or of a network of relay points: the Kernel organization of the network.
+     * Granted automatically when the first relay point is opened. Staff of a point act through their own roles.
+     */
+    RELAY_POINT_OWNER(
+            "RELAY_POINT_OWNER",
+            "Relay Point Owner",
+            RoleScopeType.ORGANIZATION,
+            true,
+            Set.of(
+                    RELAY_POINT_READ, RELAY_POINT_MANAGE, RELAY_POINT_PRICING,
+                    RELAY_POINT_FLEET_READ, RELAY_POINT_FLEET_WRITE, RELAY_POINT_FLEET_RETIRE,
+                    RELAY_POINT_TEAM_READ, RELAY_POINT_TEAM_MANAGE,
+                    RELAY_POINT_SHIPMENT_CREATE, RELAY_POINT_SHIPMENT_SELECT,
+                    HUB_READ, HUB_SEARCH, HUB_OCCUPANCY, DELIVERY_RELAY_HANDOFF, DELIVERY_CONFIRM,
+                    TRUST_READ, TRUST_VERIFY, TRUST_ANCHOR,
+                    DISPUTE_CREATE, DISPUTE_READ, INCIDENT_CREATE, INCIDENT_READ,
+                    ANNOUNCEMENT_CREATE, ANNOUNCEMENT_UPDATE, ANNOUNCEMENT_ELECT,
+                    DELIVERY_LIST_SENDER, DELIVERY_CANCEL_ORDER,
+                    BILLING_READ, INVOICE_READ, WALLET_READ, WALLET_WRITE, PAYMENT_PROCESS,
+                    ORGANIZATION_DELIVERY_SETTINGS_READ
+            )
+    ),
+
+    /**
+     * Delegated manager of one TiiBnTick POINT relay point (an agency of the owner's network): runs the counter, the
+     * opening hours and the fleet, and manages operators and drivers. No fees, no retirement of vehicles, no billing.
+     */
+    RELAY_POINT_MANAGER(
+            "RELAY_POINT_MANAGER",
+            "Relay Point Manager",
+            RoleScopeType.AGENCY,
+            true,
+            Set.of(
+                    RELAY_POINT_READ, RELAY_POINT_MANAGE,
+                    RELAY_POINT_FLEET_READ, RELAY_POINT_FLEET_WRITE,
+                    RELAY_POINT_TEAM_READ, RELAY_POINT_TEAM_MANAGE,
+                    RELAY_POINT_SHIPMENT_CREATE, RELAY_POINT_SHIPMENT_SELECT,
+                    HUB_READ, HUB_SEARCH, HUB_OCCUPANCY, DELIVERY_RELAY_HANDOFF, DELIVERY_CONFIRM,
+                    TRUST_READ, TRUST_VERIFY, TRUST_ANCHOR,
+                    DISPUTE_CREATE, INCIDENT_CREATE, INCIDENT_READ,
+                    ORGANIZATION_DELIVERY_SETTINGS_READ
+            )
+    ),
+
+    /**
+     * Driver or courier of a TiiBnTick POINT relay point, permanent or independent (the contract type is data of the
+     * team membership, not a role). Distinct from {@link #PERMANENT_DELIVERER}, which belongs to the Agency product.
+     * Works in Go, in POINT and in the mobile application; may serve several relay points (one assignment per point).
+     */
+    RELAY_POINT_DRIVER(
+            "RELAY_POINT_DRIVER",
+            "Relay Point Driver",
+            RoleScopeType.AGENCY,
+            true,
+            Set.of(
+                    MISSION_START, MISSION_COMPLETE,
+                    DELIVERY_CONFIRM, DELIVERY_FAIL, DELIVERY_LIST_COURIER, DELIVERY_VIEW_OPS, DELIVERY_RELAY_HANDOFF,
+                    LOCATION_UPDATE, GEOFENCE_CHECK,
+                    INCIDENT_CREATE, INCIDENT_READ, DISPUTE_CREATE,
+                    RELAY_POINT_FLEET_READ,
+                    NOTIFICATION_READ, NOTIFICATION_PREFERENCES
+            )
+    ),
+
+    /**
+     * Provider of the Market (an agency, an independent courier or a relay point): its listing, offers, campaigns,
+     * merchant contracts, quote answers and the orders it receives. Granted automatically when the account creates its
+     * first listing, or by an administrator for the providers that existed before (the Kernel does not link an actor
+     * to a user account, so no mass grant is possible). The permissions are evaluated on the end user that the Market
+     * backend forwards (decision D-231).
+     */
+    MARKET_PROVIDER(
+            "MARKET_PROVIDER",
+            "Market Provider",
+            RoleScopeType.TENANT,
+            true,
+            Set.of(
+                    RATING_READ, NOTIFICATION_READ, NOTIFICATION_PREFERENCES,
+                    MARKET_LISTING_WRITE, MARKET_OFFER_WRITE, MARKET_CAMPAIGN_WRITE, MARKET_CONTRACT_WRITE,
+                    MARKET_QUOTE_RESPOND, MARKET_ORDER_MANAGE
+            )
+    ),
+
+    /** Moderator of the Market: approves, rejects and suspends listings, approves, rejects and flags reviews. */
+    MARKET_MODERATOR(
+            "MARKET_MODERATOR",
+            "Market Moderator",
+            RoleScopeType.TENANT,
+            true,
+            Set.of(MARKET_MODERATION_ADMIN_READ, MARKET_MODERATION_ADMIN_MANAGE)
     ),
 
     /**

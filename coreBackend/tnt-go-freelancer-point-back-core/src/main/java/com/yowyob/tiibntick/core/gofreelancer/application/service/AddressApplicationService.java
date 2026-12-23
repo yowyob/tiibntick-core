@@ -10,7 +10,7 @@ import com.yowyob.tiibntick.core.geo.domain.exception.GeoNotFoundException;
 import com.yowyob.tiibntick.core.geo.domain.model.AddressLink;
 import com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.request.AddressDTO;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.in.AddressUseCase;
-import com.yowyob.tiibntick.core.gofreelancer.application.port.out.IGeolocationPort;
+import com.yowyob.tiibntick.core.gofreelancer.application.port.out.IAddressGeocoderPort;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.enums.address.AddressType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,7 +26,7 @@ import java.util.UUID;
  * <p>The module owns no address table. The usage type of an address (PRIMARY, HOME, WORK...) is a link label of the
  * core, owned by the caller who set it: it is recorded for an authenticated caller and read back from the links of
  * the address (the caller's own first). The geocoding fallback of the search stays in the module's
- * {@link IGeolocationPort}.
+ * {@link IAddressGeocoderPort} (Yowyob Location & Maps).
  */
 @Slf4j
 @Service
@@ -36,7 +36,7 @@ public class AddressApplicationService implements AddressUseCase {
     private static final String DEFAULT_TYPE = AddressType.PRIMARY.name();
 
     private final IManageAddressUseCase coreAddresses;
-    private final IGeolocationPort geolocationPort;
+    private final IAddressGeocoderPort geocoder;
     private final ResolveCurrentUserUseCase currentUser;
 
     /** Tenant of the current context and, when the caller is authenticated, the caller's user id. */
@@ -111,12 +111,12 @@ public class AddressApplicationService implements AddressUseCase {
         Flux<AddressDTO> localResults = caller().flatMapMany(c -> coreAddresses.search(c.tenantId(), query)
                 .concatMap(a -> toDto(c, a)));
 
-        // En cas de liste vide, on fait un fallback vers le service de géolocalisation externe.
+        // En cas de liste vide, on fait un fallback vers Yowyob Location & Maps (D-235).
         // L'autocomplétion ne doit jamais échouer : un géocodeur lent ou en panne donne une liste vide.
         String geocoded = hasCity ? query + ", " + city.trim() : query;
         // Mono.defer: the geocoder is only called when nothing was found locally.
         return localResults.switchIfEmpty(Flux.defer(() ->
-                geolocationPort.getCoordinatesFromAddress(geocoded)
+                geocoder.geocode(geocoded)
                         .map(coords -> {
                             GeoCoordinates geo = GeoCoordinates.of(coords[0], coords[1]);
                             Address addressVO = Address.builder()

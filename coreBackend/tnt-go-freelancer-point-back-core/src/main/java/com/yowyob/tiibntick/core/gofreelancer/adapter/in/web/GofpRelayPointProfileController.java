@@ -40,6 +40,7 @@ public class GofpRelayPointProfileController {
     private final GofpRelayPointUseCase relayPointUseCase;
     private final RelayPointAccessGuard guard;
     private final RelayPointDirectoryService directory;
+    private final com.yowyob.tiibntick.core.gofreelancer.application.service.RelayPointTeamService team;
     /** Lot C-57 — manual approval suspended: an owner's PENDING relay point is approved at once. */
     private RelayAutoApproval autoApproval;
 
@@ -52,6 +53,11 @@ public class GofpRelayPointProfileController {
         return autoApproval == null || RelayPointAccessGuard.isStaff(ctx) ? Mono.just(saved) : autoApproval.afterOwnerWrite(saved);
     }
 
+    /** The owner role of the network, granted when the owner saves his point (idempotent, best-effort, staff excepted). */
+    private Mono<GofpRelayPoint> ownerRole(GofpRelayPoint saved, TntSecurityContext ctx) {
+        return RelayPointAccessGuard.isStaff(ctx) ? Mono.just(saved) : team.ensureOwnerRole(ctx, saved).thenReturn(saved);
+    }
+
     @PostMapping
     public Mono<ResponseEntity<GofpRelayPoint>> createOrUpdate(
             @RequestBody GofpRelayPoint relayPoint,
@@ -59,6 +65,7 @@ public class GofpRelayPointProfileController {
         return guard.prepareWrite(relayPoint, ctx)
                 .flatMap(relayPointUseCase::createOrUpdate)
                 .flatMap(saved -> afterOwnerWrite(saved, ctx))
+                .flatMap(saved -> ownerRole(saved, ctx))
                 .map(saved -> ResponseEntity.status(HttpStatus.CREATED).body(saved))
                 .onErrorResume(IllegalArgumentException.class,
                         e -> Mono.just(ResponseEntity.badRequest().build()));
@@ -69,7 +76,7 @@ public class GofpRelayPointProfileController {
     /** The caller's current relay point (the one of the token's aid, else the most recent), 404 when none. */
     @GetMapping("/mine")
     public Mono<ResponseEntity<GofpRelayPoint>> getMine(@CurrentUser(required = false) TntSecurityContext ctx) {
-        return guard.currentRelayPoint(ctx)
+        return guard.currentWith(ctx, a -> a.hasPermission("relay-point", "read"))
                 .flatMap(directory::withOccupancy)
                 .map(ResponseEntity::ok)
                 .defaultIfEmpty(ResponseEntity.notFound().build());
@@ -89,6 +96,7 @@ public class GofpRelayPointProfileController {
         return guard.prepareMine(relayPoint, ctx)
                 .flatMap(relayPointUseCase::createOrUpdate)
                 .flatMap(saved -> afterOwnerWrite(saved, ctx))
+                .flatMap(saved -> ownerRole(saved, ctx))
                 .flatMap(directory::withOccupancy)
                 .map(ResponseEntity::ok)
                 .onErrorResume(IllegalArgumentException.class,
@@ -98,7 +106,7 @@ public class GofpRelayPointProfileController {
     /** Parcels the caller's relay point should receive and has not received yet. */
     @GetMapping("/mine/expected-parcels")
     public Flux<RelayExpectedParcelView> getMyExpectedParcels(@CurrentUser(required = false) TntSecurityContext ctx) {
-        return guard.currentRelayPoint(ctx).flatMapMany(directory::expectedParcels);
+        return guard.currentWith(ctx, a -> a.hasPermission("relay-point", "read")).flatMapMany(directory::expectedParcels);
     }
 
     // ── Reads ─────────────────────────────────────────────────────────────
@@ -107,7 +115,7 @@ public class GofpRelayPointProfileController {
     public Mono<ResponseEntity<GofpRelayPoint>> getById(
             @PathVariable UUID id,
             @CurrentUser(required = false) TntSecurityContext ctx) {
-        return guard.requireOwnerOrStaff(id, ctx)
+        return guard.requireOnPoint(id, ctx, a -> a.hasPermission("relay-point", "read"))
                 .flatMap(rp -> relayPointUseCase.findById(rp.getId()))
                 .map(ResponseEntity::ok)
                 .onErrorResume(IllegalArgumentException.class,
@@ -118,7 +126,7 @@ public class GofpRelayPointProfileController {
     public Mono<ResponseEntity<GofpRelayPoint>> getByCoreRelayPointId(
             @PathVariable UUID coreRelayPointId,
             @CurrentUser(required = false) TntSecurityContext ctx) {
-        return guard.requireOwnerOrStaff(coreRelayPointId, ctx)
+        return guard.requireOnPoint(coreRelayPointId, ctx, a -> a.hasPermission("relay-point", "read"))
                 .flatMap(rp -> relayPointUseCase.findByCoreRelayPointId(rp.getCoreRelayPointId()))
                 .map(ResponseEntity::ok)
                 .onErrorResume(IllegalArgumentException.class,
@@ -202,7 +210,7 @@ public class GofpRelayPointProfileController {
             @PathVariable UUID id,
             @RequestParam Boolean active,
             @CurrentUser(required = false) TntSecurityContext ctx) {
-        return guard.requireOwnerOrStaff(id, ctx)
+        return guard.requireOnPoint(id, ctx, a -> a.hasPermission("relay-point", "manage"))
                 .flatMap(rp -> relayPointUseCase.setActive(rp.getId(), active))
                 .map(ResponseEntity::ok)
                 .onErrorResume(IllegalArgumentException.class,
@@ -248,7 +256,7 @@ public class GofpRelayPointProfileController {
             @PathVariable UUID id,
             @RequestBody RelayPointUpdateRequest request,
             @CurrentUser(required = false) TntSecurityContext ctx) {
-        return guard.requireOwnerOrStaff(id, ctx)
+        return guard.requireOnPoint(id, ctx, a -> a.hasPermission("relay-point", "manage"))
                 .flatMap(owned -> relayPointUseCase.findById(owned.getId()))
                 .flatMap(rp -> {
                     if (request.getStorageLength() != null)        rp.setStorageLength(request.getStorageLength());

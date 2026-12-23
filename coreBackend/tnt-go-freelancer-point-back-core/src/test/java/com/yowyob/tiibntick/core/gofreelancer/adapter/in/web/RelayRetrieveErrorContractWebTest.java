@@ -39,7 +39,7 @@ class RelayRetrieveErrorContractWebTest {
         deposit.setId(depositId);
         deposit.setRelayPointId(hubId);
         when(deposits.findById(depositId)).thenReturn(Mono.just(deposit));
-        when(guard.requireOwnerOrStaff(eq(hubId), any())).thenReturn(Mono.just(new GofpRelayPoint()));
+        when(guard.requireOnPoint(eq(hubId), any(), any())).thenReturn(Mono.just(new GofpRelayPoint()));
         return WebTestClient.bindToController(new RelayDepositController(deposits, guard))
                 .controllerAdvice(new GlobalExceptionHandler())
                 .argumentResolvers(cfg -> cfg.addCustomResolver(
@@ -106,7 +106,7 @@ class RelayRetrieveErrorContractWebTest {
     @Test
     void accessDenied_403() {
         WebTestClient c = client();
-        when(guard.requireOwnerOrStaff(eq(hubId), any())).thenReturn(Mono.error(new AccessDeniedException("no")));
+        when(guard.requireOnPoint(eq(hubId), any(), any())).thenReturn(Mono.error(new AccessDeniedException("no")));
         c.patch().uri("/api/relay-deposits/" + depositId + "/retrieve?otpCode=123456").exchange()
                 .expectStatus().isForbidden();
     }

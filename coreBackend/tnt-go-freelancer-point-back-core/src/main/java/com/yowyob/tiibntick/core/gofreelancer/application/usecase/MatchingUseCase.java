@@ -161,20 +161,31 @@ public class MatchingUseCase {
                 });
     }
 
+    /** An address with no coordinates cannot be matched: said clearly, never replaced by an invented position (D-237). */
+    private Mono<double[]> unlocated(AnnouncementSnapshot announcement, String which) {
+        return Mono.defer(() -> {
+            log.warn("[Matching] Announcement {}: the {} address has no coordinates and could not be located; "
+                    + "no matching run (the sender can pick the place from the map to fix it)", announcement.id(), which);
+            return Mono.empty();
+        });
+    }
+
     private Mono<Void> runMatching(AnnouncementSnapshot announcement, double delta) {
         Mono<double[]> pickupMono = announcement.pickupAddress().getCoordinates().isPresent()
                 ? Mono.just(new double[]{
                 announcement.pickupAddress().getCoordinates().get().getLatitude(),
                 announcement.pickupAddress().getCoordinates().get().getLongitude()})
                 : geolocationPort.getCoordinatesFromAddress(
-                announcement.pickupAddress().toDisplayString());
+                announcement.pickupAddress().toDisplayString())
+                .switchIfEmpty(unlocated(announcement, "pickup"));
 
         Mono<double[]> deliveryMono = announcement.deliveryAddress().getCoordinates().isPresent()
                 ? Mono.just(new double[]{
                 announcement.deliveryAddress().getCoordinates().get().getLatitude(),
                 announcement.deliveryAddress().getCoordinates().get().getLongitude()})
                 : geolocationPort.getCoordinatesFromAddress(
-                announcement.deliveryAddress().toDisplayString());
+                announcement.deliveryAddress().toDisplayString())
+                .switchIfEmpty(unlocated(announcement, "delivery"));
 
         double packetVolumeM3 = announcement.packetVolumetricWeightDm3() / 1000.0;
 

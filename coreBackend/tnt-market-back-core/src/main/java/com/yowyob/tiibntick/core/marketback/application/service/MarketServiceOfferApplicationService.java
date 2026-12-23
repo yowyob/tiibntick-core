@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.marketback.application.service;
 
+import com.yowyob.tiibntick.core.marketback.application.security.MarketOwnership;
+import com.yowyob.tiibntick.core.marketback.application.security.MarketPermission;
 import com.yowyob.tiibntick.core.billing.dsl.domain.model.DeliveryPriority;
 import com.yowyob.tiibntick.core.billing.dsl.domain.model.PackageType;
 import com.yowyob.tiibntick.core.billing.dsl.domain.model.PricingContext;
@@ -57,15 +59,18 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class MarketServiceOfferApplicationService implements IManageServiceOfferUseCase {
 
+    private final MarketOwnership ownership;
     private final IServiceOfferRepository offerRepository;
     private final IMarketListingRepository listingRepository;
     private final IPricingUseCase pricingUseCase;
 
     @Override
+    @MarketPermission(resource = "market-offer", action = "write")
     public Mono<ServiceOfferResponse> createOffer(CreateServiceOfferCommand cmd) {
         log.debug("Creating ServiceOffer for listing={} tenant={}", cmd.listingId(), cmd.tenantId());
         return listingRepository.findById(new MarketListingId(cmd.listingId()), cmd.tenantId())
                 .switchIfEmpty(Mono.error(new ListingNotFoundException(cmd.listingId().toString())))
+                .flatMap(l -> ownership.requireOwner(MarketOwnership.LISTING, cmd.listingId(), l.getProviderId()).thenReturn(l))
                 .flatMap(listing -> {
                     PricingRules pricing = new PricingRules(
                             Money.ofXaf(cmd.basePriceXaf()), Money.ofXaf(cmd.perKmRateXaf()),
@@ -96,9 +101,11 @@ public class MarketServiceOfferApplicationService implements IManageServiceOffer
     }
 
     @Override
+    @MarketPermission(resource = "market-offer", action = "write")
     public Mono<ServiceOfferResponse> updateOffer(UUID offerId, UpdateServiceOfferCommand cmd, String tenantId) {
         return offerRepository.findById(new ServiceOfferId(offerId))
                 .switchIfEmpty(Mono.error(new ServiceOfferNotFoundException(offerId.toString())))
+                .flatMap(o -> requireOfferOwner(o, tenantId))
                 .flatMap(offer -> {
                     if (cmd.basePriceXaf() != null) {
                         PricingRules existing = offer.getPricingRules();
@@ -140,9 +147,11 @@ public class MarketServiceOfferApplicationService implements IManageServiceOffer
     }
 
     @Override
+    @MarketPermission(resource = "market-offer", action = "write")
     public Mono<ServiceOfferResponse> activateOffer(UUID offerId, String tenantId) {
         return offerRepository.findById(new ServiceOfferId(offerId))
                 .switchIfEmpty(Mono.error(new ServiceOfferNotFoundException(offerId.toString())))
+                .flatMap(o -> requireOfferOwner(o, tenantId))
                 .flatMap(offer -> {
                     offer.activate();
                     return offerRepository.save(offer);
@@ -151,9 +160,11 @@ public class MarketServiceOfferApplicationService implements IManageServiceOffer
     }
 
     @Override
+    @MarketPermission(resource = "market-offer", action = "write")
     public Mono<ServiceOfferResponse> deactivateOffer(UUID offerId, String tenantId) {
         return offerRepository.findById(new ServiceOfferId(offerId))
                 .switchIfEmpty(Mono.error(new ServiceOfferNotFoundException(offerId.toString())))
+                .flatMap(o -> requireOfferOwner(o, tenantId))
                 .flatMap(offer -> {
                     offer.deactivate();
                     return offerRepository.save(offer);
@@ -162,9 +173,11 @@ public class MarketServiceOfferApplicationService implements IManageServiceOffer
     }
 
     @Override
+    @MarketPermission(resource = "market-offer", action = "write")
     public Mono<ServiceOfferResponse> archiveOffer(UUID offerId, String tenantId) {
         return offerRepository.findById(new ServiceOfferId(offerId))
                 .switchIfEmpty(Mono.error(new ServiceOfferNotFoundException(offerId.toString())))
+                .flatMap(o -> requireOfferOwner(o, tenantId))
                 .flatMap(offer -> {
                     offer.archive();
                     return offerRepository.save(offer);
@@ -324,5 +337,12 @@ public class MarketServiceOfferApplicationService implements IManageServiceOffer
                 availability != null && availability.expressAvailable(),
                 availability != null && availability.sameDayAvailable(),
                 o.getCreatedAt(), o.getUpdatedAt());
+    }
+
+    /** An offer belongs to the owner of its listing (D-233). */
+    private Mono<ServiceOffer> requireOfferOwner(ServiceOffer offer, String tenantId) {
+        return listingRepository.findById(offer.getListingId(), tenantId)
+                .flatMap(l -> ownership.requireOwner(MarketOwnership.LISTING, l.getId().value(), l.getProviderId()))
+                .thenReturn(offer);
     }
 }

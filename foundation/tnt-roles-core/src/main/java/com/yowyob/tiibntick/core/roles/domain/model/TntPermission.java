@@ -297,6 +297,32 @@ public final class TntPermission {
     public static final String MARKET_COMMERCE_ADMIN_READ = "market-commerce-admin:read";
     public static final String MARKET_MODERATION_ADMIN_MANAGE = "market-moderation-admin:manage";
     public static final String MARKET_MODERATION_ADMIN_READ = "market-moderation-admin:read";
+
+    // ─────────────────────────────────────────────────────────────
+    // MARKET — provider and buyer functions (D-231). Evaluated on the end user forwarded by the Market backend
+    // (see MarketAccess); reading, searching and the public showcase need no permission.
+    // ─────────────────────────────────────────────────────────────
+
+    /** Provider: change, submit for review, unpublish or delete one's listing. (Creating the first one makes a provider.) */
+    public static final String MARKET_LISTING_WRITE = "market-listing:write";
+    /** Provider: create, change, activate, deactivate and archive service offers. */
+    public static final String MARKET_OFFER_WRITE = "market-offer:write";
+    /** Provider: create, activate, pause and end campaigns and promo codes. */
+    public static final String MARKET_CAMPAIGN_WRITE = "market-campaign:write";
+    /** Provider: open a contract negotiation, countersign, terminate or renew a merchant contract. */
+    public static final String MARKET_CONTRACT_WRITE = "market-contract:write";
+    /** Buyer (merchant): sign a merchant contract. */
+    public static final String MARKET_CONTRACT_SIGN = "market-contract:sign";
+    /** Provider: answer a quote request. */
+    public static final String MARKET_QUOTE_RESPOND = "market-quote:respond";
+    /** Buyer: ask for a quote, choose, reject or cancel. */
+    public static final String MARKET_QUOTE_CREATE = "market-quote:create";
+    /** Provider: process a received order (confirm, dispatch, in transit, delivered, complete). */
+    public static final String MARKET_ORDER_MANAGE = "market-order:manage";
+    /** Buyer: place an order, pay it, cancel it. */
+    public static final String MARKET_ORDER_CREATE = "market-order:create";
+    /** Buyer: leave a review on a provider. */
+    public static final String MARKET_REVIEW_CREATE = "market-review:create";
     public static final String MARKET_PROVIDER_ADMIN_READ = "market-provider-admin:read";
     public static final String NOTIFY_ADMIN_MANAGE = "notify-admin:manage";
     public static final String NOTIFY_ADMIN_READ = "notify-admin:read";
@@ -306,6 +332,31 @@ public final class TntPermission {
     public static final String RATING_ADMIN_READ = "rating-admin:read";
     public static final String SELECTION_ADMIN_READ = "selection-admin:read";
     public static final String TP_ADMIN_READ = "tp-admin:read";
+
+    // ─────────────────────────────────────────────────────────────
+    // RELAY POINT (POINT) — owner, manager, staff and drivers of a relay point
+    // ─────────────────────────────────────────────────────────────
+
+    /** Read the relay point: stock, expected and unretrieved parcels, opening hours, fees. */
+    public static final String RELAY_POINT_READ = "relay-point:read";
+    /** Opening hours, pause and reactivation, capacity and storage of the relay point. */
+    public static final String RELAY_POINT_MANAGE = "relay-point:manage";
+    /** Change the fees of the relay point. */
+    public static final String RELAY_POINT_PRICING = "relay-point:pricing";
+    /** Read the fleet of the relay point. */
+    public static final String RELAY_POINT_FLEET_READ = "relay-point-fleet:read";
+    /** Register a vehicle, put a driver at the wheel or release him, send a vehicle to maintenance. */
+    public static final String RELAY_POINT_FLEET_WRITE = "relay-point-fleet:write";
+    /** Take a vehicle out of service for good. */
+    public static final String RELAY_POINT_FLEET_RETIRE = "relay-point-fleet:retire";
+    /** Read the team of the relay point. */
+    public static final String RELAY_POINT_TEAM_READ = "relay-point-team:read";
+    /** Add, change the role of, or remove a member of the team of the relay point. */
+    public static final String RELAY_POINT_TEAM_MANAGE = "relay-point-team:manage";
+    /** Create a shipment at the counter for the point (client and payer: the owner's account); read the point's shipments. */
+    public static final String RELAY_POINT_SHIPMENT_CREATE = "relay-point-shipment:create";
+    /** Choose the courier of a counter shipment and pay for him (read the applications, start and confirm the payment). */
+    public static final String RELAY_POINT_SHIPMENT_SELECT = "relay-point-shipment:select";
 
     // ─────────────────────────────────────────────────────────────
     // SYSTEM — Super-admin / platform-wide

@@ -31,8 +31,14 @@ public class RelayPointMineDetailsController {
     private final RelayPointAccessGuard guard;
     private final RelayPointHoursService service;
 
+    /** The caller's current point, once he may read it (opening hours, visuals). */
     private Mono<GofpRelayPoint> mine(TntSecurityContext ctx) {
-        return guard.currentRelayPoint(ctx);
+        return guard.currentWith(ctx, a -> a.hasPermission("relay-point", "read"));
+    }
+
+    /** The caller's current point, once he may manage it (replace the opening hours). */
+    private Mono<GofpRelayPoint> mineToManage(TntSecurityContext ctx) {
+        return guard.currentWith(ctx, a -> a.hasPermission("relay-point", "manage"));
     }
 
     @GetMapping("/opening-hours")
@@ -48,7 +54,7 @@ public class RelayPointMineDetailsController {
     public Mono<ResponseEntity<List<OpeningHours>>> replaceMyOpeningHours(
             @RequestBody List<OpeningHoursDTO> week,
             @CurrentUser(required = false) TntSecurityContext ctx) {
-        return mine(ctx)
+        return mineToManage(ctx)
                 .flatMap(rp -> service.replaceHours(rp.getCoreRelayPointId(), week).collectList()
                         .map(ResponseEntity::ok)
                         .onErrorResume(IllegalArgumentException.class,

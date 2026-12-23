@@ -34,7 +34,7 @@ public class RelayDepositController {
     /** Deposits held by the caller's own relay points. */
     @GetMapping("/mine")
     public Flux<RelayDeposit> getMyDeposits(@CurrentUser(required = false) TntSecurityContext ctx) {
-        return guard.myRelayPoints(ctx)
+        return guard.myRelayPointsWith(ctx, a -> a.hasPermission("relay-point", "read"))
                 .map(GofpRelayPoint::getCoreRelayPointId)
                 .distinct()
                 .concatMap(relayDepositUseCase::getDepositsByRelayPointId);
@@ -44,7 +44,7 @@ public class RelayDepositController {
     public Flux<RelayDeposit> getDepositsByRelayPoint(
             @PathVariable UUID relayPointId,
             @CurrentUser(required = false) TntSecurityContext ctx) {
-        return guard.requireOwnerOrStaff(relayPointId, ctx)
+        return guard.requireOnPoint(relayPointId, ctx, a -> a.hasPermission("relay-point", "read"))
                 .flatMapMany(rp -> relayDepositUseCase.getDepositsByRelayPointId(rp.getCoreRelayPointId()));
     }
 
@@ -67,7 +67,8 @@ public class RelayDepositController {
         return relayDepositUseCase.findById(id)
                 .switchIfEmpty(Mono.error(() -> RelayRetrievalException.notFound(
                         RelayRetrievalException.RELAY_DEPOSIT_NOT_FOUND, "Dépôt introuvable : " + id, null)))
-                .flatMap(deposit -> guard.requireOwnerOrStaff(deposit.getRelayPointId(), ctx))
+                .flatMap(deposit -> guard.requireOnPoint(deposit.getRelayPointId(), ctx,
+                        a -> a.hasPermission("delivery", "relay-handoff")))
                 .then(Mono.defer(() -> relayDepositUseCase.markAsRetrieved(id, otpCode)))
                 .map(ResponseEntity::ok);
     }

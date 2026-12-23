@@ -96,6 +96,12 @@ public final class Address {
         return sb.toString();
     }
 
+    /** The same address, located at these coordinates (the value object stays immutable). */
+    public Address withCoordinates(GeoCoordinates located) {
+        return new Builder().street(street).landmark(landmark).quarter(quarter).city(city).region(region)
+                .country(country).postalCode(postalCode).coordinates(located).build();
+    }
+
     // ── Object contract ───────────────────────────────────────────────────
 
     @Override

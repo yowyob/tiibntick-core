@@ -2,11 +2,13 @@ package com.yowyob.tiibntick.core.platformgateway.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yowyob.tiibntick.core.platformgateway.adapter.in.web.JwtOrPlatformScopeAuthorizationManager;
+import com.yowyob.tiibntick.core.platformgateway.adapter.in.web.ForwardedEndUserWebFilter;
 import com.yowyob.tiibntick.core.platformgateway.adapter.in.web.PlatformApiKeyWebFilter;
 import com.yowyob.tiibntick.core.platformgateway.adapter.in.web.PlatformClientTenantHeaderAuthenticationFilter;
 import com.yowyob.tiibntick.core.platformgateway.adapter.in.web.PlatformScopeAuthorizationManager;
 import com.yowyob.tiibntick.core.platformgateway.application.service.PlatformClientAuditRecorder;
 import com.yowyob.tiibntick.core.platformgateway.application.service.PlatformClientAuthenticationService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -15,6 +17,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
+import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.ReactiveJwtAuthenticationConverter;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
@@ -91,8 +94,10 @@ public class TntPlatformGatewaySecurityConfig {
             PlatformClientAuthenticationService authenticationService,
             PlatformClientAuditRecorder auditRecorder,
             @Qualifier("platformGatewayObjectMapper") ObjectMapper objectMapper,
-            CorsConfigurationSource corsConfigurationSource) {
-        return http
+            CorsConfigurationSource corsConfigurationSource,
+            ObjectProvider<ReactiveJwtDecoder> jwtDecoder,
+            ObjectProvider<ReactiveJwtAuthenticationConverter> jwtAuthenticationConverter) {
+        ServerHttpSecurity chain = http
                 .securityMatcher(ServerWebExchangeMatchers.pathMatchers(
                         "/api/v1/auth/**", "/api/v1/sso/**", "/api/v1/onboarding/**", "/api/v1/platform/**"))
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
@@ -107,8 +112,15 @@ public class TntPlatformGatewaySecurityConfig {
                                 new PlatformScopeAuthorizationManager.Scope("LINK", "*")))
                         .anyExchange().permitAll())
                 .addFilterBefore(platformApiKeyWebFilter(authenticationService, auditRecorder, objectMapper),
-                        SecurityWebFiltersOrder.AUTHENTICATION)
-                .build();
+                        SecurityWebFiltersOrder.AUTHENTICATION);
+        // D-231: the end user the platform backend forwards (Authorization: Bearer) becomes the authentication of the
+        // controllers, once the platform client's scope has been checked. Absent decoder (no JWT in this context): skipped.
+        ReactiveJwtDecoder decoder = jwtDecoder.getIfAvailable();
+        ReactiveJwtAuthenticationConverter converter = jwtAuthenticationConverter.getIfAvailable();
+        if (decoder != null && converter != null) {
+            chain = chain.addFilterAfter(new ForwardedEndUserWebFilter(decoder, converter), SecurityWebFiltersOrder.AUTHORIZATION);
+        }
+        return chain.build();
     }
 
     // NOTE: same reasoning as platformApiKeyWebFilter() above — kept a plain object, not a

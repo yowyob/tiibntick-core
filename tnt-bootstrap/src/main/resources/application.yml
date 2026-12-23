@@ -860,6 +860,19 @@ tnt:
     aop-enabled: true
     permission-cache-ttl-seconds: 300
 
+  # ── Yowyob Location & Maps (MAAS, D-226) ───────────────────────────────────
+  # MAAS exige X-Client-Id et X-Api-Key EN PLUS du jeton de l'utilisateur (sinon 401 CLIENT_CREDENTIALS_REQUIRED).
+  # Par défaut : le client Kernel du Core ; à surcharger si MAAS attend un autre client.
+  maas:
+    client-id: ${TNT_MAAS_CLIENT_ID:${TNT_KERNEL_CLIENT_ID:}}
+    api-key: ${TNT_MAAS_API_KEY:${TNT_KERNEL_API_KEY:}}
+    # Cache serveur du relais générique (D-237) : par locataire pour les lieux, partagé pour les tuiles et styles.
+    relay-cache-enabled: ${TNT_MAAS_RELAY_CACHE_ENABLED:true}
+    relay-cache-mb: ${TNT_MAAS_RELAY_CACHE_MB:64}
+  # Géocodage du module géo (D-237) : maas (défaut, Yowyob Location & Maps) ou nominatim (OpenStreetMap public).
+  geo:
+    provider: ${TNT_GEO_PROVIDER:maas}
+
   # ── Kernel Bridge ──────────────────────────────────────────────────────────
   kernel:
     # base-url is declared once, in the common document above.

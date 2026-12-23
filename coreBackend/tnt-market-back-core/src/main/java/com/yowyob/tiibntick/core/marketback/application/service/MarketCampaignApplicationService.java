@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.marketback.application.service;
 
+import com.yowyob.tiibntick.core.marketback.application.security.MarketOwnership;
+import com.yowyob.tiibntick.core.marketback.application.security.MarketPermission;
 import com.yowyob.tiibntick.core.marketback.application.port.in.IManageMarketCampaignUseCase;
 import com.yowyob.tiibntick.core.marketback.application.port.in.command.CreateCampaignCommand;
 import com.yowyob.tiibntick.core.marketback.application.port.in.result.MarketCampaignResponse;
@@ -31,6 +33,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class MarketCampaignApplicationService implements IManageMarketCampaignUseCase {
 
+    private final MarketOwnership ownership;
     private final IMarketCampaignRepository campaignRepository;
     private final IMarketEventPublisher eventPublisher;
 
@@ -46,6 +49,7 @@ public class MarketCampaignApplicationService implements IManageMarketCampaignUs
     // Left unwired rather than forcing a call that doesn't do anything useful.
 
     @Override
+    @MarketPermission(resource = "market-campaign", action = "write")
     public Mono<MarketCampaignResponse> createCampaign(CreateCampaignCommand command) {
         log.debug("Creating campaign name={} tenant={}", command.name(), command.tenantId());
         DiscountRule discountRule = new DiscountRule(command.discountType(), command.discountValue(),
@@ -57,13 +61,17 @@ public class MarketCampaignApplicationService implements IManageMarketCampaignUs
         MarketCampaign campaign = MarketCampaign.create(command.tenantId(), command.adminId(), command.name(),
                 command.type(), discountRule, scope, command.startDate(), command.endDate(),
                 command.maxUsage(), command.promoCode());
-        return campaignRepository.save(campaign).map(this::toResponse);
+        return campaignRepository.save(campaign)
+                .flatMap(saved -> ownership.recordOwner(MarketOwnership.CAMPAIGN, saved.getId().value(), command.tenantId()).thenReturn(saved))
+                .map(this::toResponse);
     }
 
     @Override
+    @MarketPermission(resource = "market-campaign", action = "write")
     public Mono<MarketCampaignResponse> activateCampaign(UUID campaignId, String tenantId) {
         return campaignRepository.findById(CampaignId.of(campaignId))
                 .switchIfEmpty(Mono.error(new MarketDomainException("Campaign not found: " + campaignId)))
+                .flatMap(c -> ownership.requireOwner(MarketOwnership.CAMPAIGN, campaignId, c.getAdminId()).thenReturn(c))
                 .flatMap(campaign -> {
                     campaign.activate();
                     return campaignRepository.save(campaign);
@@ -72,9 +80,11 @@ public class MarketCampaignApplicationService implements IManageMarketCampaignUs
     }
 
     @Override
+    @MarketPermission(resource = "market-campaign", action = "write")
     public Mono<MarketCampaignResponse> pauseCampaign(UUID campaignId, String tenantId) {
         return campaignRepository.findById(CampaignId.of(campaignId))
                 .switchIfEmpty(Mono.error(new MarketDomainException("Campaign not found: " + campaignId)))
+                .flatMap(c -> ownership.requireOwner(MarketOwnership.CAMPAIGN, campaignId, c.getAdminId()).thenReturn(c))
                 .flatMap(campaign -> {
                     campaign.pause();
                     return campaignRepository.save(campaign);
@@ -83,9 +93,11 @@ public class MarketCampaignApplicationService implements IManageMarketCampaignUs
     }
 
     @Override
+    @MarketPermission(resource = "market-campaign", action = "write")
     public Mono<MarketCampaignResponse> terminateCampaign(UUID campaignId, String tenantId) {
         return campaignRepository.findById(CampaignId.of(campaignId))
                 .switchIfEmpty(Mono.error(new MarketDomainException("Campaign not found: " + campaignId)))
+                .flatMap(c -> ownership.requireOwner(MarketOwnership.CAMPAIGN, campaignId, c.getAdminId()).thenReturn(c))
                 .flatMap(campaign -> {
                     campaign.terminate();
                     return campaignRepository.save(campaign);

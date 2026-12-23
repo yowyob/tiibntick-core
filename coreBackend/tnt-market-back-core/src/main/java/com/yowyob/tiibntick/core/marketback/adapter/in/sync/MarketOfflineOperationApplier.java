@@ -26,7 +26,9 @@ import com.yowyob.tiibntick.core.marketback.application.port.in.command.UpdateMa
 import com.yowyob.tiibntick.core.marketback.application.port.in.command.UpdateServiceOfferCommand;
 import com.yowyob.tiibntick.core.marketback.domain.model.PaymentMethod;
 import com.yowyob.tiibntick.core.marketback.domain.model.ServiceType;
+import com.yowyob.tiibntick.core.roles.domain.exception.TntRoleException;
 import com.yowyob.tiibntick.core.sync.application.port.out.IOfflineOperationApplier;
+import com.yowyob.tiibntick.core.sync.application.port.out.OfflineOperationRejectedException;
 import com.yowyob.tiibntick.core.sync.domain.model.OfflineOperation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -216,7 +218,10 @@ public class MarketOfflineOperationApplier implements IOfflineOperationApplier {
                 }
                 JsonNode commandNode = envelope.path("command");
                 log.debug("Dispatching MARKET_COMMAND {} for aggregate {}/{}", commandName, op.getAggregateType(), op.getAggregateId());
-                return dispatch(commandName, commandNode);
+                return dispatch(commandName, commandNode, op.getUserId())
+                        // A refusal by the Market guards (permission, ownership) is a decision, not a fault: report it to the
+                        // device as a rejection so it can undo its optimistic change and say why (D-233).
+                        .onErrorMap(TntRoleException.class, e -> new OfflineOperationRejectedException(e.getCode(), e.getMessage(), e));
             } catch (JsonProcessingException e) {
                 return Mono.error(new IllegalArgumentException(
                         "Invalid MARKET_COMMAND payload JSON for op " + op.getId() + ": " + e.getMessage(), e));
@@ -224,7 +229,21 @@ public class MarketOfflineOperationApplier implements IOfflineOperationApplier {
         });
     }
 
-    private Mono<String> dispatch(String commandName, JsonNode commandNode) throws JsonProcessingException {
+    /**
+     * The moderator recorded on an approve/reject is the authenticated caller of the sync push
+     * ({@code OfflineOperation#getUserId}, checked against the token by the sync controller), never the
+     * {@code actorId} written in the client's JSON. Whether the caller may moderate at all is decided by the use case
+     * itself ({@code market-moderation-admin:manage}).
+     */
+    private static UUID moderator(String callerUserId) {
+        try {
+            return UUID.fromString(callerUserId);
+        } catch (IllegalArgumentException | NullPointerException e) {
+            throw new IllegalArgumentException("Offline moderation needs an authenticated caller id", e);
+        }
+    }
+
+    private Mono<String> dispatch(String commandName, JsonNode commandNode, String callerUserId) throws JsonProcessingException {
         return switch (commandName) {
             // ── MarketListing ──
             case "CREATE_LISTING" ->
@@ -243,11 +262,11 @@ public class MarketOfflineOperationApplier implements IOfflineOperationApplier {
             }
             case "APPROVE_LISTING" -> {
                 IdActorTenantRequest r = readCommand(commandNode, IdActorTenantRequest.class);
-                yield listingUseCase.approveListing(r.id(), r.actorId(), r.tenantId()).map(this::toJson);
+                yield listingUseCase.approveListing(r.id(), moderator(callerUserId), r.tenantId()).map(this::toJson);
             }
             case "REJECT_LISTING" -> {
                 IdActorReasonTenantRequest r = readCommand(commandNode, IdActorReasonTenantRequest.class);
-                yield listingUseCase.rejectListing(r.id(), r.actorId(), r.reason(), r.tenantId()).map(this::toJson);
+                yield listingUseCase.rejectListing(r.id(), moderator(callerUserId), r.reason(), r.tenantId()).map(this::toJson);
             }
             case "UNPUBLISH_LISTING" -> {
                 IdTenantRequest r = readCommand(commandNode, IdTenantRequest.class);
@@ -353,11 +372,11 @@ public class MarketOfflineOperationApplier implements IOfflineOperationApplier {
                     reviewUseCase.submitReview(readCommand(commandNode, SubmitReviewCommand.class)).map(this::toJson);
             case "APPROVE_REVIEW" -> {
                 IdActorTenantRequest r = readCommand(commandNode, IdActorTenantRequest.class);
-                yield reviewUseCase.approveReview(r.id(), r.actorId(), r.tenantId()).map(this::toJson);
+                yield reviewUseCase.approveReview(r.id(), moderator(callerUserId), r.tenantId()).map(this::toJson);
             }
             case "REJECT_REVIEW" -> {
                 IdActorReasonTenantRequest r = readCommand(commandNode, IdActorReasonTenantRequest.class);
-                yield reviewUseCase.rejectReview(r.id(), r.actorId(), r.reason(), r.tenantId()).map(this::toJson);
+                yield reviewUseCase.rejectReview(r.id(), moderator(callerUserId), r.reason(), r.tenantId()).map(this::toJson);
             }
             case "FLAG_REVIEW" -> {
                 IdReasonTenantRequest r = readCommand(commandNode, IdReasonTenantRequest.class);

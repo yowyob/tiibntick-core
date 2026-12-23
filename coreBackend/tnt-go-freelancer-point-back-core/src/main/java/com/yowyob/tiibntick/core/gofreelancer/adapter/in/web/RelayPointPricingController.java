@@ -31,7 +31,7 @@ public class RelayPointPricingController {
     public Mono<ResponseEntity<RelayPointPricingDTO>> getPricing(
             @PathVariable UUID id,
             @CurrentUser(required = false) TntSecurityContext ctx) {
-        return guard.requireOwnerOrStaff(id, ctx)
+        return guard.requireOnPoint(id, ctx, a -> a.hasPermission("relay-point", "read"))
                 .flatMap(rp -> pricing.getPolicy(rp.getId()))
                 .map(p -> ResponseEntity.ok(toDto(p)))
                 .defaultIfEmpty(ResponseEntity.notFound().build())
@@ -43,7 +43,7 @@ public class RelayPointPricingController {
             @PathVariable UUID id,
             @Valid @RequestBody RelayPointPricingDTO body,
             @CurrentUser(required = false) TntSecurityContext ctx) {
-        return guard.requireOwnerOrStaff(id, ctx)
+        return guard.requireOnPoint(id, ctx, a -> a.hasPermission("relay-point", "pricing"))
                 .flatMap(rp -> pricing.upsertPolicy(rp.getId(), toPolicy(body)))
                 .map(p -> ResponseEntity.ok(toDto(p)))
                 .onErrorResume(IllegalArgumentException.class, e -> Mono.just(ResponseEntity.notFound().build()));

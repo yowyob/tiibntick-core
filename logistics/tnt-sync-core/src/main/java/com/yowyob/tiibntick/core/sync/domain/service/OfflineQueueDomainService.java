@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yowyob.tiibntick.core.sync.application.port.out.IEntityVersionRepository;
 import com.yowyob.tiibntick.core.sync.application.port.out.IOfflineOperationApplier;
+import com.yowyob.tiibntick.core.sync.application.port.out.OfflineOperationRejectedException;
 import com.yowyob.tiibntick.core.sync.application.port.out.IOfflineOperationRepository;
 import com.yowyob.tiibntick.core.sync.application.port.out.ISyncEventPublisher;
 import com.yowyob.tiibntick.core.sync.domain.event.SyncConflictDetectedEvent;
@@ -47,14 +48,22 @@ public class OfflineQueueDomainService {
         this.objectMapper = objectMapper;
     }
 
+    /** An operation refused on purpose by its business module (see {@code OfflineOperationRejectedException}). */
+    public record Rejection(String operationId, String aggregateType, String aggregateId, String code, String reason) {}
+
     public record ProcessResult(
             int applied,
             int conflicts,
             int discarded,
-            List<ConflictRecord> conflictRecords
+            List<ConflictRecord> conflictRecords,
+            List<Rejection> rejections
     ) {
+        public ProcessResult(int applied, int conflicts, int discarded, List<ConflictRecord> conflictRecords) {
+            this(applied, conflicts, discarded, conflictRecords, List.of());
+        }
+
         public static ProcessResult empty() {
-            return new ProcessResult(0, 0, 0, new ArrayList<>());
+            return new ProcessResult(0, 0, 0, new ArrayList<>(), List.of());
         }
     }
 
@@ -78,6 +87,7 @@ public class OfflineQueueDomainService {
         log.debug("Processing {} offline operations for session {}", sorted.size(), sessionId);
 
         List<ConflictRecord> allConflicts = new ArrayList<>();
+        List<Rejection> rejections = new ArrayList<>();
         int[] stats = {0, 0, 0}; // [applied, conflicts, discarded]
 
         return Flux.fromIterable(sorted)
@@ -97,13 +107,20 @@ public class OfflineQueueDomainService {
                             return operationRepository.save(op);
                         })
                         .onErrorResume(ex -> {
-                            log.error("Failed to process operation {}: {}", op.getId(), ex.getMessage());
+                            if (ex instanceof OfflineOperationRejectedException refused) {
+                                // A deliberate refusal (permission, ownership), not a fault: reported to the device by id.
+                                log.info("Operation {} refused ({}): {}", op.getId(), refused.code(), refused.reason());
+                                rejections.add(new Rejection(op.getId().value(), op.getAggregateType(), op.getAggregateId(),
+                                        refused.code(), refused.reason()));
+                            } else {
+                                log.error("Failed to process operation {}: {}", op.getId(), ex.getMessage());
+                            }
                             op.markFailed(ex.getMessage());
                             stats[2]++;
                             return operationRepository.save(op);
                         })
                 )
-                .then(Mono.fromCallable(() -> new ProcessResult(stats[0], stats[1], stats[2], allConflicts)));
+                .then(Mono.fromCallable(() -> new ProcessResult(stats[0], stats[1], stats[2], allConflicts, rejections)));
     }
 
     private Mono<Optional<ConflictRecord>> processOneOperation(OfflineOperation op, String sessionId) {

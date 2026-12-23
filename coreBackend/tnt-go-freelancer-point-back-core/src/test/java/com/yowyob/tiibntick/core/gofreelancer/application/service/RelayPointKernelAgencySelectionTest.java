@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.gofreelancer.application.service;
 
+import com.yowyob.tiibntick.core.gofreelancer.TeamFixtures;
+
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpFreelancerRepository;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpRelayPointRepository;
@@ -32,7 +34,7 @@ class RelayPointKernelAgencySelectionTest {
 
     private final GofpRelayPointRepository relayPoints = mock(GofpRelayPointRepository.class);
     private final GofpFreelancerRepository freelancers = mock(GofpFreelancerRepository.class);
-    private final RelayPointAccessGuard guard = new RelayPointAccessGuard(relayPoints, freelancers);
+    private final RelayPointAccessGuard guard = new RelayPointAccessGuard(relayPoints, freelancers, TeamFixtures.emptyTeam());
 
     private final UUID user = UUID.randomUUID();
     private final UUID owner = UUID.randomUUID();

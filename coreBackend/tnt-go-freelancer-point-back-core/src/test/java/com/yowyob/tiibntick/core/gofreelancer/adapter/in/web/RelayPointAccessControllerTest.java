@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
+import com.yowyob.tiibntick.core.gofreelancer.TeamFixtures;
+
 import com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility;
 import com.fasterxml.jackson.annotation.PropertyAccessor;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -139,13 +141,13 @@ class RelayPointAccessControllerTest {
     private WebTestClient as(UUID userId, String... roles) {
         TntSecurityContext ctx = TntSecurityContext.builder().userId(userId).tenantId(UUID.randomUUID())
                 .authenticated(true).roles(Set.of(roles)).build();
-        RelayPointAccessGuard guard = new RelayPointAccessGuard(relayPoints, freelancers);
+        RelayPointAccessGuard guard = new RelayPointAccessGuard(relayPoints, freelancers, TeamFixtures.emptyTeam());
         RelayPointDirectoryService directory = new RelayPointDirectoryService(addresses, needs, deposits, announcements,
                 hubs);
         // the real permission aspect and role registry (D-142: PATCH .../status requires gofp-admin:manage)
         org.springframework.aop.aspectj.annotation.AspectJProxyFactory factory =
                 new org.springframework.aop.aspectj.annotation.AspectJProxyFactory(
-                        new GofpRelayPointProfileController(useCase, guard, directory));
+                        new GofpRelayPointProfileController(useCase, guard, directory, TeamFixtures.noopTeamService()));
         factory.setProxyTargetClass(true);
         factory.addAspect(new com.yowyob.tiibntick.core.roles.adapter.in.web.TntPermissionAspect(
                 new com.yowyob.tiibntick.core.roles.application.service.TntPermissionEvaluator(

@@ -55,13 +55,77 @@ class MaasMapsAdapterTest {
 
     /** Runs the pipeline as a signed-in user whose Kernel token is {@code token}. */
     private static <T> Mono<T> asUser(Mono<T> pipeline, String token) {
-        Jwt jwt = Jwt.withTokenValue(token).header("alg", "none").subject("u")
+        Jwt jwt = Jwt.withTokenValue(token).header("alg", "none").subject("u").claim("tid", "tenant-a")
                 .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(600)).build();
         return pipeline.contextWrite(ReactiveSecurityContextHolder.withAuthentication(new JwtAuthenticationToken(jwt, List.of())));
     }
 
     private static MockResponse json(String body) {
         return new MockResponse().setHeader("Content-Type", "application/json").setBody(body);
+    }
+
+    @Test
+    @DisplayName("every MAAS call carries the Kernel client credentials next to the user's token")
+    void sendsTheClientCredentials() throws Exception {
+        GofpMapsProperties withClient = new GofpMapsProperties();
+        withClient.setBaseUrl(maas.url("/maas-api/v1").toString().replaceAll("/$", ""));
+        withClient.setClientId("client-x");
+        withClient.setApiKey("key-y");
+        MapsService withCreds = new MapsService(
+                new MaasMapsAdapter(new GofpMapsConfig().maasWebClient(withClient), new ObjectMapper()), withClient);
+        maas.enqueue(json("[]"));
+
+        StepVerifier.create(asUser(withCreds.autocomplete("ab", null, null).collectList(), "user-token-9"))
+                .assertNext(l -> assertThat(l).isEmpty()).verifyComplete();
+
+        okhttp3.mockwebserver.RecordedRequest sent = maas.takeRequest();
+        assertThat(sent.getHeader("X-Client-Id")).isEqualTo("client-x");
+        assertThat(sent.getHeader("X-Api-Key")).isEqualTo("key-y");
+        assertThat(sent.getHeader("Authorization")).isEqualTo("Bearer user-token-9");
+    }
+
+    @Test
+    @DisplayName("search and nearby follow the MAAS contract, with the user's token, and are cached")
+    void searchAndNearby() throws Exception {
+        maas.enqueue(json("[{\"label\":\"Pharmacie du Centre\",\"ref\":\"osm:p1\",\"location\":{\"lat\":3.87,\"lon\":11.52},"
+                + "\"category\":\"PHARMACY\",\"address\":\"Rue 1.2, Yaoundé\"}]"));
+        maas.enqueue(json("[{\"id\":{\"value\":\"yow:9\"},\"name\":\"Marché Mokolo\",\"category\":\"MARKET\","
+                + "\"location\":{\"lat\":3.87,\"lon\":11.50},\"verified\":true}]"));
+
+        StepVerifier.create(asUser(service.search("pharmacie", 3.866, 11.516, "pharmacy", 2000.0).collectList(), "tok-s"))
+                .assertNext(l -> {
+                    assertThat(l).hasSize(1);
+                    assertThat(l.get(0).label()).isEqualTo("Pharmacie du Centre");
+                    assertThat(l.get(0).address()).isEqualTo("Rue 1.2, Yaoundé");
+                }).verifyComplete();
+        RecordedRequest s = maas.takeRequest();
+        assertThat(s.getPath()).startsWith("/maas-api/v1/places/search?").contains("query=pharmacie")
+                .contains("category=PHARMACY").contains("radiusMeters=2000.0").contains("lat=3.866");
+        assertThat(s.getHeader("Authorization")).isEqualTo("Bearer tok-s");
+
+        StepVerifier.create(asUser(service.nearby(3.866, 11.516, null).collectList(), "tok-n"))
+                .assertNext(l -> {
+                    assertThat(l).hasSize(1);
+                    assertThat(l.get(0).label()).isEqualTo("Marché Mokolo");
+                    assertThat(l.get(0).ref()).isEqualTo("yow:9");
+                    assertThat(l.get(0).category()).isEqualTo("MARKET");
+                }).verifyComplete();
+        RecordedRequest n = maas.takeRequest();
+        assertThat(n.getPath()).startsWith("/maas-api/v1/places/nearby?").contains("radiusMeters=1000.0");
+
+        // second identical calls: answered by the cache, MAAS is not called again
+        StepVerifier.create(asUser(service.nearby(3.866, 11.516, null).collectList(), "tok-n")).expectNextCount(1).verifyComplete();
+        assertThat(maas.getRequestCount()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("search and nearby refuse a short query, an unknown category and an oversized radius without calling MAAS")
+    void searchAndNearbyValidation() {
+        StepVerifier.create(asUser(service.search("a", null, null, null, null).collectList(), "t")).expectError().verify();
+        StepVerifier.create(asUser(service.search("pharmacie", null, null, "CASTLE", null).collectList(), "t")).expectError().verify();
+        StepVerifier.create(asUser(service.nearby(3.8, 11.5, 90_000.0).collectList(), "t")).expectError().verify();
+        StepVerifier.create(asUser(service.nearby(95.0, 11.5, null).collectList(), "t")).expectError().verify();
+        assertThat(maas.getRequestCount()).isZero();
     }
 
     @Test

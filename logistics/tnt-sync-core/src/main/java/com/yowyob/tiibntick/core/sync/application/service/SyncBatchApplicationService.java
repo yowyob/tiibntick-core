@@ -106,7 +106,10 @@ public class SyncBatchApplicationService implements IProcessSyncBatchUseCase {
                 result.discarded(),
                 conflictDtos,
                 newToken.value(),
-                "Sync completed"
+                "Sync completed",
+                result.rejections().stream()
+                        .map(r -> new SyncPushResponse.RejectedDto(r.operationId(), r.aggregateType(), r.aggregateId(), r.code(), r.reason()))
+                        .toList()
         );
     }
 

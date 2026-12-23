@@ -11,6 +11,8 @@ import com.yowyob.tiibntick.core.gofreelancer.domain.model.maps.PlaceSuggestion;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.maps.ReverseGeocode;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.maps.RouteEstimate;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.context.ReactiveSecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
@@ -20,13 +22,15 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
  * Map features for the Go and POINT frontends (D-226): validates what the browser sends, spares the shared MAAS quota
  * of {@code tibntick-backend} with caches, and rewrites the style so that tiles come back through the Core.
  *
- * <p>The caches hold map data only (tiles, suggestions, routes between coordinates), never anything tied to a user.
+ * <p>The caches hold map data only (tiles, suggestions, routes between coordinates), never anything tied to a user;
+ * suggestions and geocodes are kept per tenant, because a PRIVATE place is visible to its own tenant only (D-237).
  * A cached computation is started with the Reactor context of the first caller, so MAAS is called with that caller's
  * token.</p>
  */
@@ -87,8 +91,45 @@ public class MapsService {
         String q = text(prefix, 2);
         LatLon near = optionalPoint(lat, lon);
         String key = q.toLowerCase(Locale.ROOT) + "|" + (near == null ? "" : round(near.lat(), 2) + "," + round(near.lon(), 2));
-        return cached(suggestions, key, () -> maps.autocomplete(q, lat, lon).take(MAX_SUGGESTIONS).collectList())
+        return cachedPerTenant(suggestions, key, () -> maps.autocomplete(q, lat, lon).take(MAX_SUGGESTIONS).collectList())
                 .flatMapMany(Flux::fromIterable);
+    }
+
+    private static final Set<String> CATEGORIES =
+            Set.of("RESTAURANT", "PHARMACY", "MARKET", "SCHOOL", "ADMIN", "TRANSPORT_STOP", "OTHER");
+    private static final double MAX_RADIUS_METERS = 20_000;
+    private static final double DEFAULT_NEARBY_METERS = 1_000;
+
+    /** Full-text search (Entrée / « voir plus »): at least 2 characters, optional position, category and radius. */
+    public Flux<PlaceSuggestion> search(String query, Double lat, Double lon, String category, Double radiusMeters) {
+        return Flux.defer(() -> {
+            String q = text(query, 2);
+            LatLon near = optionalPoint(lat, lon);
+            String cat = category == null || category.isBlank() ? null : category.trim().toUpperCase(Locale.ROOT);
+            if (cat != null && !CATEGORIES.contains(cat)) throw bad("Catégorie inconnue : " + category);
+            Double radius = radius(radiusMeters, null);
+            String key = "s|" + q.toLowerCase(Locale.ROOT) + "|" + (near == null ? "" : round(near.lat(), 2) + "," + round(near.lon(), 2))
+                    + "|" + cat + "|" + radius;
+            return cachedPerTenant(suggestions, key, () -> maps.search(q, lat, lon, cat, radius).take(MAX_SUGGESTIONS).collectList())
+                    .flatMapMany(Flux::fromIterable);
+        });
+    }
+
+    /** Places around a point, 1 km by default, 20 km at most. */
+    public Flux<PlaceSuggestion> nearby(double lat, double lon, Double radiusMeters) {
+        return Flux.defer(() -> {
+            LatLon at = point(lat, lon);
+            double radius = radius(radiusMeters, DEFAULT_NEARBY_METERS);
+            String key = "n|" + round(at.lat(), 3) + "," + round(at.lon(), 3) + "|" + radius;
+            return cachedPerTenant(suggestions, key, () -> maps.nearby(lat, lon, radius).take(MAX_SUGGESTIONS * 2L).collectList())
+                    .flatMapMany(Flux::fromIterable);
+        });
+    }
+
+    private static Double radius(Double meters, Double fallback) {
+        if (meters == null) return fallback;
+        if (!(meters > 0) || meters > MAX_RADIUS_METERS) throw bad("Rayon entre 1 et " + (int) MAX_RADIUS_METERS + " mètres");
+        return meters;
     }
 
     public Flux<GeocodeMatch> geocode(String query) {
@@ -97,7 +138,7 @@ public class MapsService {
 
     private Flux<GeocodeMatch> geocodeChecked(String query) {
         String q = text(query, 2);
-        return cached(geocodes, q.toLowerCase(Locale.ROOT), () -> maps.geocode(q).take(MAX_SUGGESTIONS).collectList())
+        return cachedPerTenant(geocodes, q.toLowerCase(Locale.ROOT), () -> maps.geocode(q).take(MAX_SUGGESTIONS).collectList())
                 .flatMapMany(Flux::fromIterable);
     }
 
@@ -146,6 +187,19 @@ public class MapsService {
     private <T> Mono<T> cached(AsyncCache<String, T> cache, String key, Supplier<Mono<T>> load) {
         return Mono.deferContextual(ctx -> Mono.fromFuture(
                 cache.get(key, (k, e) -> load.get().contextWrite(ctx).toFuture())));
+    }
+
+    /**
+     * Answers that can depend on who asks (MAAS shows a PRIVATE place to its own tenant only) are kept per tenant, never
+     * shared across tenants (D-237). A caller whose token carries no tenant is answered without the cache.
+     */
+    private <T> Mono<T> cachedPerTenant(AsyncCache<String, T> cache, String key, Supplier<Mono<T>> load) {
+        return ReactiveSecurityContextHolder.getContext()
+                .map(c -> c.getAuthentication())
+                .map(a -> a instanceof JwtAuthenticationToken jwt ? String.valueOf(jwt.getToken().getClaimAsString("tid")) : "")
+                .filter(t -> !t.isBlank() && !"null".equals(t))
+                .flatMap(tenant -> cached(cache, tenant + "|" + key, load))
+                .switchIfEmpty(Mono.defer(load));
     }
 
     /** Like {@link #cached} for an answer that can be empty: an empty result is not kept. */

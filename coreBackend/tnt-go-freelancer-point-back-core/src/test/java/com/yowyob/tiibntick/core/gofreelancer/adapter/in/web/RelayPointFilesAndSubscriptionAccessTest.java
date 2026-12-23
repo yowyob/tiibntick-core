@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
+import com.yowyob.tiibntick.core.gofreelancer.TeamFixtures;
+
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.request.RelayPointSubscriptionStatusDTO;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.in.RelayPointSubscriptionUseCase;
@@ -84,7 +86,7 @@ class RelayPointFilesAndSubscriptionAccessTest {
     private WebTestClient as(UUID userId, String... roles) {
         TntSecurityContext ctx = TntSecurityContext.builder().userId(userId).tenantId(UUID.randomUUID())
                 .authenticated(true).roles(Set.of(roles)).build();
-        RelayPointAccessGuard guard = new RelayPointAccessGuard(relayPoints, freelancers);
+        RelayPointAccessGuard guard = new RelayPointAccessGuard(relayPoints, freelancers, TeamFixtures.emptyTeam());
         return WebTestClient.bindToController(
                         new GofpFileUploadController(uploads, guard,
                                 mock(com.yowyob.tiibntick.core.gofreelancer.application.service.CourierVehicleService.class)),

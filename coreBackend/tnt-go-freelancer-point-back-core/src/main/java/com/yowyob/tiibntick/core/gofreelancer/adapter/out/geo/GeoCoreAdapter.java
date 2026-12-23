@@ -10,6 +10,7 @@ import reactor.core.publisher.Mono;
 /**
  * Adaptateur de sortie géolocalisation.
  * Connecte le tnt-go-freelancer-point-back-core au module global tnt-geo-core.
+ * Retourne vide (jamais une position inventée) quand l'adresse ne peut pas être localisée (D-237).
  */
 @Slf4j
 @Component
@@ -27,10 +28,10 @@ public class GeoCoreAdapter implements IGeolocationPort {
                         addressResult.coordinates().latitude(),
                         addressResult.coordinates().longitude()
                 })
+                // No invented position (it used to be Yaoundé's centre): without coordinates there is no matching.
                 .onErrorResume(e -> {
-                    log.error("Erreur lors de la résolution de l'adresse: {}. Fallback sur les coordonnées par défaut.", address, e);
-                    // Fallback coord pour éviter que le système ne crashe en cas de timeout
-                    return Mono.just(new double[]{3.848, 11.502});
+                    log.warn("Address '{}' could not be located ({}): no coordinates", address, e.getMessage());
+                    return Mono.empty();
                 });
     }
 }

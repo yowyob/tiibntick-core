@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.marketback.application.service;
 
+import com.yowyob.tiibntick.core.marketback.application.security.MarketOwnership;
+import com.yowyob.tiibntick.core.marketback.application.security.MarketPermission;
 import com.yowyob.tiibntick.core.billing.dsl.domain.model.DeliveryPriority;
 import com.yowyob.tiibntick.core.billing.dsl.domain.model.PackageType;
 import com.yowyob.tiibntick.core.billing.dsl.domain.model.PricingContext;
@@ -50,12 +52,14 @@ public class QuoteRequestApplicationService implements IManageQuoteRequestUseCas
 
     private static final int DEFAULT_EXPIRY_HOURS = 48;
 
+    private final MarketOwnership ownership;
     private final IQuoteRequestRepository quoteRepository;
     private final IMarketEventPublisher eventPublisher;
     private final IMarketNotificationPort notificationPort;
     private final IPricingUseCase pricingUseCase;
 
     @Override
+    @MarketPermission(resource = "market-quote", action = "create")
     @Transactional
     public Mono<QuoteRequestResponse> createQuoteRequest(CreateQuoteRequestCommand cmd) {
         log.debug("Creating QuoteRequest from client={} tenant={}", cmd.clientId(), cmd.tenantId());
@@ -77,15 +81,18 @@ public class QuoteRequestApplicationService implements IManageQuoteRequestUseCas
                 .flatMap(saved -> eventPublisher.publishAll(saved.pullDomainEvents(), cmd.tenantId())
                         .then(notificationPort.notifyProviderNewQuoteRequest(
                                 cmd.tenantId(), saved.getProviderId(), saved.getId().toString(), cmd.pickupCity()))
+                        .then(ownership.recordOwner(MarketOwnership.QUOTE_REQUEST, saved.getId().value(), cmd.tenantId()))
                         .thenReturn(saved))
                 .map(this::toResponse);
     }
 
     @Override
+    @MarketPermission(resource = "market-quote", action = "respond")
     @Transactional
     public Mono<QuoteRequestResponse> submitQuoteResponse(UUID quoteRequestId, SubmitQuoteResponseCommand cmd, String tenantId) {
         return quoteRepository.findById(QuoteRequestId.of(quoteRequestId), tenantId)
                 .switchIfEmpty(Mono.error(new QuoteRequestNotFoundException(quoteRequestId.toString())))
+                .flatMap(q -> ownership.requireActor(cmd.providerId(), tenantId).thenReturn(q))
                 .flatMap(quote -> resolveProposedPrice(cmd, quote.getDeliveryRequest(), tenantId)
                         .flatMap(price -> {
                             QuoteResponse response = QuoteResponse.create(
@@ -208,9 +215,11 @@ public class QuoteRequestApplicationService implements IManageQuoteRequestUseCas
     }
 
     @Override
+    @MarketPermission(resource = "market-quote", action = "create")
     public Mono<QuoteRequestResponse> selectQuoteResponse(UUID quoteRequestId, UUID responseId, UUID clientId, String tenantId) {
         return quoteRepository.findById(QuoteRequestId.of(quoteRequestId), tenantId)
                 .switchIfEmpty(Mono.error(new QuoteRequestNotFoundException(quoteRequestId.toString())))
+                .flatMap(q -> ownership.requireOwner(MarketOwnership.QUOTE_REQUEST, quoteRequestId, q.getClientId()).thenReturn(q))
                 .flatMap(quote -> {
                     quote.selectResponse(QuoteResponseId.of(responseId));
                     return quoteRepository.save(quote);
@@ -225,9 +234,11 @@ public class QuoteRequestApplicationService implements IManageQuoteRequestUseCas
      * as {@code selectResponse} on this aggregate).
      */
     @Override
+    @MarketPermission(resource = "market-quote", action = "create")
     public Mono<QuoteRequestResponse> rejectQuoteResponse(UUID quoteRequestId, UUID responseId, UUID clientId, String tenantId) {
         return quoteRepository.findById(QuoteRequestId.of(quoteRequestId), tenantId)
                 .switchIfEmpty(Mono.error(new QuoteRequestNotFoundException(quoteRequestId.toString())))
+                .flatMap(q -> ownership.requireOwner(MarketOwnership.QUOTE_REQUEST, quoteRequestId, q.getClientId()).thenReturn(q))
                 .flatMap(quote -> {
                     QuoteResponse response = quote.getResponses().stream()
                             .filter(r -> r.getId().equals(QuoteResponseId.of(responseId)))
@@ -240,9 +251,11 @@ public class QuoteRequestApplicationService implements IManageQuoteRequestUseCas
     }
 
     @Override
+    @MarketPermission(resource = "market-quote", action = "create")
     public Mono<QuoteRequestResponse> cancelQuoteRequest(UUID quoteRequestId, String reason, UUID clientId, String tenantId) {
         return quoteRepository.findById(QuoteRequestId.of(quoteRequestId), tenantId)
                 .switchIfEmpty(Mono.error(new QuoteRequestNotFoundException(quoteRequestId.toString())))
+                .flatMap(q -> ownership.requireOwner(MarketOwnership.QUOTE_REQUEST, quoteRequestId, q.getClientId()).thenReturn(q))
                 .flatMap(quote -> {
                     quote.cancel(reason);
                     return quoteRepository.save(quote);

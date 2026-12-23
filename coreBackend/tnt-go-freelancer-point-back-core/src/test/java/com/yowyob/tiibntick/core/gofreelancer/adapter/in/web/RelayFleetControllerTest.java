@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
+import com.yowyob.tiibntick.core.gofreelancer.TeamFixtures;
+
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpFreelancerRepository;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpRelayPointRepository;
@@ -75,6 +77,7 @@ class RelayFleetControllerTest {
         when(freelancers.findByCoreUserId(OWNER_USER)).thenReturn(Mono.just(GofpFreelancer.builder()
                 .id(OWNER_FREELANCER).coreFreelancerId(OWNER_FREELANCER).coreUserId(OWNER_USER).build()));
         when(relayPoints.findAllByCoreFreelancerId(any())).thenReturn(Flux.empty());
+        when(fleet.listOfAgency(any(), any(), any())).thenReturn(Flux.empty());
         relay(RelayPointStatus.APPROVED, AGENCY, ORG);
         when(freelancers.findByCoreFreelancerId(DRIVER)).thenReturn(Mono.just(GofpFreelancer.builder()
                 .id(DRIVER).coreFreelancerId(DRIVER).status(FreelancerStatus.APPROVED).isActive(true).build()));
@@ -83,7 +86,7 @@ class RelayFleetControllerTest {
     private WebTestClient as(UUID userId) {
         TntSecurityContext ctx = TntSecurityContext.builder().userId(userId).tenantId(TENANT)
                 .authenticated(true).roles(Set.of()).build();
-        RelayFleetService service = new RelayFleetService(new RelayPointAccessGuard(relayPoints, freelancers), freelancers, users, fleet);
+        RelayFleetService service = new RelayFleetService(new RelayPointAccessGuard(relayPoints, freelancers, TeamFixtures.emptyTeam()), freelancers, users, fleet, TeamFixtures.noopTeamService());
         return WebTestClient.bindToController(new RelayFleetController(service))
                 .controllerAdvice(new GlobalExceptionHandler())
                 .argumentResolvers(cfg -> cfg.addCustomResolver(new RelayPointAccessControllerTest.FixedContextResolver(ctx)))

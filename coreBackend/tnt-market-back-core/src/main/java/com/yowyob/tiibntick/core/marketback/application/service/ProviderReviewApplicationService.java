@@ -1,8 +1,12 @@
 package com.yowyob.tiibntick.core.marketback.application.service;
 
+import com.yowyob.tiibntick.core.marketback.application.security.MarketOwnership;
+import com.yowyob.tiibntick.core.marketback.application.port.out.IMarketOrderRepository;
+import com.yowyob.tiibntick.core.marketback.application.security.MarketPermission;
 import com.yowyob.tiibntick.core.actor.application.command.RateActorCommand;
 import com.yowyob.tiibntick.core.actor.application.port.in.IRateActorUseCase;
 import com.yowyob.tiibntick.core.actor.domain.model.ActorType;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.marketback.application.port.in.IManageProviderReviewUseCase;
 import com.yowyob.tiibntick.core.marketback.application.port.in.command.SubmitReviewCommand;
 import com.yowyob.tiibntick.core.marketback.application.port.in.result.ProviderReviewResponse;
@@ -36,6 +40,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ProviderReviewApplicationService implements IManageProviderReviewUseCase {
 
+    private final IMarketOrderRepository orderRepository;
+    private final MarketOwnership ownership;
     private final IProviderReviewRepository reviewRepository;
     private final IMarketListingRepository listingRepository;
     private final IMarketEventPublisher eventPublisher;
@@ -48,9 +54,12 @@ public class ProviderReviewApplicationService implements IManageProviderReviewUs
     // carry no image data, so there is nothing to upload today.
 
     @Override
+    @MarketPermission(resource = "market-review", action = "create")
     public Mono<ProviderReviewResponse> submitReview(SubmitReviewCommand command) {
         log.debug("Submitting review for provider={} by client={}", command.providerId(), command.clientId());
-        return reviewRepository.findByOrderId(MarketOrderId.of(command.orderId()))
+        return orderRepository.findById(MarketOrderId.of(command.orderId()), command.tenantId())
+                .flatMap(o -> ownership.requireAny(MarketOwnership.ORDER, command.orderId(), command.tenantId(), o.getClientId()))
+                .then(Mono.defer(() -> reviewRepository.findByOrderId(MarketOrderId.of(command.orderId()))))
                 .flatMap(existing -> Mono.<ProviderReview>error(
                         new MarketDomainException("Review already submitted for this order.")))
                 .switchIfEmpty(Mono.defer(() -> {
@@ -65,6 +74,7 @@ public class ProviderReviewApplicationService implements IManageProviderReviewUs
     }
 
     @Override
+    @RequirePermission(resource = "market-moderation-admin", action = "manage")
     @Transactional
     public Mono<ProviderReviewResponse> approveReview(UUID reviewId, UUID adminId, String tenantId) {
         return reviewRepository.findById(ReviewId.of(reviewId))
@@ -84,6 +94,7 @@ public class ProviderReviewApplicationService implements IManageProviderReviewUs
     }
 
     @Override
+    @RequirePermission(resource = "market-moderation-admin", action = "manage")
     public Mono<ProviderReviewResponse> rejectReview(UUID reviewId, UUID adminId, String reason, String tenantId) {
         return reviewRepository.findById(ReviewId.of(reviewId))
                 .switchIfEmpty(Mono.error(new MarketDomainException("Review not found: " + reviewId)))
@@ -95,6 +106,7 @@ public class ProviderReviewApplicationService implements IManageProviderReviewUs
     }
 
     @Override
+    @RequirePermission(resource = "market-moderation-admin", action = "manage")
     public Mono<ProviderReviewResponse> flagReview(UUID reviewId, String reason, String tenantId) {
         return reviewRepository.findById(ReviewId.of(reviewId))
                 .switchIfEmpty(Mono.error(new MarketDomainException("Review not found: " + reviewId)))
@@ -123,6 +135,7 @@ public class ProviderReviewApplicationService implements IManageProviderReviewUs
     }
 
     @Override
+    @RequirePermission(resource = "market-moderation-admin", action = "read")
     public Flux<ProviderReviewResponse> getPendingModerationReviews(String tenantId) {
         return reviewRepository.findPendingModeration(tenantId).map(this::toResponse);
     }
