@@ -108,10 +108,11 @@ public class HubRelaisService implements ManageHubUseCase {
 
     /**
      * {@inheritDoc}
-     * Requires permission: {@code hub:manage}.
+     * No {@code hub:manage} check, for the same reason as
+     * {@code BranchService#createBranchForVerifiedOrganization}: the Kernel, read with the caller's JWT, already
+     * proved the Kernel agency belongs to the company's organization.
      */
     @Override
-    @RequirePermission(resource = "hub", action = "manage")
     public Mono<HubRelais> createHubForVerifiedOrganization(UUID organizationId,
                                                             UUID kernelAgencyId,
                                                             UUID tenantId,

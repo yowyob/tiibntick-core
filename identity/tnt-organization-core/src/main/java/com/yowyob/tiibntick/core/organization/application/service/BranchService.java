@@ -94,10 +94,12 @@ public class BranchService implements ManageBranchUseCase {
 
     /**
      * {@inheritDoc}
-     * Requires permission: {@code branch:write}.
+     * No {@code branch:write} check: the Agency product calls it in-process once the Kernel itself, read with the
+     * caller's JWT, has shown the Kernel agency inside the company's organization. That Kernel answer is the proof
+     * of membership; a TiiBnTick role scoped to the Agency ERP id could never match the Kernel {@code aid} of the
+     * token.
      */
     @Override
-    @RequirePermission(resource = "branch", action = "write")
     public Mono<Branch> createBranchForVerifiedOrganization(UUID organizationId,
                                                             UUID kernelAgencyId,
                                                             OrganizationId agencyId,
