@@ -36,7 +36,7 @@ public final class AgencyOrgMapper {
     public static AgencyBranchResponse toBranchResponse(AgencyBranchEntity e) {
         return new AgencyBranchResponse(
                 e.getId(), e.getTenantId(), e.getAgencyId(), e.getName(), e.getCode(),
-                e.getManagerId(), e.getStatus(), e.getCoreBranchId(), e.getKernelAgencyId(),
+                e.getManagerId(), null, e.getStatus(), e.getCoreBranchId(), e.getKernelAgencyId(), e.getPhotoUrl(),
                 new AgencyBranchResponse.AddressResponse(
                         e.getAddrStreet(), e.getAddrLandmark(), e.getAddrQuarter(),
                         e.getAddrCity(), e.getAddrRegion(), e.getAddrCountry(), e.getAddrPostalCode(),
@@ -52,6 +52,7 @@ public final class AgencyOrgMapper {
                 e.getName(), e.getCode(), e.getStatus(),
                 capacity, occupancy, Math.max(0, capacity - occupancy),
                 e.getRetentionDelayHours(), e.getOpeningHours(), e.getCoreHubId(), e.getKernelAgencyId(),
+                e.getPhotoUrl(),
                 e.getAddrCity(), e.getAddrCountry(), e.getAddrStreet(), e.getAddrQuarter(),
                 e.getLatitude(), e.getLongitude(),
                 e.getOperatorUserId(), e.getOperatorEmail(), e.getOperatorName(),

@@ -53,6 +53,10 @@ public class AgencyBranchEntity implements Persistable<UUID>, TntPersistableEnti
     @Column("kernel_agency_id")
     private UUID kernelAgencyId;
 
+    /** Cover photo, URL returned by the media upload. Nullable. */
+    @Column("photo_url")
+    private String photoUrl;
+
     @Column("addr_street")
     private String addrStreet;
 

@@ -36,6 +36,13 @@ public final class StaffMemberMapper {
         return e;
     }
 
+    /** Entity for a member already stored, so that {@code save()} issues an UPDATE. */
+    public static StaffMemberEntity toExistingEntity(AgencyStaffMember m) {
+        StaffMemberEntity e = toEntity(m);
+        e.markNotNew();
+        return e;
+    }
+
     public static AgencyStaffMember toDomain(StaffMemberEntity e) {
         return new AgencyStaffMember(
                 e.getId(), e.getTenantId(), e.getAgencyId(), e.getBranchId(),

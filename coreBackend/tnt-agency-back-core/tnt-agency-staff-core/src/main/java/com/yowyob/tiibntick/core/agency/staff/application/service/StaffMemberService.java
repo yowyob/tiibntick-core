@@ -31,6 +31,7 @@ public class StaffMemberService {
     private final AgencyRegistryR2dbcRepository agencyRepo;
     private final AgencyRegistryService agencyRegistryService;
     private final AgencyCredentialsProvisioningService credentialsProvisioning;
+    private final BranchManagerAssignmentService branchManagers;
 
     public Flux<StaffMemberResponse> listByAgency(UUID tenantId, UUID agencyId) {
         return requireAgency(agencyId, tenantId)
@@ -47,9 +48,13 @@ public class StaffMemberService {
 
     @Transactional
     public Mono<StaffMemberResponse> register(RegisterInput input) {
-        Mono<AgencyRegistryEntity> agencyMono = input.provisionCredentials()
+        boolean managesBranch = input.role() == StaffRole.BRANCH_MANAGER && input.branchId() != null;
+        Mono<Void> branchCheck = managesBranch
+                ? branchManagers.checkAssignable(input.tenantId(), input.branchId())
+                : Mono.empty();
+        Mono<AgencyRegistryEntity> agencyMono = branchCheck.then(Mono.defer(() -> input.provisionCredentials()
                 ? agencyRegistryService.ensureKernelOrganization(input.tenantId(), input.agencyId())
-                : requireAgencyEntity(input.agencyId(), input.tenantId());
+                : requireAgencyEntity(input.agencyId(), input.tenantId())));
 
         return agencyMono
                 .flatMap(agency -> {
@@ -71,7 +76,11 @@ public class StaffMemberService {
                             UUID.randomUUID(), input.tenantId(), input.agencyId(), input.branchId(),
                             input.fullName(), input.phone(), input.email(), input.role(), now
                     );
-                    return provision.then(staffRepo.save(StaffMemberMapper.toEntity(member)));
+                    return provision.then(staffRepo.save(StaffMemberMapper.toEntity(member)))
+                            .flatMap(saved -> managesBranch
+                                    ? branchManagers.syncAfterStaffUpdate(saved, null)
+                                            .then(staffRepo.findByIdAndTenantId(saved.getId(), saved.getTenantId()))
+                                    : Mono.just(saved));
                 })
                 .map(StaffMemberMapper::toDomain)
                 .map(StaffMemberMapper::toResponse);
@@ -81,9 +90,12 @@ public class StaffMemberService {
     public Mono<StaffMemberResponse> update(UpdateInput input) {
         return requireMember(input.memberId(), input.tenantId())
                 .flatMap(member -> {
+                    UUID previousBranchId = member.getBranchId();
                     member.update(input.fullName(), input.phone(), input.email(),
                             input.role(), input.branchId(), Instant.now());
-                    return staffRepo.save(StaffMemberMapper.toEntity(member));
+                    return staffRepo.save(StaffMemberMapper.toExistingEntity(member))
+                            .flatMap(saved -> branchManagers.syncAfterStaffUpdate(saved, previousBranchId)
+                                    .then(staffRepo.findByIdAndTenantId(saved.getId(), saved.getTenantId())));
                 })
                 .map(StaffMemberMapper::toDomain)
                 .map(StaffMemberMapper::toResponse);
@@ -94,7 +106,7 @@ public class StaffMemberService {
         return requireMember(memberId, tenantId)
                 .flatMap(member -> {
                     member.suspend(Instant.now());
-                    return staffRepo.save(StaffMemberMapper.toEntity(member));
+                    return staffRepo.save(StaffMemberMapper.toExistingEntity(member));
                 })
                 .map(StaffMemberMapper::toDomain)
                 .map(StaffMemberMapper::toResponse);
@@ -105,7 +117,7 @@ public class StaffMemberService {
         return requireMember(memberId, tenantId)
                 .flatMap(member -> {
                     member.reactivate(Instant.now());
-                    return staffRepo.save(StaffMemberMapper.toEntity(member));
+                    return staffRepo.save(StaffMemberMapper.toExistingEntity(member));
                 })
                 .map(StaffMemberMapper::toDomain)
                 .map(StaffMemberMapper::toResponse);

@@ -5,7 +5,9 @@ import com.yowyob.tiibntick.core.agency.org.adapter.in.web.dto.AgencyRelayHubRes
 import com.yowyob.tiibntick.core.agency.org.application.service.AgencyRelayHubService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -90,6 +92,16 @@ public class AgencyRelayHubController {
         return hubService.attachToBranch(tenantId, hubId, req.branchId()).map(ApiResponse::success);
     }
 
+    @PatchMapping("/api/v1/tenants/{tenantId}/agency-registry/hubs/{hubId}/photo")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Set or clear the hub cover photo (URL from /api/v1/media/upload)")
+    public Mono<ApiResponse<AgencyRelayHubResponse>> updatePhoto(
+            @PathVariable UUID tenantId,
+            @PathVariable UUID hubId,
+            @Valid @RequestBody UpdatePhotoRequest req) {
+        return hubService.updatePhoto(tenantId, hubId, req.photoUrl()).map(ApiResponse::success);
+    }
+
     @PatchMapping("/api/v1/tenants/{tenantId}/agency-registry/hubs/{hubId}/status")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Open or close a hub")
@@ -145,6 +157,9 @@ public class AgencyRelayHubController {
     public record AttachBranchRequest(UUID branchId) {}
 
     public record ChangeStatusRequest(String status) {}
+
+    /** {@code null} or blank clears the photo. */
+    public record UpdatePhotoRequest(@Size(max = 1024) String photoUrl) {}
 
     public record AssignOperatorRequest(UUID operatorUserId, String operatorEmail, String operatorName) {}
 }

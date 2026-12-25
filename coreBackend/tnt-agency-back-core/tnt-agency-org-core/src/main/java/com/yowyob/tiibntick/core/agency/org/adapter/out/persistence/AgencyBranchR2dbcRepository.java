@@ -15,6 +15,8 @@ public interface AgencyBranchR2dbcRepository extends ReactiveCrudRepository<Agen
 
     Mono<Boolean> existsByCode(String code);
 
+    Flux<AgencyBranchEntity> findByManagerIdAndTenantId(UUID managerId, UUID tenantId);
+
     /** D-224: a Kernel agency (site) backs at most one branch or relay point. */
     Mono<Boolean> existsByKernelAgencyId(UUID kernelAgencyId);
 }

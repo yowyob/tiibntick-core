@@ -18,6 +18,7 @@ public record AgencyRelayHubResponse(
         String openingHours,
         UUID coreHubId,
         UUID kernelAgencyId,
+        String photoUrl,
         String addrCity,
         String addrCountry,
         String addrStreet,

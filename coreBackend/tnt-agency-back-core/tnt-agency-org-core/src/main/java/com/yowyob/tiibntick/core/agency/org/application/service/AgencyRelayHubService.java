@@ -116,6 +116,18 @@ public class AgencyRelayHubService {
                 .map(AgencyOrgMapper::toHubResponse);
     }
 
+    /** Sets (or clears, with a blank value) the cover photo URL of the relay point. */
+    @Transactional
+    public Mono<AgencyRelayHubResponse> updatePhoto(UUID tenantId, UUID hubId, String photoUrl) {
+        return requireHub(hubId, tenantId)
+                .flatMap(hub -> {
+                    hub.setPhotoUrl(photoUrl == null || photoUrl.isBlank() ? null : photoUrl.trim());
+                    hub.setUpdatedAt(Instant.now());
+                    return hubRepo.save(hub);
+                })
+                .map(AgencyOrgMapper::toHubResponse);
+    }
+
     @Transactional
     public Mono<AgencyRelayHubResponse> open(UUID tenantId, UUID hubId) {
         return setStatus(tenantId, hubId, STATUS_OPEN);

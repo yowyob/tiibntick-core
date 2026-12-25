@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -93,23 +94,14 @@ public class AgencyBranchController {
         )).map(ApiResponse::success);
     }
 
-    @PatchMapping("/api/v1/tenants/{tenantId}/agency-registry/branches/{branchId}/manager")
+    @PatchMapping("/api/v1/tenants/{tenantId}/agency-registry/branches/{branchId}/photo")
     @PreAuthorize("isAuthenticated()")
-    @Operation(summary = "Assign branch manager")
-    public Mono<ApiResponse<AgencyBranchResponse>> assignManager(
+    @Operation(summary = "Set or clear the branch cover photo (URL from /api/v1/media/upload)")
+    public Mono<ApiResponse<AgencyBranchResponse>> updatePhoto(
             @PathVariable UUID tenantId,
             @PathVariable UUID branchId,
-            @RequestParam UUID managerId) {
-        return branchService.assignManager(tenantId, branchId, managerId).map(ApiResponse::success);
-    }
-
-    @DeleteMapping("/api/v1/tenants/{tenantId}/agency-registry/branches/{branchId}/manager")
-    @PreAuthorize("isAuthenticated()")
-    @Operation(summary = "Clear branch manager")
-    public Mono<ApiResponse<AgencyBranchResponse>> clearManager(
-            @PathVariable UUID tenantId,
-            @PathVariable UUID branchId) {
-        return branchService.clearManager(tenantId, branchId).map(ApiResponse::success);
+            @Valid @RequestBody UpdatePhotoRequest req) {
+        return branchService.updatePhoto(tenantId, branchId, req.photoUrl()).map(ApiResponse::success);
     }
 
     @PatchMapping("/api/v1/tenants/{tenantId}/agency-registry/branches/{branchId}/status")
@@ -141,6 +133,9 @@ public class AgencyBranchController {
             @NotBlank String code,
             UUID kernelAgencyId,
             AddressRequest address) {}
+
+    /** {@code null} or blank clears the photo. */
+    public record UpdatePhotoRequest(@Size(max = 1024) String photoUrl) {}
 
     public record UpdateBranchRequest(
             @NotBlank String name,

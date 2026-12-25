@@ -10,7 +10,9 @@ import com.yowyob.tiibntick.core.agency.org.adapter.out.persistence.AgencyRegist
 import com.yowyob.tiibntick.core.agency.org.adapter.out.persistence.entity.AgencyBranchEntity;
 import com.yowyob.tiibntick.core.agency.org.adapter.out.persistence.entity.AgencyRegistryEntity;
 import com.yowyob.tiibntick.core.agency.org.application.mapper.AgencyOrgMapper;
+import com.yowyob.tiibntick.core.agency.org.application.port.BranchManagerDirectory;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
@@ -30,15 +32,29 @@ public class AgencyBranchService {
     private final AgencyRegistryR2dbcRepository agencyRepo;
     private final OrganizationCorePort organizationCore;
     private final KernelAgencyBinding kernelAgencyBinding;
+    private final ObjectProvider<BranchManagerDirectory> managerDirectory;
 
     public Flux<AgencyBranchResponse> listByAgency(UUID tenantId, UUID agencyId) {
         return requireAgency(agencyId, tenantId)
                 .thenMany(branchRepo.findByAgencyIdAndTenantId(agencyId, tenantId))
-                .map(AgencyOrgMapper::toBranchResponse);
+                .concatMap(this::toResponse);
     }
 
     public Mono<AgencyBranchResponse> getById(UUID tenantId, UUID branchId) {
-        return requireBranch(branchId, tenantId).map(AgencyOrgMapper::toBranchResponse);
+        return requireBranch(branchId, tenantId).flatMap(this::toResponse);
+    }
+
+    /** Branch response with its manager's identity resolved from the staff directory. */
+    public Mono<AgencyBranchResponse> toResponse(AgencyBranchEntity branch) {
+        AgencyBranchResponse response = AgencyOrgMapper.toBranchResponse(branch);
+        BranchManagerDirectory directory = managerDirectory.getIfAvailable();
+        if (branch.getManagerId() == null || directory == null) {
+            return Mono.just(response);
+        }
+        return directory.find(branch.getTenantId(), branch.getManagerId())
+                .map(m -> response.withManager(new AgencyBranchResponse.ManagerResponse(
+                        m.id(), m.fullName(), m.email(), m.phone(), m.role())))
+                .defaultIfEmpty(response);
     }
 
     @Transactional
@@ -96,29 +112,19 @@ public class AgencyBranchService {
                     branch.setUpdatedAt(Instant.now());
                     return branchRepo.save(branch);
                 })
-                .map(AgencyOrgMapper::toBranchResponse);
+                .flatMap(this::toResponse);
     }
 
+    /** Sets (or clears, with a blank value) the cover photo URL of the branch. */
     @Transactional
-    public Mono<AgencyBranchResponse> assignManager(UUID tenantId, UUID branchId, UUID managerId) {
+    public Mono<AgencyBranchResponse> updatePhoto(UUID tenantId, UUID branchId, String photoUrl) {
         return requireBranch(branchId, tenantId)
                 .flatMap(branch -> {
-                    branch.setManagerId(managerId);
+                    branch.setPhotoUrl(photoUrl == null || photoUrl.isBlank() ? null : photoUrl.trim());
                     branch.setUpdatedAt(Instant.now());
                     return branchRepo.save(branch);
                 })
-                .map(AgencyOrgMapper::toBranchResponse);
-    }
-
-    @Transactional
-    public Mono<AgencyBranchResponse> clearManager(UUID tenantId, UUID branchId) {
-        return requireBranch(branchId, tenantId)
-                .flatMap(branch -> {
-                    branch.setManagerId(null);
-                    branch.setUpdatedAt(Instant.now());
-                    return branchRepo.save(branch);
-                })
-                .map(AgencyOrgMapper::toBranchResponse);
+                .flatMap(this::toResponse);
     }
 
     @Transactional
@@ -129,7 +135,7 @@ public class AgencyBranchService {
                     branch.setUpdatedAt(Instant.now());
                     return branchRepo.save(branch);
                 })
-                .map(AgencyOrgMapper::toBranchResponse);
+                .flatMap(this::toResponse);
     }
 
     @Transactional
