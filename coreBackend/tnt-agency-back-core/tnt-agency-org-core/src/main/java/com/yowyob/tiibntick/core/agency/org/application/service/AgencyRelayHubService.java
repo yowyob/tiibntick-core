@@ -52,12 +52,8 @@ public class AgencyRelayHubService {
     public Mono<AgencyRelayHubResponse> create(CreateHubInput input) {
         return loadAgency(input.agencyId(), input.tenantId())
                 .flatMap(agency -> kernelAgencyBinding.require(agency, input.kernelAgencyId())
-                        .then(Mono.defer(() -> hubRepo.existsByCode(input.code())))
-                        .flatMap(exists -> {
-                            if (Boolean.TRUE.equals(exists)) {
-                                return Mono.error(new TntConflictException(
-                                        "Hub code already in use: " + input.code()));
-                            }
+                        .then(Mono.defer(() -> resolveUniqueCode(input.code())))
+                        .flatMap(code -> {
                             Instant now = Instant.now();
                             AgencyRelayHubEntity hub = AgencyRelayHubEntity.builder()
                                     .id(UUID.randomUUID())
@@ -66,7 +62,7 @@ public class AgencyRelayHubService {
                                     .branchId(input.branchId())
                                     .kernelAgencyId(input.kernelAgencyId())
                                     .name(input.name())
-                                    .code(input.code())
+                                    .code(code)
                                     .status(STATUS_ACTIVE)
                                     .capacityUnits(input.capacityUnits())
                                     .currentOccupancy(0)
@@ -86,6 +82,25 @@ public class AgencyRelayHubService {
                                     .flatMap(saved -> syncCoreHub(saved, agency).thenReturn(saved));
                         }))
                 .map(AgencyOrgMapper::toHubResponse);
+    }
+
+    private Mono<String> resolveUniqueCode(String rawCode) {
+        String base = rawCode == null ? "" : rawCode.trim();
+        return hubRepo.existsByCode(base)
+                .flatMap(exists -> {
+                    if (!Boolean.TRUE.equals(exists)) {
+                        return Mono.just(base);
+                    }
+                    String prefix = base.length() > 41 ? base.substring(0, 41) : base;
+                    String candidate = prefix + "-"
+                            + UUID.randomUUID().toString().substring(0, 4).toUpperCase();
+                    return hubRepo.existsByCode(candidate)
+                            .flatMap(taken -> Boolean.TRUE.equals(taken)
+                                    ? Mono.error(new TntConflictException(
+                                            "HUB_CODE_TAKEN",
+                                            "Un hub relais utilise déjà le code « " + base + " »."))
+                                    : Mono.just(candidate));
+                });
     }
 
     @Transactional

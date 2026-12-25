@@ -78,6 +78,14 @@ public class StorageService implements IUploadMediaUseCase {
     }
 
     @Override
+    public Mono<MediaContent> loadContent(MediaFileId fileId, String tenantId) {
+        return mediaRepository.findById(fileId)
+                .filter(file -> tenantId == null || tenantId.equals(file.getTenantId()))
+                .flatMap(file -> storageClient.download(file.getStorageBucket(), file.getStorageKey())
+                        .map(data -> new MediaContent(file.getMimeType(), data)));
+    }
+
+    @Override
     public Mono<Void> delete(MediaFileId fileId, String tenantId) {
         return mediaRepository.findById(fileId)
                 .flatMap(file -> storageClient.delete(file.getStorageBucket(), file.getStorageKey())

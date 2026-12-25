@@ -66,6 +66,17 @@ public interface IUploadMediaUseCase {
     Mono<String> generatePresignedUrl(MediaFileId fileId, int ttlSeconds);
 
     /**
+     * Reads the bytes of a file owned by {@code tenantId}. Pre-signed URLs carry MinIO's internal host,
+     * which browsers cannot reach; this lets an authenticated caller stream the file instead.
+     *
+     * @param tenantId owning tenant; {@code null} skips the tenant check (platform administration only)
+     * @return empty when the file does not exist or belongs to another tenant
+     */
+    Mono<MediaContent> loadContent(MediaFileId fileId, String tenantId);
+
+    record MediaContent(String mimeType, byte[] data) {}
+
+    /**
      * Deletes a file from both MinIO and the metadata store.
      * Idempotent — does not fail if the file does not exist.
      *

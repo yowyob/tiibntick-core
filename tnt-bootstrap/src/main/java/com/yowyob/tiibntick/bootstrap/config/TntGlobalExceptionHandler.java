@@ -1,5 +1,10 @@
 package com.yowyob.tiibntick.bootstrap.config;
 
+import com.yowyob.tiibntick.common.exception.TntConflictException;
+import com.yowyob.tiibntick.common.exception.TntException;
+import com.yowyob.tiibntick.common.exception.TntNotFoundException;
+import com.yowyob.tiibntick.common.exception.TntUnauthorizedException;
+import com.yowyob.tiibntick.common.exception.TntValidationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -25,6 +30,43 @@ import java.time.Instant;
 @RestControllerAdvice
 @Order(Integer.MAX_VALUE)
 public class TntGlobalExceptionHandler {
+
+    @ExceptionHandler(TntConflictException.class)
+    public Mono<ProblemDetail> handleTntConflict(TntConflictException ex) {
+        log.warn("Domain conflict [{}]: {}", ex.getErrorCode(), ex.getMessage());
+        return Mono.just(tntProblem(HttpStatus.CONFLICT, "Conflict", "conflict", ex));
+    }
+
+    @ExceptionHandler(TntValidationException.class)
+    public Mono<ProblemDetail> handleTntValidation(TntValidationException ex) {
+        log.warn("Domain validation [{}]: {}", ex.getErrorCode(), ex.getMessage());
+        ProblemDetail pd = tntProblem(HttpStatus.UNPROCESSABLE_ENTITY, "Validation Error", "validation-error", ex);
+        if (!ex.getViolations().isEmpty()) {
+            pd.setProperty("violations", ex.getViolations());
+        }
+        return Mono.just(pd);
+    }
+
+    @ExceptionHandler(TntNotFoundException.class)
+    public Mono<ProblemDetail> handleTntNotFound(TntNotFoundException ex) {
+        log.warn("Resource not found [{}]: {}", ex.getErrorCode(), ex.getMessage());
+        return Mono.just(tntProblem(HttpStatus.NOT_FOUND, "Not Found", "not-found", ex));
+    }
+
+    @ExceptionHandler(TntUnauthorizedException.class)
+    public Mono<ProblemDetail> handleTntUnauthorized(TntUnauthorizedException ex) {
+        log.warn("Forbidden [{}]: {}", ex.getErrorCode(), ex.getMessage());
+        return Mono.just(tntProblem(HttpStatus.FORBIDDEN, "Forbidden", "forbidden", ex));
+    }
+
+    private static ProblemDetail tntProblem(HttpStatus status, String title, String type, TntException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(status, ex.getMessage());
+        pd.setType(URI.create("urn:tiibntick:" + type));
+        pd.setTitle(title);
+        pd.setProperty("errorCode", ex.getErrorCode());
+        pd.setProperty("timestamp", Instant.now());
+        return pd;
+    }
 
     @ExceptionHandler(IllegalArgumentException.class)
     public Mono<ProblemDetail> handleIllegalArgument(IllegalArgumentException ex) {

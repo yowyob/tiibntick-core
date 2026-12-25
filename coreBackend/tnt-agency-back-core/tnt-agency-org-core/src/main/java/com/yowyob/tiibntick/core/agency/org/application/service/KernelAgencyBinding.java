@@ -70,8 +70,8 @@ public class KernelAgencyBinding {
                                 "KERNEL_AGENCY_ALREADY_USED",
                                 "Cette agence Kernel est déjà utilisée par une antenne ou un hub relais."))
                         : Mono.<Void>empty())
-                .then(kernelAgencies.requireActiveAgencyOfOrganization(
-                        agency.getKernelOrganizationId(), kernelAgencyId))
+                .then(Mono.defer(() -> kernelAgencies.requireActiveAgencyOfOrganization(
+                        agency.getKernelOrganizationId(), kernelAgencyId)))
                 .then();
     }
 }

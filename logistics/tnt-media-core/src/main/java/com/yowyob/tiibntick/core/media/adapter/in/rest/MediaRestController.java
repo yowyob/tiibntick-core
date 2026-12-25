@@ -7,6 +7,8 @@ import com.yowyob.tiibntick.core.media.domain.MediaType;
 import com.yowyob.tiibntick.core.media.port.inbound.IUploadMediaUseCase;
 import io.swagger.v3.oas.annotations.Parameter;
 import org.springframework.core.io.buffer.DataBufferUtils;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.codec.multipart.FilePart;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
+import java.time.Duration;
 import java.util.UUID;
 
 /**
@@ -76,6 +79,27 @@ public class MediaRestController {
             @RequestParam(defaultValue = "3600") int ttlSeconds) {
         return uploadUseCase.generatePresignedUrl(MediaFileId.of(mediaId), ttlSeconds)
                 .map(url -> new DownloadUrlResponse(url, ttlSeconds));
+    }
+
+    /** Streams a file of the caller's tenant (images shown in the portals). */
+    @GetMapping("/{mediaId}/content")
+    public Mono<ResponseEntity<byte[]>> content(
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
+            @PathVariable UUID mediaId) {
+        return uploadUseCase.loadContent(MediaFileId.of(mediaId), currentUser.tenantId().toString())
+                .map(content -> ResponseEntity.ok()
+                        .contentType(parseContentType(content.mimeType()))
+                        .cacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePrivate())
+                        .body(content.data()))
+                .defaultIfEmpty(ResponseEntity.notFound().build());
+    }
+
+    private static org.springframework.http.MediaType parseContentType(String mimeType) {
+        try {
+            return org.springframework.http.MediaType.parseMediaType(mimeType);
+        } catch (RuntimeException e) {
+            return org.springframework.http.MediaType.APPLICATION_OCTET_STREAM;
+        }
     }
 
     private static MediaType resolveMediaType(String mediaType, String category) {

@@ -1,5 +1,9 @@
 package com.yowyob.tiibntick.bootstrap.config;
 
+import com.yowyob.tiibntick.common.exception.TntConflictException;
+import com.yowyob.tiibntick.common.exception.TntNotFoundException;
+import com.yowyob.tiibntick.common.exception.TntUnauthorizedException;
+import com.yowyob.tiibntick.common.exception.TntValidationException;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.junit.jupiter.api.Test;
@@ -43,5 +47,31 @@ class TntGlobalExceptionHandlerUpstreamTest {
         var open = CallNotPermittedException.createCallNotPermittedException(CircuitBreaker.ofDefaults("t"));
         StepVerifier.create(handler.handleKernelCircuitOpen(open))
                 .assertNext(pd -> assertThat(pd.getStatus()).isEqualTo(503)).verifyComplete();
+    }
+
+    @Test
+    void domainExceptionsCarryTheirHttpStatusAndDetailInsteadOfFallingThroughAs500() {
+        StepVerifier.create(handler.handleTntConflict(
+                        new TntConflictException("BRANCH_CODE_TAKEN", "Une antenne utilise déjà ce code.")))
+                .assertNext(pd -> {
+                    assertThat(pd.getStatus()).isEqualTo(409);
+                    assertThat(pd.getDetail()).isEqualTo("Une antenne utilise déjà ce code.");
+                    assertThat(pd.getProperties()).containsEntry("errorCode", "BRANCH_CODE_TAKEN");
+                }).verifyComplete();
+
+        StepVerifier.create(handler.handleTntValidation(
+                        new TntValidationException("KERNEL_AGENCY_REQUIRED", "Choisissez l'agence Kernel.", null)))
+                .assertNext(pd -> {
+                    assertThat(pd.getStatus()).isEqualTo(422);
+                    assertThat(pd.getDetail()).isEqualTo("Choisissez l'agence Kernel.");
+                }).verifyComplete();
+
+        StepVerifier.create(handler.handleTntNotFound(
+                        new TntNotFoundException("BRANCH_NOT_FOUND", "Introuvable")))
+                .assertNext(pd -> assertThat(pd.getStatus()).isEqualTo(404)).verifyComplete();
+
+        StepVerifier.create(handler.handleTntUnauthorized(
+                        new TntUnauthorizedException("FORBIDDEN", "Accès refusé")))
+                .assertNext(pd -> assertThat(pd.getStatus()).isEqualTo(403)).verifyComplete();
     }
 }

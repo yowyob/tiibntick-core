@@ -61,19 +61,15 @@ public class AgencyBranchService {
     public Mono<AgencyBranchResponse> create(CreateBranchInput input) {
         return loadAgency(input.agencyId(), input.tenantId())
                 .flatMap(agency -> kernelAgencyBinding.require(agency, input.kernelAgencyId())
-                        .then(Mono.defer(() -> branchRepo.existsByCode(input.code())))
-                        .flatMap(exists -> {
-                            if (Boolean.TRUE.equals(exists)) {
-                                return Mono.error(new TntConflictException(
-                                        "Branch code already in use: " + input.code()));
-                            }
+                        .then(Mono.defer(() -> resolveUniqueCode(input.code())))
+                        .flatMap(code -> {
                             Instant now = Instant.now();
                             AgencyBranchEntity branch = AgencyBranchEntity.builder()
                                     .id(UUID.randomUUID())
                                     .tenantId(input.tenantId())
                                     .agencyId(input.agencyId())
                                     .name(input.name())
-                                    .code(input.code())
+                                    .code(code)
                                     .kernelAgencyId(input.kernelAgencyId())
                                     .status(STATUS_OPEN)
                                     .addrStreet(input.addrStreet())
@@ -93,6 +89,29 @@ public class AgencyBranchService {
                                     .flatMap(saved -> syncCoreBranch(saved, agency).thenReturn(saved));
                         }))
                 .map(AgencyOrgMapper::toBranchResponse);
+    }
+
+    /**
+     * Keeps the requested code when free; appends a short suffix when another branch (e.g. a second site of the same
+     * brand whose name shares the first 12 characters) already holds it.
+     */
+    private Mono<String> resolveUniqueCode(String rawCode) {
+        String base = rawCode == null ? "" : rawCode.trim();
+        return branchRepo.existsByCode(base)
+                .flatMap(exists -> {
+                    if (!Boolean.TRUE.equals(exists)) {
+                        return Mono.just(base);
+                    }
+                    String prefix = base.length() > 41 ? base.substring(0, 41) : base;
+                    String candidate = prefix + "-"
+                            + UUID.randomUUID().toString().substring(0, 4).toUpperCase();
+                    return branchRepo.existsByCode(candidate)
+                            .flatMap(taken -> Boolean.TRUE.equals(taken)
+                                    ? Mono.error(new TntConflictException(
+                                            "BRANCH_CODE_TAKEN",
+                                            "Une antenne utilise déjà le code « " + base + " »."))
+                                    : Mono.just(candidate));
+                });
     }
 
     @Transactional
