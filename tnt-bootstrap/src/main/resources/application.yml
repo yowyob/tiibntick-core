@@ -101,6 +101,9 @@ spring:
 # ── Server ─────────────────────────────────────────────────────────────────
 server:
   port: ${SERVER_PORT:8080}
+  # Kernel tokens of organization owners carry the permissions of every subscribed service and exceed
+  # Netty's default 8 KB, which answered 431. Same ceiling as the Kernel.
+  max-http-request-header-size: ${SERVER_MAX_HTTP_HEADER_SIZE:48KB}
   shutdown: graceful
   compression:
     enabled: true
