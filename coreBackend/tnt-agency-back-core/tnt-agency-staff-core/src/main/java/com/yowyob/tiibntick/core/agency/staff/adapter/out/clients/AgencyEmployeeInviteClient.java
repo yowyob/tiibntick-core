@@ -20,9 +20,18 @@ import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Invites an employee directly on the Kernel ({@code POST /api/employees/invite}) with the caller's Bearer.
@@ -36,6 +45,11 @@ public class AgencyEmployeeInviteClient implements AgencyEmployeeInvitePort {
     private static final Logger log = LoggerFactory.getLogger(AgencyEmployeeInviteClient.class);
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String FAILED = "STAFF_ACCOUNT_PROVISION_FAILED";
+    private static final String DUPLICATE = "EMPLOYEE_MEMBERSHIP_DUPLICATE";
+    private static final int MAX_SITE_RETRIES = 3;
+    private static final Pattern TRAILING_NUMBER = Pattern.compile("(\\d{1,18})\\D*$");
+    private static final Pattern CONFLICTING_USER =
+            Pattern.compile("User ([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}) ");
 
     private final WebClient kernelUserWebClient;
 
@@ -45,37 +59,40 @@ public class AgencyEmployeeInviteClient implements AgencyEmployeeInvitePort {
 
     @Override
     public Mono<InvitedEmployee> invite(InviteCommand command) {
-        Map<String, Object> body = new HashMap<>();
-        body.put("firstName", command.firstName());
-        body.put("lastName", command.lastName());
-        body.put("email", command.email());
-        if (command.kernelAgencyId() != null) {
-            body.put("agencyId", command.kernelAgencyId());
-        }
-        if (command.jobTitle() != null && !command.jobTitle().isBlank()) {
-            body.put("jobTitle", command.jobTitle());
-        }
-
         return checkSessionContext(command)
-                .then(Mono.defer(() -> kernelUserWebClient.post()
-                        .uri(uriBuilder -> uriBuilder
-                                .path("/api/employees/invite")
-                                .queryParam("organizationId", command.kernelOrganizationId())
-                                .build())
-                        .headers(headers -> contextHeaders(headers, command))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .bodyValue(body)
-                        .retrieve()
-                        .bodyToMono(String.class)
-                        .map(AgencyEmployeeInviteClient::readJson)))
-                .switchIfEmpty(Mono.error(new TntValidationException(FAILED,
-                        "Le Kernel n'a renvoyé aucun compte pour " + command.email() + ".", null)))
-                .map(envelope -> parseInvitedEmployee(envelope.has("data") ? envelope.get("data") : envelope))
-                .onErrorResume(WebClientResponseException.Conflict.class, e -> existingMember(command, e))
+                .then(Mono.defer(() -> sendInvite(command, command.kernelAgencyId())))
+                .onErrorResume(WebClientResponseException.Conflict.class, e -> resolveConflict(command, e))
                 .doOnSuccess(invited -> log.info(
                         "[AgencyInvite] Employee invited tenantId={} orgId={} userId={}",
                         command.tenantId(), command.kernelOrganizationId(), invited.userId()))
                 .onErrorMap(e -> !(e instanceof TntException), e -> mapError(command, e));
+    }
+
+    private Mono<InvitedEmployee> sendInvite(InviteCommand command, UUID kernelAgencyId) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("firstName", command.firstName());
+        body.put("lastName", command.lastName());
+        body.put("email", command.email());
+        if (kernelAgencyId != null) {
+            body.put("agencyId", kernelAgencyId);
+        }
+        if (command.jobTitle() != null && !command.jobTitle().isBlank()) {
+            body.put("jobTitle", command.jobTitle());
+        }
+        return kernelUserWebClient.post()
+                .uri(uriBuilder -> uriBuilder
+                        .path("/api/employees/invite")
+                        .queryParam("organizationId", command.kernelOrganizationId())
+                        .build())
+                .headers(headers -> contextHeaders(headers, command))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .retrieve()
+                .bodyToMono(String.class)
+                .map(AgencyEmployeeInviteClient::readJson)
+                .switchIfEmpty(Mono.error(new TntValidationException(FAILED,
+                        "Le Kernel n'a renvoyé aucun compte pour " + command.email() + ".", null)))
+                .map(envelope -> parseInvitedEmployee(envelope.has("data") ? envelope.get("data") : envelope));
     }
 
     /** A header that contradicts the token is refused by the Kernel with an opaque 401. */
@@ -107,12 +124,43 @@ public class AgencyEmployeeInviteClient implements AgencyEmployeeInvitePort {
         headers.set("X-Organization-Id", command.kernelOrganizationId().toString());
     }
 
-    /** Someone already active in the organization is linked as is: the Kernel refuses to invite them again. */
-    private Mono<InvitedEmployee> existingMember(InviteCommand command, WebClientResponseException conflict) {
-        String code = readJson(conflict.getResponseBodyAsString()).path("errorCode").asText("");
-        if (!"EMPLOYEE_MEMBERSHIP_DUPLICATE".equals(code)) {
+    /**
+     * The Kernel answers {@code EMPLOYEE_MEMBERSHIP_DUPLICATE} both for an active member and for any refused insert.
+     * An active member is linked as is. Otherwise the refusal is most often a matricule collision: the Kernel keeps
+     * one matricule counter per site but requires matricules unique across the organization, and rolls the counter
+     * back on failure. The invitation is then sent again on the site whose counter is the furthest ahead.
+     */
+    private Mono<InvitedEmployee> resolveConflict(InviteCommand command, WebClientResponseException conflict) {
+        JsonNode body = readJson(conflict.getResponseBodyAsString());
+        if (!DUPLICATE.equals(body.path("errorCode").asText(""))) {
             return Mono.error(conflict);
         }
+        UUID conflictingUser = conflictingUser(body.path("message").asText(""));
+        return listMembers(command)
+                .onErrorResume(e -> Mono.error(conflict))
+                .flatMap(members -> {
+                    for (JsonNode member : members) {
+                        boolean samePerson = command.email().equalsIgnoreCase(member.path("email").asText(""))
+                                || (conflictingUser != null && conflictingUser.equals(uuid(member, "userId")));
+                        if (!samePerson) {
+                            continue;
+                        }
+                        if ("ACTIVE".equalsIgnoreCase(member.path("status").asText(""))) {
+                            return Mono.fromCallable(() -> parseInvitedEmployee(member))
+                                    .onErrorResume(e -> Mono.error(conflict));
+                        }
+                        // A pending or removed membership is reissued in place, without a new matricule.
+                        return Mono.<InvitedEmployee>error(conflict);
+                    }
+                    List<Optional<UUID>> sites = matriculeSites(members, command.kernelAgencyId());
+                    if (sites.isEmpty()) {
+                        return Mono.<InvitedEmployee>error(conflict);
+                    }
+                    return retryOnSites(command, sites, 0);
+                });
+    }
+
+    private Mono<List<JsonNode>> listMembers(InviteCommand command) {
         return kernelUserWebClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .path("/api/employees")
@@ -122,20 +170,65 @@ public class AgencyEmployeeInviteClient implements AgencyEmployeeInvitePort {
                 .retrieve()
                 .bodyToMono(String.class)
                 .map(AgencyEmployeeInviteClient::readJson)
-                .flatMap(envelope -> {
-                    JsonNode data = envelope.has("data") ? envelope.get("data") : envelope;
-                    if (data != null && data.isArray()) {
-                        for (JsonNode member : data) {
-                            if (command.email().equalsIgnoreCase(member.path("email").asText(""))
-                                    && "ACTIVE".equalsIgnoreCase(member.path("status").asText(""))) {
-                                return Mono.just(parseInvitedEmployee(member));
-                            }
-                        }
+                .map(envelope -> {
+                    JsonNode data = envelope.path("data");
+                    if (!data.isArray()) {
+                        throw new IllegalStateException("Unexpected Kernel employee list");
                     }
-                    return Mono.<InvitedEmployee>empty();
+                    List<JsonNode> members = new ArrayList<>();
+                    data.forEach(members::add);
+                    return members;
                 })
-                .onErrorResume(e -> Mono.error(conflict))
-                .switchIfEmpty(Mono.error(conflict));
+                .switchIfEmpty(Mono.error(new IllegalStateException("Empty Kernel employee list")));
+    }
+
+    /** Sites holding a matricule, highest matricule first, without the one already refused. */
+    private static List<Optional<UUID>> matriculeSites(List<JsonNode> members, UUID refused) {
+        List<JsonNode> numbered = members.stream()
+                .filter(m -> !"REMOVED".equalsIgnoreCase(m.path("status").asText("")))
+                .filter(m -> matriculeNumber(m) >= 0)
+                .sorted(Comparator.comparingLong(AgencyEmployeeInviteClient::matriculeNumber).reversed())
+                .toList();
+        Set<Optional<UUID>> sites = new LinkedHashSet<>();
+        for (JsonNode member : numbered) {
+            UUID site = uuid(member, "agencyId");
+            if (!Objects.equals(site, refused)) {
+                sites.add(Optional.ofNullable(site));
+            }
+        }
+        return sites.stream().limit(MAX_SITE_RETRIES).toList();
+    }
+
+    private static long matriculeNumber(JsonNode member) {
+        Matcher matcher = TRAILING_NUMBER.matcher(member.path("matricule").asText(""));
+        return matcher.find() ? Long.parseLong(matcher.group(1)) : -1;
+    }
+
+    private Mono<InvitedEmployee> retryOnSites(InviteCommand command, List<Optional<UUID>> sites, int index) {
+        if (index >= sites.size()) {
+            log.warn("[AgencyInvite] Matricule collision not resolved tenantId={} orgId={} email={}",
+                    command.tenantId(), command.kernelOrganizationId(), command.email());
+            return Mono.error(new TntConflictException("KERNEL_MATRICULE_CONFLICT",
+                    "Le Kernel n'a pas pu attribuer de matricule à " + command.email()
+                            + ". Contactez l'administrateur de la plateforme."));
+        }
+        UUID site = sites.get(index).orElse(null);
+        log.info("[AgencyInvite] Retrying invitation on matricule site orgId={} site={}",
+                command.kernelOrganizationId(), site);
+        return sendInvite(command, site)
+                .onErrorResume(WebClientResponseException.class, e -> {
+                    String code = readJson(e.getResponseBodyAsString()).path("errorCode").asText("");
+                    if (DUPLICATE.equals(code) || "AGENCY_NOT_FOUND".equals(code)) {
+                        return retryOnSites(command, sites, index + 1);
+                    }
+                    return Mono.error(e);
+                });
+    }
+
+    /** The Kernel's message reads "User {userId} is already an employee of organization {organizationId}." */
+    private static UUID conflictingUser(String message) {
+        Matcher matcher = CONFLICTING_USER.matcher(message);
+        return matcher.find() ? UUID.fromString(matcher.group(1)) : null;
     }
 
     private static Throwable mapError(InviteCommand command, Throwable error) {

@@ -21,6 +21,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,6 +43,8 @@ class AgencyEmployeeInviteClientTest {
     private volatile Headers headers;
     private volatile String query;
     private volatile JsonNode body;
+    private volatile UUID acceptedSite;
+    private final List<String> invitedSites = new CopyOnWriteArrayList<>();
 
     @BeforeEach
     void start() throws IOException {
@@ -50,14 +53,22 @@ class AgencyEmployeeInviteClientTest {
         server.createContext("/kernel-api/api/employees", exchange -> {
             calls.incrementAndGet();
             boolean invite = exchange.getRequestURI().getPath().endsWith("/invite");
+            int status = invite ? inviteStatus : 200;
+            String response = invite ? inviteResponse : listResponse;
             if (invite) {
                 headers = exchange.getRequestHeaders();
                 query = exchange.getRequestURI().getQuery();
                 body = new ObjectMapper().readTree(exchange.getRequestBody());
+                String site = body.path("agencyId").asText("");
+                invitedSites.add(site);
+                if (acceptedSite != null && acceptedSite.toString().equals(site)) {
+                    status = 201;
+                    response = "{\"success\":true,\"data\":" + member("PENDING") + "}";
+                }
             }
-            byte[] out = (invite ? inviteResponse : listResponse).getBytes(StandardCharsets.UTF_8);
+            byte[] out = response.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(invite ? inviteStatus : 200, out.length);
+            exchange.sendResponseHeaders(status, out.length);
             exchange.getResponseBody().write(out);
             exchange.close();
         });
@@ -134,6 +145,48 @@ class AgencyEmployeeInviteClientTest {
         StepVerifier.create(client.invite(command(null)))
                 .assertNext(invited -> assertThat(invited.userId()).isEqualTo(userId))
                 .verifyComplete();
+    }
+
+    private static String otherMember(UUID site, String matricule) {
+        return "{\"userId\":\"" + UUID.randomUUID() + "\",\"email\":\"other@example.com\",\"status\":\"ACTIVE\","
+                + "\"agencyId\":\"" + site + "\",\"matricule\":\"" + matricule + "\"}";
+    }
+
+    @Test
+    void linksAnActiveMemberFoundByUserId() {
+        inviteStatus = 409;
+        inviteResponse = "{\"success\":false,\"errorCode\":\"EMPLOYEE_MEMBERSHIP_DUPLICATE\",\"message\":\"User "
+                + userId + " is already an employee of organization " + orgId + ".\"}";
+        listResponse = "{\"data\":[" + member("ACTIVE").replace("awa@example.com", "awa@yowyob.com") + "]}";
+        StepVerifier.create(client.invite(command(null)))
+                .assertNext(invited -> assertThat(invited.userId()).isEqualTo(userId))
+                .verifyComplete();
+        assertThat(invitedSites).hasSize(1);
+    }
+
+    @Test
+    void retriesOnTheSiteOfTheLatestMatricule() {
+        UUID older = UUID.randomUUID();
+        UUID latest = UUID.randomUUID();
+        refuse(409, "EMPLOYEE_MEMBERSHIP_DUPLICATE");
+        acceptedSite = latest;
+        listResponse = "{\"data\":[" + otherMember(older, "EMP000001") + "," + otherMember(latest, "EMP000002") + "]}";
+        StepVerifier.create(client.invite(command(null)))
+                .assertNext(invited -> assertThat(invited.userId()).isEqualTo(userId))
+                .verifyComplete();
+        assertThat(invitedSites).containsExactly("", latest.toString());
+    }
+
+    @Test
+    void reportsAMatriculeConflictWhenNoSiteWorks() {
+        UUID site = UUID.randomUUID();
+        refuse(409, "EMPLOYEE_MEMBERSHIP_DUPLICATE");
+        listResponse = "{\"data\":[" + otherMember(site, "EMP000001") + "]}";
+        StepVerifier.create(client.invite(command(null)))
+                .expectErrorSatisfies(e -> assertThat(((TntException) e).getErrorCode())
+                        .isEqualTo("KERNEL_MATRICULE_CONFLICT"))
+                .verify();
+        assertThat(invitedSites).containsExactly("", site.toString());
     }
 
     @Test
