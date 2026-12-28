@@ -5,13 +5,14 @@ import reactor.core.publisher.Mono;
 import java.util.UUID;
 
 /**
- * Creates (or links) a Kernel user inside the agency organization via Core HRM proxy
- * {@code POST /api/employees/invite}.
+ * Invites a person into the agency's Kernel organization ({@code POST /api/employees/invite}).
+ * The Kernel prepares the account when needed and emails the invitation itself.
  */
 public interface AgencyEmployeeInvitePort {
 
     Mono<InvitedEmployee> invite(InviteCommand command);
 
+    /** @param kernelAgencyId Kernel agency (site) of the member; {@code null} = whole organization. */
     record InviteCommand(
             UUID tenantId,
             UUID kernelOrganizationId,
@@ -19,7 +20,7 @@ public interface AgencyEmployeeInvitePort {
             String firstName,
             String lastName,
             String email,
-            String password) {
+            String jobTitle) {
     }
 
     record InvitedEmployee(UUID userId, UUID actorId, String email) {

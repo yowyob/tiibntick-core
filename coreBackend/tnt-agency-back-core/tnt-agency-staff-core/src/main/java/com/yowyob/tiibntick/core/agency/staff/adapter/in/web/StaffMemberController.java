@@ -48,7 +48,7 @@ public class StaffMemberController {
     @PostMapping("/api/v1/tenants/{tenantId}/agency-registry/agencies/{agencyId}/staff")
     @PreAuthorize("isAuthenticated()")
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Register an administrative staff member (provisions Kernel login + emails credentials)")
+    @Operation(summary = "Register an administrative staff member (invites them to the agency's Kernel organization)")
     public Mono<ApiResponse<StaffMemberResponse>> register(
             @PathVariable UUID tenantId,
             @PathVariable UUID agencyId,

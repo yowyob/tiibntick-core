@@ -48,7 +48,7 @@ public class HubOperatorProvisioningService {
                                                 input.tenantId(),
                                                 input.agencyId(),
                                                 agency.getKernelOrganizationId(),
-                                                agency.getCoreAgencyId(),
+                                                input.agencyId().equals(hub.agencyId()) ? hub.kernelAgencyId() : null,
                                                 input.fullName(),
                                                 input.email(),
                                                 TntRole.AGENCY_HUB_OPERATOR.code(),

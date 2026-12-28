@@ -50,7 +50,7 @@ public class WorkforceController {
     @PostMapping("/api/v1/tenants/{tenantId}/agency-registry/agencies/{agencyId}/deliverers")
     @PreAuthorize("isAuthenticated()")
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Register a deliverer (provisions Kernel login when actorId omitted)")
+    @Operation(summary = "Register a deliverer (invites them to the agency's Kernel organization when actorId omitted)")
     public Mono<ApiResponse<DelivererResponse>> registerDeliverer(
             @PathVariable UUID tenantId,
             @PathVariable UUID agencyId,

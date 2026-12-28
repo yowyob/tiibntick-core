@@ -77,7 +77,8 @@ public class AgencyDelivererService {
                                 input.tenantId(),
                                 input.agencyId(),
                                 agency.getKernelOrganizationId(),
-                                agency.getCoreAgencyId(),
+                                // No branch at registration: the deliverer joins the whole organization.
+                                null,
                                 input.fullName(),
                                 input.email(),
                                 TntRole.PERMANENT_DELIVERER.code(),

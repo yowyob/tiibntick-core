@@ -2,7 +2,9 @@ package com.yowyob.tiibntick.core.agency.staff.application.service;
 
 import com.yowyob.tiibntick.common.exception.TntNotFoundException;
 import com.yowyob.tiibntick.common.exception.TntValidationException;
+import com.yowyob.tiibntick.core.agency.org.adapter.out.persistence.AgencyBranchR2dbcRepository;
 import com.yowyob.tiibntick.core.agency.org.adapter.out.persistence.AgencyRegistryR2dbcRepository;
+import com.yowyob.tiibntick.core.agency.org.adapter.out.persistence.entity.AgencyBranchEntity;
 import com.yowyob.tiibntick.core.agency.org.adapter.out.persistence.entity.AgencyRegistryEntity;
 import com.yowyob.tiibntick.core.agency.org.application.service.AgencyRegistryService;
 import com.yowyob.tiibntick.core.agency.staff.adapter.in.web.dto.StaffMemberResponse;
@@ -18,6 +20,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -32,6 +35,7 @@ public class StaffMemberService {
     private final AgencyRegistryService agencyRegistryService;
     private final AgencyCredentialsProvisioningService credentialsProvisioning;
     private final BranchManagerAssignmentService branchManagers;
+    private final AgencyBranchR2dbcRepository branchRepo;
 
     public Flux<StaffMemberResponse> listByAgency(UUID tenantId, UUID agencyId) {
         return requireAgency(agencyId, tenantId)
@@ -59,16 +63,18 @@ public class StaffMemberService {
         return agencyMono
                 .flatMap(agency -> {
                     Mono<Void> provision = input.provisionCredentials()
-                            ? credentialsProvisioning.provision(
-                                    new AgencyCredentialsProvisioningService.ProvisionRequest(
-                                            input.tenantId(),
-                                            input.agencyId(),
-                                            agency.getKernelOrganizationId(),
-                                            agency.getCoreAgencyId(),
-                                            input.fullName(),
-                                            input.email(),
-                                            mapStaffRoleToTnt(input.role()),
-                                            staffRoleLabel(input.role()))).then()
+                            ? kernelAgencyOfBranch(input)
+                                    .flatMap(kernelAgencyId -> credentialsProvisioning.provision(
+                                            new AgencyCredentialsProvisioningService.ProvisionRequest(
+                                                    input.tenantId(),
+                                                    input.agencyId(),
+                                                    agency.getKernelOrganizationId(),
+                                                    kernelAgencyId.orElse(null),
+                                                    input.fullName(),
+                                                    input.email(),
+                                                    mapStaffRoleToTnt(input.role()),
+                                                    staffRoleLabel(input.role()))))
+                                    .then()
                             : Mono.empty();
 
                     Instant now = Instant.now();
@@ -121,6 +127,18 @@ public class StaffMemberService {
                 })
                 .map(StaffMemberMapper::toDomain)
                 .map(StaffMemberMapper::toResponse);
+    }
+
+    /** Kernel site of the member's branch; empty for an agency manager or a member without a linked branch. */
+    private Mono<Optional<UUID>> kernelAgencyOfBranch(RegisterInput input) {
+        if (input.branchId() == null || input.role() == StaffRole.AGENCY_MANAGER) {
+            return Mono.just(Optional.empty());
+        }
+        return branchRepo.findByIdAndTenantId(input.branchId(), input.tenantId())
+                .filter(branch -> input.agencyId().equals(branch.getAgencyId()))
+                .mapNotNull(AgencyBranchEntity::getKernelAgencyId)
+                .map(Optional::of)
+                .defaultIfEmpty(Optional.empty());
     }
 
     private Mono<Void> requireAgency(UUID agencyId, UUID tenantId) {

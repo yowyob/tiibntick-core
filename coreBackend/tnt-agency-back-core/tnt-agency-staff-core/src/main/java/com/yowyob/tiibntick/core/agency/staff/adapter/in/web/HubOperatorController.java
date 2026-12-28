@@ -31,7 +31,7 @@ public class HubOperatorController {
     @PostMapping("/api/v1/tenants/{tenantId}/agency-registry/agencies/{agencyId}/hubs/{hubId}/operators")
     @PreAuthorize("isAuthenticated()")
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Create hub operator account, email credentials, link to hub")
+    @Operation(summary = "Invite a hub operator to the agency's Kernel organization and link them to the hub")
     public Mono<ApiResponse<ProvisionOperatorResponse>> provision(
             @PathVariable UUID tenantId,
             @PathVariable UUID agencyId,
