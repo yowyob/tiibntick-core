@@ -80,7 +80,7 @@ public class MaasGatewayAdapter implements IMaasGatewayPort {
                 }));
                 return b.build(vars);
             }).headers(h -> {
-                h.setBearerAuth(token);
+                if (!token.isBlank()) h.setBearerAuth(token); // D-398: empty = token too large for MAAS, credentials only
                 call.headers().forEach(h::set);
                 // A byte range is of the stored file, not of its gzip form.
                 if (call.headers().containsKey(HttpHeaders.RANGE)) h.set(HttpHeaders.ACCEPT_ENCODING, "identity");
@@ -158,6 +158,8 @@ public class MaasGatewayAdapter implements IMaasGatewayPort {
                 .filter(Authentication::isAuthenticated)
                 .map(a -> a instanceof JwtAuthenticationToken jwt ? jwt.getToken().getTokenValue() : "")
                 .filter(t -> !t.isBlank())
+                // D-398: MAAS cuts any header block above ~7.6 KB (431) and authenticates by the client credentials
+                .map(t -> t.length() > 6000 ? "" : t)
                 .switchIfEmpty(Mono.error(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED,
                         "Connexion requise pour utiliser la carte")));
     }

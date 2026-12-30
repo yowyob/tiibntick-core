@@ -167,7 +167,10 @@ class MapsFullStackIT {
     }
 
     private static String token() {
-        String value = "it-" + UUID.randomUUID();
+        return token("it-" + UUID.randomUUID());
+    }
+
+    private static String token(String value) {
         TOKENS.put(value, Jwt.withTokenValue(value).header("alg", "none").subject(UUID.randomUUID().toString())
                 .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(900))
                 .claim("tid", TENANT.toString()).claim("permissions", List.of("announcement:create")).build());
@@ -204,6 +207,21 @@ class MapsFullStackIT {
         web.get().uri("/api/v1/gofp/maps/autocomplete?prefix=huge").headers(h -> h.setBearerAuth(token()))
                 .exchange().expectStatus().isEqualTo(502)
                 .expectBody().jsonPath("$.message").value(m -> assertThat(String.valueOf(m)).contains("jeton de connexion trop volumineux"));
+    }
+
+    @Test
+    @DisplayName("a token above MAAS's header limit (tenant owner, ~10 KB) is not forwarded: the call still succeeds on the client credentials (D-398)")
+    void oversizedTokenIsNotForwarded() {
+        String big = token("it-" + "x".repeat(9000));
+        SEEN.clear();
+        web.get().uri("/api/v1/gofp/maps/autocomplete?prefix=pharm").headers(h -> h.setBearerAuth(big))
+                .exchange().expectStatus().isOk().expectBody().jsonPath("$[0].label").isEqualTo("Pharmacie");
+        assertThat(SEEN).hasSize(1).allSatisfy(r -> {
+            assertThat(r.getHeader("Authorization")).as("the heavy token stays out of the call to MAAS").isNull();
+            assertThat(r.getHeader("X-Client-Id")).isEqualTo("it-maas-client");
+            assertThat(r.getHeader("X-Api-Key")).isEqualTo("it-maas-key");
+        });
+        web.get().uri("/api/v1/gofp/maps/autocomplete?prefix=pharm").exchange().expectStatus().isUnauthorized();
     }
 
     @Test

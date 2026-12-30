@@ -43,6 +43,9 @@ import java.util.Map;
 @Component
 public class MaasMapsAdapter implements IMapsPort {
 
+    /** Longest Kernel token forwarded to MAAS (its header limit is about 7.6 KB, the credential headers come on top). */
+    static final int MAX_FORWARDED_TOKEN_CHARS = 6000;
+
     private static final MediaType VECTOR_TILE = MediaType.parseMediaType("application/vnd.mapbox-vector-tile");
 
     private final WebClient maas;
@@ -61,7 +64,7 @@ public class MaasMapsAdapter implements IMapsPort {
             b.path("/places/autocomplete").queryParam("prefix", prefix);
             if (lat != null && lon != null) b.queryParam("lat", lat).queryParam("lon", lon);
             return b.build();
-        }).headers(h -> h.setBearerAuth(token)).accept(MediaType.APPLICATION_JSON))
+        }).headers(h -> withBearer(h, token)).accept(MediaType.APPLICATION_JSON))
                 .flatMapMany(Flux::fromIterable)
                 .map(n -> new PlaceSuggestion(text(n, "label"), text(n, "ref"),
                         number(n.path("location"), "lat"), number(n.path("location"), "lon"),
@@ -76,7 +79,7 @@ public class MaasMapsAdapter implements IMapsPort {
             if (category != null) b.queryParam("category", category);
             if (radiusMeters != null) b.queryParam("radiusMeters", radiusMeters);
             return b.build();
-        }).headers(h -> h.setBearerAuth(token)).accept(MediaType.APPLICATION_JSON))
+        }).headers(h -> withBearer(h, token)).accept(MediaType.APPLICATION_JSON))
                 .flatMapMany(Flux::fromIterable)
                 .map(n -> new PlaceSuggestion(text(n, "label"), text(n, "ref"),
                         number(n.path("location"), "lat"), number(n.path("location"), "lon"),
@@ -87,7 +90,7 @@ public class MaasMapsAdapter implements IMapsPort {
     public Flux<PlaceSuggestion> nearby(double lat, double lon, double radiusMeters) {
         return json(token -> maas.get().uri(b -> b.path("/places/nearby").queryParam("lat", lat)
                 .queryParam("lon", lon).queryParam("radiusMeters", radiusMeters).build())
-                .headers(h -> h.setBearerAuth(token)).accept(MediaType.APPLICATION_JSON))
+                .headers(h -> withBearer(h, token)).accept(MediaType.APPLICATION_JSON))
                 .flatMapMany(Flux::fromIterable)
                 // `places/nearby` answers Place { id: { value }, name, category, location } (no label, no address).
                 .map(n -> new PlaceSuggestion(text(n, "name"), text(n.path("id"), "value"),
@@ -98,7 +101,7 @@ public class MaasMapsAdapter implements IMapsPort {
     @Override
     public Flux<GeocodeMatch> geocode(String query) {
         return json(token -> maas.get().uri(b -> b.path("/geocode/forward").queryParam("query", query).build())
-                .headers(h -> h.setBearerAuth(token)).accept(MediaType.APPLICATION_JSON))
+                .headers(h -> withBearer(h, token)).accept(MediaType.APPLICATION_JSON))
                 .flatMapMany(Flux::fromIterable)
                 .filter(n -> n.path("location").hasNonNull("lat") && n.path("location").hasNonNull("lon"))
                 .map(n -> new GeocodeMatch(text(n, "matchedAddress"), n.path("location").path("lat").asDouble(),
@@ -109,7 +112,7 @@ public class MaasMapsAdapter implements IMapsPort {
     public Mono<ReverseGeocode> reverse(double lat, double lon) {
         return json(token -> maas.get().uri(b -> b.path("/geocode/reverse").queryParam("lat", lat)
                         .queryParam("lon", lon).build())
-                .headers(h -> h.setBearerAuth(token)).accept(MediaType.APPLICATION_JSON))
+                .headers(h -> withBearer(h, token)).accept(MediaType.APPLICATION_JSON))
                 .onErrorResume(e -> isStatus(e, HttpStatus.NOT_FOUND), e -> Mono.empty())
                 .flatMap(list -> list.isEmpty() ? Mono.<JsonNode>empty() : Mono.just(list.get(0)))
                 .filter(n -> n.hasNonNull("nearestAddress"))
@@ -123,7 +126,7 @@ public class MaasMapsAdapter implements IMapsPort {
         List<Map<String, Double>> points = new ArrayList<>();
         for (LatLon p : waypoints) points.add(Map.of("lat", p.lat(), "lon", p.lon()));
         Map<String, Object> body = Map.of("waypoints", points, "mode", mode);
-        return bearer().flatMap(token -> maas.post().uri("/routing/route").headers(h -> h.setBearerAuth(token))
+        return bearer().flatMap(token -> maas.post().uri("/routing/route").headers(h -> withBearer(h, token))
                         .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON).bodyValue(body)
                         .retrieve().onStatus(HttpStatusCode::isError, this::toError).bodyToMono(String.class))
                 .onErrorMap(WebClientRequestException.class, MaasMapsAdapter::unreachable)
@@ -134,7 +137,7 @@ public class MaasMapsAdapter implements IMapsPort {
     @Override
     public Mono<String> style(String name) {
         return bearer().flatMap(token -> maas.get().uri(b -> b.path("/tiles/styles/by-name/{name}").build(name))
-                        .headers(h -> h.setBearerAuth(token)).accept(MediaType.APPLICATION_JSON)
+                        .headers(h -> withBearer(h, token)).accept(MediaType.APPLICATION_JSON)
                         .retrieve().onStatus(HttpStatusCode::isError, this::toError).bodyToMono(String.class))
                 .onErrorMap(WebClientRequestException.class, MaasMapsAdapter::unreachable)
                 .flatMap(this::parse)
@@ -145,7 +148,7 @@ public class MaasMapsAdapter implements IMapsPort {
     public Mono<MapTile> tile(String tileSetId, int z, int x, int y) {
         return bearer().flatMap(token -> maas.get()
                         .uri(b -> b.path("/tiles/tilesets/{id}/{z}/{x}/{y}").build(tileSetId, z, x, y))
-                        .headers(h -> h.setBearerAuth(token)).accept(MediaType.ALL)
+                        .headers(h -> withBearer(h, token)).accept(MediaType.ALL)
                         .retrieve().onStatus(HttpStatusCode::isError, this::toError).toEntity(byte[].class))
                 .onErrorMap(WebClientRequestException.class, MaasMapsAdapter::unreachable)
                 // No tile at this position (outside the loaded area): MAAS answers 404 with its own error envelope.
@@ -167,6 +170,10 @@ public class MaasMapsAdapter implements IMapsPort {
                 .filter(Authentication::isAuthenticated)
                 .map(MaasMapsAdapter::tokenValue)
                 .filter(t -> !t.isBlank())
+                // D-398: MAAS cuts any header block above ~7.6 KB (431) and authenticates by the client credentials, not by
+                // this token: a token of a tenant owner (278 permissions, ~10 KB) is not forwarded, the caller is still
+                // authenticated here.
+                .map(t -> t.length() > MAX_FORWARDED_TOKEN_CHARS ? "" : t)
                 .switchIfEmpty(Mono.error(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED,
                         "Connexion requise pour utiliser la carte")));
     }
@@ -255,6 +262,11 @@ public class MaasMapsAdapter implements IMapsPort {
     /** 431: the Kernel token of an organization owner outgrows MAAS\' header limit (about 7.5 KB); say so plainly. */
     private static String describe(int status) {
         return status == 431 ? "HTTP 431 (jeton de connexion trop volumineux pour le service cartographique)" : "HTTP " + status;
+    }
+
+    /** The user's Kernel token, when it fits MAAS's header limit; empty means: send the client credentials only. */
+    private static void withBearer(org.springframework.http.HttpHeaders headers, String token) {
+        if (token != null && !token.isBlank()) headers.setBearerAuth(token);
     }
 
     private static Throwable unreachable(WebClientRequestException e) {
