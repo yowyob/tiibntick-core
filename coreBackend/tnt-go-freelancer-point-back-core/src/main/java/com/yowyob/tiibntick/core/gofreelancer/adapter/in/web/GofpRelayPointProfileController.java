@@ -187,8 +187,8 @@ public class GofpRelayPointProfileController {
     private final com.yowyob.tiibntick.common.ratelimit.InMemoryRateLimiter nearbyLimiter =
             new com.yowyob.tiibntick.common.ratelimit.InMemoryRateLimiter();
 
-    @org.springframework.beans.factory.annotation.Value("${tnt.gofp.relay-nearby.per-minute:60}")
-    private int nearbyPerMinute = 60;
+    @org.springframework.beans.factory.annotation.Value("${tnt.gofp.relay-nearby.per-minute:300}")
+    private int nearbyPerMinute = 300;
 
     boolean nearbyAllowed(org.springframework.http.server.reactive.ServerHttpRequest request) {
         String forwarded = request.getHeaders().getFirst("X-Forwarded-For");

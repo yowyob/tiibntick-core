@@ -145,6 +145,7 @@ class MapsFullStackIT {
         registry.add("TNT_FIRST_ADMIN_USER_IDS", ADMIN_USER::toString);
         registry.add("tnt.maas.client-id", () -> "it-maas-client");
         registry.add("tnt.maas.api-key", () -> "it-maas-key");
+        registry.add("tnt.gofp.relay-nearby.per-minute", () -> "60");
         registry.add("tnt.maas.base-url", () -> maas.url("/maas-api/v1").toString().replaceAll("/$", ""));
     }
 
