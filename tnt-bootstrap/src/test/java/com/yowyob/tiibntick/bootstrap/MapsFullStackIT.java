@@ -415,7 +415,7 @@ class MapsFullStackIT {
     }
 
     @Test
-    @DisplayName("relay points near a position: 200 with a list, 400 for an impossible position, 401 anonymous")
+    @DisplayName("relay points near a position: 200 with a list, 400 for an impossible position, open to visitors (D-402) but capped per address")
     void nearbyRelayPoints() {
         String mine = token();
         web.get().uri("/api/v1/gofp/relay-point-profiles/nearby?lat=3.86&lon=11.51&radiusKm=15")
@@ -423,6 +423,22 @@ class MapsFullStackIT {
                 .expectBody().jsonPath("$").isArray();
         web.get().uri("/api/v1/gofp/relay-point-profiles/nearby?lat=123&lon=11.51")
                 .headers(h -> h.setBearerAuth(mine)).exchange().expectStatus().isBadRequest();
-        web.get().uri("/api/v1/gofp/relay-point-profiles/nearby?lat=3.86&lon=11.51").exchange().expectStatus().isUnauthorized();
+        // D-402: the public "find a relay point" page calls it without a token; only the public view is returned
+        web.get().uri("/api/v1/gofp/relay-point-profiles/nearby?lat=3.86&lon=11.51").exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$").isArray();
+        // …while the rest of the relay point routes stay closed to a visitor
+        web.get().uri("/api/v1/gofp/relay-point-profiles").exchange().expectStatus().isUnauthorized();
+        web.get().uri("/api/v1/gofp/relay-point-profiles/active-approved").exchange().expectStatus().isUnauthorized();
+        // a client address cannot send more than 60 a minute: the 61st is refused with RATE_LIMITED
+        for (int i = 0; i < 60; i++) {
+            web.get().uri("/api/v1/gofp/relay-point-profiles/nearby?lat=3.86&lon=11.51&limit=1")
+                    .header("X-Forwarded-For", "203.0.113.7").exchange().expectStatus().isOk();
+        }
+        web.get().uri("/api/v1/gofp/relay-point-profiles/nearby?lat=3.86&lon=11.51&limit=1")
+                .header("X-Forwarded-For", "203.0.113.7").exchange().expectStatus().isEqualTo(429)
+                .expectBody().jsonPath("$.code").isEqualTo("RATE_LIMITED");
+        // another address is not affected
+        web.get().uri("/api/v1/gofp/relay-point-profiles/nearby?lat=3.86&lon=11.51&limit=1")
+                .header("X-Forwarded-For", "203.0.113.8").exchange().expectStatus().isOk();
     }
 }

@@ -227,6 +227,11 @@ public class GofpRelayPointService implements GofpRelayPointUseCase {
     }
 
     @Override
+    public Flux<GofpRelayPoint> findActiveApprovedForSearch() {
+        return relayPointRepository.findAllActiveApproved();
+    }
+
+    @Override
     public Flux<GofpRelayPoint> findByStatus(RelayPointStatus status) {
         return relayPointRepository.findAllByStatus(status).concatMap(this::hydrate);
     }

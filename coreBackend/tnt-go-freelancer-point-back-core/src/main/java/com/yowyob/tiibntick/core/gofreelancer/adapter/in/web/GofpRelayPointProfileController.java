@@ -169,8 +169,34 @@ public class GofpRelayPointProfileController {
     @GetMapping("/nearby")
     public Flux<com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.response.NearbyRelayPointView> getNearby(
             @RequestParam double lat, @RequestParam double lon,
-            @RequestParam(defaultValue = "10") double radiusKm, @RequestParam(defaultValue = "20") int limit) {
-        return directory.nearby(relayPointUseCase.findActiveApproved(), lat, lon, radiusKm, limit);
+            @RequestParam(defaultValue = "10") double radiusKm, @RequestParam(defaultValue = "20") int limit,
+            org.springframework.http.server.reactive.ServerHttpRequest request) {
+        if (!nearbyAllowed(request)) {
+            return Flux.error(new com.yowyob.tiibntick.core.gofreelancer.domain.exception.CodedStatusException(
+                    org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED",
+                    "Trop de recherches de points relais, réessayez dans une minute"));
+        }
+        return directory.nearby(relayPointUseCase.findActiveApprovedForSearch(), lat, lon, radiusKm, limit);
+    }
+
+    /**
+     * D-402: this search is open to visitors (the public "find a relay point" page), so a client address cannot send more
+     * than {@code per-minute} of them (per instance, expiring counters). The address is the first {@code X-Forwarded-For}
+     * entry when a proxy is in front, else the socket address; an unknown address is not counted.
+     */
+    private final com.yowyob.tiibntick.common.ratelimit.InMemoryRateLimiter nearbyLimiter =
+            new com.yowyob.tiibntick.common.ratelimit.InMemoryRateLimiter();
+
+    @org.springframework.beans.factory.annotation.Value("${tnt.gofp.relay-nearby.per-minute:60}")
+    private int nearbyPerMinute = 60;
+
+    boolean nearbyAllowed(org.springframework.http.server.reactive.ServerHttpRequest request) {
+        String forwarded = request.getHeaders().getFirst("X-Forwarded-For");
+        String client = forwarded != null && !forwarded.isBlank() ? forwarded.split(",")[0].trim()
+                : request.getRemoteAddress() != null && request.getRemoteAddress().getAddress() != null
+                        ? request.getRemoteAddress().getAddress().getHostAddress() : null;
+        return client == null || nearbyLimiter.tryAcquireNow("gofp-relay-nearby", client, nearbyPerMinute,
+                java.time.Duration.ofMinutes(1));
     }
 
     /** Relay points by status (e.g. pending ones awaiting approval): staff only. */

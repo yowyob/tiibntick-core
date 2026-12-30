@@ -4539,3 +4539,17 @@ Aucune question posée. Directive libre du mainteneur, citée telle quelle : « 
 **Fait** : à la première requête authentifiée, la ligne `gofp_users` prend l'adresse que la personne lit réellement (adresse de secours du Kernel, sinon adresse du compte), son nom et son téléphone, lus sur `GET /api/users/me` du Kernel avec son propre jeton ; l'adresse technique n'est qu'un repli quand le Kernel ne répond pas ou que l'adresse est déjà prise par une autre ligne. Une ligne ancienne est complétée à un appel ultérieur, sans jamais écraser une vraie valeur. `GET /api/auth/me` ne renvoie plus l'adresse technique. POINT affiche le nom, sinon l'identifiant du compte, comme Go.
 
 **Droits sur les données (D-375, suite)** : l'export et l'effacement couvrent désormais le propriétaire de point relais (contact du propriétaire, équipe), la candidature d'agence (nom, adresse, téléphone, identifiant national), les lignes du personnel d'agence retrouvées par l'adresse ou le téléphone de la personne, et les carnets d'adresses (adresses vidées de leur rue, repère, quartier, code postal et position, liens retirés ; une adresse partagée avec une autre personne reste intacte). Restent manuels : les pièces d'identité d'une candidature (objets stockés) et un personnel enregistré sous un autre contact.
+
+### D-402 · La recherche de points relais proches est ouverte aux visiteurs (2026-12-30)
+
+Question posée au mainteneur (constat fait en testant POINT dans le navigateur) : sur la page publique « Trouver un point relais » de POINT, un visiteur non connecté voit « Chargement impossible — Unauthorized », car le Core exige un jeton sur `GET /api/v1/gofp/relay-point-profiles/nearby` (401 vérifié sur le Core en ligne) alors que la page est accessible depuis l'accueil. Trois issues proposées :
+
+- **Rediriger vers la connexion** : le visiteur est envoyé au SSO dès qu'il ouvre la page.
+- **Afficher « Connectez-vous pour voir les points »** : message à la place de l'erreur brute, la lecture reste réservée aux comptes.
+- **Ouvrir cette lecture au Core** : la recherche devient publique ; c'est une décision produit.
+
+**Réponse de l'utilisateur (D-402, 2026-12-30) :** « Pour le Bug trouvé je prend la décision : ouvrir cette lecture au Core. »
+
+**Fait** : `GET /api/v1/gofp/relay-point-profiles/nearby` est ajouté aux chemins publics du module Go/Freelancer/Point (chaîne `@Order(8)`, sans jeton). Seule la vue publique est renvoyée (nom, note, adresse, coordonnées, dimensions, capacité, places libres : ni identité ni contact du propriétaire). Les autres routes des points relais (liste complète, `/active-approved`, écritures) restent protégées. Garde-fou : 60 recherches par minute et par adresse client (premier élément de `X-Forwarded-For` derrière un proxy, sinon adresse de la connexion ; propriété `tnt.gofp.relay-nearby.per-minute`), au-delà `429 RATE_LIMITED`. Le rayon (200 km) et le nombre de résultats (50) restent plafonnés. Test d'intégration : `MapsFullStackIT.nearbyRelayPoints` (200 sans jeton, 401 sur les autres routes, 429 à la 61e requête, autre adresse non touchée).
+
+**Contrats touchés** : POINT (page publique, appel serveur sans jeton accepté), Mobile/BFF (la recherche est utilisable avant connexion).

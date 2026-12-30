@@ -24,6 +24,12 @@ public interface GofpRelayPointUseCase {
 
     Flux<GofpRelayPoint> findActiveApproved();
 
+    /**
+     * D-402: the approved and active relay points as plain rows, for the public search near a position: no owner
+     * lookup and no hub read per relay point (the search reads the hub of the nearest ones only).
+     */
+    Flux<GofpRelayPoint> findActiveApprovedForSearch();
+
     Flux<GofpRelayPoint> findByStatus(RelayPointStatus status);
 
     default Mono<GofpRelayPoint> updateStatus(UUID id, RelayPointStatus status) {

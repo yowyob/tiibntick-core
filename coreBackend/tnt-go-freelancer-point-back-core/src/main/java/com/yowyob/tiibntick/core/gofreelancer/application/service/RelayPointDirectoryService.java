@@ -102,6 +102,8 @@ public class RelayPointDirectoryService {
                 .map(a -> reactor.util.function.Tuples.of(rp, a));
     }
 
+    /** Reads of a relay point place made at the same time by the public search (D-402). */
+    static final int SEARCH_CONCURRENCY = 16;
     /** Most relay points a position is given back. */
     static final int MAX_NEARBY = 50;
     /** Widest search around a position, in kilometres. */
@@ -122,16 +124,41 @@ public class RelayPointDirectoryService {
         }
         double radius = Double.isFinite(radiusKm) && radiusKm > 0 ? Math.min(radiusKm, MAX_RADIUS_KM) : 10;
         int max = limit > 0 ? Math.min(limit, MAX_NEARBY) : 20;
-        return publicViews(available(relayPoints))
-                .filter(v -> v.latitude() != null && v.longitude() != null)
-                .map(v -> new com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.response.NearbyRelayPointView(
-                        v, Math.round(RouteMetricsService.haversineKm(here,
-                                new com.yowyob.tiibntick.core.gofreelancer.domain.model.maps.LatLon(v.latitude(), v.longitude()))
-                                * 100.0) / 100.0, "STRAIGHT"))
-                .filter(n -> n.distanceKm() <= radius)
-                .sort(java.util.Comparator.comparingDouble(
-                        com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.response.NearbyRelayPointView::distanceKm))
+        // D-402: this search is open to visitors, so it must stay cheap whatever the number of relay points. The places are
+        // read first (one read each, SEARCH_CONCURRENCY at a time), the ones in range are sorted, and the hub (occupancy) is
+        // read only for the nearest ones, until `max` that still have room are found (it used to read the hub and the
+        // address of every relay point, one after the other).
+        return relayPoints
+                .flatMapSequential(this::withAddress, SEARCH_CONCURRENCY)
+                .filter(t -> t.getT2().isPresent() && t.getT2().get().getLatitude() != null
+                        && t.getT2().get().getLongitude() != null)
+                .map(t -> reactor.util.function.Tuples.of(t.getT1(), t.getT2().get(),
+                        Math.round(RouteMetricsService.haversineKm(here,
+                                new com.yowyob.tiibntick.core.gofreelancer.domain.model.maps.LatLon(
+                                        t.getT2().get().getLatitude(), t.getT2().get().getLongitude())) * 100.0) / 100.0))
+                .filter(t -> t.getT3() <= radius)
+                .sort(java.util.Comparator.comparingDouble(reactor.util.function.Tuple3::getT3))
+                .concatMap(t -> proposable(t.getT1())
+                        .map(rp -> new com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.response.NearbyRelayPointView(
+                                view(rp, t.getT2()), t.getT3(), "STRAIGHT")))
                 .take(max);
+    }
+
+    /**
+     * A relay point that can receive a parcel now: its hub exists, is available and has a free place (the same rule
+     * the relay point service applies to its own suggestions). Without a hub port (narrow tests) it is kept as it is.
+     */
+    private Mono<GofpRelayPoint> proposable(GofpRelayPoint rp) {
+        if (relayHubs == null) return Mono.just(rp);
+        if (rp.getCoreRelayPointId() == null) return Mono.empty();
+        return relayHubs.findHub(rp.getCoreRelayPointId(), TenantContextHolder.PLATFORM_TENANT)
+                .filter(hub -> hub.isAvailable() && hub.availableSlots() > 0)
+                .map(hub -> {
+                    rp.setParcelsHeld((long) hub.currentOccupancy());
+                    rp.setFreePlaces((long) hub.availableSlots());
+                    return rp;
+                })
+                .onErrorResume(e -> Mono.empty());
     }
 
     public Flux<RelayPointPublicView> publicViews(Flux<GofpRelayPoint> relayPoints) {

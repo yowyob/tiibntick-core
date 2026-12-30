@@ -23,6 +23,7 @@ import org.springframework.security.web.server.util.matcher.ServerWebExchangeMat
  *   <li>{@code POST /api/auth/register} — new user/client registration</li>
  *   <li>{@code POST /api/auth/refresh} — token renewal</li>
  *   <li>{@code GET  /uploads/**} — static file serving (photos already stored)</li>
+ *   <li>{@code GET  /api/v1/gofp/relay-point-profiles/nearby} — public search of relay points near a position (D-402)</li>
  * </ul>
  *
  * <p><strong>Protected paths (JWT required):</strong>
@@ -40,6 +41,9 @@ public class GofpSecurityConfig {
             "/api/auth/refresh",
             // Pictures shown to the other party (profile photo, vehicle, relay point): public, identity documents are refused
             "/uploads/images/**",
+            // D-402: the relay points that accept deposits near a position, as a visitor sees them on the public
+            // "find a relay point" page (public view only: no owner identity or contact; rate-limited per client address)
+            "/api/v1/gofp/relay-point-profiles/nearby",
     };
 
     /**
