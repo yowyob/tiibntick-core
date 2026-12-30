@@ -144,7 +144,7 @@ public class AuthApplicationService implements AuthUseCase {
                     dto.setId(user.getCoreUserId());
                     dto.setFirstName(user.getFirstName());
                     dto.setLastName(user.getLastName());
-                    dto.setEmail(user.getEmail());
+                    dto.setEmail(realEmailOrNull(user.getEmail()));
                     dto.setPhone(user.getPhone());
                     dto.setIsActive(user.getIsActive());
                     dto.setRole(user.getRole());
@@ -153,5 +153,17 @@ public class AuthApplicationService implements AuthUseCase {
                 })
                 .switchIfEmpty(Mono.error(new IllegalArgumentException(
                         "User not found for userId: " + currentUser.userId())));
+    }
+
+    /** Suffix of the placeholder address given to an account provisioned without a known mailbox. */
+    static final String PLACEHOLDER_EMAIL_SUFFIX = "@gofp.provisioned";
+
+    /**
+     * The address a screen may show: the placeholder of a provisioned account ({@code user+<id>@gofp.provisioned}) is
+     * a technical value that satisfies the NOT NULL UNIQUE column, not a mailbox, so it is never sent to a client.
+     */
+    static String realEmailOrNull(String email) {
+        return email == null || email.isBlank()
+                || email.trim().toLowerCase(java.util.Locale.ROOT).endsWith(PLACEHOLDER_EMAIL_SUFFIX) ? null : email;
     }
 }

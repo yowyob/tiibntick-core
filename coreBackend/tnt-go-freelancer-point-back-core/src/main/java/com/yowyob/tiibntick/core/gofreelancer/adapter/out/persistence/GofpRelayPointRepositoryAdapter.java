@@ -26,7 +26,14 @@ public class GofpRelayPointRepositoryAdapter implements GofpRelayPointRepository
 
     @Override public Mono<GofpRelayPoint> findByCoreRelayPointId(UUID id) { return r2dbcRepository.findByCoreRelayPointId(id); }
 
-    @Override public Flux<GofpRelayPoint> findAllByCoreFreelancerId(UUID id) { return r2dbcRepository.findAllByCoreFreelancerId(id); }
+    /**
+     * A missing owner id matches nothing. Spring Data turns a {@code null} parameter into {@code IS NULL}, which handed
+     * every point without an owner (seeded or provisioned ones) to any caller whose freelancer row had no
+     * {@code coreFreelancerId}: the same point showed in "my points" for every account.
+     */
+    @Override public Flux<GofpRelayPoint> findAllByCoreFreelancerId(UUID id) {
+        return id == null ? Flux.empty() : r2dbcRepository.findAllByCoreFreelancerId(id);
+    }
 
     @Override public Flux<GofpRelayPoint> findAllByStatus(RelayPointStatus s) { return r2dbcRepository.findAllByStatus(s); }
 
