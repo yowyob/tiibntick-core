@@ -91,7 +91,8 @@ class GofpFreelancerProvisioningFilterTest {
     @ValueSource(strings = {"/api/announcements", "/api/announcements/123/subscribe", "/api/freelancers/123/policies",
             "/api/v1/gofp/freelancer-profiles/by-core-user/123", "/api/v1/gofp/relay-point-profiles/mine",
             "/api/relay-deposits/mine", "/api/v1/gofp/files/relay-points/123/shop-photo",
-            "/api/relay-points/123/subscription", "/api/relay-points/123/subscription/eligible"})
+            "/api/relay-points/123/subscription", "/api/relay-points/123/subscription/eligible",
+            "/api/notifications/stream/3abe4e99-0d39-4960-a0f2-1351e53e55b2"})
     void requiresProjection_freelancerJourneyRoutes(String path) {
         assertThat(GofpFreelancerProvisioningFilter.requiresProjection(PathContainer.parsePath(path))).isTrue();
     }

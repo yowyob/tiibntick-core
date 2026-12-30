@@ -68,6 +68,8 @@ public class GofpFreelancerProvisioningFilter implements WebFilter {
     static final List<PathPattern> PROJECTION_ROUTES = List.of(
             PathPatternParser.defaultInstance.parse("/api/announcements/**"),
             PathPatternParser.defaultInstance.parse("/api/freelancers/**"),
+            // The stream guard reads the caller's projection row to tell whose stream it is.
+            PathPatternParser.defaultInstance.parse("/api/notifications/stream/**"),
             PathPatternParser.defaultInstance.parse("/api/v1/gofp/freelancer-profiles/**"),
             // Lot C-48: a relay point is owned through the caller's gofp freelancer row.
             PathPatternParser.defaultInstance.parse("/api/v1/gofp/relay-point-profiles/**"),
