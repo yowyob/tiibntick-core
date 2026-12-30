@@ -1572,3 +1572,7 @@ Toutes journalisées dans le journal d'administration immuable ; **aucune permis
 
 Le personnel qui ouvre une pièce sensible laisse une ligne dans le **journal d'administration immuable** déjà consultable (`GET /api/v1/admin/audit?action=…`, permission `audit-admin:read`) : `READ_KYC_SUBMISSIONS` (pièces d'identité d'une personne), `READ_DELIVERY_PROOF` (preuve d'une livraison lue par le personnel litiges ou support) et `READ_EVIDENCE_LINK` (lien d'un fichier de preuve obtenu par le personnel). L'écran du journal doit proposer ces trois actions comme filtre. Le registre des traitements pour le DPO est dans `docs/registre-des-traitements.md`. Restent à tracer avec leur écran : le téléphone du destinataire dans le détail d'une livraison et les profils métier.
 
+### Conservation des données (D-359, construit le 2026-12-30)
+
+Aucun écran : la purge tourne seule chaque jour à 04:15. Ce que l'administrateur doit savoir : les factures et avoirs de plus de 10 ans et les pièces d'identité décidées il y a plus de 5 ans sont supprimés ; chaque passage qui supprime quelque chose laisse une ligne `RETENTION_PURGE` dans le journal d'administration (filtre à proposer dans l'écran du journal). Le journal d'administration lui-même n'est jamais purgé par l'application. Les durées se règlent par la configuration du déploiement (`tnt.retention.invoices-years`, `tnt.retention.kyc-years`, `tnt.retention.cron`).
+

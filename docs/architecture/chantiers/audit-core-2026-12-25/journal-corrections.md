@@ -113,7 +113,8 @@ Légende : **corrigé** = code + test exécuté ; **partiel** = une partie corri
 | D-384 indicateurs et exports CSV | **fait le 2026-12-30** | `PlatformIndicatorsService` + `/api/v1/admin/indicators`, `AccountingExportController` (`/api/v1/admin/exports/*.csv`), dans `tnt-billing-report` ; `PlatformIndicatorsFullStackIT` |
 | D-375 droits des personnes | **fait le 2026-12-30 (périmètre registre + fichiers + messages)** | table `tnt_data_subject_requests` (V10), `DataSubjectRightsService`, routes `/api/v1/users/me/data-requests` et `/api/v1/admin/data-requests` ; `DataSubjectRightsFullStackIT` ; **reste** : parcourir les profils Go/Agency/Point relais et les adresses, effacement côté Kernel |
 | D-376 journal des lectures sensibles et registre | **fait le 2026-12-30 (3 lectures)** | `READ_KYC_SUBMISSIONS`, `READ_DELIVERY_PROOF`, `READ_EVIDENCE_LINK` dans le journal d'administration ; `docs/registre-des-traitements.md` ; `SensitiveReadJournalFullStackIT` |
-| D-359 purges, D-380 outbox | à construire | lots suivants |
+| D-359 purges de conservation | **fait le 2026-12-30** | `RetentionPurgeService` (factures et avoirs 10 ans, KYC 5 ans, journal immuable jamais purgé), `RetentionPurgeFullStackIT` |
+| D-380 outbox | à construire | en dernier, seul |
 
 ## Vague 4 — fonctions manquantes
 
@@ -153,3 +154,8 @@ En câblant le code promo sur `POST /api/v1/platform/market/orders/from-quote` e
 
 Test : `MarketMoneyFullStackIT.promoCodeOnTheQuoteRoute` (201 sans code, 422 sur mauvais code et devis toujours sélectionné, 201 avec −10 %, relecture et second `save` du devis qui gardent la réponse).
 
+
+
+## Mise en ligne du 2026-12-30 (D-397)
+
+La branche de travail a été fusionnée avec `origin/main` (6 conflits résolus : changelog Agency, invitation du personnel, médias, gestionnaire d'exceptions, catalogue des rôles régénéré) puis `main` du Core a été avancé en avance rapide sur GitHub ; le déploiement automatique repart. Vérifié avant l'envoi : compilation complète des modules et des tests, `TiiBnTickApplicationIntegrationTest`, `AdminRoutesFullStackIT`, `DataSubjectRightsFullStackIT`, `RetentionPurgeFullStackIT`, `AgencyKernelAgencyAndGeoMirrorFullStackIT` (10/10). L'Entry est poussé sur `main` avec l'écran Conformité ; Go, Point relais, Market et Link étaient déjà à jour.

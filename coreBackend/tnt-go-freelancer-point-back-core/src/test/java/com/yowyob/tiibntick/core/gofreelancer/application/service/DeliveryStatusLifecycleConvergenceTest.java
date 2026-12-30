@@ -85,6 +85,8 @@ class DeliveryStatusLifecycleConvergenceTest {
 
     @BeforeEach
     void setUp() {
+        // D-371: the closure now goes through the 4-argument default method (proof of delivery), which a mock does not run
+        org.mockito.Mockito.lenient().when(lifecycle.complete(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenCallRealMethod();
         gofpDelivery = new Delivery();
         gofpDelivery.setId(deliveryId);
         com.yowyob.tiibntick.core.gofreelancer.TestDeliveries.driver(gofpDelivery, driver);

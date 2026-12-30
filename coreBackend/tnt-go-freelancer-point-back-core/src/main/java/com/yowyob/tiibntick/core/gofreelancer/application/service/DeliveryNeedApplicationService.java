@@ -483,7 +483,31 @@ public class DeliveryNeedApplicationService implements DeliveryNeedUseCase {
                 packet.getWeight(), packet.getWidth(), packet.getHeight(), packet.getLength(),
                 packet.getFragile(), packet.getIsPerishable(),
                 packet.getDescription() != null ? packet.getDescription() : packet.getDesignation());
-        return needAnnouncements.publishFor(need, pickup.getAddress(), delivery.getAddress(), parcel);
+        // D-399: a Go need is a FIXED-PRICE announcement, priced by the TiiBnTick grid at creation; no price, no publication.
+        return gridPriceOf(need).flatMap(price ->
+                needAnnouncements.publishFor(need, pickup.getAddress(), delivery.getAddress(), parcel, price));
+    }
+
+    /**
+     * Grid price of a Go need (D-399): the platform quote of the required vehicle (the first of the wanted ones; a
+     * motorbike when the client does not mind), for the registered parcel and the estimated distance.
+     */
+    private Mono<NeedAnnouncementService.FixedPrice> gridPriceOf(DeliveryNeed need) {
+        String vehicle = need.getRequiredVehicleType() != null && !need.getRequiredVehicleType().isBlank()
+                ? need.getRequiredVehicleType() : "MOTORBIKE";
+        return loadPacketMetrics(need.getPacketId())
+                .flatMap(p -> freelancerPriceQuoteUseCase.platformQuote(vehicle,
+                        new FreelancerPriceQuoteUseCase.QuoteInput(
+                                need.getDistance() != null ? need.getDistance() : 0.0,
+                                p.weightKg(), p.volumeM3(), p.fragile(), p.perishable(),
+                                null, null, need.getPickupDeadline(), need.getPaymentMethod(), null)))
+                .filter(q -> q.totalPrice() > 0)
+                .map(q -> new NeedAnnouncementService.FixedPrice(
+                        java.math.BigDecimal.valueOf(q.totalPrice()).setScale(0, java.math.RoundingMode.CEILING),
+                        q.currency()))
+                .switchIfEmpty(Mono.error(() -> new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY,
+                        "The TiiBnTick grid has no price for this delivery: choose another vehicle or use a quote request")));
     }
 
     /** L'annonce du besoin n'est plus ouverte (besoin assigné directement, ou supprimé). */

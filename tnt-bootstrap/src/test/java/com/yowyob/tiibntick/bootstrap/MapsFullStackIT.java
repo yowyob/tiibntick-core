@@ -69,6 +69,10 @@ class MapsFullStackIT {
             public MockResponse dispatch(RecordedRequest r) {
                 SEEN.add(r);
                 String path = r.getPath();
+                if (path.startsWith("/maas-api/v1/places/autocomplete") && path.contains("prefix=huge")) {
+                    // MAAS cuts the header of an organization owner's token (about 7.5 KB) before reading the body.
+                    return new MockResponse().setResponseCode(431);
+                }
                 if (path.startsWith("/maas-api/v1/places/autocomplete")) {
                     return json("[{\"label\":\"Pharmacie\",\"ref\":\"osm:n9\",\"location\":{\"lat\":3.86,\"lon\":11.51},\"category\":\"PHARMACY\"}]");
                 }
@@ -192,6 +196,14 @@ class MapsFullStackIT {
             assertThat(r.getHeader("X-Client-Id")).isEqualTo("it-maas-client");
             assertThat(r.getHeader("X-Api-Key")).isEqualTo("it-maas-key");
         });
+    }
+
+    @Test
+    @DisplayName("a token too large for MAAS (431) is reported as such, not as an opaque HTTP 431")
+    void oversizedTokenIsExplained() {
+        web.get().uri("/api/v1/gofp/maps/autocomplete?prefix=huge").headers(h -> h.setBearerAuth(token()))
+                .exchange().expectStatus().isEqualTo(502)
+                .expectBody().jsonPath("$.message").value(m -> assertThat(String.valueOf(m)).contains("jeton de connexion trop volumineux"));
     }
 
     @Test

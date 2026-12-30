@@ -97,7 +97,11 @@ public class GofpFreelancerProjectionService {
      *         no freelancer profile; repository errors propagate to the caller
      */
     public Mono<Boolean> projectIfAbsent(UUID coreUserId, UUID tenantId) {
+        // Same reading as GET /api/v1/freelancers/me (findMine): a profile created in another tenant (before the unique
+        // platform tenant) is still the caller's profile. Without this fallback the screen showed the profile while the
+        // courier rows were never projected: "Only a courier can answer", "Courier profile not found for the caller".
         return freelancerRepository.findByActorId(tenantId, coreUserId)
+                .switchIfEmpty(Mono.defer(() -> freelancerRepository.findFirstByActorId(coreUserId)))
                 .flatMap(profile -> provisionAll(coreUserId, tenantId, profile.id()))
                 .defaultIfEmpty(false);
     }

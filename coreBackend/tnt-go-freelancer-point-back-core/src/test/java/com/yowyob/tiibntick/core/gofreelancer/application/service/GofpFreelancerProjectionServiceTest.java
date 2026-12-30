@@ -171,6 +171,7 @@ class GofpFreelancerProjectionServiceTest {
     @Test
     void projectIfAbsent_noFreelancerProfile_noRowsCreated() {
         when(freelancerRepository.findByActorId(TENANT_ID, CORE_USER)).thenReturn(Mono.empty());
+        when(freelancerRepository.findFirstByActorId(CORE_USER)).thenReturn(Mono.empty());
 
         StepVerifier.create(service.projectIfAbsent(CORE_USER, TENANT_ID))
                 .expectNext(false)
@@ -179,6 +180,28 @@ class GofpFreelancerProjectionServiceTest {
         verify(gofpFreelancerRepository, never()).save(any());
         verify(deliveryPersonRepository, never()).save(any());
         verify(userProvisioningService, never()).provisionIfAbsent(any());
+    }
+
+    /** A profile created in another tenant is still the caller's (same reading as GET /freelancers/me). */
+    @Test
+    void projectIfAbsent_profileOfAnotherTenant_isProjectedForTheCurrentTenant() {
+        service.setAutoApprove(false);
+        when(freelancerRepository.findByActorId(TENANT_ID, CORE_USER)).thenReturn(Mono.empty());
+        when(freelancerRepository.findFirstByActorId(CORE_USER)).thenReturn(Mono.just(profileWithId(PROFILE_ID)));
+        when(userProvisioningService.provisionIfAbsent(CORE_USER)).thenReturn(Mono.just(stubGofpUser()));
+        when(gofpFreelancerRepository.findById(PROFILE_ID)).thenReturn(Mono.empty());
+        when(gofpFreelancerRepository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(deliveryPersonRepository.findById(TENANT_ID, PROFILE_ID)).thenReturn(Mono.empty());
+        when(deliveryPersonRepository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+
+        StepVerifier.create(service.projectIfAbsent(CORE_USER, TENANT_ID)).expectNext(true).verifyComplete();
+
+        ArgumentCaptor<GofpFreelancer> fl = ArgumentCaptor.forClass(GofpFreelancer.class);
+        verify(gofpFreelancerRepository).save(fl.capture());
+        assertThat(fl.getValue().getCoreUserId()).isEqualTo(CORE_USER);
+        ArgumentCaptor<DeliveryPerson> dp = ArgumentCaptor.forClass(DeliveryPerson.class);
+        verify(deliveryPersonRepository).save(dp.capture());
+        assertThat(dp.getValue().getTenantId()).isEqualTo(TENANT_ID);
     }
 
     // ── Test 5: gofp_users absent — provisioned before freelancer insert ──

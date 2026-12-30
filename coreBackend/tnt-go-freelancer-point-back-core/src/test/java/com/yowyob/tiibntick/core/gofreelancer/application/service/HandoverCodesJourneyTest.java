@@ -105,6 +105,8 @@ class HandoverCodesJourneyTest {
 
     @BeforeEach
     void setUp() {
+        // D-371: the closure now goes through the 4-argument default method (proof of delivery), which a mock does not run
+        org.mockito.Mockito.lenient().when(lifecycle.complete(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenCallRealMethod();
         port.nextAnnouncementId(announcementId).nextResponseId(responseId).nextDeliveryId(deliveryId);
         IAnnouncementRepository mirrorRepo = new CoreAnnouncementReadAdapter(port, tenant);
         DeliveryNeedStateService state = new DeliveryNeedStateService(port, lifecycle, tenant);
@@ -181,6 +183,8 @@ class HandoverCodesJourneyTest {
         when(addressUseCase.getAddressById(any())).thenReturn(Mono.empty());
         when(quotes.quote(any(), any(), any())).thenReturn(Mono.just(
                 new FreelancerPriceQuoteUseCase.Quote(3000, "XAF", "grille", "TEST", null)));
+        when(quotes.platformQuote(any(), any())).thenReturn(Mono.just(
+                new FreelancerPriceQuoteUseCase.Quote(3000, "XAF", "grille", "TEST", null))); // D-399: Go need at grid price
 
         when(freelancers.findById(any(UUID.class))).thenReturn(Mono.empty());
         when(freelancers.findByCoreFreelancerId(any())).thenReturn(Mono.empty());

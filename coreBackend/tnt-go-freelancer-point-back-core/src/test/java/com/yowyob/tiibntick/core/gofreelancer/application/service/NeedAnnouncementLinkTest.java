@@ -47,6 +47,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -96,6 +97,9 @@ class NeedAnnouncementLinkTest {
         port = spy(new InMemoryAnnouncementPort().nextAnnouncementId(announcementId).nextDeliveryId(deliveryId)
                 .nextResponseId(responseId));
         when(lifecycle.findState(any(), any())).thenReturn(Mono.empty());
+        // D-399: a Go need is published at the grid price of its vehicle
+        when(quotes.platformQuote(any(), any())).thenReturn(Mono.just(
+                new FreelancerPriceQuoteUseCase.Quote(2450.2, "XAF", "grille", "PLATFORM_DEFAULT", null)));
         state = new DeliveryNeedStateService(port, lifecycle, tenant);
 
         when(needs.save(any())).thenAnswer(inv -> {
@@ -173,13 +177,15 @@ class NeedAnnouncementLinkTest {
     // ── publication ─────────────────────────────────────────────────────────
 
     @Test
-    @DisplayName("créer un besoin publie UNE annonce QUOTE_REQUEST liée au besoin, au nom de l'expéditeur")
-    void creatingNeed_publishesQuoteRequestAnnouncement() {
+    @DisplayName("créer un besoin publie UNE annonce à prix fixe (grille TiiBnTick, D-399) liée au besoin, au nom de l'expéditeur")
+    void creatingNeed_publishesFixedPriceAnnouncement() {
         var created = needService.createDeliveryNeed(request(), ownerId).block();
 
         ArgumentCaptor<PublishAnnouncementPortCommand> cmd = ArgumentCaptor.forClass(PublishAnnouncementPortCommand.class);
         verify(port, times(1)).publish(cmd.capture());
-        assertThat(cmd.getValue().pricingMode()).isEqualTo("QUOTE_REQUEST");
+        assertThat(cmd.getValue().pricingMode()).isEqualTo("FIXED_PRICE");
+        assertThat(cmd.getValue().offeredAmount()).as("prix de grille arrondi à l'unité supérieure").isEqualByComparingTo("2451");
+        assertThat(cmd.getValue().currency()).isEqualTo("XAF");
         assertThat(cmd.getValue().clientId()).isEqualTo(ownerId);
         assertThat(cmd.getValue().tenantId()).isEqualTo(tenantId);
         assertThat(cmd.getValue().pickupAddress().getCity()).isEqualTo("Douala");
@@ -194,6 +200,17 @@ class NeedAnnouncementLinkTest {
         assertThat(created.getAnnouncementId()).isEqualTo(announcementId);
         assertThat(needStore.get(created.getId()).getAnnouncementId()).as("pointeur dénormalisé").isEqualTo(announcementId);
         assertThat(created.getStatus()).isEqualTo(DeliveryNeedStatus.PENDING);
+    }
+
+    @Test
+    @DisplayName("sans prix de grille, le besoin n'est pas créé et aucune annonce n'est publiée (D-399)")
+    void noGridPrice_refusesTheNeedAndPublishesNothing() {
+        when(quotes.platformQuote(any(), any())).thenReturn(Mono.just(
+                new FreelancerPriceQuoteUseCase.Quote(0.0, "XAF", "aucun tarif", "PLATFORM_DEFAULT", null)));
+
+        assertThatThrownBy(() -> needService.createDeliveryNeed(request(), ownerId).block())
+                .hasMessageContaining("no price for this delivery");
+        verify(port, never()).publish(any());
     }
 
     // ── destination relais (D-140, D-144) ──────────────────────────────────
@@ -417,8 +434,8 @@ class NeedAnnouncementLinkTest {
                 .as("la livraison reste rattachée au besoin → le paiement lit le mode du besoin")
                 .isEqualTo(needId);
         assertThat(agreedPrice())
-                .as("tarif = prix proposé retenu, enregistré sur la livraison du core : c'est le montant que DeliveryPaymentApplicationService fera payer")
-                .isEqualByComparingTo("2500");
+                .as("D-399 : annonce Go à prix fixe, le tarif de la livraison est le prix de grille publié (2451), pas le prix proposé par la réponse (2500) ; c'est le montant que DeliveryPaymentApplicationService fera payer")
+                .isEqualByComparingTo("2451");
     }
 
     @Test
@@ -494,7 +511,7 @@ class NeedAnnouncementLinkTest {
         ArgumentCaptor<Delivery> created = ArgumentCaptor.forClass(Delivery.class);
         verify(deliveries).save(created.capture());
         assertThat(created.getValue().getDeliveryNeedId()).isEqualTo(needId);
-        assertThat(agreedPrice()).isEqualByComparingTo("3000");
+        assertThat(agreedPrice()).as("D-399 : prix fixe publié (grille), non redéfinissable par le livreur").isEqualByComparingTo("2451");
         DeliveryNeed need = needs.findById(needId).block();
         assertThat(need.getStatus()).isEqualTo(DeliveryNeedStatus.ASSIGNED);
         assertThat(need.getAssignedFreelancerId()).as("id core du livreur").isEqualTo(freelancerId);
@@ -656,7 +673,7 @@ class NeedAnnouncementLinkTest {
         assertThat(created.getValue().getDeliveryNeedId())
                 .as("livraison rattachée au besoin → le paiement (portefeuille ou espèces) lit le mode du besoin")
                 .isEqualTo(needId);
-        assertThat(agreedPrice()).isEqualByComparingTo("3000");
+        assertThat(agreedPrice()).as("D-399 : prix fixe publié (grille)").isEqualByComparingTo("2451");
         assertThat(needs.findById(needId).block().getStatus()).isEqualTo(DeliveryNeedStatus.ASSIGNED);
         assertThat(needStore.get(needId).getPaymentMethod()).isEqualTo("CASH");
         assertThat(port.get(announcementId).extras().paymentMethod()).isEqualTo("CASH");

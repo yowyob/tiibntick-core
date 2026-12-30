@@ -77,7 +77,7 @@ class GofpDeliveryProofControllerTest {
     @Test
     @DisplayName("GET lists the proofs for a party of the delivery")
     void get() {
-        when(service.list(delivery, caller)).thenReturn(Flux.just(view()));
+        when(service.list(delivery, caller, false)).thenReturn(Flux.just(view()));
         client().get().uri("/api/v1/deliveries/{d}/proofs", delivery).header("X-Test-User", caller.toString())
                 .exchange().expectStatus().isOk().expectBody().jsonPath("$[0].kind").isEqualTo("DELIVERY_PHOTO");
     }
@@ -89,7 +89,7 @@ class GofpDeliveryProofControllerTest {
         client().post().uri("/api/v1/deliveries/{d}/proofs", delivery).contentType(MediaType.APPLICATION_JSON)
                 .bodyValue("{\"kind\":\"OTHER\",\"fileId\":\"" + file + "\"}").exchange().expectStatus().isForbidden();
 
-        when(service.list(delivery, caller)).thenReturn(Flux.error(new AccessDeniedException("no")));
+        when(service.list(delivery, caller, false)).thenReturn(Flux.error(new AccessDeniedException("no")));
         client().get().uri("/api/v1/deliveries/{d}/proofs", delivery).header("X-Test-User", caller.toString())
                 .exchange().expectStatus().isForbidden();
 

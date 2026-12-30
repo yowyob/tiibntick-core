@@ -147,7 +147,8 @@ public class MaasGatewayAdapter implements IMaasGatewayPort {
             }
             HttpStatus mapped = status == 401 ? HttpStatus.UNAUTHORIZED : status == 403 ? HttpStatus.FORBIDDEN : HttpStatus.BAD_GATEWAY;
             return new ResponseStatusException(mapped, "Service cartographique : "
-                    + (code != null ? code : "HTTP " + status) + (correlation != null ? " (réf. " + correlation + ")" : ""));
+                    + (code != null ? code : status == 431
+                    ? "HTTP 431 (jeton de connexion trop volumineux pour le service cartographique)" : "HTTP " + status) + (correlation != null ? " (réf. " + correlation + ")" : ""));
         });
     }
 

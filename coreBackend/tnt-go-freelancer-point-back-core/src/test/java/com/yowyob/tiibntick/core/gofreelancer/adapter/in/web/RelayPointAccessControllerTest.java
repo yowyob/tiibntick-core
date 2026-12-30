@@ -74,7 +74,7 @@ class RelayPointAccessControllerTest {
     static final UUID NEED = UUID.fromString("ffffffff-0000-0000-0000-000000000048");
 
     private final GofpRelayPointUseCase useCase = mock(GofpRelayPointUseCase.class);
-    private final RelayDepositUseCase depositUseCase = mock(RelayDepositUseCase.class);
+    private final RelayDepositUseCase depositUseCase = mock(RelayDepositUseCase.class, inv -> inv.getMethod().isDefault() ? inv.callRealMethod() : org.mockito.Mockito.RETURNS_DEFAULTS.answer(inv));
     private final com.yowyob.tiibntick.core.gofreelancer.application.port.in.RelayPointPricingUseCase pricing =
             mock(com.yowyob.tiibntick.core.gofreelancer.application.port.in.RelayPointPricingUseCase.class);
     private final GofpRelayPointRepository relayPoints = mock(GofpRelayPointRepository.class);

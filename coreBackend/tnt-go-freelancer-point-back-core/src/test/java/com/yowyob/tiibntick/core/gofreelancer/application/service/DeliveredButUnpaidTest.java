@@ -92,6 +92,8 @@ class DeliveredButUnpaidTest {
 
     @BeforeEach
     void setUp() {
+        // D-371: the closure now goes through the 4-argument default method (proof of delivery), which a mock does not run
+        org.mockito.Mockito.lenient().when(lifecycle.complete(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenCallRealMethod();
         meters = new SimpleMeterRegistry();
 
         gofpDelivery = new Delivery();

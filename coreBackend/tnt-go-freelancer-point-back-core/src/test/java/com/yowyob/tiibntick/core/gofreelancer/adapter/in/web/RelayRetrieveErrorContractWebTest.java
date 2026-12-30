@@ -30,7 +30,7 @@ class RelayRetrieveErrorContractWebTest {
     private final UUID depositId = UUID.randomUUID();
     private final UUID hubId = UUID.randomUUID();
     private final UUID owner = UUID.randomUUID();
-    private final RelayDepositUseCase deposits = mock(RelayDepositUseCase.class);
+    private final RelayDepositUseCase deposits = mock(RelayDepositUseCase.class, inv -> inv.getMethod().isDefault() ? inv.callRealMethod() : org.mockito.Mockito.RETURNS_DEFAULTS.answer(inv));
     private final RelayPointAccessGuard guard = mock(RelayPointAccessGuard.class);
 
     private WebTestClient client() {

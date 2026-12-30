@@ -4498,3 +4498,22 @@ Application de D-359 : `RetentionPurgeService` (module d'administration) supprim
 
 Directives du mainteneur : « Fais tout ce qu'il faut sur les différents dépôts avant D-380 du core puis fais les push en ligne afin que les déploiement automatique se lance pour les dépôt qui l'ont […] » puis « Fais ce qu'il faut afin de pouvoir déployer une version fonctionnelle du core avant de continuer avec D-380. Le dépôt du core a le déploiement automatique donc il suffira de faire le merge sur la branche main pour que le déploiement reparte !! ». Levée de D-271 pour cette opération : fusion de la branche de travail dans `main` et poussée sur GitHub, sans forçage ; les frontends sont poussés sur leur `main`.
 
+
+### D-398 · Carte en 502 « HTTP 431 » : jeton trop volumineux pour MAAS (2026-12-30)
+
+Constat du mainteneur (journaux locaux de Go et de POINT, `Service cartographique : HTTP 431`, alors que la carte fonctionnait avant). Mesure faite contre `map.yowyob.com` avec les identifiants du client Kernel et un jeton factice : une valeur `Authorization` de 7 500 caractères passe (200), 7 700 est refusée (431) ; sans identifiants client, le 401 arrive avant la limite, d'où un seuil qui n'est visible qu'avec eux. MAAS plafonne donc l'en-tête à environ 8 Ko au total (le Kernel, lui, accepte 48 Ko, cf. `max-http-request-header-size`). Le Core transmet à MAAS le jeton de l'utilisateur tel quel (`MaasMapsAdapter`, `MaasGatewayAdapter`) : le jeton d'un propriétaire d'organisation porte les permissions de tous les services souscrits et dépasse ce seuil (hypothèse la plus probable : il a grossi avec la déclaration des 99 permissions et 15 rôles du 2026-12-23 ; la taille réelle du jeton n'a pas pu être lue). Fait : le 431 est désormais nommé dans le message d'erreur (« jeton de connexion trop volumineux pour le service cartographique ») au lieu de « HTTP 431 » ; test `MapsFullStackIT.oversizedTokenIsExplained`.
+
+Question posée au mainteneur : (A) demander à l'équipe MAAS de relever la limite d'en-tête à l'alignement du Kernel (48 Ko), solution propre, hors de notre dépôt ; (B) en attendant, que le Core appelle MAAS avec le jeton du compte de service `tnt-service` quand le jeton de l'utilisateur dépasse ~7 Ko (petit jeton, mais MAAS ne verrait plus l'utilisateur ni son locataire : cache par locataire et traçabilité à vérifier avec l'équipe MAAS). Recommandation : A ; B seulement si A tarde. Réponse en attente.
+
+### D-399 · Annonce créée en mode Go enregistrée en « Freelancer (devis) » (2026-12-30)
+
+Constat du mainteneur : « J'ai mis mon annonce avec le mode Go (prix fixe) mais il est enregistré avec le mode Freelancer (devis) ». Cause établie : l'écran d'envoi promet pour Go « Prix fixé par la grille TiiBnTick… Pas de négociation » (`send.mode.go.*`), mais le Core publie tout besoin Go en annonce `QUOTE_REQUEST` sans montant (`NeedAnnouncementService.publishFor`, lot du 2026-11-12 : « le prix vient des réponses des livreurs »), et l'écran déduit le mode affiché du seul `pricingMode` : une annonce Go s'affiche donc « Freelancer ». Le prix de grille n'existe que par livreur et par véhicule (`platformPriceForCourier`), à titre indicatif, conformément à D-051 (« le prix fixé automatiquement par TiiBnTick n'est pas définitif, un livreur peut le redéfinir »). Le texte de l'écran et le comportement du Core se contredisent : ce n'est pas un défaut d'affichage seul.
+
+Question posée au mainteneur : que doit être une annonce Go ?
+
+- **A. Garder le Core, corriger l'écran** : Go = besoin publié en demande de devis, prix de grille indicatif que le livreur peut redéfinir (D-051) ; l'écran affiche « Go » pour toute annonce issue d'un besoin (le Core expose l'origine) et son texte cesse de promettre « prix fixe, pas de négociation ».
+- **B. Rendre Go réellement à prix fixe** : le Core calcule le prix de grille à la création (véhicule exigé, sinon moto), publie en `FIXED_PRICE` avec ce montant, les livreurs proches répondent « partant » sans proposer de prix ; conséquences à accepter : séquestre à la publication, prix non redéfinissable par le livreur (D-051 à amender), refus de publication si le prix de grille est inconnu.
+
+Réponse en attente.
+
+**Réponse de l'utilisateur (D-399, 2026-12-30) :** « B. Go réellement à prix fixe » : le Core calcule le prix de grille à la création du besoin et publie l'annonce en `FIXED_PRICE` ; les livreurs répondent « partant » ; D-051 est amendée pour le seul mode Go (le livreur ne redéfinit pas le prix d'une annonce Go).

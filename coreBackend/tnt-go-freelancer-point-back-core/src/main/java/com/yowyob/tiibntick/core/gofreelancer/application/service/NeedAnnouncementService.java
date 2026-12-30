@@ -16,8 +16,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Un besoin de livraison Go est publié comme annonce {@code QUOTE_REQUEST}, que les
- * livreurs de la zone voient et à laquelle ils répondent.
+ * Un besoin de livraison Go est publié comme annonce à prix fixe ({@code FIXED_PRICE}, prix de la grille
+ * TiiBnTick calculé à la création, D-399), que les livreurs de la zone voient et à laquelle ils répondent
+ * « partant » ; sans prix de grille il reste une demande de devis ({@code QUOTE_REQUEST}).
  *
  * <p>Le lien besoin → annonce est la référence d'origine de l'annonce du core
  * ({@code origin_ref_type = DELIVERY_NEED}, {@code origin_ref_id} = id du besoin, unique). Un seul
@@ -41,6 +42,15 @@ public class NeedAnnouncementService {
                              Boolean fragile, Boolean perishable, String description) {
     }
 
+    /** Prix de grille TiiBnTick d'un besoin Go, connu dès la création (D-399) : l'annonce est alors à prix fixe. */
+    public record FixedPrice(java.math.BigDecimal amount, String currency) {
+    }
+
+    /** Publication sans prix de grille : demande de devis (rejeu d'anciens besoins, appelants d'avant D-399). */
+    public Mono<UUID> publishFor(DeliveryNeed need, Address pickup, Address delivery, ParcelSpec parcel) {
+        return publishFor(need, pickup, delivery, parcel, null);
+    }
+
     /**
      * Publie le besoin en annonce {@code QUOTE_REQUEST} du cœur (aucun séquestre à la publication : le
      * prix vient des réponses des livreurs), reliée au besoin par sa référence d'origine. Les erreurs
@@ -52,16 +62,17 @@ public class NeedAnnouncementService {
      *
      * @return l'identifiant de l'annonce du besoin
      */
-    public Mono<UUID> publishFor(DeliveryNeed need, Address pickup, Address delivery, ParcelSpec parcel) {
+    public Mono<UUID> publishFor(DeliveryNeed need, Address pickup, Address delivery, ParcelSpec parcel,
+                                 FixedPrice gridPrice) {
         return tenantContextHolder.currentTenantId()
                 .flatMap(tenantId -> existingFor(tenantId, need.getId())
                         .doOnNext(a -> log.info("DeliveryNeed {} already published as announcement {}: reused",
                                 need.getId(), a.id()))
                         .switchIfEmpty(Mono.defer(() -> deliveryAnnouncementPort
-                                .publish(toCommand(tenantId, need, pickup, delivery, parcel))
+                                .publish(toCommand(tenantId, need, pickup, delivery, parcel, gridPrice))
                                 .doOnNext(published -> log.info(
-                                        "DeliveryNeed {} published as QUOTE_REQUEST announcement {}",
-                                        need.getId(), published.id()))
+                                        "DeliveryNeed {} published as {} announcement {}",
+                                        need.getId(), gridPrice != null ? "FIXED_PRICE" : "QUOTE_REQUEST", published.id()))
                                 .onErrorResume(org.springframework.dao.DataIntegrityViolationException.class,
                                         e -> existingFor(tenantId, need.getId())
                                                 .switchIfEmpty(Mono.error(e))))))
@@ -159,7 +170,7 @@ public class NeedAnnouncementService {
 
     private static PublishAnnouncementPortCommand toCommand(UUID tenantId, DeliveryNeed need,
                                                             Address pickup, Address delivery,
-                                                            ParcelSpec parcel) {
+                                                            ParcelSpec parcel, FixedPrice gridPrice) {
         ParcelSpec p = parcel != null ? parcel : new ParcelSpec(null, null, null, null, null, null, null);
         double weight = p.weightKg() != null ? p.weightKg() : 1.0;
         double width = p.widthCm() != null ? p.widthCm() : 10.0;
@@ -177,9 +188,10 @@ public class NeedAnnouncementService {
                 need.getUserId(),
                 need.getTitle(),
                 need.getDescription(),
-                null,
-                "XAF",
-                AnnouncementSnapshot.PRICING_MODE_QUOTE_REQUEST,
+                gridPrice != null ? gridPrice.amount() : null,
+                gridPrice != null && gridPrice.currency() != null ? gridPrice.currency() : "XAF",
+                gridPrice != null ? AnnouncementSnapshot.PRICING_MODE_FIXED_PRICE
+                        : AnnouncementSnapshot.PRICING_MODE_QUOTE_REQUEST,
                 weight, width, height, length,
                 fragile, perishable, packageDescription,
                 pickup,

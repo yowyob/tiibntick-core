@@ -86,7 +86,7 @@ class GoNeedVisibilityProbeTest {
         DeliveryNeedApplicationService service = new DeliveryNeedApplicationService(
                 needs, mock(AdminRelayPointUseCase.class, REACTIVE_EMPTY), mock(PushNotificationPort.class, REACTIVE_EMPTY),
                 mock(MatchingUseCase.class, REACTIVE_EMPTY), addresses, users,
-                mock(GofpFreelancerRepository.class, REACTIVE_EMPTY), mock(FreelancerPriceQuoteUseCase.class, REACTIVE_EMPTY),
+                mock(GofpFreelancerRepository.class, REACTIVE_EMPTY), gridQuotes(),
                 mock(FreelancerEligibilityUseCase.class, REACTIVE_EMPTY));
 
         IDeliveryAnnouncementPort port = mock(IDeliveryAnnouncementPort.class, REACTIVE_EMPTY);
@@ -169,5 +169,13 @@ class GoNeedVisibilityProbeTest {
         r.setDeliveryAddress(AddressDTO.builder().address(Address.builder().landmark("Carrefour Ndokoti")
                 .city("Douala").country("CM").build()).build());
         return r;
+    }
+
+    /** D-399: a Go need is published at the grid price of its vehicle. */
+    private static FreelancerPriceQuoteUseCase gridQuotes() {
+        FreelancerPriceQuoteUseCase q = mock(FreelancerPriceQuoteUseCase.class, REACTIVE_EMPTY);
+        org.mockito.Mockito.when(q.platformQuote(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(Mono.just(new FreelancerPriceQuoteUseCase.Quote(2500, "XAF", "grille", "TEST", null)));
+        return q;
     }
 }

@@ -248,8 +248,13 @@ public class MaasMapsAdapter implements IMapsPort {
             };
             log.warn("MAAS answered {} ({}), correlationId={}", raw, code, correlation);
             return (Throwable) new ResponseStatusException(status, "Service cartographique : "
-                    + (code != null ? code : "HTTP " + raw) + (correlation != null ? " (réf. " + correlation + ")" : ""));
+                    + (code != null ? code : describe(raw)) + (correlation != null ? " (réf. " + correlation + ")" : ""));
         });
+    }
+
+    /** 431: the Kernel token of an organization owner outgrows MAAS\' header limit (about 7.5 KB); say so plainly. */
+    private static String describe(int status) {
+        return status == 431 ? "HTTP 431 (jeton de connexion trop volumineux pour le service cartographique)" : "HTTP " + status;
     }
 
     private static Throwable unreachable(WebClientRequestException e) {
