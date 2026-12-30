@@ -1,7 +1,12 @@
 package com.yowyob.kernel.event.application.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.NoTransactionException;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.reactive.TransactionSynchronization;
+import org.springframework.transaction.reactive.TransactionSynchronizationManager;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import com.yowyob.kernel.event.application.port.in.PublishEventBatchUseCase;
@@ -27,16 +32,18 @@ import java.util.Objects;
  * by explicit request. Since 2026-11-26 the relay above restores the at-least-once guarantee: if
  * Kafka is unavailable when {@link #publish} is called, the publish fails and
  * the envelope is marked {@code FAILED}, then retried by the relay until it becomes DEAD (dead-letter,
- * manual replay). Also note the direct publish only protects against Kafka being
- * down: {@code envelope.save()} and the Kafka publish happen inside this
- * method's own transaction, so if the *caller's* enclosing business
- * transaction later rolls back for an unrelated reason, the Kafka message
- * may already have gone out for a write that never actually committed — the
- * old outbox pattern prevented that too; this trade-off is inherent to
- * publishing directly instead of relaying through a table.
+ * manual replay).
+ *
+ * <p><b>Transactional outbox (D-380, 2026-12-30).</b> The envelope is stored in the caller's own transaction (this
+ * method joins it), but the Kafka send is deferred to <em>after the commit</em> of that transaction: an event is never
+ * published for a write that rolled back, and a crash between the commit and the send leaves a PENDING row that
+ * {@link OutboxRelayService} sends after {@code pending-grace}. Without a surrounding transaction (plain unit tests) the
+ * send happens right away, as before.
  */
 @Service
 public class EventPublisherService implements PublishEventUseCase, PublishEventBatchUseCase {
+
+    private static final Logger log = LoggerFactory.getLogger(EventPublisherService.class);
 
     private final EventEnvelopeRepository envelopeRepository;
     private final KafkaPublisherPort      kafkaPublisher;
@@ -65,7 +72,7 @@ public class EventPublisherService implements PublishEventUseCase, PublishEventB
         Objects.requireNonNull(envelope, "envelope must not be null");
 
         return envelopeRepository.save(envelope)
-            .flatMap(this::publishDirectly);
+            .flatMap(saved -> afterCommit(Mono.defer(() -> publishDirectly(saved))));
     }
 
     // ── PublishEventBatchUseCase ─────────────────────────────────────────────
@@ -91,12 +98,38 @@ public class EventPublisherService implements PublishEventUseCase, PublishEventB
         // originals left every batch-published envelope PENDING even though Kafka had the record.
         return Flux.fromIterable(envelopes)
             .concatMap(envelopeRepository::save)
-            .concatMap(saved -> publishDirectly(saved).thenReturn(saved))
+            .concatMap(saved -> afterCommit(Mono.defer(() -> publishDirectly(saved))).thenReturn(saved))
             .count()
             .map(Long::intValue);
     }
 
     // ── Internal ──────────────────────────────────────────────────────────
+
+    /**
+     * Runs {@code send} once the surrounding transaction has committed (never when it rolls back); at once when there is
+     * no transaction. A failure of the send is already recorded on the envelope by {@link #publishDirectly}; anything
+     * else (the status update itself) is logged and left to the relay, never thrown into the caller's commit.
+     */
+    private Mono<Void> afterCommit(final Mono<Void> send) {
+        final Mono<Void> safe = send.onErrorResume(error -> {
+            log.error("Event sent after commit but its status could not be recorded; the relay will retry: {}", error.toString());
+            return Mono.empty();
+        });
+        return TransactionSynchronizationManager.forCurrentTransaction()
+            .flatMap(tsm -> {
+                if (!tsm.isSynchronizationActive()) {
+                    return safe;
+                }
+                tsm.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public Mono<Void> afterCommit() {
+                        return safe;
+                    }
+                });
+                return Mono.<Void>empty();
+            })
+            .onErrorResume(NoTransactionException.class, e -> safe);
+    }
 
     /**
      * Publishes one envelope to Kafka and persists the resulting status —
