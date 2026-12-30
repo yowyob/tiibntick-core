@@ -48,7 +48,7 @@ Trois anciens répertoires d'agents sous le dossier de travail des agents du dé
 **[EN] Administration** (spec §« écrans à faire », vérifié par recherche de routes dans Entry : présents pour profils légaux, indicateurs, exports, demandes de droits, rétention, sanctions, avoirs, notifications d'administration, administrateurs ; **absents** : journal des lectures sensibles (`sensitive-reads`), supervision des codes de remise (`parcel-codes`, `handover:supervise`, journal des tentatives D-352), journal des dérogations du personnel d'un relais (**aucune route de lecture dans le Core** : à créer d'abord), vérification de chaque écran sur le Core réel).
 **[GO]** Écran du destinataire (liste puis messagerie du colis) et envoi de `recipientEmail` à la création d'un besoin ; flux « changement de lieu » : demande, accord du livreur, frais dynamique ; position GPS en file hors ligne (`GPS_UPDATE` : présent dans 3 fichiers, à vérifier de bout en bout) ; chiffrement des preuves hors ligne (écart 2 de D-253, décision prise en D-256 : code d'appareil).
 **[PT]** Écrans des codes de remise (dépôt, sortie, 5 essais / blocage) à vérifier de bout en bout ; dépôts en attente de guichet ; journal des dérogations (voir ci-dessus) ; `TODO(core-connection)` : le backend n'a pas de `type` de point relais (décision produit [DEC]).
-**[MK]** Page de recherche d'offres (`searchOffers` écrit, **non branché à un écran**) ; section « annonces en vedette » (état « bientôt ») ; carte « Mes données » ; cookie de session : le jeton de 10 Ko tient dans un seul cookie (même défaut que Link) → à fractionner.
+**[MK]** Page de recherche d'offres (`searchOffers` écrit, **non branché à un écran**) ; section « annonces en vedette » (état « bientôt »). *Fait le 2026-12-30 (commits locaux, non poussés)* : carte « Mes données » et cookie de session fractionné.
 **[LK]** Voir §6.
 **Mobile / BFF et Agency** : `echanges-mobile-bff/` et `echanges-agency/` à mettre à jour avec les changements de contrat récents (annonces Go à prix fixe et refus 422 sans prix de grille, projection du livreur, flux de notifications, tarifs par véhicule, codes de remise, changement de lieu, `tnt_user`). Adoption côté mobile et BFF : non faite.
 
@@ -63,7 +63,7 @@ Trois anciens répertoires d'agents sous le dossier de travail des agents du dé
 ## 6. Link (état et restes)
 
 Fait : vues organisation/agence (D-255), BFF carte MAAS, cookie de session fractionné et identifiants MAAS (commit local `3de1dfc`), bruit de journal du flux temps réel (`617ce7d`), délai SSO 30 s.
-Reste : identifiants du Core placés dans `.env.local` (fait le 2026-12-30), mais **pas encore de test d'un parcours complet connecté** ; flux temps réel lent sur le Core dev ; terms/conditions d'utilisation absentes de Link ; droits des personnes absents ; lots du périmètre D-239 à valider (projection automatique, BFF Next, DAO, position opt-in) ; limite assumée de D-255 (un acteur n'ayant jamais ouvert Link avec son contexte n'apparaît pas).
+Reste : identifiants du Core placés dans `.env.local` (fait le 2026-12-30), mais **pas encore de test d'un parcours complet connecté** ; flux temps réel lent sur le Core dev ; *fait le 2026-12-30 (commit local, non poussé)* : conditions d'utilisation à accepter et « Mes données » dans Link ; lots du périmètre D-239 à valider (projection automatique, BFF Next, DAO, position opt-in) ; limite assumée de D-255 (un acteur n'ayant jamais ouvert Link avec son contexte n'apparaît pas).
 
 ## 7. Frontends : commits locaux à pousser sur demande
 
@@ -72,3 +72,10 @@ Go : `ee500ec` (prix lu depuis l'annonce) + diagnostic de jeton ; POINT, Entry, 
 ## 8. Documentation et mémoire
 
 Registre : D-398 (431 MAAS) et D-399 (prix fixe Go) consignés ; à ajouter : question `tid`/tenant unique, décision de fractionner les cookies de session (Link, puis Market), correctif du flux de notifications. Spécification d'administration : mettre à jour avec les routes ajoutées le 2026-12-30.
+
+
+## Mise à jour du soir (2026-12-30)
+
+- **Fait au Core** : plafond des recherches de lieux et itinéraires par personne (429 `RATE_LIMITED`, 240/min, propriété `tnt.gofp.maps.per-minute`) ; l'adresse technique `…@gofp.provisioned` n'est plus renvoyée par `/api/auth/me` ; un identifiant de propriétaire absent ne rattache plus les points sans propriétaire à n'importe quel compte.
+- **Constaté, non traité (refonte structurelle)** : le test d'architecture `LayeringArchitectureTest.applicationMustNotDependOnAdapterOut` signale environ 3 000 dépendances de la couche application vers des adapters (services d'analytique de l'agence qui lisent les dépôts d'autres modules, services GOFP qui manipulent des entités de persistance). À traiter module par module, par ports de sortie.
+- **Reste au Core** : création des comptes : remplacer l'adresse technique par l'adresse Kernel réelle (lecture du profil Kernel à la provision) ; D-375 profils Agence/point relais et adresses dans l'export et l'effacement ; BIL-015, BIL-008 ; éditeurs Kafka directs (stock, produit, route, temps réel, rôles/audit) vers le chemin après-validation ; tests des modules agence sans test.
