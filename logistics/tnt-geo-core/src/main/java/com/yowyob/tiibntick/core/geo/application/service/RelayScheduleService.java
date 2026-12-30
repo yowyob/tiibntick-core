@@ -83,6 +83,23 @@ public class RelayScheduleService {
         return spec.bind("since", since).map(RelayScheduleService::closure).all();
     }
 
+    /** A decision of the counter staff that went against a rule (closed or full relay), as logged. */
+    public record Override(UUID id, UUID relayId, String kind, String operation, UUID actorId, String reason,
+                           java.time.Instant createdAt) { }
+
+    /** The latest overrides, newest first; {@code relayIdOrNull} keeps one relay, {@code limit} is capped at 200. */
+    public Flux<Override> overrides(UUID relayIdOrNull, int limit) {
+        int capped = Math.max(1, Math.min(limit, 200));
+        String columns = "SELECT id, relay_id, kind, operation, actor_id, reason, created_at FROM tnt_relay_overrides ";
+        DatabaseClient.GenericExecuteSpec spec = relayIdOrNull == null
+                ? db.sql(columns + "ORDER BY created_at DESC LIMIT " + capped)
+                : db.sql(columns + "WHERE relay_id = :id ORDER BY created_at DESC LIMIT " + capped)
+                        .bind("id", relayIdOrNull);
+        return spec.map(r -> new Override(r.get("id", UUID.class), r.get("relay_id", UUID.class),
+                r.get("kind", String.class), r.get("operation", String.class), r.get("actor_id", UUID.class),
+                r.get("reason", String.class), r.get("created_at", java.time.OffsetDateTime.class).toInstant())).all();
+    }
+
     private static RelayCalendar.Closure closure(io.r2dbc.spi.Readable row) {
         return new RelayCalendar.Closure(row.get("id", UUID.class), row.get("relay_id", UUID.class),
                 row.get("starts_on", LocalDate.class), row.get("ends_on", LocalDate.class),

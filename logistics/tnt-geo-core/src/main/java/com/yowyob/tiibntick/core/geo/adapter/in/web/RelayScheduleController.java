@@ -23,7 +23,8 @@ import reactor.core.publisher.Mono;
  * <ul>
  *   <li>{@code GET /api/v1/geo/relays/{relayId}/schedule}: any authenticated caller (apps show the hours);</li>
  *   <li>{@code PUT /api/v1/geo/relays/{relayId}/schedule}, {@code POST|GET /api/v1/geo/relay-closures},
- *       {@code DELETE /api/v1/geo/relay-closures/{id}}: permission {@code relay:approve} (platform administrator).
+ *       {@code DELETE /api/v1/geo/relay-closures/{id}}, {@code GET /api/v1/geo/relay-overrides} (journal of the
+ *       counter-staff decisions that went against a rule): permission {@code relay:approve} (platform administrator).
  *       The operator of a relay point edits its own hours through the Go backend, with the same service.</li>
  * </ul>
  * A relay with no declared hours is always open. Hours are in minutes after local midnight, or {@code HH:mm}
@@ -107,6 +108,14 @@ public class RelayScheduleController {
     @RequirePermission(resource = "relay", action = "approve")
     public Mono<List<ClosureDto>> closures(@RequestParam(required = false) UUID relayId) {
         return schedules.allClosures(relayId).map(ClosureDto::of).collectList();
+    }
+
+    @Operation(summary = "Counter-staff decisions that went against a rule (closed or full relay), newest first (administrator)")
+    @GetMapping("/relay-overrides")
+    @RequirePermission(resource = "relay", action = "approve")
+    public Mono<List<RelayScheduleService.Override>> overrides(@RequestParam(required = false) UUID relayId,
+                                                              @RequestParam(defaultValue = "100") int limit) {
+        return schedules.overrides(relayId, limit).collectList();
     }
 
     @Operation(summary = "Declare a closure of a relay, or a holiday of the whole platform when relayId is absent")

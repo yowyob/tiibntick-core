@@ -123,6 +123,18 @@ public class DataSubjectRightsService {
                 + "FROM agency_sync.device_registrations t WHERE t.user_id = :u");
         SECTIONS.put("files", "SELECT jsonb_build_object('id', t.id, 'type', t.media_type, 'name', t.original_file_name, "
                 + "'size', t.size_bytes, 'uploadedAt', t.uploaded_at) AS j FROM tnt_media.media_files t WHERE t.owner_user_id = :u");
+        // product profiles (Go, relay, client): identity fields only
+        SECTIONS.put("clientProfiles", "SELECT jsonb_build_object('id', t.id, 'status', t.actor_status) AS j "
+                + "FROM tnt_actor.client_profiles t WHERE t.actor_id = :u");
+        SECTIONS.put("freelancerProfiles", "SELECT jsonb_build_object('id', t.id, 'status', t.actor_status) AS j "
+                + "FROM tnt_actor.freelancer_profiles t WHERE t.actor_id = :u");
+        SECTIONS.put("goAccount", "SELECT jsonb_build_object('firstName', t.first_name, 'lastName', t.last_name, "
+                + "'email', t.email, 'phone', t.phone, 'photo', t.profile_photo_url, 'idCardNumber', t.cni_number, "
+                + "'taxNumber', t.nui, 'status', t.status, 'createdAt', t.created_at) AS j FROM gofp_users t WHERE t.core_user_id = :u");
+        SECTIONS.put("goFreelancer", "SELECT jsonb_build_object('id', t.id, 'commercialName', t.commercial_name) AS j "
+                + "FROM gofp_freelancers t WHERE t.core_user_id = :u");
+        SECTIONS.put("goClient", "SELECT jsonb_build_object('id', t.id, 'status', t.status, 'loyalty', t.loyalty_status, "
+                + "'orders', t.total_orders) AS j FROM gofp_clients t WHERE t.core_user_id = :u");
         SECTIONS.put("settlements", "SELECT jsonb_build_object('id', t.id, 'type', t.reference_type, 'amount', t.amount, "
                 + "'currency', t.currency, 'status', t.status, 'createdAt', t.created_at) AS j FROM billing.wallet_settlements t "
                 + "WHERE t.payer_user_id = :u OR t.payee_user_id = :u ORDER BY t.created_at");
@@ -156,6 +168,11 @@ public class DataSubjectRightsService {
             {"supportMessages", "DELETE FROM tnt_actor.tnt_user_support_message WHERE user_id = :u"},
             {"language", "DELETE FROM i18n.user_language_preference WHERE user_id = :u"},
             {"devices", "DELETE FROM agency_sync.device_registrations WHERE user_id = :u"},
+            // the Go identity is anonymised, not deleted: deliveries and invoices still point at the row
+            {"goAccountAnonymised", "UPDATE gofp_users SET first_name = 'Deleted', last_name = 'person', "
+                    + "email = 'erased+' || id::text || '@invalid.local', phone = NULL, cni_number = NULL, nui = NULL, "
+                    + "profile_photo_url = NULL, is_active = FALSE, status = 'ERASED' WHERE core_user_id = :u"},
+            {"goFreelancerNameCleared", "UPDATE gofp_freelancers SET commercial_name = NULL WHERE core_user_id = :u"},
             // the files are not deleted here: their expiry makes the purge job remove them with their stored object
             {"filesMarkedForRemoval", "UPDATE tnt_media.media_files SET expires_at = LEAST(COALESCE(expires_at, now()::timestamp), now()::timestamp) "
                     + "WHERE owner_user_id = :u"},
@@ -177,6 +194,7 @@ public class DataSubjectRightsService {
                     out.put("processed", done);
                     out.put("kept", List.of("history of sanctions and identity checks (append-only journal)",
                             "invoices, credit notes and settlements (kept for the legal duration, accounting)",
+                            "deliveries and ratings that point at the anonymised Go account (the row stays, the identity is gone)",
                             "administration journal"));
                     out.put("notHeldHere", List.of("Kernel account (name, e-mail, phone): erase it in the Kernel"));
                     try {

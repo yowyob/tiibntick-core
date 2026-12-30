@@ -127,6 +127,13 @@ class RelayScheduleServiceIntegrationTest {
                 .bind("r", relay).map(r -> r.get("kind", String.class) + "|" + r.get("operation", String.class) + "|"
                         + r.get("actor_id", UUID.class) + "|" + r.get("reason", String.class)).all().collectList().block(WAIT);
         assertThat(row).containsExactly("CLOSED|WITHDRAWAL|" + staff + "|Customer travelling, agreed by phone");
+
+        // the journal read by the administration: this relay only, with the author and the reason
+        var journal = sunday.overrides(relay, 50).collectList().block(WAIT);
+        assertThat(journal).hasSize(1);
+        assertThat(journal.get(0).actorId()).isEqualTo(staff);
+        assertThat(journal.get(0).reason()).isEqualTo("Customer travelling, agreed by phone");
+        assertThat(sunday.overrides(UUID.randomUUID(), 50).collectList().block(WAIT)).isEmpty();
     }
 
     @Test

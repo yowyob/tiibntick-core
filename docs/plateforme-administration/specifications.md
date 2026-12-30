@@ -1544,7 +1544,7 @@ Toutes journalisées dans le journal d'administration immuable ; **aucune permis
 | Remboursements Market | `GET /api/v1/admin/market/orders/refund-requests`, `POST /api/v1/admin/market/orders/{id}/refund-ruling` (`{grant, reason}`) | `market-commerce-admin:read\|manage` | Arbitrer une demande refusée par le prestataire ou sans décision ; journal `MARKET_REFUND_GRANT\|DENY`. |
 | Conditions d'utilisation | `GET\|PUT /api/v1/admin/terms` | `platform-options:account-gate-manage` | Version courante ; nombre de personnes l'ayant acceptée. |
 
-**À afficher mais sans route de lecture pour l'instant** : le journal des dérogations du personnel d'un relais (table `tnt_relay_overrides`, aucune route), les alertes de capacité Agency (événement `RelayHubCapacityAlert` sur `tnt.agency.events`, à 90 % et 100 %), les doublons de commissions bloquant l'index unique (avertissement au démarrage).
+**Journal des dérogations du personnel d'un relais (route ajoutée le 2026-12-30)** : `GET /api/v1/geo/relay-overrides?relayId=&limit=` (permission `relay:approve`, 200 lignes au plus, les plus récentes d'abord) ; chaque ligne : relais, type (`CLOSED` ou plein), opération (`DEPOSIT` / `WITHDRAWAL`), auteur, motif, date. Écran à faire dans l'administration.
 
 **Actions journalisées nouvelles** (à lister dans l'écran du journal) : `PLATFORM_CLIENT_CREATE\|UPDATE`, `PLATFORM_KEY_ISSUE\|ROTATE\|REVOKE`, `PLATFORM_SCOPES_REPLACE`, `FREELANCER_ORG_VERIFY\|SUSPEND\|BLACKLIST` (l'administrateur est désormais celui du jeton), `DEBT_ASSIGN`, `DEBT_WRITE_OFF`, `SETTLEMENT_MARK_PAID`, `PLATFORM_MONEY_RULES_CHANGED`, `PLATFORM_MARKET_RULES_CHANGED`, `PLATFORM_TERMS_VERSION_CHANGED`, `MARKET_REFUND_GRANT\|DENY`, `CREDIT_NOTE_ISSUE`.
 

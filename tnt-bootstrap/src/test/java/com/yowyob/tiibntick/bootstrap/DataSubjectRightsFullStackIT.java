@@ -97,6 +97,34 @@ class DataSubjectRightsFullStackIT extends RolesFullStackITBase {
                 .one().block(WAIT)).isEqualTo(1L);
     }
 
+    @Test
+    @DisplayName("the Go account is exported and anonymised on an approved erasure")
+    void goAccountIsExportedAndAnonymised() {
+        UUID person = UUID.randomUUID();
+        String own = token(person), admin = token(ADMIN);
+        web.get().uri("/api/v1/users/me").headers(h -> h.setBearerAuth(own)).exchange().expectStatus().isOk();
+        db.sql("INSERT INTO gofp_users (core_user_id, first_name, last_name, email, phone, cni_number) "
+                        + "VALUES (:u, 'Awa', 'Mbarga', :e, '+237600000000', 'CNI-123456') "
+                        + "ON CONFLICT (core_user_id) DO UPDATE SET first_name = 'Awa', last_name = 'Mbarga', "
+                        + "phone = '+237600000000', cni_number = 'CNI-123456'")
+                .bind("u", person).bind("e", "awa+" + person + "@example.org").fetch().rowsUpdated().block(WAIT);
+
+        String exportId = ask(own, "EXPORT");
+        decide(admin, exportId, true, "Demande légitime de la personne", 200);
+        web.get().uri("/api/v1/users/me/data-requests/" + exportId + "/export").headers(h -> h.setBearerAuth(own)).exchange().expectStatus().isOk()
+                .expectBody(String.class).value(json -> assertThat(json).contains("\"goAccount\":[").contains("Mbarga")
+                        .contains("CNI-123456").doesNotContain("password"));
+
+        String erasureId = ask(own, "ERASURE");
+        decide(admin, erasureId, true, "Plus aucun litige, effacement accepté", 200);
+        var row = db.sql("SELECT first_name, last_name, email, phone, cni_number, status FROM gofp_users WHERE core_user_id = :u")
+                .bind("u", person).map((r, m) -> String.join("|", r.get("first_name", String.class), r.get("last_name", String.class),
+                        r.get("email", String.class), String.valueOf(r.get("phone", String.class)),
+                        String.valueOf(r.get("cni_number", String.class)), r.get("status", String.class)))
+                .one().block(WAIT);
+        assertThat(row).startsWith("Deleted|person|erased+").endsWith("@invalid.local|null|null|ERASED").doesNotContain("Mbarga");
+    }
+
     private Long messages(UUID person) {
         return db.sql("SELECT count(*) AS n FROM tnt_actor.tnt_user_support_message WHERE user_id = :u").bind("u", person)
                 .map((r, m) -> r.get("n", Long.class)).one().block(WAIT);
