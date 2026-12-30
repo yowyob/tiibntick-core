@@ -30,7 +30,10 @@ public class R2dbcCourierSearchStore implements CourierSearchStore {
 
     @Override
     public Flux<Found> byPhoneDigits(String digits, int limit) {
-        return db.sql(SELECT + "AND regexp_replace(coalesce(u.phone, ''), '\\D', '', 'g') = :d "
+        // GOFP-027: the first predicate is the expression of idx_gofp_users_phone_last9 (last 9 digits), so the
+        // index narrows the scan; the second keeps the exact full-number match.
+        return db.sql(SELECT + "AND right(regexp_replace(coalesce(u.phone, ''), '\\D', '', 'g'), 9) = right(:d, 9) "
+                        + "AND regexp_replace(coalesce(u.phone, ''), '\\D', '', 'g') = :d "
                         + "ORDER BY f.core_user_id LIMIT :l")
                 .bind("d", digits).bind("l", limit).map((r, m) -> found(r)).all();
     }
