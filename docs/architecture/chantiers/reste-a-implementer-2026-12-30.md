@@ -79,3 +79,19 @@ Registre : D-398 (431 MAAS) et D-399 (prix fixe Go) consignés ; à ajouter : qu
 - **Fait au Core** : plafond des recherches de lieux et itinéraires par personne (429 `RATE_LIMITED`, 240/min, propriété `tnt.gofp.maps.per-minute`) ; l'adresse technique `…@gofp.provisioned` n'est plus renvoyée par `/api/auth/me` ; un identifiant de propriétaire absent ne rattache plus les points sans propriétaire à n'importe quel compte.
 - **Constaté, non traité (refonte structurelle)** : le test d'architecture `LayeringArchitectureTest.applicationMustNotDependOnAdapterOut` signale environ 3 000 dépendances de la couche application vers des adapters (services d'analytique de l'agence qui lisent les dépôts d'autres modules, services GOFP qui manipulent des entités de persistance). À traiter module par module, par ports de sortie.
 - **Reste au Core** : création des comptes : remplacer l'adresse technique par l'adresse Kernel réelle (lecture du profil Kernel à la provision) ; D-375 profils Agence/point relais et adresses dans l'export et l'effacement ; BIL-015, BIL-008 ; éditeurs Kafka directs (stock, produit, route, temps réel, rôles/audit) vers le chemin après-validation ; tests des modules agence sans test.
+
+### Suite du soir (2026-12-30, après la demande « chantiers de code encore ouverts »)
+
+**Fait** :
+- Comptes Go : la ligne `gofp_users` prend l'adresse que la personne lit (adresse de secours Kernel), son nom et son téléphone depuis `GET /api/users/me` du Kernel (D-401) ; l'adresse technique n'est plus qu'un repli ; les lignes anciennes sont complétées à un appel ultérieur.
+- Droits sur les données (D-375) : export et effacement couvrent le propriétaire de point relais et son équipe, la candidature d'agence, le personnel d'agence retrouvé par e-mail ou téléphone, et les carnets d'adresses.
+- Lectures sensibles (D-376) : l'ouverture du dossier d'une personne et de la boîte du support laissent une ligne dans le journal.
+- Éditeurs d'événements : stock, produit, route, temps réel, géographie, synchronisation etc. passaient déjà par l'outbox (la note précédente était périmée) ; seule la révocation d'un rôle prévenait les autres instances **avant** le commit (corrigé). Restent volontairement directs : l'ETA de la route (télémétrie éphémère), la diffusion de changement de permission et le fil d'audit des administrateurs, la suggestion de mutualisation de Link (enregistrée avant l'envoi).
+- BIL-008 (transaction courte, PDF après commit) et BIL-015 (`Money` de Market).
+- Modules Agence sans test : analytics (4), inbox (7), onboarding (11), fleet-local (18). Ces tests ont révélé trois défauts, corrigés : la boîte d'une agence (lecture, création, « lu ») était ouverte à tout appelant du tenant ; la flotte d'une agence et le lien FleetMan (qui porte un jeton de rafraîchissement chiffré) aussi ; `Vehicle.unassign` remettait en service un véhicule retiré. Les trois sont maintenant réservés aux membres de l'agence (D-363).
+
+**Constaté, non traité, décision ou périmètre produit à fixer** :
+- Onboarding agence : `reject` n'a pas de garde d'état (une demande déjà approuvée peut être « rejetée » par un appel isolé) et `approve` d'une demande rejetée est accepté. À confirmer : une réouverture est-elle voulue ?
+- Market : les `TODO(market-migration)` restants (images de fiche et d'avis, diffusion de l'ETA en livraison) ne sont pas des manques de câblage : ni les commandes ni `MarketOrder` ne portent d'image ou de position ; il faudrait d'abord un contrat (champ photo, source de position).
+- Le test d'architecture `LayeringArchitectureTest` (≈ 3 000 dépendances application → adapter) demande une refonte par ports de sortie, module par module.
+- Le téléphone du destinataire est lu à de nombreux endroits (livraisons, ventes, inventaire, missions d'agence) : une journalisation de ces lectures demande de choisir lesquelles comptent comme « consultation par le personnel ».

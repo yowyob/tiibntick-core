@@ -87,13 +87,33 @@ public class InvoiceService implements GenerateInvoiceUseCase, SystemInvoicingUs
      * @return the persisted, issued Invoice with PDF storage key populated
      */
     @Override
-    @Transactional
     @RequirePermission(resource = "invoice", action = "issue")
     public Mono<Invoice> generate(GenerateInvoiceCommand command) {
         return doGenerate(command);
     }
 
+    private org.springframework.transaction.reactive.TransactionalOperator transactions;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setTransactions(org.springframework.transaction.reactive.TransactionalOperator transactions) {
+        this.transactions = transactions;
+    }
+
+    /**
+     * BIL-008: the transaction is short. It holds the number from the tenant's sequence (a row lock per tenant and
+     * year), the invoice and its events, and nothing else; the PDF service, a network call, is reached after the
+     * commit, so a slow PDF service no longer serialises the tenant's invoices nor keeps the sequence row locked.
+     */
     private Mono<Invoice> doGenerate(GenerateInvoiceCommand command) {
+        Mono<Invoice> persisted = persistInvoice(command);
+        if (transactions != null) {
+            persisted = persisted.as(transactions::transactional);
+        }
+        return persisted.flatMap(this::attachPdf);
+    }
+
+    /** Sequence number, invoice and events: the part that must be atomic. */
+    private Mono<Invoice> persistInvoice(GenerateInvoiceCommand command) {
         int year = Year.now().getValue();
         return profileOf(command.countryCode())
                 .flatMap(profile -> sequencePort.nextSequence(command.tenantId(), year)
@@ -110,21 +130,23 @@ public class InvoiceService implements GenerateInvoiceUseCase, SystemInvoicingUs
                             profile.orElse(null));
                     Invoice issued = draft.issue(command.dueAt());
                     return invoiceRepository.save(issued)
-                            .flatMap(saved -> {
-                                var events = saved.collectAndClearEvents();
-                                // only the PDF may fail without failing the invoice (it is generated again at the
-                                // next request); a failure of the save or of the events is a real failure (BIL-008)
-                                return eventPublisher.publishAll(events, saved.getTenantId())
-                                        .then(Mono.defer(() -> pdfPort.generateAndStore(saved)
-                                                .flatMap(pdfKey -> invoiceRepository.save(saved.withPdfStorageKey(pdfKey)))
-                                                .onErrorResume(pdfErr -> {
-                                                    log.warn("PDF generation failed for {}, left pending: {}",
-                                                            saved.getNumber(), pdfErr.getMessage());
-                                                    return Mono.just(saved);
-                                                })))
-                                        .doOnSuccess(inv -> log.info("Invoice generated: {}", saved.getNumber()));
-                            });
+                            // a failure of the save or of the events is a real failure (BIL-008)
+                            .flatMap(saved -> eventPublisher.publishAll(saved.collectAndClearEvents(), saved.getTenantId())
+                                    .thenReturn(saved));
                 }));
+    }
+
+    /**
+     * Only the PDF may fail without failing the invoice: it is left pending and generated again at the next request.
+     */
+    private Mono<Invoice> attachPdf(Invoice saved) {
+        return Mono.defer(() -> pdfPort.generateAndStore(saved)
+                        .flatMap(pdfKey -> invoiceRepository.save(saved.withPdfStorageKey(pdfKey)))
+                        .onErrorResume(pdfErr -> {
+                            log.warn("PDF generation failed for {}, left pending: {}", saved.getNumber(), pdfErr.getMessage());
+                            return Mono.just(saved);
+                        }))
+                .doOnSuccess(inv -> log.info("Invoice generated: {}", saved.getNumber()));
     }
 
     /**
@@ -369,7 +391,6 @@ public class InvoiceService implements GenerateInvoiceUseCase, SystemInvoicingUs
     // ── trusted in-process callers (no user security context) ─────────────────
 
     @Override
-    @Transactional
     public Mono<Invoice> generateAsSystem(GenerateInvoiceCommand command) {
         return doGenerate(command);
     }

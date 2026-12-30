@@ -11,6 +11,7 @@ import com.yowyob.tiibntick.core.agency.fleet.domain.vo.VehicleSource;
 import com.yowyob.tiibntick.core.agency.fleet.domain.vo.VehicleType;
 import com.yowyob.tiibntick.core.agency.fleet.adapter.out.clients.ResourceCorePort;
 import com.yowyob.tiibntick.core.agency.org.application.service.AgencyBranchService;
+import com.yowyob.tiibntick.core.agency.org.application.service.AgencyAccessGuard;
 import com.yowyob.tiibntick.core.agency.org.application.service.AgencyRegistryService;
 import com.yowyob.tiibntick.core.agency.workforce.adapter.out.persistence.DelivererR2dbcRepository;
 import lombok.RequiredArgsConstructor;
@@ -34,10 +35,13 @@ public class FleetService {
     private final AgencyBranchService branchService;
     private final DelivererR2dbcRepository delivererRepo;
     private final ResourceCorePort resourceCore;
+    /** D-363: the fleet of an agency is managed by the members of that agency, not by any caller of the tenant. */
+    private final AgencyAccessGuard agencyAccess;
 
     @Transactional
     public Mono<VehicleResponse> add(AddInput input) {
-        return vehicleRepo.existsByLicensePlateAndTenantId(input.licensePlate(), input.tenantId())
+        return agencyAccess.requireMember(input.tenantId(), input.agencyId())
+                .then(Mono.defer(() -> vehicleRepo.existsByLicensePlateAndTenantId(input.licensePlate(), input.tenantId())))
                 .flatMap(exists -> {
                     if (Boolean.TRUE.equals(exists)) {
                         return Mono.error(new TntConflictException("License plate already registered"));
@@ -141,8 +145,8 @@ public class FleetService {
     }
 
     public Flux<VehicleResponse> listByAgency(UUID tenantId, UUID agencyId) {
-        return agencyRegistry.getById(tenantId, agencyId)
-                .thenMany(vehicleRepo.findByAgencyIdAndTenantId(agencyId, tenantId))
+        return agencyAccess.requireMember(tenantId, agencyId)
+                .thenMany(Flux.defer(() -> vehicleRepo.findByAgencyIdAndTenantId(agencyId, tenantId)))
                 .map(FleetMapper::toDomain)
                 .map(VehicleResponse::from);
     }
@@ -162,7 +166,9 @@ public class FleetService {
         return vehicleRepo.findByIdAndTenantId(vehicleId, tenantId)
                 .map(FleetMapper::toDomain)
                 .switchIfEmpty(Mono.error(new TntNotFoundException(
-                        "VEHICLE_NOT_FOUND", "Vehicle not found: " + vehicleId)));
+                        "VEHICLE_NOT_FOUND", "Vehicle not found: " + vehicleId)))
+                // a vehicle of another agency is a 403 for a caller who is not a member of its agency
+                .flatMap(vehicle -> agencyAccess.requireMember(tenantId, vehicle.getAgencyId()).thenReturn(vehicle));
     }
 
     private Mono<Void> validateAgencyAndBranch(UUID tenantId, UUID agencyId, UUID branchId) {

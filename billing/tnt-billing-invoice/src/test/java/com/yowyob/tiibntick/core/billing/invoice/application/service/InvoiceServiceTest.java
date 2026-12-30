@@ -78,6 +78,71 @@ class InvoiceServiceTest {
                 .verifyComplete();
     }
 
+    // ─── BIL-008 — the transaction is short: the PDF service is reached after the commit ───────────
+
+    private static org.springframework.transaction.reactive.TransactionalOperator recording(List<String> steps) {
+        return new org.springframework.transaction.reactive.TransactionalOperator() {
+            @Override
+            public <T> reactor.core.publisher.Flux<T> execute(
+                    org.springframework.transaction.reactive.TransactionCallback<T> action) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public <T> Mono<T> transactional(Mono<T> mono) {
+                return Mono.fromRunnable(() -> steps.add("begin")).then(mono).doOnSuccess(v -> steps.add("commit"));
+            }
+        };
+    }
+
+    private GenerateInvoiceCommand simpleCommand() {
+        InvoiceLine line = InvoiceLine.of(1, "Standard delivery", 1.0, Money.xaf(15_000), BigDecimal.ZERO, LineItemType.DELIVERY_FEE);
+        return GenerateInvoiceCommand.simple(TENANT_ID, "AGY001", "CM", "MISSION-9", null, "CLIENT-1",
+                List.of(line), List.of(), "XAF", null);
+    }
+
+    @Test
+    void generate_callsThePdfServiceOnlyAfterTheTransactionCommitted() {
+        List<String> steps = new java.util.ArrayList<>();
+        invoiceService.setTransactions(recording(steps));
+        when(sequencePort.nextSequence(any(), anyInt())).thenAnswer(i -> Mono.fromSupplier(() -> { steps.add("sequence"); return 1L; }));
+        when(invoiceRepository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(eventPublisher.publishAll(any(), any())).thenAnswer(i -> Mono.fromRunnable(() -> steps.add("events")));
+        when(pdfPort.generateAndStore(any())).thenAnswer(i -> Mono.fromSupplier(() -> { steps.add("pdf"); return "k.pdf"; }));
+
+        StepVerifier.create(invoiceService.generate(simpleCommand())).expectNextCount(1).verifyComplete();
+
+        assertThat(steps).containsExactly("begin", "sequence", "events", "commit", "pdf");
+    }
+
+    @Test
+    void generate_aFailingPdfLeavesTheInvoiceIssuedAndCommitted() {
+        List<String> steps = new java.util.ArrayList<>();
+        invoiceService.setTransactions(recording(steps));
+        when(sequencePort.nextSequence(any(), anyInt())).thenReturn(Mono.just(1L));
+        when(invoiceRepository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(eventPublisher.publishAll(any(), any())).thenReturn(Mono.empty());
+        when(pdfPort.generateAndStore(any())).thenReturn(Mono.error(new IllegalStateException("pdf service down")));
+
+        StepVerifier.create(invoiceService.generate(simpleCommand()))
+                .assertNext(invoice -> assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.ISSUED))
+                .verifyComplete();
+        assertThat(steps).containsExactly("begin", "commit");
+    }
+
+    @Test
+    void generate_aFailureOfTheEventsIsARealFailureAndNeverCommits() {
+        List<String> steps = new java.util.ArrayList<>();
+        invoiceService.setTransactions(recording(steps));
+        when(sequencePort.nextSequence(any(), anyInt())).thenReturn(Mono.just(1L));
+        when(invoiceRepository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(eventPublisher.publishAll(any(), any())).thenReturn(Mono.error(new IllegalStateException("outbox down")));
+
+        StepVerifier.create(invoiceService.generate(simpleCommand())).expectError(IllegalStateException.class).verify();
+        assertThat(steps).containsExactly("begin");
+        verify(pdfPort, never()).generateAndStore(any());
+    }
+
     // ─── Audit n°7 · #5 — IDOR regression: tenant-scoped lookups ──────────────
     // A request for an invoice that exists but belongs to a *different* tenant
     // must surface as "not found" (404), never leak the other tenant's data.

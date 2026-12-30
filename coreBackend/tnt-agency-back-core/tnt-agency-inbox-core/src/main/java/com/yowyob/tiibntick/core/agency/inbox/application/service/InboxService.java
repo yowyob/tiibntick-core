@@ -5,7 +5,7 @@ import com.yowyob.tiibntick.core.agency.inbox.adapter.in.web.dto.NotificationRes
 import com.yowyob.tiibntick.core.agency.inbox.adapter.out.persistence.AgencyNotificationR2dbcRepository;
 import com.yowyob.tiibntick.core.agency.inbox.application.mapper.InboxMapper;
 import com.yowyob.tiibntick.core.agency.inbox.domain.AgencyNotification;
-import com.yowyob.tiibntick.core.agency.org.application.service.AgencyRegistryService;
+import com.yowyob.tiibntick.core.agency.org.application.service.AgencyAccessGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,11 +23,12 @@ import java.util.UUID;
 public class InboxService {
 
     private final AgencyNotificationR2dbcRepository notificationRepo;
-    private final AgencyRegistryService agencyRegistry;
+    /** D-363: the inbox of an agency is read and written by the members of that agency, not by any caller of the tenant. */
+    private final AgencyAccessGuard agencyAccess;
 
     @Transactional
     public Mono<NotificationResponse> create(CreateInput input) {
-        return agencyRegistry.getById(input.tenantId(), input.agencyId())
+        return agencyAccess.requireMember(input.tenantId(), input.agencyId())
                 .then(Mono.defer(() -> {
                     Instant now = Instant.now();
                     AgencyNotification notification = AgencyNotification.unread(
@@ -42,7 +43,8 @@ public class InboxService {
 
     public Flux<NotificationResponse> listByAgency(UUID tenantId, UUID agencyId, int limit) {
         int capped = Math.min(Math.max(limit, 1), 100);
-        return notificationRepo.findByAgency(agencyId, tenantId, capped)
+        return agencyAccess.requireMember(tenantId, agencyId)
+                .thenMany(Flux.defer(() -> notificationRepo.findByAgency(agencyId, tenantId, capped)))
                 .map(InboxMapper::toDomain)
                 .map(InboxMapper::toResponse);
     }
@@ -53,6 +55,8 @@ public class InboxService {
                 .map(InboxMapper::toDomain)
                 .switchIfEmpty(Mono.error(new TntNotFoundException(
                         "NOTIFICATION_NOT_FOUND", "Notification introuvable: " + notificationId)))
+                // the notification of another agency is a 403 for a caller who is not its member
+                .flatMap(notification -> agencyAccess.requireMember(tenantId, notification.getAgencyId()).thenReturn(notification))
                 .flatMap(notification -> {
                     notification.markRead();
                     return notificationRepo.save(InboxMapper.toEntity(notification));
@@ -63,8 +67,8 @@ public class InboxService {
 
     @Transactional
     public Mono<Void> markAllRead(UUID tenantId, UUID agencyId) {
-        return agencyRegistry.getById(tenantId, agencyId)
-                .then(notificationRepo.markAllRead(agencyId, tenantId))
+        return agencyAccess.requireMember(tenantId, agencyId)
+                .then(Mono.defer(() -> notificationRepo.markAllRead(agencyId, tenantId)))
                 .then();
     }
 

@@ -94,11 +94,29 @@ public class UserAdminController {
     @GetMapping("/{userId}")
     @RequirePermission(resource = "user", action = "read")
     @Operation(summary = "A person's file with the last 100 lines of their history")
-    public Mono<PersonFile> file(@PathVariable UUID userId) {
-        return users.findById(userId)
+    public Mono<PersonFile> file(@PathVariable UUID userId, @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
+        // D-376: whoever opens a person's file leaves a line in the immutable journal
+        return traceRead(admin, "READ_PERSON_FILE", "USER", userId.toString()).then(users.findById(userId))
                 .switchIfEmpty(Mono.error(new AccountStandingException(AccountStandingException.Kind.NOT_FOUND, "Unknown person")))
                 .zipWith(users.history(userId, 100).collectList())
                 .map(t -> new PersonFile(view(t.getT1()), t.getT2()));
+    }
+
+    private com.yowyob.tiibntick.common.audit.IAdminActionRecorder journal;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setJournal(com.yowyob.tiibntick.common.audit.IAdminActionRecorder journal) {
+        this.journal = journal;
+    }
+
+    /** A line in the administration journal for a read of personal data; never blocks or fails the read. */
+    private Mono<Void> traceRead(TntUserIdentity admin, String action, String objectType, String objectId) {
+        if (journal == null || admin == null) {
+            return Mono.empty();
+        }
+        return journal.record(new com.yowyob.tiibntick.common.audit.IAdminActionRecorder.AdminAction(
+                        admin.userId(), action, objectType, objectId, admin.tenantId(), null, null))
+                .onErrorResume(e -> Mono.empty());
     }
 
     @PostMapping("/{userId}/sanction")
@@ -138,8 +156,10 @@ public class UserAdminController {
     @Operation(summary = "Messages written to the support (open ones by default)")
     public Flux<SupportMessageView> supportMessages(@RequestParam(defaultValue = "true") boolean onlyOpen,
                                                     @RequestParam(defaultValue = "50") int limit,
-                                                    @RequestParam(defaultValue = "0") int offset) {
-        return support.list(onlyOpen, limit, offset).map(UserAdminController::view);
+                                                    @RequestParam(defaultValue = "0") int offset,
+                                                    @Parameter(hidden = true) @CurrentUser TntUserIdentity admin) {
+        return traceRead(admin, "READ_SUPPORT_MESSAGES", "SUPPORT", onlyOpen ? "open" : "all")
+                .thenMany(support.list(onlyOpen, limit, offset).map(UserAdminController::view));
     }
 
     @PostMapping("/support-messages/{messageId}/handled")

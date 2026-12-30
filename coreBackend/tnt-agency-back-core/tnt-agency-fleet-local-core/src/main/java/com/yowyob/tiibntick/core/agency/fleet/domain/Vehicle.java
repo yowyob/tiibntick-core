@@ -89,7 +89,10 @@ public class Vehicle {
 
     public void unassign(Instant now) {
         this.assignedDelivererId = null;
-        this.status = VehicleStatus.AVAILABLE;
+        // only an assigned vehicle becomes available again: a retired one stays retired, one in maintenance stays there
+        if (this.status == VehicleStatus.ASSIGNED) {
+            this.status = VehicleStatus.AVAILABLE;
+        }
         this.assignedAt = null;
         this.updatedAt = now;
     }

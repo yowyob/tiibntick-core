@@ -32,7 +32,7 @@ Légende : **corrigé** = code + test exécuté ; **partiel** = une partie corri
 | BIL-004, REA-002, BIL-020 projection des rapports | corrigé | en-tête `X-Yow-Event-Type`, TVA portée par l'événement, plus de taux en dur, erreur → gestionnaire d'erreurs ; `InvoiceEventReportConsumerTest` (la ventilation du rapport par pays reste, voir BIL-020 « reste ») |
 | BIL-005 commission à 4 décimales | corrigé | part plateforme exacte transmise ; `SettlementEventPublicationTest` (1 500 → 50,00) |
 | BIL-002, BIL-006 (PDF), REA-012, BOOT-006 | corrigé (D-357) | PDF OpenPDF + module média, jamais de fausse clé ; `InvoicePdfTest` |
-| BIL-008 | corrigé | seul l'échec du PDF est toléré ; reste la transaction courte (**reste**) |
+| BIL-008 | corrigé (2026-12-30) | seul l'échec du PDF est toléré ; transaction courte (séquence + facture + événements), PDF après le commit ; `InvoiceServiceTest` (ordre begin → séquence → événements → commit → pdf, PDF en panne, événements en panne) |
 | BIL-009 unicité par livraison | corrigé | index unique conditionnel + relecture sur doublon (`004`) |
 | BIL-010 remises | partiel | remise plafonnée au prix, plancher après remises ; `DiscountFloorTest` ; restent code promo saisi et compteurs d'usage (**décision**) |
 | BIL-006, BIL-M-005, REA-014, REA-M-001 règlements non enregistrés | corrigé | rapprochement périodique verrouillé + route d'administration ; `SettlementReconciliationTest` |
@@ -81,7 +81,7 @@ Légende : **corrigé** = code + test exécuté ; **partiel** = une partie corri
 | MET-006, MET-011 | corrigé | `POST /api/v1/users/me/terms` ; version des conditions exigée (D-377) |
 | BIL-007, BIL-011, BIL-012, BIL-013, BIL-017 | corrigé / partiel | avoirs numérotés, DSL et cache du moteur de prix ; BIL-013 : ordre d'invalidation non revérifié |
 | BIL-014 | corrigé | rapports comptables locaux en 410 (`RetiredLocalLedgerTest`) |
-| BIL-015 | partiel | `CurrencyScale` partagé par 3 des 4 `Money` ; celui de Market non touché |
+| BIL-015 | corrigé (2026-12-30) | `CurrencyScale` partagé par les 3 `Money` de facturation ; celui de Market (montants entiers en plus petite unité) aligné : échelle, affichage, arrondi HALF_UP ; `MoneyScaleTest`. Reste un `Money` unique partagé et les quantités de ligne en `double` |
 | BIL-016, BIL-021, BIL-022, BIL-030 | corrigé | motif et journal pour les actions manuelles d'argent, facture payée = référence + montant exact, commissions bornées, réponse du Kernel hors des messages client |
 | BIL-020, BIL-006 | partiel | export CSV sans injection de formule ; file des cas d'argent + compteur `tnt.wallet.exceptions.total` ; restent rapports alimentés par les règlements réels |
 | BOOT-003, BOOT-007, BOOT-015, BOOT-029, BOOT-017 | corrigé | `X-Request-Id` assaini et renvoyé, contexte tenant dans les journaux, rétention d'idempotence 35 j |

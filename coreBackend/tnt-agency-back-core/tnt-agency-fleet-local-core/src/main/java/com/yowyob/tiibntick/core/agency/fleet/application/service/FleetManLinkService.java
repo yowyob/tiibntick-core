@@ -5,7 +5,7 @@ import com.yowyob.tiibntick.common.exception.TntValidationException;
 import com.yowyob.tiibntick.core.agency.fleet.adapter.in.web.dto.FleetManLinkResponse;
 import com.yowyob.tiibntick.core.agency.fleet.adapter.out.persistence.FleetManLinkR2dbcRepository;
 import com.yowyob.tiibntick.core.agency.fleet.adapter.out.persistence.entity.FleetManLinkEntity;
-import com.yowyob.tiibntick.core.agency.org.application.service.AgencyRegistryService;
+import com.yowyob.tiibntick.core.agency.org.application.service.AgencyAccessGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,18 +20,21 @@ import java.util.UUID;
 public class FleetManLinkService {
 
     private final FleetManLinkR2dbcRepository linkRepo;
-    private final AgencyRegistryService agencyRegistry;
+    /** D-363: the FleetMan link holds an (encrypted) refresh token: only the members of the agency read or change it. */
+    private final AgencyAccessGuard agencyAccess;
 
     public Mono<FleetManLinkResponse> get(UUID tenantId, UUID agencyId) {
-        return agencyRegistry.getById(tenantId, agencyId)
-                .then(linkRepo.findByAgencyIdAndTenantId(agencyId, tenantId))
+        return agencyAccess.requireMember(tenantId, agencyId)
+                .then(Mono.defer(() -> linkRepo.findByAgencyIdAndTenantId(agencyId, tenantId)))
                 .map(FleetManLinkService::toResponse)
                 .switchIfEmpty(Mono.error(new TntNotFoundException(
                         "FLEETMAN_LINK_NOT_FOUND", "FleetMan link not found for agency: " + agencyId)));
     }
 
     public Mono<FleetManLinkResponse> findOptional(UUID tenantId, UUID agencyId) {
-        return linkRepo.findByAgencyIdAndTenantId(agencyId, tenantId).map(FleetManLinkService::toResponse);
+        return agencyAccess.requireMember(tenantId, agencyId)
+                .then(Mono.defer(() -> linkRepo.findByAgencyIdAndTenantId(agencyId, tenantId)))
+                .map(FleetManLinkService::toResponse);
     }
 
     @Transactional
@@ -43,8 +46,8 @@ public class FleetManLinkService {
             return Mono.error(new TntValidationException("email is required"));
         }
         Instant now = Instant.now();
-        return agencyRegistry.getById(tenantId, agencyId)
-                .then(linkRepo.findByAgencyIdAndTenantId(agencyId, tenantId))
+        return agencyAccess.requireMember(tenantId, agencyId)
+                .then(Mono.defer(() -> linkRepo.findByAgencyIdAndTenantId(agencyId, tenantId)))
                 .flatMap(existing -> {
                     existing.markNotNew();
                     existing.setFleetmanUserId(input.fleetmanUserId());

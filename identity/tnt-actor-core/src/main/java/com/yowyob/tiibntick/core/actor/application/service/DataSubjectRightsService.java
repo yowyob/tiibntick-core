@@ -112,6 +112,24 @@ public class DataSubjectRightsService {
 
     // ── the work ──────────────────────────────────────────────────────────────────────────────────────────────────
 
+    /**
+     * An agency staff row has no account link: it is the person's when it carries the person's real e-mail or phone
+     * (the row of the Go account, read before it is anonymised).
+     */
+    private static final String STAFF_MATCH = "EXISTS (SELECT 1 FROM gofp_users g WHERE g.core_user_id = :u AND ("
+            + "(g.email <> '' AND g.email NOT LIKE '%@gofp.provisioned' AND lower(s.email) = lower(g.email)) "
+            + "OR (g.phone IS NOT NULL AND g.phone <> '' AND s.phone = g.phone)))";
+
+    /** Whose address book is exported: the person, their client and freelancer profiles, and their relay points. */
+    private static final String EXPORT_OWNERS = "(SELECT CAST(:u AS uuid) AS id UNION SELECT id FROM tnt_actor.client_profiles WHERE actor_id = :u "
+            + "UNION SELECT id FROM tnt_actor.freelancer_profiles WHERE actor_id = :u "
+            + "UNION SELECT r.id FROM gofp_relay_points r JOIN gofp_freelancers f ON f.core_freelancer_id = r.core_freelancer_id WHERE f.core_user_id = :u "
+            + "UNION SELECT r.core_relay_point_id FROM gofp_relay_points r JOIN gofp_freelancers f ON f.core_freelancer_id = r.core_freelancer_id WHERE f.core_user_id = :u)";
+
+    /** Whose address book is erased: the person and their profiles. A relay point is a business, its place is kept. */
+    private static final String ERASE_OWNERS = "(SELECT CAST(:u AS uuid) AS id UNION SELECT id FROM tnt_actor.client_profiles WHERE actor_id = :u "
+            + "UNION SELECT id FROM tnt_actor.freelancer_profiles WHERE actor_id = :u)";
+
     private static final Map<String, String> SECTIONS = new LinkedHashMap<>();
 
     static {
@@ -135,6 +153,28 @@ public class DataSubjectRightsService {
                 + "FROM gofp_freelancers t WHERE t.core_user_id = :u");
         SECTIONS.put("goClient", "SELECT jsonb_build_object('id', t.id, 'status', t.status, 'loyalty', t.loyalty_status, "
                 + "'orders', t.total_orders) AS j FROM gofp_clients t WHERE t.core_user_id = :u");
+        // D-375: the other profiles of the person (relay point owner and team, agency owner and staff) and their addresses
+        SECTIONS.put("relayPointsOwned", "SELECT jsonb_build_object('id', r.id, 'name', r.name, 'status', r.status, "
+                + "'ownerFirstName', r.owner_first_name, 'ownerLastName', r.owner_last_name, 'ownerEmail', r.owner_email, "
+                + "'ownerPhone', r.owner_phone, 'postalAddressId', r.postal_address_id, "
+                + "'physicalAccessAddressId', r.physical_access_address_id, 'createdAt', r.created_at) AS j "
+                + "FROM gofp_relay_points r JOIN gofp_freelancers f ON f.core_freelancer_id = r.core_freelancer_id "
+                + "WHERE f.core_user_id = :u ORDER BY r.created_at");
+        SECTIONS.put("relayPointTeam", "SELECT jsonb_build_object('relayPointId', t.relay_point_id, 'role', t.role_code, "
+                + "'contract', t.contract_type, 'status', t.status) AS j FROM gofp_relay_point_team_members t WHERE t.user_id = :u");
+        SECTIONS.put("agencyOnboarding", "SELECT jsonb_build_object('agencyId', o.agency_id, 'legalName', o.legal_name, "
+                + "'ownerName', o.owner_name, 'ownerEmail', o.owner_email, 'ownerPhone', o.owner_phone, "
+                + "'ownerNationalId', o.owner_national_id, 'ownerIdType', o.owner_id_type, "
+                + "'identityDocumentOnFile', o.doc_cni_key IS NOT NULL, 'status', o.application_status, 'createdAt', o.created_at) AS j "
+                + "FROM agency_onboarding.onboarding_applications o WHERE o.applicant_user_id = :u");
+        SECTIONS.put("agencyStaff", "SELECT jsonb_build_object('agencyId', s.agency_id, 'fullName', s.full_name, 'phone', s.phone, "
+                + "'email', s.email, 'role', s.role, 'status', s.status, 'joinedAt', s.joined_at) AS j "
+                + "FROM agency_hr.staff_members s WHERE " + STAFF_MATCH);
+        SECTIONS.put("addresses", "SELECT jsonb_build_object('label', l.label, 'street', a.street, 'landmark', a.landmark, "
+                + "'district', a.district, 'city', a.city, 'region', a.region, 'country', a.country, "
+                + "'postalCode', a.postal_code, 'latitude', a.latitude, 'longitude', a.longitude) AS j "
+                + "FROM tnt_geography.tnt_address_links l JOIN tnt_geography.tnt_addresses a ON a.id = l.address_id "
+                + "WHERE l.owner_id IN " + EXPORT_OWNERS + " ORDER BY l.created_at");
         SECTIONS.put("settlements", "SELECT jsonb_build_object('id', t.id, 'type', t.reference_type, 'amount', t.amount, "
                 + "'currency', t.currency, 'status', t.status, 'createdAt', t.created_at) AS j FROM billing.wallet_settlements t "
                 + "WHERE t.payer_user_id = :u OR t.payee_user_id = :u ORDER BY t.created_at");
@@ -168,6 +208,21 @@ public class DataSubjectRightsService {
             {"supportMessages", "DELETE FROM tnt_actor.tnt_user_support_message WHERE user_id = :u"},
             {"language", "DELETE FROM i18n.user_language_preference WHERE user_id = :u"},
             {"devices", "DELETE FROM agency_sync.device_registrations WHERE user_id = :u"},
+            // D-375: steps that read the Go account's e-mail and phone run BEFORE it is anonymised
+            {"relayPointOwnerContactCleared", "UPDATE gofp_relay_points r SET owner_first_name = NULL, owner_last_name = NULL, "
+                    + "owner_email = NULL, owner_phone = NULL FROM gofp_freelancers f "
+                    + "WHERE f.core_freelancer_id = r.core_freelancer_id AND f.core_user_id = :u"},
+            {"agencyOnboardingAnonymised", "UPDATE agency_onboarding.onboarding_applications SET owner_name = 'Deleted person', "
+                    + "owner_email = 'erased+' || id::text || '@invalid.local', owner_phone = '', owner_national_id = NULL "
+                    + "WHERE applicant_user_id = :u"},
+            {"agencyStaffAnonymised", "UPDATE agency_hr.staff_members s SET full_name = 'Deleted person', phone = '', email = '' "
+                    + "WHERE " + STAFF_MATCH},
+            {"addressesAnonymised", "UPDATE tnt_geography.tnt_addresses a SET street = NULL, landmark = NULL, district = NULL, "
+                    + "postal_code = NULL, latitude = NULL, longitude = NULL, updated_at = now() "
+                    + "WHERE a.id IN (SELECT l.address_id FROM tnt_geography.tnt_address_links l WHERE l.owner_id IN " + ERASE_OWNERS + ") "
+                    + "AND NOT EXISTS (SELECT 1 FROM tnt_geography.tnt_address_links o WHERE o.address_id = a.id "
+                    + "AND o.owner_id NOT IN " + ERASE_OWNERS + ")"},
+            {"addressLinksRemoved", "DELETE FROM tnt_geography.tnt_address_links WHERE owner_id IN " + ERASE_OWNERS},
             // the Go identity is anonymised, not deleted: deliveries and invoices still point at the row
             {"goAccountAnonymised", "UPDATE gofp_users SET first_name = 'Deleted', last_name = 'person', "
                     + "email = 'erased+' || id::text || '@invalid.local', phone = NULL, cni_number = NULL, nui = NULL, "
@@ -195,8 +250,12 @@ public class DataSubjectRightsService {
                     out.put("kept", List.of("history of sanctions and identity checks (append-only journal)",
                             "invoices, credit notes and settlements (kept for the legal duration, accounting)",
                             "deliveries and ratings that point at the anonymised Go account (the row stays, the identity is gone)",
-                            "administration journal"));
+                            "administration journal",
+                            "relay points, their name and place (a business record: only the owner's contact is cleared)",
+                            "address rows shared with another person (only the links of this person are removed)"));
                     out.put("notHeldHere", List.of("Kernel account (name, e-mail, phone): erase it in the Kernel"));
+                    out.put("manualSteps", List.of("identity documents of an agency application are stored objects: an administrator purges them",
+                            "agency staff rows are matched by the person's e-mail or phone: a row under another contact is not found"));
                     try {
                         return mapper.writeValueAsString(out);
                     } catch (Exception ex) {

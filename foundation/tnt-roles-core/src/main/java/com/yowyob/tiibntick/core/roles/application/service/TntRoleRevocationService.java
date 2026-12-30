@@ -84,8 +84,12 @@ public class TntRoleRevocationService implements RevokeTntRoleUseCase {
                         assignmentRepository.findKernelAssignmentId(tenantId, assignmentId)
                                 .flatMap(kernelAssignmentId -> outboxRepository.save(revokeOutboxEntry(tenantId, assignmentId, kernelAssignmentId)))
                                 .then(assignmentRepository.deleteById(tenantId, assignmentId))
-                                .doOnSuccess(v -> permissionChangeNotifier.notifyChanged(tenantId, assignment.userId())))
-                .as(transactionalOperator::transactional);
+                                .thenReturn(assignment.userId()))
+                .as(transactionalOperator::transactional)
+                // After the commit: told before it, another instance empties its cache and may read the permission
+                // again before the deletion is visible, then keeps the revoked right until the TTL expires.
+                .doOnNext(userId -> permissionChangeNotifier.notifyChanged(tenantId, userId))
+                .then();
     }
 
     private RoleSyncOutboxEntry revokeOutboxEntry(UUID tenantId, UUID assignmentId, UUID kernelAssignmentId) {
