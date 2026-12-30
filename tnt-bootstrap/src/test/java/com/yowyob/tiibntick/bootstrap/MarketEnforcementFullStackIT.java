@@ -45,6 +45,12 @@ class MarketEnforcementFullStackIT extends RolesFullStackITBase {
         return ReactiveSecurityContextHolder.withAuthentication(auth);
     }
 
+    private static Context signedInAs(UUID user) {
+        var auth = new TestingAuthenticationToken(user.toString(), "n/a");
+        auth.setAuthenticated(true);
+        return ReactiveSecurityContextHolder.withAuthentication(auth);
+    }
+
     private static final Context NOBODY = signedIn();
     private static final Context ADMINISTRATOR = signedIn("ROLE_TNT_ADMIN");
 
@@ -99,7 +105,7 @@ class MarketEnforcementFullStackIT extends RolesFullStackITBase {
             OfflineOperation offline = new OfflineOperation(OfflineOpId.generate(), user.toString(), TENANT.toString(),
                     "it-device", OfflineOpType.MARKET_COMMAND, op[0], target.toString(), payload,
                     LocalDateTime.now(), 1);
-            assertThatThrownBy(() -> market.apply(offline).contextWrite(NOBODY).block(WAIT))
+            assertThatThrownBy(() -> market.apply(offline).contextWrite(signedInAs(user)).block(WAIT))
                     .as(op[1]).isInstanceOf(OfflineOperationRejectedException.class)
                     .hasMessageContaining("market-moderation-admin")
                     .satisfies(e -> assertThat(((OfflineOperationRejectedException) e).code()).isEqualTo("ROLE_FORBIDDEN"));

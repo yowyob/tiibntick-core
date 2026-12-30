@@ -3,8 +3,10 @@ package com.yowyob.tiibntick.core.marketback.domain.model;
 import com.yowyob.tiibntick.core.marketback.domain.event.MarketOrderCompletedEvent;
 import com.yowyob.tiibntick.core.marketback.domain.event.MarketOrderCreatedEvent;
 import com.yowyob.tiibntick.core.marketback.domain.event.MarketOrderPaidEvent;
+import com.yowyob.tiibntick.core.marketback.domain.event.MarketOrderRefundedEvent;
 import com.yowyob.tiibntick.core.marketback.domain.exception.MarketDomainException;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,6 +39,26 @@ public class MarketOrder {
     private UUID invoiceId;
     private String cancellationReason;
     private LocalDateTime cancelledAt;
+
+    // D-360 promo, D-372 money, refund, D-383 reception
+    private UUID campaignId;
+    private String promoCode;
+    private DiscountFunding discountFundedBy = DiscountFunding.NONE;
+    private BigDecimal commissionRate;
+    private Long commissionAmount;
+    private Long providerAmount;
+    private UUID escrowIntentId;
+    private LocalDateTime escrowHeldAt;
+    private LocalDateTime fundsReleasedAt;
+    private LocalDateTime refundedAt;
+    private String refundReason;
+    private LocalDateTime refundRequestedAt;
+    private OrderStatus refundPreviousStatus;
+    private String refundDecision;
+    private String refundDecisionNote;
+    private UUID disputeId;
+    private LocalDateTime receptionConfirmedAt;
+    private String receptionPhotoRef;
 
     private final LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -152,6 +174,18 @@ public class MarketOrder {
         if (status != OrderStatus.CONFIRMED) {
             throw new MarketDomainException("Order must be CONFIRMED before payment.");
         }
+        // audit 2026-12-25 (LMA-004): the amount the client declares must cover the price computed by the server
+        Money total = pricing != null ? pricing.total() : null;
+        if (total != null) {
+            Money paid = info != null ? info.paidAmount() : null;
+            if (paid == null || !total.currency().equalsIgnoreCase(paid.currency())) {
+                throw new MarketDomainException("The payment must be in the currency of the order (" + total.currency() + ").");
+            }
+            if (paid.amount() < total.amount()) {
+                throw new MarketDomainException("The amount paid (" + paid.amount() + ") is lower than the order total ("
+                        + total.amount() + ").");
+            }
+        }
         this.paymentInfo = info;
         this.status = OrderStatus.PAID;
         this.updatedAt = LocalDateTime.now();
@@ -193,9 +227,23 @@ public class MarketOrder {
         domainEvents.add(new MarketOrderCompletedEvent(id, providerId, clientId, updatedAt));
     }
 
+    /**
+     * The client confirms he received the parcel (D-383), with an optional photo: the order is completed and the
+     * price may be paid out to the provider.
+     */
+    public void confirmReception(String photoRef) {
+        if (status != OrderStatus.DELIVERED) {
+            throw new MarketDomainException("The reception can only be confirmed once the order is DELIVERED.");
+        }
+        complete();
+        this.receptionConfirmedAt = this.updatedAt;
+        this.receptionPhotoRef = photoRef == null || photoRef.isBlank() ? null : photoRef.strip();
+    }
+
     public void cancel(String reason) {
         if (status == OrderStatus.IN_TRANSIT || status == OrderStatus.DELIVERED
-                || status == OrderStatus.COMPLETED) {
+                || status == OrderStatus.COMPLETED || status == OrderStatus.CANCELLED
+                || status == OrderStatus.REFUND_REQUESTED || status == OrderStatus.REFUNDED) {
             throw new MarketDomainException("Cannot cancel order in status: " + status);
         }
         this.status = OrderStatus.CANCELLED;
@@ -204,18 +252,178 @@ public class MarketOrder {
         this.updatedAt = this.cancelledAt;
     }
 
-    public void requestRefund() {
-        if (status != OrderStatus.DELIVERED && status != OrderStatus.COMPLETED
-                && status != OrderStatus.CANCELLED) {
-            throw new MarketDomainException("Refund can only be requested after delivery or cancellation.");
+    /**
+     * The client asks for his money back before the delivery (D-372): from PAID, DISPATCHED or IN_TRANSIT. The status
+     * the order was in is kept, the order goes back to it if the refund is denied.
+     */
+    public void requestRefund(String reason) {
+        if (status != OrderStatus.PAID && status != OrderStatus.DISPATCHED && status != OrderStatus.IN_TRANSIT) {
+            throw new MarketDomainException("A refund can only be requested after the payment and before the delivery"
+                    + " (order is " + status + ").");
         }
+        if (reason == null || reason.isBlank()) {
+            throw new MarketDomainException("A reason is required to request a refund.");
+        }
+        this.refundPreviousStatus = status;
+        this.refundReason = reason.strip();
+        this.refundRequestedAt = LocalDateTime.now();
+        this.refundDecision = null;
+        this.refundDecisionNote = null;
         this.status = OrderStatus.REFUND_REQUESTED;
+        this.updatedAt = this.refundRequestedAt;
+    }
+
+    /** The provider refuses; a dispute of the common module is opened and decides (administrator). */
+    public void refuseRefund(String note, UUID disputeId) {
+        requireRefundPending();
+        if (refundDecision != null) {
+            throw new MarketDomainException("This refund request was already decided: " + refundDecision);
+        }
+        this.refundDecision = "PROVIDER_REFUSED";
+        this.refundDecisionNote = note;
+        this.disputeId = disputeId;
         this.updatedAt = LocalDateTime.now();
     }
 
-    public void markRefunded() {
-        this.status = OrderStatus.REFUNDED;
+    /** The price went back to the client: by the provider's acceptance, the administrator's ruling or a provider's cancellation. */
+    public void markRefunded(String decision, String note) {
+        if (status != OrderStatus.REFUND_REQUESTED && status != OrderStatus.CANCELLED) {
+            throw new MarketDomainException("Only a refund request or a cancelled order can be refunded (order is "
+                    + status + ").");
+        }
+        if (status == OrderStatus.REFUND_REQUESTED) {
+            this.refundDecision = decision;
+            this.refundDecisionNote = note;
+            this.status = OrderStatus.REFUNDED;
+        }
+        this.refundedAt = LocalDateTime.now();
+        this.updatedAt = this.refundedAt;
+        domainEvents.add(new MarketOrderRefundedEvent(id, clientId, providerId, escrowAmount(), decision, updatedAt));
+    }
+
+    /** The administrator denies the refund: the order returns to the status it was in. */
+    public void denyRefund(String decision, String note) {
+        requireRefundPending();
+        this.status = refundPreviousStatus == null ? OrderStatus.PAID : refundPreviousStatus;
+        this.refundDecision = decision;
+        this.refundDecisionNote = note;
         this.updatedAt = LocalDateTime.now();
+    }
+
+    /**
+     * A delivery event arrived while a refund is being decided: the order will return to this later status if the
+     * refund is denied (never to an earlier one).
+     */
+    public void deliveryProgressedDuringRefund(OrderStatus reached) {
+        if (status == OrderStatus.REFUND_REQUESTED && reached != null
+                && (refundPreviousStatus == null || reached.ordinal() > refundPreviousStatus.ordinal())
+                && reached.ordinal() <= OrderStatus.DELIVERED.ordinal()) {
+            this.refundPreviousStatus = reached;
+            this.updatedAt = LocalDateTime.now();
+        }
+    }
+
+    private void requireRefundPending() {
+        if (status != OrderStatus.REFUND_REQUESTED) {
+            throw new MarketDomainException("No refund is pending on this order (status " + status + ").");
+        }
+    }
+
+    private long escrowAmount() {
+        return pricing != null && pricing.total() != null ? pricing.total().amount() : 0;
+    }
+
+    /**
+     * Applies a promo campaign (D-360): the discount is capped so that at least one unit is left to pay (an escrow is
+     * never zero) and recorded in the pricing; the price before discount stays the base of the platform commission.
+     */
+    public void applyCampaignDiscount(UUID campaignId, String promoCode, DiscountFunding fundedBy, Money discount) {
+        if (status != OrderStatus.DRAFT) {
+            throw new MarketDomainException("A promo code applies only to an order that is not confirmed yet.");
+        }
+        Money total = pricing.total();
+        long capped = Math.max(0, Math.min(discount.amount(), total.amount() - 1));
+        Money discounted = Money.of(total.amount() - capped, total.currency());
+        this.pricing = new OrderPricing(
+                pricing.baseAmount(), pricing.distanceFee(), pricing.weightFee(),
+                pricing.insuranceFee(), pricing.expressFee(),
+                Money.of(capped, total.currency()), discounted, pricing.currency(), pricing.breakdown());
+        this.campaignId = campaignId;
+        this.promoCode = promoCode;
+        this.discountFundedBy = fundedBy;
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    /** The price before any discount: what the platform commission is computed on (D-360). */
+    public Money listPrice() {
+        Money total = pricing.total();
+        long discount = pricing.discount() == null ? 0 : pricing.discount().amount();
+        return Money.of(total.amount() + discount, total.currency());
+    }
+
+    /**
+     * The Kernel sent the client the code that holds the price (D-372): the split the escrow was prepared with is kept,
+     * so that a later change of the commission rate does not move an escrow in flight.
+     */
+    public void escrowIntentPrepared(UUID intentId, BigDecimal rate, long commission, long provider) {
+        if (status != OrderStatus.CONFIRMED) {
+            throw new MarketDomainException("The price is secured once the order is CONFIRMED (order is " + status + ").");
+        }
+        this.escrowIntentId = intentId;
+        this.commissionRate = rate;
+        this.commissionAmount = commission;
+        this.providerAmount = provider;
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    /** The Kernel holds the price (D-372): the order is paid. */
+    public void markEscrowHeld(PaymentInfo info) {
+        if (escrowIntentId == null) {
+            throw new MarketDomainException("No escrow was prepared for this order.");
+        }
+        markAsPaid(info);
+        this.escrowHeldAt = this.updatedAt;
+    }
+
+    /** The provider was paid (the reception was confirmed). */
+    public void markFundsReleased() {
+        this.fundsReleasedAt = LocalDateTime.now();
+        this.updatedAt = this.fundsReleasedAt;
+    }
+
+    /** A cancelled order whose price was returned to the client. */
+    public boolean isEscrowOpen() {
+        return escrowHeldAt != null && fundsReleasedAt == null && refundedAt == null;
+    }
+
+    /** Applies the stored money, refund, reception and promo state (see {@link OrderExtras}). */
+    public MarketOrder withExtras(OrderExtras x) {
+        this.campaignId = x.campaignId();
+        this.promoCode = x.promoCode();
+        this.discountFundedBy = x.fundedBy() == null ? DiscountFunding.NONE : x.fundedBy();
+        this.commissionRate = x.commissionRate();
+        this.commissionAmount = x.commissionAmount();
+        this.providerAmount = x.providerAmount();
+        this.escrowIntentId = x.escrowIntentId();
+        this.escrowHeldAt = x.escrowHeldAt();
+        this.fundsReleasedAt = x.fundsReleasedAt();
+        this.refundedAt = x.refundedAt();
+        this.refundReason = x.refundReason();
+        this.refundRequestedAt = x.refundRequestedAt();
+        this.refundPreviousStatus = x.refundPreviousStatus();
+        this.refundDecision = x.refundDecision();
+        this.refundDecisionNote = x.refundDecisionNote();
+        this.disputeId = x.disputeId();
+        this.receptionConfirmedAt = x.receptionConfirmedAt();
+        this.receptionPhotoRef = x.receptionPhotoRef();
+        return this;
+    }
+
+    public OrderExtras extras() {
+        return new OrderExtras(campaignId, promoCode, discountFundedBy, commissionRate, commissionAmount,
+                providerAmount, escrowIntentId, escrowHeldAt, fundsReleasedAt, refundedAt, refundReason,
+                refundRequestedAt, refundPreviousStatus, refundDecision, refundDecisionNote, disputeId,
+                receptionConfirmedAt, receptionPhotoRef);
     }
 
     public void applyDiscount(DiscountRule discount) {
@@ -257,4 +465,22 @@ public class MarketOrder {
     public LocalDateTime getCancelledAt() { return cancelledAt; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
+    public UUID getCampaignId() { return campaignId; }
+    public String getPromoCode() { return promoCode; }
+    public DiscountFunding getDiscountFundedBy() { return discountFundedBy; }
+    public BigDecimal getCommissionRate() { return commissionRate; }
+    public Long getCommissionAmount() { return commissionAmount; }
+    public Long getProviderAmount() { return providerAmount; }
+    public UUID getEscrowIntentId() { return escrowIntentId; }
+    public LocalDateTime getEscrowHeldAt() { return escrowHeldAt; }
+    public LocalDateTime getFundsReleasedAt() { return fundsReleasedAt; }
+    public LocalDateTime getRefundedAt() { return refundedAt; }
+    public String getRefundReason() { return refundReason; }
+    public LocalDateTime getRefundRequestedAt() { return refundRequestedAt; }
+    public OrderStatus getRefundPreviousStatus() { return refundPreviousStatus; }
+    public String getRefundDecision() { return refundDecision; }
+    public String getRefundDecisionNote() { return refundDecisionNote; }
+    public UUID getDisputeId() { return disputeId; }
+    public LocalDateTime getReceptionConfirmedAt() { return receptionConfirmedAt; }
+    public String getReceptionPhotoRef() { return receptionPhotoRef; }
 }

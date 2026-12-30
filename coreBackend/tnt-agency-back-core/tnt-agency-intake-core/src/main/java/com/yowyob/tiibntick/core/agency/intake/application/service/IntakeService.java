@@ -17,6 +17,7 @@ import com.yowyob.tiibntick.core.agency.org.adapter.in.web.dto.AgencyBranchRespo
 import com.yowyob.tiibntick.core.agency.org.application.service.AgencyBranchService;
 import com.yowyob.tiibntick.core.agency.org.application.service.AgencyRegistryService;
 import com.yowyob.tiibntick.core.agency.org.hubops.application.service.HubParcelService;
+import com.yowyob.tiibntick.core.agency.org.application.service.AgencyAccessGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,10 +42,16 @@ public class IntakeService {
     private final AgencyBranchService branchService;
     private final MissionService missionService;
     private final HubParcelService hubParcelService;
+    private final AgencyAccessGuard agencyAccess;
+
+    private static final int MAX_REFERENCE_TRIES = 5;
 
     public Mono<IntakeContextResponse> getContext(UUID tenantId, UUID agencyId, UUID branchId) {
         return agencyRegistry.getById(tenantId, agencyId)
                 .zipWith(branchService.getById(tenantId, branchId))
+                .filter(t -> agencyId.equals(t.getT2().agencyId()))
+                .switchIfEmpty(Mono.error(new TntNotFoundException(
+                        "BRANCH_NOT_FOUND", "Branch " + branchId + " does not belong to agency " + agencyId)))
                 .map(t -> new IntakeContextResponse(
                         t.getT1().getId(), t.getT1().getName(),
                         t.getT2().id(), t.getT2().name(),
@@ -58,12 +65,17 @@ public class IntakeService {
                     "Un point relais est requis pour une livraison via hub."));
         }
         return agencyRegistry.getById(input.tenantId(), input.agencyId())
-                .then(branchService.getById(input.tenantId(), input.branchId()))
-                .then(Mono.defer(() -> {
+                .then(Mono.defer(() -> branchService.getById(input.tenantId(), input.branchId())))
+                .filter(branch -> input.agencyId().equals(branch.agencyId()))
+                .switchIfEmpty(Mono.error(new TntNotFoundException(
+                        "BRANCH_NOT_FOUND", "Branch " + input.branchId() + " does not belong to agency "
+                        + input.agencyId())))
+                .then(Mono.defer(() -> freeReference(MAX_REFERENCE_TRIES)))
+                .flatMap(reference -> {
                     Instant now = Instant.now();
                     ClientIntakeRequest request = ClientIntakeRequest.submit(
                             UUID.randomUUID(), input.tenantId(), input.agencyId(), input.branchId(),
-                            IntakeReferenceGenerator.generate(), input.source(),
+                            reference, input.source(),
                             input.senderName(), input.senderPhone(),
                             input.recipientName(), input.recipientPhone(),
                             input.pickupAddress(), input.deliveryAddress(),
@@ -71,11 +83,27 @@ public class IntakeService {
                             input.deliveryMode(), input.targetHubId(), input.notes(), now);
                     return intakeRepo.save(IntakeMapper.toEntity(request))
                             .map(IntakeMapper::toDomain);
-                }));
+                });
+    }
+
+    /** A reference nobody holds yet. Looked up first: a failed insert would abort the surrounding transaction. */
+    private Mono<String> freeReference(int triesLeft) {
+        String candidate = IntakeReferenceGenerator.generate();
+        return intakeRepo.findByReferenceCode(candidate)
+                .hasElement()
+                .flatMap(taken -> !taken ? Mono.just(candidate)
+                        : triesLeft > 1 ? freeReference(triesLeft - 1)
+                        : Mono.<String>error(new IllegalStateException("No free intake reference found")));
     }
 
     @Transactional
     public Mono<ClientIntakeRequest> submitAndApproveWalkIn(WalkInApproveInput input) {
+        // a walk-in is taken by the staff of the agency (D-363); the client-facing submit() asks nothing of its caller
+        return agencyAccess.requireMember(input.tenantId(), input.agencyId())
+                .then(Mono.defer(() -> doSubmitAndApproveWalkIn(input)));
+    }
+
+    private Mono<ClientIntakeRequest> doSubmitAndApproveWalkIn(WalkInApproveInput input) {
         return submit(new SubmitInput(
                 input.tenantId(), input.agencyId(), input.branchId(), Source.WALK_IN,
                 input.senderName(), input.senderPhone(),
@@ -90,10 +118,11 @@ public class IntakeService {
     }
 
     public Flux<IntakeStatusResponse> listPending(UUID tenantId, UUID agencyId) {
-        return intakeRepo.findByAgencyIdAndTenantIdAndStatusOrderByCreatedAtDesc(
-                        agencyId, tenantId, Status.SUBMITTED.name())
-                .map(IntakeMapper::toDomain)
-                .flatMap(this::enrichStatus);
+        return agencyAccess.requireMember(tenantId, agencyId)
+                .thenMany(Flux.defer(() -> intakeRepo.findByAgencyIdAndTenantIdAndStatusOrderByCreatedAtDesc(
+                                agencyId, tenantId, Status.SUBMITTED.name())
+                        .map(IntakeMapper::toDomain)
+                        .flatMap(this::enrichStatus)));
     }
 
     public Mono<IntakeStatusResponse> findByReference(String referenceCode) {
@@ -106,7 +135,7 @@ public class IntakeService {
 
     @Transactional
     public Mono<ClientIntakeRequest> approve(ApproveInput input) {
-        return requireIntake(input.intakeId(), input.tenantId())
+        return requireMemberIntake(input.intakeId(), input.tenantId())
                 .flatMap(intake -> {
                     if (intake.getStatus() != Status.SUBMITTED) {
                         return Mono.error(new TntValidationException(
@@ -137,7 +166,7 @@ public class IntakeService {
 
     @Transactional
     public Mono<ClientIntakeRequest> reject(RejectInput input) {
-        return requireIntake(input.intakeId(), input.tenantId())
+        return requireMemberIntake(input.intakeId(), input.tenantId())
                 .flatMap(intake -> {
                     if (intake.getStatus() != Status.SUBMITTED) {
                         return Mono.error(new TntValidationException("Demande déjà traitée."));
@@ -175,6 +204,12 @@ public class IntakeService {
         return hubParcelService.deposit(new HubParcelService.DepositInput(
                         intake.getTenantId(), hubId, mission.getId(), trackingCode, null))
                 .thenReturn(new MissionTrackingPair(mission, trackingCode));
+    }
+
+    /** An intake request is decided by the staff of the agency it was addressed to (D-363). */
+    private Mono<ClientIntakeRequest> requireMemberIntake(UUID intakeId, UUID tenantId) {
+        return requireIntake(intakeId, tenantId)
+                .flatMap(intake -> agencyAccess.requireMember(tenantId, intake.getAgencyId()).thenReturn(intake));
     }
 
     private Mono<ClientIntakeRequest> requireIntake(UUID intakeId, UUID tenantId) {

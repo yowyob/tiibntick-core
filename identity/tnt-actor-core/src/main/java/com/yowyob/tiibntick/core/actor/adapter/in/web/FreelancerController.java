@@ -183,7 +183,8 @@ public class FreelancerController {
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable UUID zoneId) {
         return findUseCase.findAvailableInZone(currentUser.tenantId(), ServiceZoneId.of(zoneId))
-                .map(FreelancerProfileResponse::from);
+                .map(FreelancerProfileResponse::from)
+                .map(FreelancerProfileResponse::publicView);
     }
 
     @GetMapping("/agency/{agencyId}")
@@ -240,8 +241,11 @@ public class FreelancerController {
                 .thenReturn(ResponseEntity.noContent().build());
     }
 
+    // audit 2026-12-25 (IDF-007): a rating needs the proof of a completed delivery, which the Go and Market flows
+    // check (EvaluationApplicationService, ProviderReviewApplicationService); this direct route is left to the
+    // platform arbitration and never takes the rater from the body
     @PostMapping("/{actorId}/rate")
-    @PreAuthorize("isAuthenticated()")
+    @RequirePermission(resource = "delivery-admin", action = "manage")
     @Operation(summary = "Rate a freelancer after a completed delivery")
     public Mono<ResponseEntity<Void>> rateFreelancer(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
@@ -250,7 +254,7 @@ public class FreelancerController {
         return requestMono.flatMap(req ->
                 rateActorUseCase.rateActor(new RateActorCommand(
                         currentUser.tenantId(), actorId, ActorType.FREELANCER,
-                        req.score(), req.ratedByActorId())))
+                        req.score(), currentUser.userId())))
                 .thenReturn(ResponseEntity.noContent().build());
     }
 
@@ -330,11 +334,16 @@ public class FreelancerController {
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Get the OWNER actor profile of a FreelancerOrganization")
     public Mono<ResponseEntity<ApiResponse<FreelancerProfileResponse>>> getOrgOwner(
-            @PathVariable UUID orgId) {
+            @PathVariable UUID orgId,
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
         return findByOrgUseCase.findOwnerByOrg(orgId)
                 .flatMap(profile -> identityUseCase.resolve(profile.actorId())
                         .map(identity -> FreelancerProfileResponse.from(profile, identity))
-                        .defaultIfEmpty(FreelancerProfileResponse.from(profile)))
+                        .defaultIfEmpty(FreelancerProfileResponse.from(profile))
+                        // the owner sees themselves in full; everyone else the public view (audit IDF-013)
+                        .map(r -> currentUser != null && (r.actorId().equals(currentUser.userId())
+                                || r.actorId().equals(currentUser.kernelActorId())
+                                || currentUser.permissions().contains("delivery-admin:manage")) ? r : r.publicView()))
                 .map(r -> ResponseEntity.ok(
                         ApiResponse.success(r)));
     }

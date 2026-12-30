@@ -49,14 +49,14 @@ public class RelayShipmentController {
 
     @PostMapping("/announcements")
     @ResponseStatus(HttpStatus.CREATED)
-    public Mono<AnnouncementResponseDTO> createAnnouncement(@RequestBody AnnouncementRequestDTO request,
+    public Mono<AnnouncementResponseDTO> createAnnouncement(@Valid @RequestBody AnnouncementRequestDTO request,
                                                             @CurrentUser(required = false) TntSecurityContext ctx) {
         return service.createAnnouncement(ctx, request);
     }
 
     @PostMapping("/delivery-needs")
     @ResponseStatus(HttpStatus.CREATED)
-    public Mono<DeliveryNeedResponseDTO> createDeliveryNeed(@RequestBody DeliveryNeedRequestDTO request,
+    public Mono<DeliveryNeedResponseDTO> createDeliveryNeed(@Valid @RequestBody DeliveryNeedRequestDTO request,
                                                             @CurrentUser(required = false) TntSecurityContext ctx) {
         return service.createDeliveryNeed(ctx, request);
     }
@@ -69,7 +69,7 @@ public class RelayShipmentController {
 
     @PostMapping("/{announcementId}/responses/{responseId}/selection/challenge")
     public Mono<SelectionChallengeResponse> challenge(@PathVariable UUID announcementId, @PathVariable UUID responseId,
-                                                      @RequestBody(required = false) SelectionChallengeRequest body,
+                                                      @Valid @RequestBody(required = false) SelectionChallengeRequest body,
                                                       @CurrentUser(required = false) TntSecurityContext ctx) {
         return service.challenge(ctx, announcementId, responseId, body != null ? body.paymentMode() : null);
     }

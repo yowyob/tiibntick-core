@@ -20,7 +20,41 @@ import java.util.UUID;
  */
 public record RelayDeposit(UUID hubId, UUID hubPackageEntryId, Instant depositedAt, boolean destination,
                            Integer requestedStorageDays, Integer relayStorageDays, Instant storageExpiresAt,
-                           Instant reminderAt) {
+                           Instant reminderAt, Instant firstEarlyReminderAt, Instant secondEarlyReminderAt) {
+
+    /** A deposit without early reminders. */
+    public RelayDeposit(UUID hubId, UUID hubPackageEntryId, Instant depositedAt, boolean destination,
+                        Integer requestedStorageDays, Integer relayStorageDays, Instant storageExpiresAt,
+                        Instant reminderAt) {
+        this(hubId, hubPackageEntryId, depositedAt, destination, requestedStorageDays, relayStorageDays,
+                storageExpiresAt, reminderAt, null, null);
+    }
+
+    /**
+     * The same deposit with its two early reminders, in days after the deposit (D-341, 0 = none). A reminder that
+     * would fall on or after the reminder before the end of storage, or after the end of storage, is dropped: reminders
+     * never overlap and never come once the parcel is due to go back.
+     */
+    public RelayDeposit withEarlyReminders(int firstDay, int secondDay) {
+        Instant first = early(firstDay);
+        Instant second = early(secondDay);
+        if (first == null) { // the reminders are used in order: a missing first one leaves the second as the only one
+            first = second;
+            second = null;
+        }
+        return new RelayDeposit(hubId, hubPackageEntryId, depositedAt, destination, requestedStorageDays,
+                relayStorageDays, storageExpiresAt, reminderAt, first, second);
+    }
+
+    private Instant early(int day) {
+        if (!destination || day <= 0) {
+            return null;
+        }
+        Instant at = depositedAt.plus(java.time.Duration.ofDays(day));
+        boolean beforeLast = reminderAt == null || at.isBefore(reminderAt);
+        boolean beforeEnd = storageExpiresAt == null || at.isBefore(storageExpiresAt);
+        return beforeLast && beforeEnd ? at : null;
+    }
 
     public RelayDeposit {
         Objects.requireNonNull(hubId, "hubId");

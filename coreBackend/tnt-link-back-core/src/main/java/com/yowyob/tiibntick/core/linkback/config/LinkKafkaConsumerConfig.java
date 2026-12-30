@@ -84,6 +84,9 @@ public class LinkKafkaConsumerConfig {
                 dlqKafkaTemplate,
                 (record, ex) -> new TopicPartition(TntTopics.DLQ, record.partition()));
         DefaultErrorHandler errorHandler = new DefaultErrorHandler(recoverer, new FixedBackOff(1_000L, 3L));
+        // audit 2026-12-25 (LMA-035): a malformed payload (bad JSON, bad identifier) is rejected by the consumers with an
+        // IllegalArgumentException: retrying it three times cannot change the outcome, it goes straight to the DLQ.
+        errorHandler.addNotRetryableExceptions(IllegalArgumentException.class);
         factory.setCommonErrorHandler(errorHandler);
         return factory;
     }

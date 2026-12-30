@@ -70,6 +70,52 @@ public class GofpFreelancerService implements GofpFreelancerUseCase {
     // ── Write operations ──────────────────────────────────────────────────
 
     @Override
+    public Mono<GofpFreelancer> createOrUpdateOwn(GofpFreelancer body, UUID callerUserId) {
+        if (callerUserId == null) {
+            return Mono.error(new org.springframework.security.access.AccessDeniedException(
+                    "An authenticated user is required"));
+        }
+        return freelancerRepository.findByCoreUserId(callerUserId)
+                .flatMap(existing -> {
+                    existing.setCommercialName(body.getCommercialName());
+                    existing.setCommercialRegister(body.getCommercialRegister());
+                    existing.setTaxpayerNumber(body.getTaxpayerNumber());
+                    existing.setSiret(body.getSiret());
+                    if (body.getResidenceAddressId() != null) existing.setResidenceAddressId(body.getResidenceAddressId());
+                    if (body.getOperationalBaseAddressId() != null) {
+                        existing.setOperationalBaseAddressId(body.getOperationalBaseAddressId());
+                    }
+                    existing.markNotNew();
+                    existing.setUpdatedAt(Instant.now());
+                    log.info("Updating own GofpFreelancer coreFreelancerId={}", existing.getCoreFreelancerId());
+                    return freelancerRepository.save(existing).flatMap(this::hydrate);
+                })
+                .switchIfEmpty(Mono.defer(() -> {
+                    if (body.getCoreFreelancerId() == null) {
+                        return Mono.error(new IllegalArgumentException("coreFreelancerId is required"));
+                    }
+                    // the id chosen by the caller may not be one that belongs to somebody else
+                    return freelancerRepository.findByCoreFreelancerId(body.getCoreFreelancerId())
+                            .flatMap(taken -> Mono.<GofpFreelancer>error(
+                                    new org.springframework.security.access.AccessDeniedException(
+                                            "This courier profile belongs to someone else")))
+                            .switchIfEmpty(Mono.defer(() -> createOrUpdate(GofpFreelancer.builder()
+                                    .coreFreelancerId(body.getCoreFreelancerId())
+                                    .coreUserId(callerUserId)
+                                    .commercialName(body.getCommercialName())
+                                    .commercialRegister(body.getCommercialRegister())
+                                    .taxpayerNumber(body.getTaxpayerNumber())
+                                    .siret(body.getSiret())
+                                    .residenceAddressId(body.getResidenceAddressId())
+                                    .operationalBaseAddressId(body.getOperationalBaseAddressId())
+                                    // server-side defaults, the same as the projection of a courier seen for the first time
+                                    .isActive(true)
+                                    .remainingDeliveries(GofpFreelancerProjectionService.DEFAULT_INITIAL_QUOTA)
+                                    .build())));
+                }));
+    }
+
+    @Override
     public Mono<GofpFreelancer> createOrUpdate(GofpFreelancer freelancer) {
         if (freelancer.getCoreFreelancerId() == null) {
             return Mono.error(new IllegalArgumentException("coreFreelancerId is required"));
@@ -280,12 +326,12 @@ public class GofpFreelancerService implements GofpFreelancerUseCase {
 
     @Override
     public Flux<GofpFreelancer> findAll() {
-        return freelancerRepository.findAll().flatMap(this::hydrate);
+        return freelancerRepository.findAll().concatMap(this::hydrate);
     }
 
     @Override
     public Flux<GofpFreelancer> findByStatus(FreelancerStatus status) {
-        return freelancerRepository.findAllByStatus(status).flatMap(this::hydrate);
+        return freelancerRepository.findAllByStatus(status).concatMap(this::hydrate);
     }
 
     @Override

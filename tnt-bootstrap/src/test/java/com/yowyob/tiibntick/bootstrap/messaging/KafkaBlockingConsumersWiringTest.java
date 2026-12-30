@@ -42,6 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.timeout;
@@ -108,6 +109,9 @@ class KafkaBlockingConsumersWiringTest {
     @MockitoBean FreelancerOrgLinkService freelancerOrgLinks;
     @MockitoBean DeliveryLifecycleService deliveryLifecycle;
     @MockitoBean(name = "sendNotificationUseCase") ISendNotificationUseCase notifications;
+    // the freelance-organization consumer writes to a person through the engine entry (D-334)
+    @MockitoBean(name = "primaryNotifyUserUseCase") com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase notifyUser;
+    @MockitoBean com.yowyob.tiibntick.core.notify.application.port.out.IOrgRecipientPort orgRecipients;
     @MockitoBean IAnnouncementRepository gofpAnnouncements;
 
     @Autowired @Qualifier("tntKafkaTemplate") KafkaTemplate<String, String> kafkaTemplate;
@@ -118,6 +122,8 @@ class KafkaBlockingConsumersWiringTest {
     @BeforeEach
     void stubPorts() {
         when(notifications.send(any(), any(), any(), any(), any(), any())).thenReturn(Mono.empty());
+        when(notifyUser.notifyUser(any())).thenReturn(Mono.just(java.util.List.of()));
+        when(orgRecipients.ownerOf(any())).thenAnswer(i -> Mono.just(i.getArgument(0, UUID.class)));
     }
 
     // ═══════════════════════════════════════════════════════════════════════════════════════════
@@ -262,24 +268,24 @@ class KafkaBlockingConsumersWiringTest {
     @Test
     @DisplayName("FreelancerOrgKafkaEventConsumer: notification sent once, failed send dead-lettered")
     void freelancerOrgNotification() throws Exception {
-        String org = "org-" + UUID.randomUUID();
-        String sentinel = "org-" + UUID.randomUUID();
-        String failing = "org-" + UUID.randomUUID();
-        when(notifications.send(any(), any(), eq(failing), any(), any(), any()))
+        // the owner of an organization is answered with the organization's own id, so that each record is traceable
+        String org = UUID.randomUUID().toString();
+        String sentinel = UUID.randomUUID().toString();
+        String failing = UUID.randomUUID().toString();
+        when(notifyUser.notifyUser(argThat(n -> n != null && n.userId().toString().equals(failing))))
                 .thenReturn(Mono.error(new IllegalStateException("gateway down")));
 
         sendTwiceThenSentinel("tnt.admin.freelancer_org.unsuspended",
                 "{\"tenantId\":\"" + SYSTEM_TENANT + "\",\"orgId\":\"" + org + "\"}", org, sentinel);
-        // unsuspended = PUSH + SMS: two sends per processed record
-        verify(notifications, timeout(30_000).times(2)).send(any(), any(), eq(sentinel), any(), any(), any());
-        verify(notifications, times(2)).send(any(), any(), eq(org), any(), any(), any());
+        // one message to the owner per processed record
+        verify(notifyUser, timeout(30_000).times(1)).notifyUser(argThat(n -> n != null && n.userId().toString().equals(sentinel)));
+        verify(notifyUser, times(1)).notifyUser(argThat(n -> n != null && n.userId().toString().equals(org)));
 
         String value = "{\"tenantId\":\"" + SYSTEM_TENANT + "\",\"orgId\":\"" + failing + "\"}";
         send("tnt.admin.freelancer_org.unsuspended", value);
         awaitDeadLetter("tnt-notify-core", value);
-        // the PUSH send fails on each attempt; the SMS send() is called when the chain is assembled
-        // (`push.then(sms)`), so each attempt calls send() twice: 2 x ATTEMPTS calls = ATTEMPTS attempts
-        verify(notifications, times(2 * ATTEMPTS)).send(any(), any(), eq(failing), any(), any(), any());
+        // the engine call fails on each attempt: ATTEMPTS calls
+        verify(notifyUser, times(ATTEMPTS)).notifyUser(argThat(n -> n != null && n.userId().toString().equals(failing)));
     }
 
     // ═══════════════════════════════════════════════════════════════════════════════════════════

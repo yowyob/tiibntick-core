@@ -1,77 +1,65 @@
 package com.yowyob.tiibntick.core.billing.invoice.adapter.out.media;
 
+import com.yowyob.tiibntick.core.billing.invoice.adapter.out.pdf.InvoicePdfRenderer;
 import com.yowyob.tiibntick.core.billing.invoice.application.port.out.InvoicePdfPort;
+import com.yowyob.tiibntick.core.billing.invoice.application.port.out.LegalProfileRepository;
 import com.yowyob.tiibntick.core.billing.invoice.domain.model.Invoice;
+import com.yowyob.tiibntick.core.billing.invoice.domain.model.LegalProfile;
+import com.yowyob.tiibntick.core.media.domain.MediaFileId;
+import com.yowyob.tiibntick.core.media.domain.MediaType;
+import com.yowyob.tiibntick.core.media.port.inbound.IUploadMediaUseCase;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
-
-import java.util.Map;
+import reactor.core.scheduler.Schedulers;
 
 /**
- * Adapter: implements InvoicePdfPort by calling tnt-media-core REST API.
- * Delegates PDF generation and MinIO storage to the dedicated media module.
- *
- * @author MANFOUO Braun
+ * Adapter: renders the invoice PDF in the Core ({@link InvoicePdfRenderer}, D-357) and stores it through the media
+ * module. The storage key is the media file id, recorded only when the PDF really exists: a failure is an error
+ * (never a made-up key), so the invoice stays "PDF pending" and is generated again at the next request
+ * (audit 2026-12-25, BIL-002).
  */
 @Component
 public class InvoicePdfAdapter implements InvoicePdfPort {
 
     private static final Logger log = LoggerFactory.getLogger(InvoicePdfAdapter.class);
+    /** A download link never lives longer than this, whatever the caller asks. */
+    static final int MAX_LINK_SECONDS = 900;
 
-    private final WebClient mediaWebClient;
+    private final IUploadMediaUseCase media;
+    private LegalProfileRepository legalProfiles;
 
-    public InvoicePdfAdapter(
-            @Value("${tnt.media-core.base-url:http://localhost:8080}") String mediaBaseUrl) {
-        this.mediaWebClient = WebClient.builder()
-                .baseUrl(mediaBaseUrl)
-                .defaultHeader("Content-Type", "application/json")
-                .build();
+    /** Optional (D-381): the footer of the issuer's country; without it the PDF carries the generic mentions only. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setLegalProfiles(LegalProfileRepository legalProfiles) {
+        this.legalProfiles = legalProfiles;
+    }
+
+    public InvoicePdfAdapter(IUploadMediaUseCase media) {
+        this.media = media;
     }
 
     @Override
     public Mono<String> generateAndStore(Invoice invoice) {
-        Map<String, Object> request = Map.of(
-                "invoiceId",     invoice.getId().toString(),
-                "invoiceNumber", invoice.getNumber().value(),
-                "tenantId",      invoice.getTenantId().toString(),
-                "clientId",      invoice.getClientId(),
-                "netAmount",     invoice.getNetAmount().amount(),
-                "currency",      invoice.getNetAmount().currency(),
-                "issuedAt",      invoice.getIssuedAt() != null ? invoice.getIssuedAt().toString() : "",
-                "dueAt",         invoice.getDueAt() != null ? invoice.getDueAt().toString() : ""
-        );
-
-        return mediaWebClient.post()
-                .uri("/api/v1/media/pdf/invoice")
-                .bodyValue(request)
-                .retrieve()
-                .bodyToMono(Map.class)
-                .map(response -> (String) response.get("storageKey"))
-                .doOnSuccess(key -> log.info("PDF generated for invoice {}: key={}", invoice.getNumber(), key))
-                .onErrorResume(e -> {
-                    log.warn("PDF generation unavailable for invoice {}: {}", invoice.getNumber(), e.getMessage());
-                    return Mono.just("invoices/pending/" + invoice.getId() + ".pdf");
-                });
+        Mono<java.util.Optional<LegalProfile>> profile = legalProfiles == null
+                ? Mono.just(java.util.Optional.empty())
+                : legalProfiles.findByCountry(invoice.getCountryCode()).map(java.util.Optional::of)
+                        .defaultIfEmpty(java.util.Optional.of(LegalProfile.none(invoice.getCountryCode())));
+        return profile
+                .flatMap(p -> Mono.fromCallable(() -> InvoicePdfRenderer.render(invoice, p.orElse(null)))
+                        .subscribeOn(Schedulers.boundedElastic()))   // CPU/blocking work off the event loop
+                .flatMap(bytes -> media.upload(invoice.getTenantId().toString(), null, MediaType.INVOICE_PDF,
+                        "application/pdf", invoice.getNumber().value() + ".pdf", bytes, false))
+                .map(file -> file.getId().getValue().toString())
+                .doOnSuccess(key -> log.info("PDF stored for invoice {}: file={}", invoice.getNumber(), key));
     }
 
     @Override
     public Mono<String> getDownloadUrl(String storageKey, int expirySeconds) {
-        return mediaWebClient.get()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/api/v1/media/pdf/download-url")
-                        .queryParam("storageKey", storageKey)
-                        .queryParam("expirySeconds", expirySeconds)
-                        .build())
-                .retrieve()
-                .bodyToMono(Map.class)
-                .map(response -> (String) response.get("url"))
-                .onErrorResume(e -> {
-                    log.warn("Could not get pre-signed URL for {}: {}", storageKey, e.getMessage());
-                    return Mono.just("/api/v1/media/pdf/fallback?key=" + storageKey);
-                });
+        return Mono.fromCallable(() -> MediaFileId.of(storageKey))
+                .onErrorMap(IllegalArgumentException.class,
+                        e -> new IllegalStateException("The invoice PDF reference is not a stored file: " + storageKey))
+                .flatMap(id -> media.generatePresignedUrl(id, Math.min(Math.max(expirySeconds, 60), MAX_LINK_SECONDS)));
     }
 }

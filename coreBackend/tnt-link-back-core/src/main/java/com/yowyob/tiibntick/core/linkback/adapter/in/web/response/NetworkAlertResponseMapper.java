@@ -20,7 +20,8 @@ public final class NetworkAlertResponseMapper {
                 alert.getConfirmCount(),
                 alert.getCreatedAt(),
                 alert.getUpdatedAt(),
-                alert.getResolvedAt()
+                alert.getResolvedAt(),
+                alert.getExpiresAt()
         );
     }
 }

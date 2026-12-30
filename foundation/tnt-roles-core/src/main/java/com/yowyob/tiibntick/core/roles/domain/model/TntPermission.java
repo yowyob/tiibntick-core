@@ -102,6 +102,34 @@ public final class TntPermission {
     public static final String RELAY_APPROVE = "relay:approve";
 
     // ─────────────────────────────────────────────────────────────
+    // PERSON REGISTRY — standing and identity verification (D-257 to D-263)
+    // Deliberately granted to no role's defaultPermissions: only TNT_ADMIN's "*" wildcard satisfies them.
+    // ─────────────────────────────────────────────────────────────
+
+    /** List persons, read one person's file and history, read the support messages. */
+    public static final String USER_READ = "user:read";
+    /** Restrict, suspend, ban or reinstate a person; handle support messages. */
+    public static final String USER_SANCTION = "user:sanction";
+    /** Approve or reject a person's identity verification. */
+    public static final String USER_KYC_VALIDATE = "user-kyc:validate";
+    /** Change the identity switches of the platform (delivery, withdrawal, relay operation). */
+    public static final String PLATFORM_OPTIONS_IDENTITY_MANAGE = "platform-options:identity-manage";
+    /** Change the limits on wrong handover codes (attempts, block duration, alert threshold). */
+    public static final String PLATFORM_OPTIONS_HANDOVER_MANAGE = "platform-options:handover-manage";
+    /** Change the fee added to a delivery when the sender changes the recipient after the pickup. */
+    public static final String PLATFORM_OPTIONS_PARCEL_RULES_MANAGE = "platform-options:parcel-rules-manage";
+    /** Read and change the mode of the person gate (OFF, OBSERVE, ENFORCE) without a redeployment. */
+    public static final String PLATFORM_OPTIONS_ACCOUNT_GATE_MANAGE = "platform-options:account-gate-manage";
+    /** List and settle the supplements added when a recipient is changed after the pickup. */
+    public static final String PARCEL_SUPPLEMENT_MANAGE = "parcel-supplement:manage";
+    /** Read the deliveries whose handover codes were mistyped too often. */
+    public static final String HANDOVER_SUPERVISE = "handover:supervise";
+    /** Change the settings and the rules catalogue of the automatic notification system (switches, quiet hours, caps, retries). */
+    public static final String PLATFORM_OPTIONS_NOTIFY_MANAGE = "platform-options:notify-manage";
+    /** Read the notification outbox and its statistics, replay a failed message, cancel a pending or scheduled one. */
+    public static final String NOTIFY_SUPERVISE = "notify:supervise";
+
+    // ─────────────────────────────────────────────────────────────
     // BILLING — Invoices, pricing and billing engine
     // ─────────────────────────────────────────────────────────────
 

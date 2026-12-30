@@ -14,7 +14,14 @@ public interface AuthUseCase {
 
     Mono<AuthResponseDTO> login(AuthRequestDTO request);
 
-    Mono<Void> logout(String token);
+    /**
+     * Ends the session (decision D-385, audit IDF-M-002): the Kernel revokes the refresh token (and the session behind
+     * the access token), and the permission caches of the person are emptied on every instance. The client keys of
+     * the platform are not touched.
+     *
+     * @param refreshToken the refresh token to revoke; {@code null} when the client only has its access token
+     */
+    Mono<Void> logout(TntUserIdentity user, String accessToken, String refreshToken);
 
     /**
      * Exchanges a valid refresh token for a new access+refresh token pair.

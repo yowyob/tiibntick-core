@@ -1,8 +1,11 @@
 package com.yowyob.tiibntick.core.billing.wallet.adapter.in.web;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.billing.wallet.application.port.in.IDebtUseCase;
+import com.yowyob.tiibntick.core.billing.wallet.application.service.DebtAdminService;
 import com.yowyob.tiibntick.core.billing.wallet.domain.exception.WalletSettlementException;
 import com.yowyob.tiibntick.core.billing.wallet.domain.model.WalletDebt;
 import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
@@ -34,6 +37,7 @@ import java.util.UUID;
 public class WalletDebtController {
 
     private final IDebtUseCase debts;
+    private final DebtAdminService debtAdmin;
 
     public record DebtView(UUID id, String debtorType, UUID debtorId, String reason, String reference,
                            UUID deliveryId, BigDecimal amount, String currency, String status, boolean recoveryOpen,
@@ -48,13 +52,15 @@ public class WalletDebtController {
     public record ChallengeView(UUID debtId, String challengeToken, Long expiresInSeconds, String codePreview) {
     }
 
-    public record RepayRequest(@NotBlank String challengeToken, @NotBlank String code) {
+    public record RepayRequest(@Size(max = TntInputLimits.LONG_TEXT) @NotBlank String challengeToken, @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String code) {
     }
 
-    public record AssignRequest(@NotNull UUID debtorId) {
+    public record AssignRequest(@NotNull UUID debtorId, String reason) {
     }
 
-    public record WriteOffRequest(String note) {
+    /** {@code note} is kept for the callers that already send it; {@code reason} wins when both are given. */
+    public record WriteOffRequest(@Size(max = TntInputLimits.LONG_TEXT) String note,
+                                  @Size(max = TntInputLimits.LONG_TEXT) String reason) {
     }
 
     // ── debtor ──────────────────────────────────────────────────────────────
@@ -92,8 +98,10 @@ public class WalletDebtController {
 
     @PostMapping("/{debtId}/assign")
     @RequirePermission(resource = "wallet", action = "admin")
-    public Mono<DebtView> assign(@PathVariable UUID debtId, @Valid @RequestBody AssignRequest body) {
-        return debts.assign(debtId, body.debtorId()).map(DebtView::of);
+    public Mono<DebtView> assign(@PathVariable UUID debtId, @Valid @RequestBody AssignRequest body,
+                                 @CurrentUser(required = false) TntSecurityContext ctx) {
+        return caller(ctx).flatMap(admin -> debtAdmin.assign(admin, debtId, body.debtorId(), body.reason()))
+                .map(DebtView::of);
     }
 
     @PostMapping("/{debtId}/recovery")
@@ -104,8 +112,10 @@ public class WalletDebtController {
 
     @PostMapping("/{debtId}/write-off")
     @RequirePermission(resource = "wallet", action = "admin")
-    public Mono<DebtView> writeOff(@PathVariable UUID debtId, @RequestBody(required = false) WriteOffRequest body) {
-        return debts.writeOff(debtId, body != null ? body.note() : null).map(DebtView::of);
+    public Mono<DebtView> writeOff(@PathVariable UUID debtId, @Valid @RequestBody(required = false) WriteOffRequest body,
+                                   @CurrentUser(required = false) TntSecurityContext ctx) {
+        String reason = body == null ? null : body.reason() != null ? body.reason() : body.note();
+        return caller(ctx).flatMap(admin -> debtAdmin.writeOff(admin, debtId, reason)).map(DebtView::of);
     }
 
     private static Mono<UUID> caller(TntSecurityContext ctx) {

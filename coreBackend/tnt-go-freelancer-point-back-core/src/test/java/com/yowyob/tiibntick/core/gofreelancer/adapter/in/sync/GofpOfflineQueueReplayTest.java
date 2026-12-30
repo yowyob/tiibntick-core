@@ -103,9 +103,11 @@ class GofpOfflineQueueReplayTest {
                 return Mono.justOrEmpty(versions.values().stream()
                         .filter(v -> v.tenantId().equals(t) && v.aggregateType().equals(a) && v.aggregateId().equals(id)).findFirst());
             }
-            @Override public Flux<EntityVersionRecord> findChangedSince(String t, LocalDateTime s, Set<String> f, int l) { return Flux.empty(); }
-            @Override public Mono<Long> countChangedSince(String t, LocalDateTime s) { return Mono.just(0L); }
+            @Override public Flux<EntityVersionRecord> findChangedSince(String t, LocalDateTime s, Set<String> f, int l, com.yowyob.tiibntick.core.sync.domain.model.SyncViewer v) { return Flux.empty(); }
+            @Override public Mono<Long> countChangedSince(String t, LocalDateTime s, com.yowyob.tiibntick.core.sync.domain.model.SyncViewer v) { return Mono.just(0L); }
             @Override public Flux<EntityVersionRecord> findAllCurrentByType(String t, String a) { return Flux.empty(); }
+            @Override public Flux<EntityVersionRecord> findWithoutScope(int l) { return Flux.empty(); }
+            @Override public Mono<Void> updateScope(String t, String a, String id, List<String> k) { return Mono.empty(); }
         };
         ISyncEventPublisher events = e -> Mono.empty();
 

@@ -100,4 +100,13 @@ public interface IFreelancerRepository {
      * @return empty Mono on success
      */
     Mono<Void> updateOrgVerificationStatusForOrg(UUID orgId, boolean verified);
+
+    /**
+     * Writes the position only, in one statement: a frequent GPS ping must not overwrite, with a stale copy of the
+     * whole profile, a rating or an association written at the same moment (audit 2026-12-25, IDF-011).
+     *
+     * @return {@code true} when a profile of that actor exists in the tenant and was updated
+     */
+    Mono<Boolean> updateLocation(UUID tenantId, UUID actorId,
+                                 com.yowyob.tiibntick.core.actor.domain.model.ActorLocation location);
 }

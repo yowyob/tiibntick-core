@@ -71,6 +71,15 @@ public class DeliveryNeedResponseDTO {
     private String recipientFirstName;
     private String recipientLastName;
     private String recipientPhone;
+    /** D-314 — SELF, ACCOUNT, EXTERNAL, SURPRISE_DISCREET, SURPRISE_SILENT or NO_CONTACT (read from the contacts for an older need). */
+    private String recipientMode;
+    /** D-314 — the chosen account (mode ACCOUNT). */
+    private UUID recipientUserId;
+    /** D-314 — surprise only: from when the recipient may be told. */
+    private Instant revealAt;
+    /** D-314 — surprise only: the gift message. */
+    private String giftMessage;
+    private String recipientLanguage;
     private Double agreedPrice;
     /** Lot C-56 — nom réel du livreur élu (absent s'il n'en a pas encore). */
     private String assignedCourierName;

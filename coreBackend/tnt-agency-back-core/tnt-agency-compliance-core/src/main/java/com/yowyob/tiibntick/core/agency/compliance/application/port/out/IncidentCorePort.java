@@ -15,7 +15,7 @@ public interface IncidentCorePort {
 
     Flux<IncidentSummary> listIncidents(ListIncidentsRequest request);
 
-    Mono<IncidentDetail> getIncident(UUID incidentId);
+    Mono<IncidentDetail> getIncident(UUID tenantId, UUID incidentId);
 
     record ReportIncidentRequest(
             UUID tenantId,
@@ -62,6 +62,7 @@ public interface IncidentCorePort {
             String description,
             Instant reportedAt,
             Instant resolvedAt,
-            boolean slaBreached
+            boolean slaBreached,
+            UUID agencyId
     ) {}
 }

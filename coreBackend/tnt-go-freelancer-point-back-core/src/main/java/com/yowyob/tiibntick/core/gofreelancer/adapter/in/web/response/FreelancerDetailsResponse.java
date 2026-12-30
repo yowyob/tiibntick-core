@@ -56,4 +56,29 @@ public class FreelancerDetailsResponse {
     // Meta
     private String createdAt;
     private String updatedAt;
+
+    /**
+     * What anyone who is not the courier (nor an administrator) may see: the name and the vehicle, never the contact
+     * data nor the identity documents (audit 2026-12-25, F1). A copy: the full response is left untouched.
+     */
+    public FreelancerDetailsResponse publicView() {
+        FreelancerDetailsResponse v = new FreelancerDetailsResponse();
+        v.setId(id);
+        v.setFirstName(firstName);
+        v.setLastName(lastName);
+        v.setStatus(status);
+        v.setCommercialName(commercialName);
+        v.setCity(city);
+        v.setVehicleType(vehicleType);
+        v.setVehicleBrand(vehicleBrand);
+        v.setVehicleModel(vehicleModel);
+        v.setVehicleColor(vehicleColor);
+        v.setVehicleFrontPhoto(vehicleFrontPhoto);
+        v.setVehicleBackPhoto(vehicleBackPhoto);
+        v.setTrunkLength(trunkLength);
+        v.setTrunkWidth(trunkWidth);
+        v.setTrunkHeight(trunkHeight);
+        v.setTrunkDimensionUnit(trunkDimensionUnit);
+        return v;
+    }
 }

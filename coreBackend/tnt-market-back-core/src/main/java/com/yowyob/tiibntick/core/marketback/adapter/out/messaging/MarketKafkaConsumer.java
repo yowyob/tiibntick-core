@@ -109,6 +109,14 @@ public class MarketKafkaConsumer {
                             Supplier<Mono<MarketOrderResponse>> transition) {
         return orderUseCase.getOrder(orderId, tenantId).flatMap(order -> {
             OrderStatus current = order.status();
+            if (current == OrderStatus.REFUND_REQUESTED) {
+                // D-372: the delivery goes on while a refund is decided; the order resumes from here if it is denied
+                return orderUseCase.deliveryProgressedDuringRefund(orderId, to, tenantId).thenReturn(order);
+            }
+            if (current == OrderStatus.CANCELLED || current == OrderStatus.REFUNDED) {
+                log.debug("Market order {} is {}: delivery event ignored", orderId, current);
+                return Mono.just(order);
+            }
             if (current != from && reached(current, to)) {
                 log.debug("Market order {} already {} (target {}): event ignored", orderId, current, to);
                 return Mono.just(order);

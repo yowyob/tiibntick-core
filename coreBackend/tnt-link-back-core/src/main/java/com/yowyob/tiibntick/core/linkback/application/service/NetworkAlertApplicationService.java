@@ -3,12 +3,14 @@ package com.yowyob.tiibntick.core.linkback.application.service;
 import com.yowyob.tiibntick.core.geo.domain.model.GeoPoint;
 import com.yowyob.tiibntick.core.linkback.application.port.in.AwardNodeReputationUseCase;
 import com.yowyob.tiibntick.core.linkback.application.port.in.ConfirmNetworkAlertUseCase;
+import com.yowyob.tiibntick.core.linkback.application.port.in.ModerateNetworkAlertUseCase;
 import com.yowyob.tiibntick.core.linkback.application.port.in.QueryNetworkAlertsUseCase;
 import com.yowyob.tiibntick.core.linkback.application.port.in.ReportNetworkAlertUseCase;
 import com.yowyob.tiibntick.core.linkback.application.port.in.ResolveNetworkAlertUseCase;
 import com.yowyob.tiibntick.core.linkback.application.port.in.command.ReportNetworkAlertCommand;
 import com.yowyob.tiibntick.core.linkback.application.port.out.ILinkTileEventPublisher;
 import com.yowyob.tiibntick.core.linkback.application.port.out.NetworkAlertRepository;
+import com.yowyob.tiibntick.core.linkback.application.port.out.StandingHoldRepository;
 import com.yowyob.tiibntick.core.linkback.domain.exception.NetworkAlertDomainException;
 import com.yowyob.tiibntick.core.linkback.domain.model.NetworkAlert;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +18,7 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -29,11 +32,12 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class NetworkAlertApplicationService implements
         ReportNetworkAlertUseCase, ConfirmNetworkAlertUseCase,
-        ResolveNetworkAlertUseCase, QueryNetworkAlertsUseCase {
+        ResolveNetworkAlertUseCase, QueryNetworkAlertsUseCase, ModerateNetworkAlertUseCase {
 
     private final NetworkAlertRepository repository;
     private final AwardNodeReputationUseCase reputationUseCase;
     private final ILinkTileEventPublisher tilePublisher;
+    private final StandingHoldRepository holds;
 
     @Override
     public Mono<NetworkAlert> report(ReportNetworkAlertCommand command) {
@@ -45,11 +49,24 @@ public class NetworkAlertApplicationService implements
     }
 
     @Override
-    public Mono<NetworkAlert> confirm(UUID tenantId, UUID alertId) {
+    public Mono<NetworkAlert> confirm(UUID tenantId, UUID actorId, UUID alertId) {
         return findOrError(tenantId, alertId)
+                // An alert masked by a sanction of its reporter (D-320) reads as missing.
+                .flatMap(alert -> holds.isHeld(alert.getReporterId()).flatMap(held -> held
+                        ? Mono.<NetworkAlert>error(new NetworkAlertDomainException("Alert not found: " + alertId))
+                        : Mono.just(alert)))
                 .flatMap(alert -> {
-                    alert.confirm();
-                    return repository.save(alert);
+                    // Refuses the reporter and the expired before anything is written or counted.
+                    alert.assertConfirmableBy(actorId, Instant.now());
+                    return repository.addConfirmation(tenantId, alertId, actorId)
+                            .flatMap(added -> {
+                                if (!added) {
+                                    return Mono.error(new NetworkAlertDomainException(
+                                            "You already confirmed this alert"));
+                                }
+                                alert.confirmBy(actorId, Instant.now());
+                                return repository.save(alert);
+                            });
                 })
                 // Community-validated report → the reporter's node (if any) earns trust.
                 // A no-op when the reporter has no registered NetworkNode yet.
@@ -59,13 +76,34 @@ public class NetworkAlertApplicationService implements
     }
 
     @Override
-    public Mono<NetworkAlert> resolve(UUID tenantId, UUID alertId) {
+    public Mono<NetworkAlert> resolve(UUID tenantId, UUID actorId, UUID alertId) {
         return findOrError(tenantId, alertId)
                 .flatMap(alert -> {
-                    alert.resolve();
+                    alert.resolveBy(actorId);
                     return repository.save(alert);
                 })
                 .flatMap(saved -> tilePublisher.publishAlertResolved(saved).thenReturn(saved));
+    }
+
+    @Override
+    public Mono<NetworkAlert> archive(UUID tenantId, UUID administratorId, UUID alertId, String reason) {
+        return findOrError(tenantId, alertId)
+                .flatMap(alert -> {
+                    alert.archive(administratorId, reason);
+                    return repository.save(alert);
+                })
+                .flatMap(saved -> tilePublisher.publishAlertResolved(saved).thenReturn(saved));
+    }
+
+    @Override
+    public Mono<Long> expireDueAlerts(Instant now) {
+        return repository.findActiveDueForExpiry(now)
+                .concatMap(alert -> {
+                    alert.expire();
+                    return repository.save(alert)
+                            .flatMap(saved -> tilePublisher.publishAlertResolved(saved).thenReturn(saved));
+                })
+                .count();
     }
 
     @Override
@@ -83,6 +121,11 @@ public class NetworkAlertApplicationService implements
                         center.latitude() - latDelta, center.latitude() + latDelta,
                         center.longitude() - lngDelta, center.longitude() + lngDelta)
                 .filter(alert -> alert.getLocation().haversineDistanceTo(center) <= radiusKm);
+    }
+
+    @Override
+    public Flux<NetworkAlert> findActiveWithinBox(UUID tenantId, double minLat, double minLng, double maxLat, double maxLng) {
+        return repository.findActiveWithinBoundingBox(tenantId, minLat, maxLat, minLng, maxLng);
     }
 
     private Mono<NetworkAlert> findOrError(UUID tenantId, UUID alertId) {

@@ -53,10 +53,35 @@ public interface ChatUseCase {
     Mono<ChatMessageView> post(String contextType, UUID contextId, UUID caller, UUID with, NewMessage message);
 
     /**
+     * A code message (D-270): {@code sealedToken} is opaque to the chat (the product sealed the code itself); the author is
+     * {@code caller}, the access decision is the product's policy, and every view shows a mask instead of the token.
+     * Never sent to the external provider.
+     */
+    Mono<ChatMessageView> postCode(String contextType, UUID contextId, UUID caller, UUID with, String sealedToken);
+
+    /** The sealed token of a code message, given to a person who takes part in its conversation only. */
+    record SealedCode(UUID messageId, UUID senderId, String contextType, UUID contextId, UUID threadId, String token,
+                      Instant createdAt) {
+    }
+
+    Mono<SealedCode> sealedCode(UUID messageId, UUID caller);
+
+    /** The code messages of the caller's conversation with {@code with}, newest first (to forward a code received). */
+    Flux<SealedCode> sealedCodes(String contextType, UUID contextId, UUID caller, UUID with);
+
+    /**
      * A message from the platform itself (« offer accepted », « delivery started »…), for the coreBackends. No caller,
      * no policy: the product decides when to say it. Refused on a closed conversation.
      */
     Mono<ChatMessageView> postSystem(String contextType, UUID contextId, UUID threadId, String content);
+
+    /**
+     * A structured message from the platform: {@code code} is a stable upper-case identifier (e.g. {@code CODE_SENT}) and
+     * {@code params} its values, which the apps translate into the reader's language; {@code fallbackText} is the readable
+     * sentence kept in {@code content} for the clients that do not translate. Same rules as the plain overload.
+     */
+    Mono<ChatMessageView> postSystem(String contextType, UUID contextId, UUID threadId, String code,
+                                     java.util.Map<String, String> params, String fallbackText);
 
     /** The author changes the text of a message within the edit window. */
     Mono<ChatMessageView> edit(UUID messageId, UUID caller, String content);

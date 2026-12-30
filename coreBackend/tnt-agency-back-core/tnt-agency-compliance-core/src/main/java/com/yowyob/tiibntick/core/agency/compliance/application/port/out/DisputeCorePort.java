@@ -69,6 +69,7 @@ public interface DisputeCorePort {
             String assignedMediatorId,
             LocalDateTime filedAt,
             LocalDateTime deadline,
-            int evidenceCount
+            int evidenceCount,
+            String respondentId
     ) {}
 }

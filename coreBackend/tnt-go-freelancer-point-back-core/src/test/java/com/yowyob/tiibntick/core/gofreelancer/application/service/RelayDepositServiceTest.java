@@ -36,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import com.yowyob.tiibntick.core.gofreelancer.domain.exception.RelayRetrievalException;
 
@@ -136,6 +137,12 @@ class RelayDepositServiceTest {
         com.yowyob.tiibntick.core.gofreelancer.TestDeliveries.driver(d, freelancerId);
         d.setDeliveryOtpHash("hash");
         return d;
+    }
+
+    /** The deposit and its delivery, without the plain OTP comparison (the verifier double does the checking). */
+    private void givenDepositAndDelivery() {
+        stored.set(entry());
+        when(deliveryRepository.findByDeliveryNeedId(packetId)).thenReturn(Mono.just(gofpDelivery()));
     }
 
     private void givenValidDepositAndOtp() {
@@ -266,6 +273,78 @@ class RelayDepositServiceTest {
         verify(pickupHubPackageUseCase, org.mockito.Mockito.never()).pickupPackage(anyString(), any());
     }
 
+    // ── D-269: the recipient's code only at the destination relay; wrong codes counted and blocked ──────────
+
+    private com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryLifecyclePort.CoreDeliveryState at(
+            String status, boolean destination) {
+        return new com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryLifecyclePort.CoreDeliveryState(
+                deliveryId, status, "TRK", freelancerId, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, destination);
+    }
+
+    @Test
+    void markAsRetrieved_atARelayOnTheWay_refusesTheRecipientsCode_andNeverChecksIt() {
+        givenDepositAndDelivery();
+        var verifier = mock(HandoverCodeVerifier.class);
+        service.setCodeVerifier(verifier);
+        when(lifecycle.findState(any(), eq(deliveryId))).thenReturn(Mono.just(at("AT_RELAY_HUB", false)));
+
+        StepVerifier.create(service.markAsRetrieved(depositId, OTP))
+                .expectErrorSatisfies(e -> assertCoded(e, 409, RelayRetrievalException.NOT_DESTINATION_RELAY))
+                .verify();
+
+        verify(verifier, org.mockito.Mockito.never()).verify(any(), any(), any(), any(), any());
+        verify(deliveryLifecycleUseCase, org.mockito.Mockito.never()).completeDelivery(any());
+        verify(pickupHubPackageUseCase, org.mockito.Mockito.never()).pickupPackage(anyString(), any());
+    }
+
+    @Test
+    void markAsRetrieved_atTheDestinationRelay_checksTheCodeOnItsOwnStep() {
+        givenDepositAndDelivery();
+        var verifier = mock(HandoverCodeVerifier.class);
+        service.setCodeVerifier(verifier);
+        when(verifier.verify(any(), eq(deliveryId),
+                eq(com.yowyob.tiibntick.core.gofreelancer.domain.model.HandoverStep.RELAY_RETRIEVAL), eq(OTP), eq("hash")))
+                .thenReturn(Mono.just(true));
+        when(lifecycle.findState(any(), eq(deliveryId))).thenReturn(Mono.just(at("AT_RELAY_HUB", true)));
+
+        StepVerifier.create(service.markAsRetrieved(depositId, OTP)).expectNextCount(1).verifyComplete();
+
+        verify(deliveryLifecycleUseCase).completeDelivery(any());
+    }
+
+    @Test
+    void markAsRetrieved_aWrongCodeCountedByTheVerifier_is422_andNothingChanges() {
+        givenDepositAndDelivery();
+        var verifier = mock(HandoverCodeVerifier.class);
+        service.setCodeVerifier(verifier);
+        when(verifier.verify(any(), eq(deliveryId), any(), eq("000000"), eq("hash"))).thenReturn(Mono.just(false));
+
+        StepVerifier.create(service.markAsRetrieved(depositId, "000000"))
+                .expectErrorSatisfies(e -> assertCoded(e, 422, RelayRetrievalException.PICKUP_CODE_INVALID))
+                .verify();
+
+        verify(deliveryLifecycleUseCase, org.mockito.Mockito.never()).completeDelivery(any());
+    }
+
+    @Test
+    void markAsRetrieved_aBlockedStep_is429_evenForTheRightCode() {
+        givenDepositAndDelivery();
+        var verifier = mock(HandoverCodeVerifier.class);
+        service.setCodeVerifier(verifier);
+        when(verifier.verify(any(), eq(deliveryId), any(), eq(OTP), eq("hash")))
+                .thenReturn(Mono.error(new com.yowyob.tiibntick.core.gofreelancer.domain.exception.HandoverCodeBlockedException(900)));
+
+        StepVerifier.create(service.markAsRetrieved(depositId, OTP))
+                .expectErrorSatisfies(e -> {
+                    assertThat(e).isInstanceOf(com.yowyob.tiibntick.core.gofreelancer.domain.exception.HandoverCodeBlockedException.class);
+                    assertThat(((org.springframework.web.server.ResponseStatusException) e).getStatusCode().value()).isEqualTo(429);
+                })
+                .verify();
+
+        verify(deliveryLifecycleUseCase, org.mockito.Mockito.never()).completeDelivery(any());
+    }
+
     @Test
     void createRelayDeposit_depositsTheEntryWithOwnerAndFee_andReturnsItAsTheDeposit() {
         GofpRelayPoint rp = GofpRelayPoint.builder().id(UUID.randomUUID()).coreRelayPointId(hubId).build();
@@ -281,7 +360,13 @@ class RelayDepositServiceTest {
                     c.storageFee(), c.feeCurrency()));
         });
 
-        StepVerifier.create(service.createRelayDeposit(packetId, clientId, hubId, 750.0, driver))
+        // audit F1 (GOFPM-008): the fee is the relay point's own tariff — the 999 typed by the courier is ignored
+        var pricing = mock(RelayPointPricingApplicationService.class);
+        when(pricing.getPolicy(rp.getId())).thenReturn(Mono.just(
+                com.yowyob.tiibntick.core.gofreelancer.domain.model.RelayPointPricingPolicy.builder().baseFee(750.0).build()));
+        service.setPricing(pricing);
+
+        StepVerifier.create(service.createRelayDeposit(packetId, clientId, hubId, 999.0, driver))
                 .assertNext(d -> {
                     assertThat(d.getPacketId()).isEqualTo(packetId);
                     assertThat(d.getClientId()).isEqualTo(clientId);
@@ -501,5 +586,107 @@ class RelayDepositServiceTest {
                 .verifyComplete();
         verify(deliveryLifecycleUseCase, org.mockito.Mockito.times(1)).completeDelivery(any(CompleteDeliveryCommand.class));
         verify(relayHubPort).releaseSlot(hubId, TenantContextHolder.PLATFORM_TENANT);
+    }
+
+    // ── counter view: end of custody and reminders ────────────────────────────────────────────
+
+    private com.yowyob.tiibntick.core.gofreelancer.domain.model.RelayDeposit view(RelayDepositStatus status) {
+        return com.yowyob.tiibntick.core.gofreelancer.domain.model.RelayDeposit.builder().id(depositId)
+                .packetId(packetId).clientId(clientId).relayPointId(hubId).status(status)
+                .createdAt(Instant.now()).build();
+    }
+
+    private static com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryLifecyclePort.CoreDeliveryState
+            atRelay(UUID deliveryId, Instant ends, Instant firstEarly, Instant secondEarly, int earlyRaised,
+                    Instant reminderAt, Instant reminderSentAt) {
+        return new com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryLifecyclePort
+                .CoreDeliveryState(deliveryId, "AT_RELAY_HUB", "TNT-1", null, null, null, null, null, null, null,
+                null, null, null, null, null, 3, ends, true,
+                new com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryLifecyclePort
+                        .CoreDeliveryState.StorageReminders(firstEarly, secondEarly, earlyRaised, reminderAt,
+                        reminderSentAt));
+    }
+
+    @Test
+    void storageViews_carryTheRealEndOfCustodyAndTheScheduledReminder() {
+        Instant ends = Instant.now().plusSeconds(8 * 86_400);
+        Instant reminder = ends.minusSeconds(86_400);
+        Instant early1 = ends.minusSeconds(7 * 86_400);
+        Instant early2 = ends.minusSeconds(4 * 86_400);
+        when(relayDepositRepository.findByRelayPointId(hubId))
+                .thenReturn(reactor.core.publisher.Flux.just(view(RelayDepositStatus.DELIVERED)));
+        when(deliveryRepository.findByDeliveryNeedId(packetId)).thenReturn(Mono.just(gofpDelivery()));
+        when(lifecycle.findStateAnyTenant(deliveryId)).thenReturn(Mono.just(atRelay(deliveryId, ends, early1, early2, 1, reminder, null)));
+
+        StepVerifier.create(service.getStorageViewsByRelayPointId(hubId))
+                .assertNext(v -> {
+                    assertThat(v.storageEndsAt()).isEqualTo(ends);
+                    assertThat(v.storageDays()).isEqualTo(3);
+                    assertThat(v.storageState()).isEqualTo("RUNNING");
+                    assertThat(v.deliveryStatus()).isEqualTo("AT_RELAY_HUB");
+                    assertThat(v.reminders()).extracting(r -> r.kind())
+                            .containsExactly("EARLY_1", "EARLY_2", "STORAGE_EXPIRING");
+                    assertThat(v.reminders()).extracting(r -> r.scheduledAt())
+                            .containsExactly(early1, early2, reminder);
+                    // the core raised the first early reminder only
+                    assertThat(v.reminders()).extracting(r -> r.sent()).containsExactly(true, false, false);
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    void storageViews_reportASentReminderAndAnExpiredPeriod() {
+        Instant ends = Instant.now().minusSeconds(3600);
+        Instant reminder = ends.minusSeconds(86_400);
+        Instant sent = reminder.plusSeconds(60);
+        when(relayDepositRepository.findByRelayPointId(hubId))
+                .thenReturn(reactor.core.publisher.Flux.just(view(RelayDepositStatus.DELIVERED)));
+        when(deliveryRepository.findByDeliveryNeedId(packetId)).thenReturn(Mono.just(gofpDelivery()));
+        when(lifecycle.findStateAnyTenant(deliveryId)).thenReturn(Mono.just(atRelay(deliveryId, ends, null, null, 0, reminder, sent)));
+
+        StepVerifier.create(service.getStorageViewsByRelayPointId(hubId))
+                .assertNext(v -> {
+                    assertThat(v.storageState()).isEqualTo("EXPIRED");
+                    assertThat(v.reminders()).hasSize(1);
+                    assertThat(v.reminders().get(0).kind()).isEqualTo("STORAGE_EXPIRING");
+                    assertThat(v.reminders().get(0).sent()).isTrue();
+                    assertThat(v.reminders().get(0).sentAt()).isEqualTo(sent);
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    void storageViews_noDeadlineMeansNoStorageDataAndAnUnreadableDeliveryNeverHidesTheDeposit() {
+        when(relayDepositRepository.findByRelayPointId(hubId))
+                .thenReturn(reactor.core.publisher.Flux.just(view(RelayDepositStatus.DELIVERED)));
+        when(deliveryRepository.findByDeliveryNeedId(packetId)).thenReturn(Mono.just(gofpDelivery()));
+        when(lifecycle.findStateAnyTenant(deliveryId)).thenReturn(Mono.just(atRelay(deliveryId, null, null, null, 0, null, null)));
+        StepVerifier.create(service.getStorageViewsByRelayPointId(hubId))
+                .assertNext(v -> {
+                    assertThat(v.storageEndsAt()).isNull();
+                    assertThat(v.storageState()).isEqualTo("NONE");
+                    assertThat(v.reminders()).isEmpty();
+                    assertThat(v.deposit().getId()).isEqualTo(depositId);
+                })
+                .verifyComplete();
+
+        when(lifecycle.findStateAnyTenant(deliveryId)).thenReturn(Mono.error(new IllegalStateException("core down")));
+        StepVerifier.create(service.getStorageViewsByRelayPointId(hubId))
+                .assertNext(v -> {
+                    assertThat(v.storageState()).isEqualTo("NONE");
+                    assertThat(v.deposit().getId()).isEqualTo(depositId);
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    void storageViews_aRetrievedDepositIsNotLookedUp() {
+        when(relayDepositRepository.findByRelayPointId(hubId))
+                .thenReturn(reactor.core.publisher.Flux.just(view(RelayDepositStatus.RETRIEVED)));
+
+        StepVerifier.create(service.getStorageViewsByRelayPointId(hubId))
+                .assertNext(v -> assertThat(v.storageState()).isEqualTo("NONE"))
+                .verifyComplete();
+        verify(deliveryRepository, org.mockito.Mockito.never()).findByDeliveryNeedId(any());
     }
 }

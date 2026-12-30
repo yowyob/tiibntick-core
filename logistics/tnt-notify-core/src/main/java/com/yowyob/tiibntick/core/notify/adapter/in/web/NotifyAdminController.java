@@ -1,5 +1,8 @@
 package com.yowyob.tiibntick.core.notify.adapter.in.web;
 
+import jakarta.validation.Valid;
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.Contact;
 import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.Kind;
@@ -59,7 +62,7 @@ public class NotifyAdminController {
     }
 
     /** Body of the probe: who receives it, and on which address the e-mail goes. */
-    public record ProbeRequest(java.util.UUID userId, String email, List<String> channels, Boolean matrix) {
+    public record ProbeRequest(java.util.UUID userId, @Size(max = TntInputLimits.MEDIUM_TEXT) String email, List<String> channels, Boolean matrix) {
         public ProbeRequest(java.util.UUID userId, String email, List<String> channels) {
             this(userId, email, channels, null);
         }
@@ -96,7 +99,7 @@ public class NotifyAdminController {
                     + "WhatsApp and SMS need `email` / a phone in `email` as destination.")
     @PostMapping("/probe")
     @RequirePermission(resource = "notify-admin", action = "manage")
-    public Mono<Map<String, Object>> probe(@RequestBody ProbeRequest request) {
+    public Mono<Map<String, Object>> probe(@Valid @RequestBody ProbeRequest request) {
         if (request == null || request.userId() == null) {
             return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "userId is mandatory"));
         }

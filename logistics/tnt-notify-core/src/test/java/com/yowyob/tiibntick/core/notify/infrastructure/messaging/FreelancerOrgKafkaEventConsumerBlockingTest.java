@@ -2,7 +2,9 @@ package com.yowyob.tiibntick.core.notify.infrastructure.messaging;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yowyob.tiibntick.common.kafka.ReactiveListenerSupport;
-import com.yowyob.tiibntick.core.notify.application.port.in.ISendNotificationUseCase;
+import com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase;
+import com.yowyob.tiibntick.core.notify.application.port.out.IOrgRecipientPort;
+import java.util.UUID;
 import com.yowyob.tiibntick.core.notify.config.NotifyProperties;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.Test;
@@ -19,8 +21,10 @@ import static org.mockito.Mockito.when;
 /** Lot L7: the notification work is awaited; a failed send or an unreadable record reaches the container. */
 class FreelancerOrgKafkaEventConsumerBlockingTest {
 
-    private final ISendNotificationUseCase send = mock(ISendNotificationUseCase.class);
-    private final FreelancerOrgKafkaEventConsumer consumer = new FreelancerOrgKafkaEventConsumer(send,
+    private final INotifyUserUseCase notifier = mock(INotifyUserUseCase.class);
+    private final IOrgRecipientPort recipients = mock(IOrgRecipientPort.class);
+    private final UUID org = UUID.randomUUID();
+    private final FreelancerOrgKafkaEventConsumer consumer = new FreelancerOrgKafkaEventConsumer(notifier, recipients,
             new ObjectMapper(), new NotifyProperties(), ReactiveListenerSupport.withDefaultTimeout());
 
     private static ConsumerRecord<String, String> record(String json) {
@@ -28,21 +32,22 @@ class FreelancerOrgKafkaEventConsumerBlockingTest {
     }
 
     @Test
-    void everyChannelIsSentBeforeTheListenerReturns() {
+    void theMessageIsHandedToTheEngineBeforeTheListenerReturns() {
         AtomicInteger sent = new AtomicInteger();
-        when(send.send(any(), any(), any(), any(), any(), any()))
+        when(recipients.ownerOf(org)).thenReturn(Mono.just(UUID.randomUUID()));
+        when(notifier.notifyUser(any()))
                 .thenAnswer(i -> Mono.fromRunnable(sent::incrementAndGet).then(Mono.empty()));
 
-        consumer.handleOrgSuspended(record("{\"tenantId\":\"t\",\"orgId\":\"o\",\"reason\":\"r\"}"));
+        consumer.handleOrgSuspended(record("{\"tenantId\":\"t\",\"orgId\":\"" + org + "\",\"reason\":\"r\"}"));
 
-        assertThat(sent).hasValue(3);
+        assertThat(sent).hasValue(1);
     }
 
     @Test
     void aFailedSendOrAnUnreadableRecordReachesTheContainer() {
-        when(send.send(any(), any(), any(), any(), any(), any()))
-                .thenReturn(Mono.error(new IllegalStateException("gateway down")));
-        assertThatThrownBy(() -> consumer.handleOrgUnsuspended(record("{\"tenantId\":\"t\",\"orgId\":\"o\"}")))
+        when(recipients.ownerOf(org)).thenReturn(Mono.just(UUID.randomUUID()));
+        when(notifier.notifyUser(any())).thenReturn(Mono.error(new IllegalStateException("gateway down")));
+        assertThatThrownBy(() -> consumer.handleOrgUnsuspended(record("{\"tenantId\":\"t\",\"orgId\":\"" + org + "\"}")))
                 .hasMessageContaining("gateway down");
         assertThatThrownBy(() -> consumer.handleKycRejected(record("not json"))).isNotNull();
     }

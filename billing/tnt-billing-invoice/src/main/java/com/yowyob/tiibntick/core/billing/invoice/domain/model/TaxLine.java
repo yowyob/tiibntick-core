@@ -36,6 +36,12 @@ public record TaxLine(
 
     // ─── Country-specific factory methods ────────────────────────────────────
 
+    /** No VAT: the issuer is not liable to it (audit 2026-12-25, BIL-003). */
+    public static TaxLine exempt(String countryCode, Money taxableBase) {
+        return new TaxLine("Non assujetti à la TVA", "EXEMPT", BigDecimal.ZERO, taxableBase,
+                Money.zero(taxableBase.currency()), countryCode == null ? "CM" : countryCode);
+    }
+
     /**
      * Cameroon TVA: 19.25%
      */
@@ -78,5 +84,40 @@ public record TaxLine(
             default   -> new TaxLine("VAT", "UNKNOWN-VAT", BigDecimal.ZERO,
                     taxableBase, Money.zero(taxableBase.currency()), countryCode);
         };
+    }
+
+    /** The VAT of the country's legal profile on {@code taxableBase} (D-381); a profile without VAT adds none. */
+    public static TaxLine of(LegalProfile profile, Money taxableBase) {
+        BigDecimal rate = profile.vatRatePercent();
+        return new TaxLine(profile.vatName(), profile.vatCode(), rate, taxableBase,
+                rate.signum() == 0 ? Money.zero(taxableBase.currency()) : taxableBase.percentage(rate),
+                profile.countryCode());
+    }
+
+    /** As {@link #includedIn(String, Money)} with the rate of the country's legal profile (D-381). */
+    public static TaxLine includedIn(LegalProfile profile, Money gross) {
+        TaxLine rated = of(profile, gross);
+        BigDecimal rate = rated.ratePercent();
+        if (rate.signum() == 0) {
+            return rated;
+        }
+        Money tax = Money.of(gross.amount().multiply(rate)
+                .divide(rate.add(BigDecimal.valueOf(100)), 2, java.math.RoundingMode.HALF_UP), gross.currency());
+        return new TaxLine(rated.taxName(), rated.taxCode(), rate, gross.subtract(tax), tax, rated.countryCode());
+    }
+
+    /**
+     * The VAT contained in an amount that already includes it (BIL-003, D-356): {@code taxAmount = gross × rate /
+     * (100 + rate)} and {@code taxableBase = gross − taxAmount}, so that base + tax is exactly what was paid.
+     */
+    public static TaxLine includedIn(String countryCode, Money gross) {
+        TaxLine rated = forCountry(countryCode, gross);
+        BigDecimal rate = rated.ratePercent();
+        if (rate.signum() == 0) {
+            return rated;
+        }
+        Money tax = Money.of(gross.amount().multiply(rate)
+                .divide(rate.add(BigDecimal.valueOf(100)), 2, java.math.RoundingMode.HALF_UP), gross.currency());
+        return new TaxLine(rated.taxName(), rated.taxCode(), rate, gross.subtract(tax), tax, rated.countryCode());
     }
 }

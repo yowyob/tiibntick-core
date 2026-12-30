@@ -71,7 +71,7 @@ public class MarketServiceOfferController {
     @PreAuthorize("isAuthenticated()")
     public Mono<ServiceOfferResponse> update(
             @PathVariable UUID id,
-            @RequestBody UpdateServiceOfferCommand command,
+            @Valid @RequestBody UpdateServiceOfferCommand command,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
         return offerUseCase.updateOffer(id, command, currentUser.tenantId().toString());
     }

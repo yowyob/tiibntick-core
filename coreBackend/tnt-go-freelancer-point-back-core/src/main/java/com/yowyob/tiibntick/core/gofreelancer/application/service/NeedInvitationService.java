@@ -183,9 +183,18 @@ public class NeedInvitationService {
                 .count();
     }
 
+    /**
+     * One instance a minute (GOFP-024): the lock is held while the sweep runs, so that N instances do not each close the
+     * same invitations and tell the sender N times. The scheduler thread waits for the work.
+     */
     @org.springframework.scheduling.annotation.Scheduled(fixedDelayString = "${tnt.gofp.invitations.expiry-sweep-ms:60000}")
+    @net.javacrumbs.shedlock.spring.annotation.SchedulerLock(name = "gofp-invitation-expiry", lockAtMostFor = "PT55S", lockAtLeastFor = "PT5S")
     void scheduledExpiry() {
-        expireOverdue().onErrorResume(e -> Mono.empty()).subscribe();
+        try {
+            expireOverdue().block(java.time.Duration.ofSeconds(50));
+        } catch (RuntimeException e) {
+            log.warn("Invitation expiry sweep failed: {}", e.toString());
+        }
     }
 
     // ── helpers ──────────────────────────────────────────────────────────

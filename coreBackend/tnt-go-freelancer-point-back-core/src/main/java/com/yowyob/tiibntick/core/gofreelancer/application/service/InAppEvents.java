@@ -32,7 +32,10 @@ import reactor.core.publisher.Mono;
  * {@code coreUserId} of their gofp profile; the relay is the {@code coreUserId} of the freelancer
  * whose {@code coreFreelancerId} the relay point carries.
  *
- * <p>The French text is stored; {@code params} let the app render it in the user's language.
+ * <p>Since the notification matrix (D-280) every message is a catalog text written once per language
+ * ({@code notify.gofp.inbox.*}) sent through the automatic sending system: the person reads it in the language of their
+ * account, the inbox keeps it, and an event that asks for action also reaches the live channel and the mobile push
+ * (skipped while the person is using the app). {@code params} still travel as inbox metadata for the app.
  */
 @Slf4j
 @Service
@@ -42,6 +45,11 @@ public class InAppEvents {
     public static final String LINK_SHIPMENT = "SHIPMENT";
     public static final String LINK_COURSE = "COURSE";
     public static final String LINK_RELAY_PARCEL = "RELAY_PARCEL";
+
+    /** Catalog keys (seed i18n-016). Variants without a name / a price exist so that no placeholder is left in a text. */
+    static final String K = "notify.gofp.inbox.";
+    static final String INFO = "INFO";
+    static final String IMPORTANT = "IMPORTANT";
 
     private final InAppNotificationService inbox;
     private final IDeliveryNeedRepository needs;
@@ -58,12 +66,11 @@ public class InAppEvents {
                 .flatMap(needs::findById)
                 .flatMap(need -> courier(responderId).flatMap(this::fullName).defaultIfEmpty("")
                         .flatMap(name -> {
-                            String who = name.isBlank() ? "un livreur" : name;
                             String amount = xaf(price);
-                            return inbox.emit(need.getUserId(), NotificationType.CANDIDATE_APPLIED,
-                                    "applied:" + announcementId + ":" + responderId,
-                                    "Nouveau candidat",
-                                    "Nouveau candidat : " + who + (amount != null ? ", " + amount + " XAF" : ""),
+                            String key = K + "candidate." + (name.isBlank() ? "applied_anon" : "applied")
+                                    + (amount != null ? "_price" : "");
+                            return inbox.emitLocalized(need.getUserId(), NotificationType.CANDIDATE_APPLIED,
+                                    "applied:" + announcementId + ":" + responderId, IMPORTANT, key,
                                     params("name", name, "price", amount, "ref", ref(need.getId())),
                                     LINK_SHIPMENT, need.getId());
                         })));
@@ -79,11 +86,9 @@ public class InAppEvents {
                             String to = t.getT2();
                             String amount = inv.getEstimatedPrice() != null
                                     ? xaf(BigDecimal.valueOf(inv.getEstimatedPrice())) : null;
-                            return inbox.emit(t.getT3().getCoreUserId(), NotificationType.COURSE_OFFERED,
-                                    "offered:" + inv.getId(),
-                                    "Course proposée",
-                                    "Course proposée pour toi : " + from + " → " + to
-                                            + (amount != null ? ", " + amount + " XAF" : ""),
+                            return inbox.emitLocalized(t.getT3().getCoreUserId(), NotificationType.COURSE_OFFERED,
+                                    "offered:" + inv.getId(), IMPORTANT,
+                                    K + (amount != null ? "course.offered_price" : "course.offered"),
                                     params("from", from, "to", to, "price", amount, "ref", ref(need.getId())),
                                     LINK_COURSE, need.getId());
                         })));
@@ -93,12 +98,12 @@ public class InAppEvents {
     public Mono<Void> courierAssigned(DeliveryNeed need, GofpFreelancer courier) {
         String key = "assigned:" + need.getId() + ":" + courier.getId();
         String ref = ref(need.getId());
-        return safe(fullName(courier).defaultIfEmpty("").flatMap(name -> inbox.emit(need.getUserId(),
-                        NotificationType.COURSE_ACCEPTED, key, "Livreur trouvé",
-                        (name.isBlank() ? "Le livreur" : name) + " a accepté ta course",
+        return safe(fullName(courier).defaultIfEmpty("").flatMap(name -> inbox.emitLocalized(need.getUserId(),
+                        NotificationType.COURSE_ACCEPTED, key, IMPORTANT,
+                        K + (name.isBlank() ? "course.accepted_anon" : "course.accepted"),
                         params("name", name, "ref", ref), LINK_SHIPMENT, need.getId()))
-                .then(Mono.defer(() -> inbox.emit(courier.getCoreUserId(), NotificationType.COURIER_SELECTED,
-                        key, "Tu as été choisi", "Tu as été choisi pour la course " + ref,
+                .then(Mono.defer(() -> inbox.emitLocalized(courier.getCoreUserId(), NotificationType.COURIER_SELECTED,
+                        key, IMPORTANT, K + "course.selected",
                         params("ref", ref), LINK_COURSE, need.getId()))));
     }
 
@@ -111,17 +116,12 @@ public class InAppEvents {
         }
         return safe(needs.findById(inv.getDeliveryNeedId())
                 .flatMap(need -> courier(inv.getFreelancerId()).flatMap(this::fullName).defaultIfEmpty("")
-                        .flatMap(name -> {
-                            String who = name.isBlank() ? "Le livreur" : name;
-                            String text = declined
-                                    ? who + " a décliné : choisis un autre livreur"
-                                    : "L'invitation a expiré : choisis un autre livreur";
-                            return inbox.emit(need.getUserId(),
-                                    declined ? NotificationType.INVITATION_DECLINED : NotificationType.INVITATION_EXPIRED,
-                                    "invitation-closed:" + inv.getId(),
-                                    declined ? "Course déclinée" : "Invitation expirée", text,
-                                    params("name", name, "ref", ref(need.getId())), LINK_SHIPMENT, need.getId());
-                        })));
+                        .flatMap(name -> inbox.emitLocalized(need.getUserId(),
+                                declined ? NotificationType.INVITATION_DECLINED : NotificationType.INVITATION_EXPIRED,
+                                "invitation-closed:" + inv.getId(), IMPORTANT,
+                                K + (!declined ? "invitation.expired" : name.isBlank() ? "invitation.declined_anon"
+                                        : "invitation.declined"),
+                                params("name", name, "ref", ref(need.getId())), LINK_SHIPMENT, need.getId()))));
     }
 
     /** The sender chose this relay point for the parcel. */
@@ -130,17 +130,16 @@ public class InAppEvents {
             return Mono.empty();
         }
         return safe(relay(need.getTargetRelayPointId())
-                .flatMap(rp -> relayOwner(rp).flatMap(owner -> inbox.emit(owner, NotificationType.RELAY_PARCEL_INCOMING,
-                        "relay-chosen:" + need.getId() + ":" + rp.getId(),
-                        "Un colis va arriver", "Un colis va arriver : réf " + ref(need.getId()),
+                .flatMap(rp -> relayOwner(rp).flatMap(owner -> inbox.emitLocalized(owner,
+                        NotificationType.RELAY_PARCEL_INCOMING, "relay-chosen:" + need.getId() + ":" + rp.getId(),
+                        IMPORTANT, K + "relay.incoming",
                         params("ref", ref(need.getId())), LINK_RELAY_PARCEL, need.getId()))));
     }
 
     /** The courier picked the parcel up (pickup code checked). */
     public Mono<Void> pickedUp(UUID needId) {
-        return safe(needs.findById(needId).flatMap(need -> inbox.emit(need.getUserId(),
-                NotificationType.PARCEL_PICKED_UP, "picked-up:" + needId,
-                "Colis récupéré", "Ton colis est en route",
+        return safe(needs.findById(needId).flatMap(need -> inbox.emitLocalized(need.getUserId(),
+                NotificationType.PARCEL_PICKED_UP, "picked-up:" + needId, INFO, K + "parcel.picked_up",
                 params("ref", ref(needId)), LINK_SHIPMENT, needId)));
     }
 
@@ -148,14 +147,12 @@ public class InAppEvents {
     public Mono<Void> depositedAtRelay(UUID needId, UUID relayPointOrHubId) {
         return safe(needs.findById(needId).flatMap(need -> relay(relayPointOrHubId).flatMap(rp -> {
             String relayName = rp.getName() != null && !rp.getName().isBlank() ? rp.getName() : "";
-            Mono<Void> toSender = inbox.emit(need.getUserId(), NotificationType.PARCEL_AT_RELAY,
-                    "at-relay:" + needId, "Colis au relais",
-                    "Ton colis est au relais" + (relayName.isBlank() ? "" : " " + relayName),
+            Mono<Void> toSender = inbox.emitLocalized(need.getUserId(), NotificationType.PARCEL_AT_RELAY,
+                    "at-relay:" + needId, INFO, K + (relayName.isBlank() ? "parcel.at_relay_anon" : "parcel.at_relay"),
                     params("relay", relayName, "ref", ref(needId)), LINK_SHIPMENT, needId);
-            Mono<Void> toRelay = relayOwner(rp).flatMap(owner -> inbox.emit(owner,
-                    NotificationType.RELAY_PARCEL_RECEIVED, "at-relay:" + needId, "Colis reçu",
-                    "Colis reçu, en attente de retrait", params("ref", ref(needId)),
-                    LINK_RELAY_PARCEL, needId));
+            Mono<Void> toRelay = relayOwner(rp).flatMap(owner -> inbox.emitLocalized(owner,
+                    NotificationType.RELAY_PARCEL_RECEIVED, "at-relay:" + needId, IMPORTANT, K + "relay.parcel_received",
+                    params("ref", ref(needId)), LINK_RELAY_PARCEL, needId));
             return toSender.then(toRelay);
         })));
     }
@@ -167,14 +164,15 @@ public class InAppEvents {
     public Mono<Void> handedOver(UUID needId, UUID courierFreelancerId, UUID relayPointOrHubId) {
         return safe(needs.findById(needId).flatMap(need -> {
             String key = "handed-over:" + needId;
-            Mono<Void> toSender = inbox.emit(need.getUserId(), NotificationType.PARCEL_HANDED_OVER, key,
-                    "Colis remis", "Colis remis", params("ref", ref(needId)), LINK_SHIPMENT, needId);
-            Mono<Void> toCourier = courier(courierFreelancerId).flatMap(c -> inbox.emit(c.getCoreUserId(),
-                    NotificationType.PARCEL_HANDED_OVER, key, "Colis remis", "Colis remis",
+            String text = K + "parcel.handed_over";
+            Mono<Void> toSender = inbox.emitLocalized(need.getUserId(), NotificationType.PARCEL_HANDED_OVER, key, INFO,
+                    text, params("ref", ref(needId)), LINK_SHIPMENT, needId);
+            Mono<Void> toCourier = courier(courierFreelancerId).flatMap(c -> inbox.emitLocalized(c.getCoreUserId(),
+                    NotificationType.PARCEL_HANDED_OVER, key, INFO, text,
                     params("ref", ref(needId)), LINK_COURSE, needId));
             Mono<Void> toRelay = relayPointOrHubId == null ? Mono.empty()
-                    : relay(relayPointOrHubId).flatMap(this::relayOwner).flatMap(owner -> inbox.emit(owner,
-                            NotificationType.PARCEL_HANDED_OVER, key, "Colis remis", "Colis remis",
+                    : relay(relayPointOrHubId).flatMap(this::relayOwner).flatMap(owner -> inbox.emitLocalized(owner,
+                            NotificationType.PARCEL_HANDED_OVER, key, INFO, text,
                             params("ref", ref(needId)), LINK_RELAY_PARCEL, needId));
             return toSender.then(toCourier).then(toRelay);
         }));
@@ -191,17 +189,16 @@ public class InAppEvents {
         String relayName = rp.getName() != null && !rp.getName().isBlank() ? rp.getName().strip() : "";
         Integer applied = RelayPointDirectoryService.effectiveCapacity(rp);
         String capacity = applied != null ? String.valueOf(applied) : null;
-        Mono<Void> toRelay = relayOwner(rp).flatMap(owner -> inbox.emit(owner, NotificationType.RELAY_FULL,
-                "relay-full:" + rp.getId() + ":" + fillingDepositId, "Relais plein",
-                "Ton relais est plein" + (capacity != null ? " (" + capacity + " colis)" : ""),
+        Mono<Void> toRelay = relayOwner(rp).flatMap(owner -> inbox.emitLocalized(owner, NotificationType.RELAY_FULL,
+                "relay-full:" + rp.getId() + ":" + fillingDepositId, IMPORTANT,
+                K + (capacity != null ? "relay.full_capacity" : "relay.full"),
                 params("capacity", capacity, "relay", relayName),
                 fillingNeedId != null ? LINK_RELAY_PARCEL : null, fillingNeedId));
         Mono<Void> toSenders = waiting
                 .filter(need -> need.getUserId() != null)
-                .concatMap(need -> inbox.emit(need.getUserId(), NotificationType.CHOSEN_RELAY_FULL,
-                        "relay-full:" + need.getId(), "Relais plein",
-                        "Le relais" + (relayName.isBlank() ? "" : " " + relayName)
-                                + " est plein : choisis un autre relais ou fais livrer à l'adresse",
+                .concatMap(need -> inbox.emitLocalized(need.getUserId(), NotificationType.CHOSEN_RELAY_FULL,
+                        "relay-full:" + need.getId(), IMPORTANT,
+                        K + (relayName.isBlank() ? "relay.chosen_full_anon" : "relay.chosen_full"),
                         params("relay", relayName, "ref", ref(need.getId())), LINK_SHIPMENT, need.getId()))
                 .then();
         return safe(toRelay.then(toSenders));

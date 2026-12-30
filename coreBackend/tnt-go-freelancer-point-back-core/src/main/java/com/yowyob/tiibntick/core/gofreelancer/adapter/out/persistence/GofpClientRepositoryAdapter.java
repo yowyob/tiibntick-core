@@ -30,7 +30,7 @@ public class GofpClientRepositoryAdapter implements GofpClientRepository {
 
     @Override public Flux<GofpClient> findAllByStatus(ClientStatus status) { return r2dbcRepository.findAllByStatus(status); }
 
-    @Override public Flux<GofpClient> findAll() { return r2dbcRepository.findAll(); }
+    @Override public Flux<GofpClient> findAll() { return r2dbcRepository.findAllOrdered(); }
 
     @Override public Mono<Void> deleteById(UUID id) { return r2dbcRepository.deleteById(id); }
 }

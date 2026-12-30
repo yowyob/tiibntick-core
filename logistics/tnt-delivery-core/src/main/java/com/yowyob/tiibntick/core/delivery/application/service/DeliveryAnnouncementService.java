@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.delivery.application.service;
 
+import com.yowyob.tiibntick.common.logging.LogMasking;
 import com.yowyob.tiibntick.core.delivery.application.port.in.AnnouncementLookupUseCase;
 import com.yowyob.tiibntick.core.delivery.application.port.in.CreateDirectDeliveryUseCase;
 import com.yowyob.tiibntick.core.delivery.application.port.in.DeliveryAnnouncementUseCase;
@@ -130,6 +131,11 @@ public class DeliveryAnnouncementService
         return announcementRepository.findById(cmd.tenantId(), cmd.announcementId())
                 .switchIfEmpty(Mono.error(new AnnouncementNotFoundException(cmd.announcementId())))
                 .flatMap(announcement -> {
+                    // audit 2026-12-25 (F1): only the client who published the announcement elects a response
+                    if (cmd.clientId() == null || !cmd.clientId().equals(announcement.getClientId())) {
+                        return Mono.error(new DeliveryDomainException(
+                                "Only the client who created the announcement can select a response"));
+                    }
                     AnnouncementResponse selected = announcement.selectResponse(cmd.responseId());
                     // D1 and D2 are two saves of the delivery (one transition per save, spec §3.3).
                     return createDeliveryFromSelection(cmd.tenantId(), announcement, selected, cmd.deliveryId())
@@ -176,7 +182,7 @@ public class DeliveryAnnouncementService
 
         return transitionExecutor.saveAndPublish(delivery)
                 .doOnSuccess(d -> log.info("Direct delivery {} created, trackingCode={}",
-                        d.getId(), d.getTrackingCode()));
+                        d.getId(), LogMasking.trackingCode(d.getTrackingCode())));
     }
 
     @Override

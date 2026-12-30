@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.billing.invoice.adapter.in.web.dto.request;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.billing.invoice.domain.model.InvoiceDiscount;
 import com.yowyob.tiibntick.core.billing.invoice.domain.model.InvoiceLine;
 import com.yowyob.tiibntick.core.billing.invoice.domain.model.SurchargeLineItem;
@@ -18,14 +20,14 @@ import java.util.List;
  * @author MANFOUO Braun
  */
 public record GenerateInvoiceRequest(
-        @NotBlank String tenantCode,
-        @NotBlank String countryCode,
-        String missionId,
-        String salesOrderId,
-        @NotBlank String clientId,
+        @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String tenantCode,
+        @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String countryCode,
+        @Size(max = TntInputLimits.SHORT_TEXT) String missionId,
+        @Size(max = TntInputLimits.SHORT_TEXT) String salesOrderId,
+        @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String clientId,
         @NotEmpty List<InvoiceLine> lines,
         List<InvoiceDiscount> discounts,
-        @NotBlank String currency,
+        @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String currency,
         LocalDateTime dueAt,
 
         // : FreelancerOrg issuer context
@@ -37,7 +39,7 @@ public record GenerateInvoiceRequest(
                 example = "550e8400-e29b-41d4-a716-446655440000")
         String issuerOrgId,
 
-        @Schema(description = "Trade name displayed on the invoice header",
+        @Size(max = TntInputLimits.SHORT_TEXT) @Schema(description = "Trade name displayed on the invoice header",
                 example = "Moto Express Biyem")
         String issuerTradeName,
 
@@ -52,7 +54,7 @@ public record GenerateInvoiceRequest(
                 example = "true")
         Boolean isFromTemplate,
 
-        @Schema(description = "Name of the applied billing policy template",
+        @Size(max = TntInputLimits.SHORT_TEXT) @Schema(description = "Name of the applied billing policy template",
                 example = "TPL-FRAGILE")
         String appliedTemplateName
 ) {}

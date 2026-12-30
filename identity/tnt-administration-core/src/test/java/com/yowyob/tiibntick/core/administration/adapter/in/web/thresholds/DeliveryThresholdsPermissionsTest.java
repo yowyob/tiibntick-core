@@ -41,7 +41,6 @@ class DeliveryThresholdsPermissionsTest {
         assertThat(routes).hasSize(3);
         for (Method m : routes) {
             assertThat(permission(m)).as(m.getName()).isEqualTo(TntPermission.TNT_PLATFORM_ADMIN);
-            assertThat(m.getAnnotation(RequirePermission.class).required()).isTrue();
             assertThat(m.isAnnotationPresent(PreAuthorize.class)).isFalse();
         }
     }

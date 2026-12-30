@@ -39,7 +39,6 @@ class RelayHubAdminControllerTest {
                 RevokeRelayHubRequest.class, TntSecurityContext.class);
         RequirePermission permission = method.getAnnotation(RequirePermission.class);
         assertThat(permission.resource() + ":" + permission.action()).isEqualTo(TntPermission.RELAY_REVOKE);
-        assertThat(permission.required()).isTrue();
         assertThat(RelayHubAdminController.class.getAnnotation(RequestMapping.class).value())
                 .containsExactly("/api/v1/geo/tenants/{tenantId}/hubs/{hubId}");
         assertThat(method.getAnnotation(PostMapping.class).value()).containsExactly("/revoke");

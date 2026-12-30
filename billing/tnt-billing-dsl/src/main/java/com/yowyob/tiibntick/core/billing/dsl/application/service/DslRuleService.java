@@ -65,11 +65,12 @@ public class DslRuleService implements IDslRuleUseCase {
                         throw new DslParseException("Rule validation failed: "
                                 + errors.get(0).getMessage());
                     }
-                    pricingEngine.invalidateCache(rule.getId().toString());
                     DslRule compiled = compilerService.compile(rule);
                     return compiled.toBuilder().createdAt(existing.getCreatedAt()).build();
                 }))
                 .flatMap(repository::save)
+                // after the commit, not before: an evaluation running in between would put the old AST back
+                .doOnSuccess(saved -> { if (saved != null) pricingEngine.invalidateCache(saved.getId().toString()); })
                 .doOnSuccess(r -> log.info("Updated DslRule '{}' (id={})", r.getName(), r.getId()));
     }
 

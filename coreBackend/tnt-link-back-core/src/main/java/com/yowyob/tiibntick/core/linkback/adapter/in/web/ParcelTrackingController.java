@@ -45,13 +45,12 @@ public class ParcelTrackingController {
         String ip = PublicTrackingRateLimiter.clientIp(request.getHeaders().getFirst("X-Forwarded-For"),
                 request.getRemoteAddress() != null && request.getRemoteAddress().getAddress() != null
                         ? request.getRemoteAddress().getAddress().getHostAddress() : null);
-        if (!trackingRateLimiter.tryAcquire(ip)) {
-            return Mono.error(new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                    "Too many tracking lookups, retry in a minute"));
-        }
-        return trackParcelUseCase.trackByCode(trackingCode)
-                .flatMap(delivery -> positionCache.findLatest(delivery.getTenantId(), delivery.getId().toString())
-                        .map(position -> ParcelTrackingResponseMapper.toResponse(trackingCode, delivery, position))
-                        .defaultIfEmpty(ParcelTrackingResponseMapper.toResponse(trackingCode, delivery, (LinkPosition) null)));
+        return trackingRateLimiter.tryAcquire(ip).flatMap(allowed -> !allowed
+                ? Mono.<ParcelTrackingResponse>error(new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                        "Too many tracking lookups, retry in a minute"))
+                : trackParcelUseCase.trackByCode(trackingCode)
+                        .flatMap(delivery -> positionCache.findLatest(delivery.getTenantId(), delivery.getId().toString())
+                                .map(position -> ParcelTrackingResponseMapper.toResponse(trackingCode, delivery, position))
+                                .defaultIfEmpty(ParcelTrackingResponseMapper.toResponse(trackingCode, delivery, (LinkPosition) null))));
     }
 }

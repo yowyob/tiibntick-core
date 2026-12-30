@@ -70,7 +70,13 @@ public class SettlementService implements ISettlementUseCase {
                 .flatMap(existing -> repository.save(merge(existing, c))
                         .flatMap(saved -> publishTransitions(existing, saved).thenReturn(saved)))
                 .switchIfEmpty(Mono.defer(() -> repository.save(create(c))
-                        .flatMap(saved -> publishTransitions(null, saved).thenReturn(saved))))
+                        .flatMap(saved -> publishTransitions(null, saved).thenReturn(saved))
+                        // two reports of the same reference at once: the second insert hits the unique reference —
+                        // it merges into the first instead of failing (audit 2026-12-25, BIL-017)
+                        .onErrorResume(org.springframework.dao.DuplicateKeyException.class,
+                                e -> repository.findByReference(c.tenantId(), c.referenceType(), c.referenceId())
+                                        .flatMap(existing -> repository.save(merge(existing, c))
+                                                .flatMap(saved -> publishTransitions(existing, saved).thenReturn(saved))))))
                 .doOnSuccess(s -> log.info("[Settlement] {} {} → status={} method={} commission={} {} ({})",
                         s.getReferenceType(), s.getReferenceId(), s.getStatus(), s.getMethod(),
                         s.getCommissionAmount(), s.getCurrency(), s.getCommissionStatus()));
@@ -130,6 +136,11 @@ public class SettlementService implements ISettlementUseCase {
         return repository.findById(settlementId)
                 .filter(s -> s.getTenantId().equals(tenantId))
                 .switchIfEmpty(Mono.error(new IllegalArgumentException("Settlement not found: " + settlementId)))
+                // only a commission that is due can be settled; a waived or non-existent one stays as it is (BIL-017)
+                .filter(s -> s.getCommissionStatus() == CommissionStatus.DUE
+                        || s.getCommissionStatus() == CommissionStatus.SETTLED)
+                .switchIfEmpty(Mono.error(new IllegalStateException(
+                        "The commission of settlement " + settlementId + " is not due: it cannot be settled")))
                 .flatMap(s -> repository.save(s.toBuilder()
                                 .commissionStatus(CommissionStatus.SETTLED)
                                 .updatedAt(LocalDateTime.now()).build())
@@ -145,7 +156,7 @@ public class SettlementService implements ISettlementUseCase {
     private static WalletSettlement create(RecordSettlementCommand c) {
         LocalDateTime now = LocalDateTime.now();
         BigDecimal rate = rate(c);
-        BigDecimal commission = commission(c.amount(), rate);
+        BigDecimal commission = commission(c);
         return WalletSettlement.builder()
                 .id(UUID.randomUUID()).tenantId(c.tenantId())
                 .referenceType(c.referenceType()).referenceId(c.referenceId())
@@ -165,9 +176,19 @@ public class SettlementService implements ISettlementUseCase {
         if (existing.getStatus() == SettlementStatus.PAID && c.status() != SettlementStatus.PAID) {
             return existing;
         }
+        // ... and a final amount is not rewritten by a second PAID report with another amount: kept, raised
+        if (existing.getStatus() == SettlementStatus.PAID && c.status() == SettlementStatus.PAID
+                && existing.getAmount() != null && c.amount() != null
+                && existing.getAmount().compareTo(c.amount()) != 0) {
+            log.error("SETTLEMENT_FINAL_AMOUNT_CONFLICT {} {} — already PAID for {} {}, a later report says {}: "
+                            + "the recorded settlement is kept, to be looked at by the administrator",
+                    existing.getReferenceType(), existing.getReferenceId(), existing.getAmount(),
+                    existing.getCurrency(), c.amount());
+            return existing;
+        }
         LocalDateTime now = LocalDateTime.now();
         BigDecimal rate = rate(c);
-        BigDecimal commission = commission(c.amount(), rate);
+        BigDecimal commission = commission(c);
         boolean commissionFinal = existing.getCommissionStatus() == CommissionStatus.SETTLED
                 || existing.getCommissionStatus() == CommissionStatus.WAIVED;
         return existing.toBuilder()
@@ -191,6 +212,13 @@ public class SettlementService implements ISettlementUseCase {
 
     private static BigDecimal commission(BigDecimal amount, BigDecimal rate) {
         return amount.multiply(rate).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /** The exact share when the caller knows it (BIL-005), else the amount times the rate. */
+    private static BigDecimal commission(RecordSettlementCommand c) {
+        return c.commissionAmount() != null
+                ? c.commissionAmount().setScale(2, RoundingMode.HALF_UP)
+                : commission(c.amount(), rate(c));
     }
 
     /**

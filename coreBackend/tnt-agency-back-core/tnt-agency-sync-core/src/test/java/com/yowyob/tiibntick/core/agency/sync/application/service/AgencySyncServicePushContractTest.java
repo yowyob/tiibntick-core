@@ -42,6 +42,8 @@ class AgencySyncServicePushContractTest {
     @Mock private DeviceRegistrationR2dbcRepository deviceRepo;
     @Mock private AgencyRegistryService agencyRegistry;
     @Mock private AgencyOfflinePushGuard offlinePushGuard;
+    @Mock private com.yowyob.tiibntick.core.agency.org.application.service.AgencyAccessGuard agencyAccess;
+    @Mock private com.yowyob.tiibntick.core.auth.application.port.in.ResolveCurrentUserUseCase currentUser;
 
     private AgencySyncService service;
 
@@ -53,7 +55,11 @@ class AgencySyncServicePushContractTest {
     void setUp() {
         service = new AgencySyncService(
                 computeDelta, processSyncBatch, schemaProvider,
-                deviceRepo, agencyRegistry, offlinePushGuard, new ObjectMapper());
+                deviceRepo, agencyRegistry, offlinePushGuard, new ObjectMapper(), agencyAccess, currentUser);
+        org.mockito.Mockito.lenient().when(agencyAccess.requireMember(org.mockito.ArgumentMatchers.any(java.util.UUID.class),
+                org.mockito.ArgumentMatchers.any(java.util.UUID.class))).thenReturn(Mono.empty());
+        org.mockito.Mockito.lenient().when(currentUser.resolveCurrentContextOrAnonymous())
+                .thenReturn(Mono.just(com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext.anonymous()));
     }
 
     @Test
@@ -63,7 +69,7 @@ class AgencySyncServicePushContractTest {
                 .thenReturn(Mono.just(org.mockito.Mockito.mock(AgencyRegistryEntity.class)));
         when(offlinePushGuard.validateBeforeBatch(eq(tenantId), eq(agencyId), anyList()))
                 .thenReturn(Mono.empty());
-        when(processSyncBatch.processSyncBatch(anyString(), anyString(), anyString(), any()))
+        when(processSyncBatch.processSyncBatch(anyString(), anyString(), anyString(), any(), any()))
                 .thenReturn(Mono.just(new SyncPushResponse(
                         "session-1", 1, 1, 0, 0, 0, List.of(), "token-next", "ok")));
         when(deviceRepo.findByTenantIdAndAgencyIdAndUserIdAndDeviceId(
@@ -92,7 +98,7 @@ class AgencySyncServicePushContractTest {
                 ArgumentCaptor.forClass(com.yowyob.tiibntick.core.sync.adapter.in.rest.dto.SyncPushRequest.class);
         verify(offlinePushGuard).validateBeforeBatch(eq(tenantId), eq(agencyId), eq(ops));
         verify(processSyncBatch).processSyncBatch(
-                eq(userId.toString()), eq(tenantId.toString()), eq("device-1"), captor.capture());
+                eq(userId.toString()), eq(tenantId.toString()), eq("device-1"), captor.capture(), any());
         assertThat(captor.getValue().operations()).hasSize(1);
         assertThat(captor.getValue().operations().get(0).id()).isEqualTo(opId);
         assertThat(captor.getValue().operations().get(0).type()).isEqualTo("MISSION_STATUS_UPDATE");
@@ -112,6 +118,6 @@ class AgencySyncServicePushContractTest {
                 .expectError(TntValidationException.class)
                 .verify();
 
-        verify(processSyncBatch, never()).processSyncBatch(anyString(), anyString(), anyString(), any());
+        verify(processSyncBatch, never()).processSyncBatch(anyString(), anyString(), anyString(), any(), any());
     }
 }

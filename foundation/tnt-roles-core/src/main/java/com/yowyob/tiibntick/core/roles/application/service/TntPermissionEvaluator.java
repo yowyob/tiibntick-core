@@ -58,7 +58,7 @@ public class TntPermissionEvaluator implements CheckPermissionUseCase {
     @Override
     public Mono<Boolean> can(TntPermissionContext ctx, String resource, String action) {
         return resolvePermissions(ctx)
-                .map(permissions -> matches(permissions, resource, action, ctx.agencyId()));
+                .map(permissions -> matches(permissions, resource, action, ctx.agencyId(), null));
     }
 
     @Override
@@ -80,7 +80,9 @@ public class TntPermissionEvaluator implements CheckPermissionUseCase {
 
     @Override
     public Mono<Set<String>> resolvePermissions(TntPermissionContext ctx) {
-        return tryResolveFromCurrentAuthentication()
+        // The authorities of the CALLER answer for ctx.userId() only when it is the caller (audit IDF-018): asking
+        // about someone else goes to the resolver, never to the caller's own permissions.
+        return tryResolveFromCurrentAuthentication(ctx.userId())
                 .switchIfEmpty(Mono.defer(
                         () -> kernelPermissionResolver.resolvePermissions(ctx.tenantId(), ctx.userId())
                 ));
@@ -117,8 +119,9 @@ public class TntPermissionEvaluator implements CheckPermissionUseCase {
                             .collect(Collectors.toUnmodifiableSet());
                     Set<String> expanded = expandWithRolePermissions(rawAuthorities);
                     UUID agencyId = extractSyntheticUuid(rawAuthorities, "AGENCY_");
+                    UUID organizationId = extractSyntheticUuid(rawAuthorities, "ORG_");
 
-                    if (matches(expanded, resource, action, agencyId)) {
+                    if (matches(expanded, resource, action, agencyId, organizationId)) {
                         return Mono.just(true);
                     }
 
@@ -131,8 +134,13 @@ public class TntPermissionEvaluator implements CheckPermissionUseCase {
                     try {
                         UUID userId = UUID.fromString(principalName);
                         return kernelPermissionResolver.resolvePermissions(tenantId, userId)
-                                .map(dbPerms -> matches(dbPerms, resource, action, agencyId))
-                                .onErrorReturn(false);
+                                .map(dbPerms -> matches(dbPerms, resource, action, agencyId, organizationId))
+                                .onErrorResume(e -> {
+                                    // a failing store is a refusal, but never a silent one (audit IDF-018)
+                                    log.warn("Permission store unreadable for user {} ({}:{}) — refused: {}",
+                                            userId, resource, action, e.toString());
+                                    return Mono.just(false);
+                                });
                     } catch (IllegalArgumentException e) {
                         return Mono.just(false);
                     }
@@ -195,10 +203,11 @@ public class TntPermissionEvaluator implements CheckPermissionUseCase {
      * Attempts to resolve permissions from the current Spring Security reactive context.
      * Returns empty if no authenticated context is present (callers should then fall back to DB).
      */
-    private Mono<Set<String>> tryResolveFromCurrentAuthentication() {
+    private Mono<Set<String>> tryResolveFromCurrentAuthentication(UUID requestedUserId) {
         return ReactiveSecurityContextHolder.getContext()
                 .map(SecurityContext::getAuthentication)
                 .filter(Authentication::isAuthenticated)
+                .filter(auth -> requestedUserId == null || requestedUserId.toString().equals(auth.getName()))
                 .map(auth -> auth.getAuthorities().stream()
                         .map(GrantedAuthority::getAuthority)
                         .collect(Collectors.toUnmodifiableSet()))
@@ -213,7 +222,8 @@ public class TntPermissionEvaluator implements CheckPermissionUseCase {
      * platform-client scopes) — this method only adds the {@code #SCOPE}-suffix
      * (agency/system/tenant) semantics specific to human/JWT-carrying user RBAC.
      */
-    private boolean matches(Set<String> permissions, String resource, String action, UUID agencyId) {
+    private boolean matches(Set<String> permissions, String resource, String action, UUID agencyId,
+                            UUID organizationId) {
         for (String perm : permissions) {
             String base = perm.contains("#") ? perm.substring(0, perm.indexOf('#')) : perm;
             if (PermissionMatcher.matchesBase(base, resource, action)) {
@@ -221,6 +231,12 @@ public class TntPermissionEvaluator implements CheckPermissionUseCase {
                     return true;
                 }
                 if (agencyId != null && perm.contains("#AGENCY:" + agencyId)) {
+                    return true;
+                }
+                // organization-scoped grants (the database resolver writes them): valid for the organization of the
+                // caller's token only (audit 2026-12-25, IDF-009)
+                if (organizationId != null && (perm.contains("#ORGANIZATION:" + organizationId)
+                        || perm.contains("#ORG:" + organizationId))) {
                     return true;
                 }
                 if (perm.contains("#SYSTEM") || perm.contains("#TENANT")) {

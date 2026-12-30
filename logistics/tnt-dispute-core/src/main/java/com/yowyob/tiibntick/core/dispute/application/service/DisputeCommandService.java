@@ -70,6 +70,27 @@ public class DisputeCommandService implements IDisputeCommandUseCase, IDisputeSy
         this.referenceGenerator = Objects.requireNonNull(referenceGenerator);
     }
 
+    private io.micrometer.core.instrument.MeterRegistry meters;
+
+    /** Optional: without a registry the dispute flow is unchanged and nothing is counted (BOOT-016). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setMeterRegistry(final io.micrometer.core.instrument.MeterRegistry meters) {
+        this.meters = meters;
+    }
+
+    private void countOpened(final Dispute d) {
+        try {
+            if (meters != null) {
+                io.micrometer.core.instrument.Counter.builder("tnt.disputes.opened.total")
+                        .description("Delivery disputes opened")
+                        .tag("cause", String.valueOf(d.getCause()))
+                        .register(meters).increment();
+            }
+        } catch (RuntimeException e) {
+            log.warn("DISPUTE_METRIC_NOT_RECORDED {}", e.toString());
+        }
+    }
+
     // =========================================================================
     // LT1 — opening
     // =========================================================================
@@ -115,7 +136,12 @@ public class DisputeCommandService implements IDisputeCommandUseCase, IDisputeSy
                 })
                 .flatMap(repository::save)
                 .flatMap(saved -> afterChange(saved, notificationPort.notifyDisputeOpened(saved)))
-                .doOnSuccess(d -> log.info("Dispute opened: id={}, ref={}", d.getId(), d.getReference()))
+                .doOnSuccess(d -> {
+                    log.info("Dispute opened: id={}, ref={}", d.getId(), d.getReference());
+                    if (d != null) {
+                        countOpened(d);
+                    }
+                })
                 .doOnError(e -> log.error("Failed to open dispute: {}", e.getMessage()));
     }
 

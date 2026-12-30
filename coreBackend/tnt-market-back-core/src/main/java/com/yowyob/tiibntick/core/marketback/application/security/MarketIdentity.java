@@ -31,7 +31,7 @@ public class MarketIdentity {
     public static Set<UUID> fromToken(TntSecurityContext ctx) {
         Set<UUID> ids = new HashSet<>();
         add(ids, ctx.userId());
-        add(ids, ctx.actorId());
+        add(ids, ctx.kernelActorId()); // the actor of the token (LMA-033: this line used to add the account a second time)
         add(ids, ctx.organizationId());
         add(ids, ctx.agencyId());
         return ids;

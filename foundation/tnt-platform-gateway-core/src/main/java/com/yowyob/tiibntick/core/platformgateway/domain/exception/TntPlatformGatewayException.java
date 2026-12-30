@@ -48,6 +48,11 @@ public class TntPlatformGatewayException extends RuntimeException {
         return new TntPlatformGatewayException("API_KEY_NOT_FOUND", "No API key found for id=" + keyId);
     }
 
+    /** The requested change is not allowed from the current state (revoked key, decommissioned client, bad window). */
+    public static TntPlatformGatewayException invalidState(String message) {
+        return new TntPlatformGatewayException("PLATFORM_INVALID_STATE", message);
+    }
+
     public static TntPlatformGatewayException invalidScope(String scope) {
         return new TntPlatformGatewayException("PLATFORM_INVALID_SCOPE", "Unknown scope resource in '" + scope + "'");
     }

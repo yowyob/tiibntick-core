@@ -48,7 +48,7 @@ import java.util.UUID;
  * @author Dilane PAFE
  */
 @Getter
-@Builder
+@Builder(toBuilder = true)
 public class NetworkNode {
 
     private static final double TRUSTED_REPORTER_THRESHOLD = 5.0;
@@ -79,6 +79,9 @@ public class NetworkNode {
     private UUID lastZoneId;
     private int zoneTransitionCount;
 
+    /** Parcels this courier delivered and whose hand-over was verified in place (D-247). */
+    private int deliveredCount;
+
     private boolean polVerified;
     private int polPeerCount;
     private Instant polVerifiedAt;
@@ -92,8 +95,154 @@ public class NetworkNode {
     private Instant beaconExpiresAt;
     private Double beaconRadiusKm;
 
+    private Instant lastSeenAt;
+    private String displayName;
+    private boolean projected;
+
+    @Builder.Default
+    private LocationSharing locationSharing = LocationSharing.OFF;
+    private boolean hiddenByAdmin;
+    /** The owner's account is suspended or banned (LA-3): hidden from everybody else, until the sanction is lifted. */
+    private boolean hiddenByStanding;
+    /** Kernel organization / agency under which the owner last opened Link (from their token); null when never claimed. */
+    private UUID kernelOrganizationId;
+    private UUID kernelAgencyId;
+
     private final Instant createdAt;
     private Instant updatedAt;
+
+    /** A moving node whose last signal is older than this is shown offline, whatever its stored status. */
+    public static final Duration STALE_AFTER = Duration.ofMinutes(15);
+
+    /**
+     * Creates a node for an actor or a place the platform already knows about. Unlike
+     * {@link #register}, nobody asked for it: it is derived from existing data (D-239).
+     */
+    public static NetworkNode project(UUID tenantId, NodeRefType refType, UUID refId, String displayName,
+                                      GeoPoint location, NodeStatus status, Integer capacity) {
+        NetworkNode node = register(tenantId, refType, refId, null, null, null, capacity);
+        node.projected = true;
+        node.locationSharing = refType.isFixedPlace() ? LocationSharing.EXACT : LocationSharing.OFF;
+        node.displayName = displayName;
+        node.status = status == null ? NodeStatus.OFFLINE : status;
+        if (location != null) {
+            node.lastKnownLocation = location;
+            node.lastSeenAt = node.createdAt;
+        }
+        return node;
+    }
+
+    /** Whether other people can see this node on the map at all (the owner always does). */
+    public boolean isOnTheMapForOthers() {
+        return !hiddenByStanding && isOnTheMapIgnoringStanding();
+    }
+
+    /**
+     * Whether the node would be on the map for others if its owner's account were in good standing: what a sanction
+     * takes away, or what its lifting gives back.
+     */
+    public boolean isOnTheMapIgnoringStanding() {
+        if (hiddenByAdmin) {
+            return false;
+        }
+        return refType.isFixedPlace() || locationSharing != LocationSharing.OFF;
+    }
+
+    public boolean isOwnedBy(UUID actorId) {
+        return actorId != null && actorId.equals(refId);
+    }
+
+    /** A copy showing another position (and heading): what a viewer who may not see the exact one gets. */
+    public NetworkNode withLocation(GeoPoint location, Double newHeading) {
+        return toBuilder().lastKnownLocation(location).heading(newHeading).build();
+    }
+
+    public void shareLocation(LocationSharing sharing) {
+        if (sharing == null) {
+            throw new NetworkNodeDomainException("A sharing mode is required");
+        }
+        if (refType.isFixedPlace()) {
+            throw new NetworkNodeDomainException("A fixed place is always on the map: it has no position to hide");
+        }
+        this.locationSharing = sharing;
+        this.updatedAt = Instant.now();
+    }
+
+    /**
+     * Records the Kernel organization and agency the owner is working under. Only a non-null id replaces the stored
+     * one (a session without an agency does not erase the agency known before). Returns whether anything changed.
+     */
+    public boolean claimKernelContext(UUID organizationId, UUID agencyId) {
+        boolean changed = false;
+        if (organizationId != null && !organizationId.equals(kernelOrganizationId)) {
+            kernelOrganizationId = organizationId;
+            changed = true;
+        }
+        if (agencyId != null && !agencyId.equals(kernelAgencyId)) {
+            kernelAgencyId = agencyId;
+            changed = true;
+        }
+        if (changed) {
+            this.updatedAt = Instant.now();
+        }
+        return changed;
+    }
+
+    public boolean isInKernelContext(KernelScope scope, UUID contextId) {
+        if (contextId == null) {
+            return false;
+        }
+        return contextId.equals(scope == KernelScope.AGENCY ? kernelAgencyId : kernelOrganizationId);
+    }
+
+    public void hideByStanding(boolean hidden) {
+        this.hiddenByStanding = hidden;
+        this.updatedAt = Instant.now();
+    }
+
+    public void hideByAdmin(boolean hidden) {
+        this.hiddenByAdmin = hidden;
+        this.updatedAt = Instant.now();
+    }
+
+    /** A fresh position signal: moves the node and records that it was seen just now. */
+    public void markSeen(GeoPoint location, Instant seenAt) {
+        if (location == null) {
+            throw new NetworkNodeDomainException("Location cannot be null");
+        }
+        this.lastKnownLocation = location;
+        this.lastSeenAt = seenAt == null ? Instant.now() : seenAt;
+        this.updatedAt = Instant.now();
+    }
+
+    public void markSeen(GeoPoint location, Double newHeading, Instant seenAt) {
+        markSeen(location, seenAt);
+        if (newHeading != null) {
+            this.heading = newHeading;
+        }
+    }
+
+    public void renameTo(String name) {
+        if (name != null && !name.isBlank()) {
+            this.displayName = name.trim();
+            this.updatedAt = Instant.now();
+        }
+    }
+
+    /**
+     * The status shown to other people: a moving node (deliverer, freelancer, client) that has
+     * not sent a position for {@link #STALE_AFTER} is offline, even if it never said goodbye.
+     * A fixed place keeps its stored status (open, busy, closed).
+     */
+    public NodeStatus effectiveStatus(Instant now) {
+        if (status == NodeStatus.OFFLINE || refType.isFixedPlace()) {
+            return status;
+        }
+        if (lastSeenAt == null || Duration.between(lastSeenAt, now).compareTo(STALE_AFTER) > 0) {
+            return NodeStatus.OFFLINE;
+        }
+        return status;
+    }
 
     public static NetworkNode register(UUID tenantId, NodeRefType refType, UUID refId,
                                         String description, String declaredZoneName,
@@ -118,8 +267,10 @@ public class NetworkNode {
                 .declaredCapacityParcels(declaredCapacityParcels)
                 .badges(new HashSet<>())
                 .zoneTransitionCount(0)
+                .deliveredCount(0)
                 .polVerified(false)
                 .polPeerCount(0)
+                .locationSharing(LocationSharing.APPROXIMATE)
                 .didIdentifier("did:tnt:link:" + id)
                 .didIssuer("TiiBnTick Link")
                 .didVerifiedAt(now)
@@ -237,7 +388,26 @@ public class NetworkNode {
         if (zoneTransitionCount >= EXPLORER_ZONE_TRANSITIONS_THRESHOLD) {
             earned.add("EXPLORER");
         }
+        if (refType == NodeRefType.DELIVERER || refType == NodeRefType.FREELANCER) {
+            // The same NEW / CONFIRMED / LOYAL rule as the courier card in Go (one definition for TiiBnTick).
+            String tier = com.yowyob.tiibntick.common.reputation.CourierTier.badge(deliveredCount, createdAt,
+                    com.yowyob.tiibntick.common.reputation.CourierTier.Thresholds.DEFAULTS, Instant.now());
+            if (tier != null) {
+                earned.add(tier);
+            }
+        }
         this.badges = earned;
+    }
+
+    /**
+     * A delivery of this courier whose hand-over was checked in place: it counts for the experience badge and earns
+     * trust and points. An unverified one is not recorded here.
+     */
+    public void recordVerifiedDelivery(double trustDelta, int points) {
+        this.deliveredCount++;
+        earnTrust(trustDelta);
+        awardPoints(points);
+        refreshBadges();
     }
 
     public boolean isSuperDeliverer() {

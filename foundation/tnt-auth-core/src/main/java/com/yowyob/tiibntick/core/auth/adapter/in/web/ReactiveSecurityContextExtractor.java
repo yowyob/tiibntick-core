@@ -63,20 +63,6 @@ public class ReactiveSecurityContextExtractor {
     }
 
     /**
-     * Returns the current actorId or fails if not linked to a TiiBnTick actor profile.
-     */
-    public Mono<UUID> requireActorId() {
-        return resolveCurrentUserUseCase.resolveCurrentContext()
-                .flatMap(ctx -> {
-                    if (ctx.actorId() == null) {
-                        return Mono.error(TntAuthException.actorNotLinked(
-                                ctx.userId() != null ? ctx.userId().toString() : "unknown"));
-                    }
-                    return Mono.just(ctx.actorId());
-                });
-    }
-
-    /**
      * Returns the lightweight identity projection or empty if not authenticated.
      */
     public Mono<TntUserIdentity> resolveIdentity() {

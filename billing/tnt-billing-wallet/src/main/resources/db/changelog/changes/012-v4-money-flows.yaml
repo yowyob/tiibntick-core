@@ -1,0 +1,102 @@
+databaseChangeLog:
+  - changeSet:
+      id: wallet-012-v4-money-flows
+      author: audit-2026-12-25
+      comment: >
+        Wave 4 (D-361, D-367, D-369, D-373), additive and idempotent. Cash closures of couriers (expected − remitted,
+        variance kind, debt), the closure and overdue-alert marks on the cash collections, the cash-on-delivery amounts
+        (a Kernel collection of the sender's goods price, remitted to the sender after the closure), the agency share
+        of a delivery, the custody fee and late penalty of a relay deposit, and the reminder marks of the unpaid
+        settlements. Balances stay in the Kernel (decision H): these are mirrors and the Core's own bookkeeping.
+      changes:
+        - sql:
+            sql: >
+              CREATE TABLE IF NOT EXISTS billing.wallet_cash_closures (
+                id UUID PRIMARY KEY,
+                tenant_id UUID NOT NULL,
+                courier_actor_id UUID NOT NULL,
+                closed_by UUID,
+                expected NUMERIC(19,4) NOT NULL,
+                remitted NUMERIC(19,4) NOT NULL,
+                variance NUMERIC(19,4) NOT NULL,
+                currency VARCHAR(3) NOT NULL,
+                kind VARCHAR(12) NOT NULL,
+                status VARCHAR(16) NOT NULL,
+                lines_count INTEGER NOT NULL DEFAULT 0,
+                debt_id UUID,
+                note VARCHAR(255),
+                created_at TIMESTAMP NOT NULL DEFAULT NOW()
+              )
+        - sql:
+            sql: CREATE INDEX IF NOT EXISTS idx_wallet_cash_closures_courier ON billing.wallet_cash_closures (courier_actor_id, created_at)
+        - sql:
+            sql: >
+              ALTER TABLE billing.wallet_cash_collections
+                ADD COLUMN IF NOT EXISTS closure_id UUID,
+                ADD COLUMN IF NOT EXISTS overdue_alerted_at TIMESTAMP
+        - sql:
+            sql: >
+              CREATE TABLE IF NOT EXISTS billing.wallet_cod (
+                id UUID PRIMARY KEY,
+                tenant_id UUID NOT NULL,
+                delivery_id UUID NOT NULL UNIQUE,
+                sender_actor_id UUID NOT NULL,
+                courier_actor_id UUID,
+                amount NUMERIC(19,4) NOT NULL,
+                currency VARCHAR(3) NOT NULL,
+                status VARCHAR(12) NOT NULL,
+                kernel_collection_id UUID,
+                closure_id UUID,
+                overdue_alerted_at TIMESTAMP,
+                created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+                updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+              )
+        - sql:
+            sql: CREATE INDEX IF NOT EXISTS idx_wallet_cod_courier ON billing.wallet_cod (courier_actor_id, status)
+        - sql:
+            sql: >
+              CREATE TABLE IF NOT EXISTS billing.wallet_agency_shares (
+                delivery_id UUID PRIMARY KEY,
+                tenant_id UUID NOT NULL,
+                agency_id UUID NOT NULL,
+                wallet_id UUID NOT NULL,
+                amount NUMERIC(19,4) NOT NULL,
+                currency VARCHAR(3) NOT NULL,
+                status VARCHAR(10) NOT NULL DEFAULT 'PENDING',
+                created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+                updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+              )
+        - sql:
+            sql: >
+              CREATE TABLE IF NOT EXISTS billing.wallet_relay_fees (
+                deposit_id UUID PRIMARY KEY,
+                tenant_id UUID NOT NULL,
+                delivery_id UUID,
+                relay_point_id UUID,
+                owner_actor_id UUID,
+                payer_actor_id UUID,
+                days_kept INTEGER NOT NULL,
+                billable_days INTEGER NOT NULL,
+                base_fee NUMERIC(19,4) NOT NULL DEFAULT 0,
+                custody_fee NUMERIC(19,4) NOT NULL DEFAULT 0,
+                late_days INTEGER NOT NULL DEFAULT 0,
+                penalty NUMERIC(19,4) NOT NULL DEFAULT 0,
+                total NUMERIC(19,4) NOT NULL,
+                currency VARCHAR(3) NOT NULL,
+                payment_method VARCHAR(30),
+                created_at TIMESTAMP NOT NULL DEFAULT NOW()
+              )
+        - sql:
+            sql: >
+              ALTER TABLE billing.wallet_settlements
+                ADD COLUMN IF NOT EXISTS reminder_count INTEGER NOT NULL DEFAULT 0,
+                ADD COLUMN IF NOT EXISTS last_reminded_at TIMESTAMP
+        - sql:
+            sql: CREATE INDEX IF NOT EXISTS idx_wallet_settlement_status_created ON billing.wallet_settlements (status, created_at)
+      rollback:
+        - sql:
+            sql: >
+              DROP TABLE IF EXISTS billing.wallet_relay_fees;
+              DROP TABLE IF EXISTS billing.wallet_agency_shares;
+              DROP TABLE IF EXISTS billing.wallet_cod;
+              DROP TABLE IF EXISTS billing.wallet_cash_closures;

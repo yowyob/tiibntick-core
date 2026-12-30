@@ -39,7 +39,7 @@ class DisputeTenantScopeTest {
     private final IDisputeQueryUseCase queries = mock(IDisputeQueryUseCase.class);
 
     private static TntUserIdentity user(Set<String> permissions) {
-        return new TntUserIdentity(UUID.randomUUID(), TOKEN_TENANT, UUID.randomUUID(), null, null, permissions, false);
+        return new TntUserIdentity(UUID.randomUUID(), TOKEN_TENANT, null, null, null, permissions, false);
     }
 
     private static final TntUserIdentity PARTY = user(Set.of("dispute:create", "dispute:read"));
@@ -86,7 +86,7 @@ class DisputeTenantScopeTest {
         String mission = UUID.randomUUID().toString();
         when(parcels.resolveTenant(mission)).thenReturn(Mono.just(DISPUTE_TENANT.toString()));
         when(parcels.resolveParcel(any(), any(), any())).thenReturn(Mono.empty());
-        Dispute opened = Dispute.open(new OpenDisputeCommand(DISPUTE_TENANT.toString(), PARTY.actorId().toString(),
+        Dispute opened = Dispute.open(new OpenDisputeCommand(DISPUTE_TENANT.toString(), PARTY.userId().toString(),
                 ClaimantType.CLIENT, "resp", RespondentType.FREELANCER, DisputeCause.PACKAGE_DAMAGED,
                 DisputeCategory.MISSION_GO, DisputePriority.HIGH, mission, "pkg", "TKG", "desc", null, null, false),
                 DisputeReference.forSequence(1));
@@ -97,7 +97,7 @@ class DisputeTenantScopeTest {
         controller.setParticipation((tenant, m, actor, org) -> Mono.just(DISPUTE_TENANT.toString().equals(tenant)));
 
         var request = new DisputeRequests.OpenDisputeRequest("PACKAGE_DAMAGED", "MISSION_GO", "HIGH",
-                PARTY.actorId().toString(), "CLIENT", "resp", "FREELANCER", mission, "pkg", "TKG", "desc", null, null,
+                PARTY.userId().toString(), "CLIENT", "resp", "FREELANCER", mission, "pkg", "TKG", "desc", null, null,
                 false);
         StepVerifier.create(controller.openDispute(PARTY, request)).expectNextCount(1).verifyComplete();
 
@@ -118,7 +118,7 @@ class DisputeTenantScopeTest {
         DisputeController controller = new DisputeController(commands, queries);
         controller.setParcels(parcels);
         var request = new DisputeRequests.OpenDisputeRequest("PACKAGE_DAMAGED", "MISSION_GO", "HIGH",
-                MANAGER.actorId().toString(), "CLIENT", "resp", "FREELANCER", mission, "pkg", "TKG", "desc", null, null,
+                MANAGER.userId().toString(), "CLIENT", "resp", "FREELANCER", mission, "pkg", "TKG", "desc", null, null,
                 false);
         StepVerifier.create(controller.openDispute(MANAGER, request)).verifyComplete();
 

@@ -39,11 +39,15 @@ public class EntityVersionEntity {
     @Column("updated_by_user_id")
     public String updatedByUserId;
 
+    @Column("scope_keys")
+    public String[] scopeKeys;
+
     public EntityVersionRecord toDomain() {
         return new EntityVersionRecord(
                 tenantId, aggregateType, aggregateId,
                 version, DeltaOperation.valueOf(operation),
-                payloadJson, updatedAt, updatedByUserId);
+                payloadJson, updatedAt, updatedByUserId,
+                scopeKeys == null ? null : java.util.List.of(scopeKeys), false);
     }
 
     public static EntityVersionEntity fromDomain(EntityVersionRecord record) {
@@ -56,6 +60,7 @@ public class EntityVersionEntity {
         e.payloadJson = record.payloadJson();
         e.updatedAt = record.updatedAt();
         e.updatedByUserId = record.updatedByUserId();
+        e.scopeKeys = record.scopeKeys() == null ? null : record.scopeKeys().toArray(String[]::new);
         return e;
     }
 }

@@ -84,6 +84,9 @@ public class NetworkNodeEntity implements Persistable<UUID> {
     @Column("zone_transition_count")
     private int zoneTransitionCount;
 
+    @Column("delivered_count")
+    private int deliveredCount;
+
     @Column("pol_verified")
     private boolean polVerified;
 
@@ -114,6 +117,25 @@ public class NetworkNodeEntity implements Persistable<UUID> {
     @Column("beacon_radius_km")
     private Double beaconRadiusKm;
 
+    @Column("last_seen_at")
+    private Instant lastSeenAt;
+    @Column("display_name")
+    private String displayName;
+    @Column("projected")
+    private boolean projected;
+    @Column("location_sharing")
+    private String locationSharing;
+    @Column("hidden_by_admin")
+    private boolean hiddenByAdmin;
+
+    @Column("hidden_by_standing")
+    private boolean hiddenByStanding;
+
+    @Column("kernel_organization_id")
+    private UUID kernelOrganizationId;
+
+    @Column("kernel_agency_id")
+    private UUID kernelAgencyId;
     @Column("created_at")
     private Instant createdAt;
 

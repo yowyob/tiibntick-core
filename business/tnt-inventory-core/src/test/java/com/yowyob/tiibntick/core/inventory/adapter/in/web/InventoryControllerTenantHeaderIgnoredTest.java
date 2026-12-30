@@ -176,7 +176,7 @@ class InventoryControllerTenantHeaderIgnoredTest {
         TntSecurityContext resolvedContext = TntSecurityContext.builder()
                 .userId(UUID.randomUUID())
                 .tenantId(resolvedTenant)
-                .authenticated(true)
+                .authenticated(true).permissions(java.util.Set.of("hub:read"))
                 .build();
         when(resolveCurrentUserUseCase.resolveCurrentIdentity())
                 .thenReturn(Mono.just(TntUserIdentity.from(resolvedContext)));

@@ -22,11 +22,17 @@ public final class CreditNote {
     private final CreditNoteStatus status;
     private final LocalDateTime issuedAt;
     private final LocalDateTime appliedAt;
+    /** Sequential number "AV-2026-000001" (null only for notes written before numbering existed). */
+    private final String number;
+    /** The administrator who issued it (null for older notes). */
+    private final UUID issuedBy;
 
     private CreditNote(
             UUID id, UUID originalInvoiceId, UUID tenantId,
             Money amount, String reason, CreditNoteStatus status,
-            LocalDateTime issuedAt, LocalDateTime appliedAt) {
+            LocalDateTime issuedAt, LocalDateTime appliedAt, String number, UUID issuedBy) {
+        this.number = number;
+        this.issuedBy = issuedBy;
         this.id = Objects.requireNonNull(id, "id is required");
         this.originalInvoiceId = Objects.requireNonNull(originalInvoiceId, "originalInvoiceId is required");
         this.tenantId = Objects.requireNonNull(tenantId, "tenantId is required");
@@ -38,14 +44,25 @@ public final class CreditNote {
     }
 
     public static CreditNote issue(UUID originalInvoiceId, UUID tenantId, Money amount, String reason) {
+        return issue(originalInvoiceId, tenantId, amount, reason, null, null);
+    }
+
+    public static CreditNote issue(UUID originalInvoiceId, UUID tenantId, Money amount, String reason,
+                                   String number, UUID issuedBy) {
         return new CreditNote(UUID.randomUUID(), originalInvoiceId, tenantId,
-                amount, reason, CreditNoteStatus.ISSUED, LocalDateTime.now(), null);
+                amount, reason, CreditNoteStatus.ISSUED, LocalDateTime.now(), null, number, issuedBy);
     }
 
     public static CreditNote reconstitute(UUID id, UUID originalInvoiceId, UUID tenantId,
             Money amount, String reason, CreditNoteStatus status,
             LocalDateTime issuedAt, LocalDateTime appliedAt) {
-        return new CreditNote(id, originalInvoiceId, tenantId, amount, reason, status, issuedAt, appliedAt);
+        return new CreditNote(id, originalInvoiceId, tenantId, amount, reason, status, issuedAt, appliedAt, null, null);
+    }
+
+    public static CreditNote reconstitute(UUID id, UUID originalInvoiceId, UUID tenantId,
+            Money amount, String reason, CreditNoteStatus status,
+            LocalDateTime issuedAt, LocalDateTime appliedAt, String number, UUID issuedBy) {
+        return new CreditNote(id, originalInvoiceId, tenantId, amount, reason, status, issuedAt, appliedAt, number, issuedBy);
     }
 
     public CreditNote apply() {
@@ -53,9 +70,11 @@ public final class CreditNote {
             throw new IllegalStateException("CreditNote " + id + " cannot be applied in state: " + status);
         }
         return new CreditNote(id, originalInvoiceId, tenantId, amount, reason,
-                CreditNoteStatus.APPLIED, issuedAt, LocalDateTime.now());
+                CreditNoteStatus.APPLIED, issuedAt, LocalDateTime.now(), number, issuedBy);
     }
 
+    public String getNumber() { return number; }
+    public UUID getIssuedBy() { return issuedBy; }
     public UUID getId() { return id; }
     public UUID getOriginalInvoiceId() { return originalInvoiceId; }
     public UUID getTenantId() { return tenantId; }

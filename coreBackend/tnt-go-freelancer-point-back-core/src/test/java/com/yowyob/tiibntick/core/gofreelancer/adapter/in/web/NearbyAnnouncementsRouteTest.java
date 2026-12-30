@@ -44,8 +44,10 @@ class NearbyAnnouncementsRouteTest {
     private WebTestClient client() {
         when(useCase.getNearbyAnnouncements(any())).thenReturn(Flux.just(new AnnouncementResponseDTO()));
         when(useCase.getNearbyAnnouncementsFor(any(), any())).thenCallRealMethod(); // lot C-54
+        var guard = mock(com.yowyob.tiibntick.core.gofreelancer.application.service.AnnouncementAccessGuard.class);
+        when(guard.canSeeFullDetails(any(), any())).thenReturn(Mono.just(true));
         var controller = new AnnouncementController(useCase, new FreelancerWhereaboutsResolver(freelancers, addresses, 15),
-                mock(com.yowyob.tiibntick.core.gofreelancer.application.service.AnnouncementAccessGuard.class));
+                guard);
         TntSecurityContext ctx = TntSecurityContext.builder().userId(caller).build();
         return WebTestClient.bindToController(controller)
                 .argumentResolvers(cfg -> cfg.addCustomResolver(new Fixed(ctx)))

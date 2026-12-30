@@ -150,4 +150,24 @@ class DslParserTest {
         assertThatThrownBy(() -> parseCondition("(weight <= 5 AND distance <= 10"))
                 .isInstanceOf(DslParseException.class);
     }
+
+    @Test
+    @DisplayName("BIL-011: nesting beyond 32 parentheses is refused, 32 is still parsed")
+    void parenthesesDepthIsBounded() {
+        String ok = "(".repeat(32) + "weight <= 5" + ")".repeat(32);
+        assertThat(parseCondition(ok)).isNotNull();
+        String tooDeep = "(".repeat(33) + "weight <= 5" + ")".repeat(33);
+        assertThatThrownBy(() -> parseCondition(tooDeep)).isInstanceOf(DslParseException.class)
+                .hasMessageContaining("nested too deeply");
+        // the depth counter is reset between two parses of the same parser
+        assertThat(parseCondition(ok)).isNotNull();
+    }
+
+    @Test
+    @DisplayName("BIL-011: a huge expression is refused by the lexer before any parsing")
+    void expressionLengthIsBounded() {
+        String huge = "(".repeat(100_000) + "weight <= 5" + ")".repeat(100_000);
+        assertThatThrownBy(() -> lexer.tokenize(huge)).isInstanceOf(DslParseException.class)
+                .hasMessageContaining("too long");
+    }
 }

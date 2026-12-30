@@ -61,13 +61,15 @@ public class ParcelPortAdapter implements ParcelPort {
                 Boolean.TRUE.equals(d.perishable()),
                 d.description(),
                 blankToNull(d.designation()),
-                d.thicknessCm() != null && d.thicknessCm() > 0 ? d.thicknessCm() : null);
+                d.thicknessCm() != null && d.thicknessCm() > 0 ? d.thicknessCm() : null,
+                d.declaredValue() != null && d.declaredValue().signum() >= 0 ? d.declaredValue() : null);
     }
 
     static ParcelDetails toDetails(Parcel parcel) {
         PackageSpecification s = parcel.getSpecification();
         return new ParcelDetails(parcel.getId(), s.designation(), s.description(), s.weightKg(), s.widthCm(),
-                s.heightCm(), s.lengthCm(), s.thicknessCm(), s.fragile(), s.perishable(), parcel.getPhotoUrl());
+                s.heightCm(), s.lengthCm(), s.thicknessCm(), s.fragile(), s.perishable(), parcel.getPhotoUrl(),
+                s.declaredValue());
     }
 
     private static double positiveOr(Double value, double fallback) {

@@ -125,6 +125,8 @@ curl https://core.tiibntick.io/api/v1/admin/scope-registry -H "Authorization: Be
 | `ONBOARDING:*` | `ONBOARDING` — Bloc C (orchestration onboarding agence) | `/api/v1/onboarding/agency/applications/**` (`PlatformAgencyOnboardingController`, module `tnt-administration-core`) |
 | `DISPUTE:*` | `DISPUTE` — appels serveur-à-serveur de `tnt-dispute-core` (Audit n°7 · #4, 2026-07-18) | `/api/v1/disputes/**` (`DisputeController`, `EvidenceController`, `MediationController`) — **pas** un proxy sous `/api/v1/platform/**`, ce sont les endpoints natifs du module, en double-authentification JWT-ou-Client-Id/Api-Key (voir encadré ci-dessous) |
 | `SALES:*` | `SALES` — appels serveur-à-serveur de `tnt-sales-core` (Audit n°7 · #4, 2026-07-18) | `/api/sales/orders/**` (`SalesOrderController`) — même remarque que `DISPUTE:*` |
+| `MARKET:*` | `MARKET` — appels du backend Market (audit 2026-12-25, IDF-005) | `/api/v1/platform/market/**` ; la chaîne `/api/v1/platform/**` accepte `MARKET:*` **ou** `LINK:*` |
+| `LINK:*` | `LINK` — appels du backend Link (audit 2026-12-25, IDF-005) | `/api/v1/platform/link/**` |
 
 **Aucun autre scope n'existe** — ni `DELIVERY:*`, ni `BILLING:*`, ni aucun autre scope par module métier : ce sont des exemples illustratifs du design (§2.6), pas des valeurs réellement acceptées tant qu'un proxy métier curé n'est pas construit (aucun ne l'est à ce jour, en dehors de `DISPUTE`/`SALES` ci-dessus). Envoyer un scope inconnu à `PUT .../permissions` (ex. `"DELIVERY:read"`) échoue avec `400` / code `PLATFORM_INVALID_SCOPE` — la requête entière est rejetée, aucun scope n'est appliqué partiellement.
 

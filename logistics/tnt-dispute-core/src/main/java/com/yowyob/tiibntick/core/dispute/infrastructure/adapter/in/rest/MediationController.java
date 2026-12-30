@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.dispute.infrastructure.adapter.in.rest;
 
+import jakarta.validation.Valid;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
 import com.yowyob.tiibntick.core.dispute.application.command.StartMediationCommand;
@@ -64,7 +65,7 @@ public class MediationController {
     public Mono<DisputeResponses.DisputeDetailResponse> startMediation(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String disputeId) {
-        String mediatorId = currentUser.actorId() != null ? currentUser.actorId().toString() : null;
+        String mediatorId = currentUser.userId() != null ? currentUser.userId().toString() : null;
         return tenantOf(currentUser, disputeId)
                 .flatMap(tenantId -> commandUseCase.startMediation(
                         new StartMediationCommand(DisputeId.of(disputeId), tenantId, mediatorId)))
@@ -82,8 +83,8 @@ public class MediationController {
     public Mono<DisputeResponses.DisputeDetailResponse> rule(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String disputeId,
-            @RequestBody DisputeRequests.RuleDisputeRequest request) {
-        String ruledBy = currentUser.actorId() != null ? currentUser.actorId().toString() : null;
+            @Valid @RequestBody DisputeRequests.RuleDisputeRequest request) {
+        String ruledBy = currentUser.userId() != null ? currentUser.userId().toString() : null;
         return tenantOf(currentUser, disputeId)
                 .flatMap(tenantId -> commandUseCase.ruleDispute(
                         DisputeRestMapper.toCommand(request, disputeId, tenantId, ruledBy)))
@@ -101,9 +102,9 @@ public class MediationController {
     public Mono<DisputeResponses.DisputeDetailResponse> escalate(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String disputeId,
-            @RequestBody DisputeRequests.EscalateDisputeRequest request) {
+            @Valid @RequestBody DisputeRequests.EscalateDisputeRequest request) {
         // the escalation is attributed to the authenticated mediator, never to a name taken from the payload
-        String escalatedBy = currentUser.actorId() != null ? currentUser.actorId().toString() : request.escalatedBy();
+        String escalatedBy = currentUser.userId() != null ? currentUser.userId().toString() : request.escalatedBy();
         DisputeRequests.EscalateDisputeRequest attributed =
                 new DisputeRequests.EscalateDisputeRequest(escalatedBy, request.reason(), request.assignedTo());
         return tenantOf(currentUser, disputeId)

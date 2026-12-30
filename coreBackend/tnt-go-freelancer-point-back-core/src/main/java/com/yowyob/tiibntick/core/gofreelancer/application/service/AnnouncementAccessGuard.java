@@ -125,6 +125,25 @@ public class AnnouncementAccessGuard {
         });
     }
 
+    /**
+     * Audit 2026-12-25 (GOFPM-004): who sees the full announcement (phones, exact addresses): the client, the courier
+     * chosen for it, the owner of the delivery need it was published for, and staff. Everyone else gets
+     * {@link AnnouncementViews#maskedForCandidates}.
+     */
+    public Mono<Boolean> canSeeFullDetails(com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.request.AnnouncementResponseDTO dto,
+                                           TntSecurityContext ctx) {
+        UUID callerId = ctx != null ? ctx.userId() : null;
+        if (dto == null || callerId == null) {
+            return Mono.just(false);
+        }
+        if (DeliveryStatusApplicationService.isStaff(ctx) || callerId.equals(dto.getClientId())) {
+            return Mono.just(true);
+        }
+        Mono<Boolean> assigned = dto.getAssignedFreelancerId() == null ? Mono.just(false)
+                : courierIdsOf(ctx).map(ids -> ids.contains(dto.getAssignedFreelancerId())).onErrorReturn(false);
+        return assigned.flatMap(is -> is ? Mono.just(true) : isOwnerOfLinkedNeed(dto.getId(), callerId));
+    }
+
     private Mono<Boolean> isOwnerOfLinkedNeed(UUID announcementId, UUID caller) {
         if (announcementMirror == null || deliveryNeeds == null) return Mono.just(false);
         return announcementMirror.findById(announcementId)

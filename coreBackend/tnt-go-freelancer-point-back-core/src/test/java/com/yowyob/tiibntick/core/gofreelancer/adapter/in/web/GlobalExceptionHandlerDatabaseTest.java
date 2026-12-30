@@ -39,8 +39,8 @@ class GlobalExceptionHandlerDatabaseTest {
     void sqlStateOnly() {
         String message = messageOf(new GlobalExceptionHandler(), tooLong());
 
-        assertThat(message).contains("bad SQL grammar").contains("[SQLSTATE 22001]");
-        assertThat(message).doesNotContain("value too long");
+        assertThat(message).contains("[SQLSTATE 22001]");
+        assertThat(message).doesNotContain("value too long").doesNotContain("bad SQL grammar");
     }
 
     @Test
@@ -54,9 +54,9 @@ class GlobalExceptionHandlerDatabaseTest {
     }
 
     @Test
-    @DisplayName("an exception that is not a database failure keeps its message and gets no SQLSTATE")
-    void otherFailuresAreUnchanged() {
-        assertThat(messageOf(new GlobalExceptionHandler(), new RuntimeException("boom")))
-                .isEqualTo("An unexpected error occurred: boom");
+    @DisplayName("an unexpected exception never returns its message (it may name internals), only a reference")
+    void otherFailuresDoNotLeak() {
+        assertThat(messageOf(new GlobalExceptionHandler(), new RuntimeException("jdbc:postgresql://db-internal:5432")))
+                .startsWith("An unexpected error occurred (ref ").doesNotContain("db-internal");
     }
 }

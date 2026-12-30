@@ -27,7 +27,18 @@ public class GofpUserRepositoryAdapter implements GofpUserRepository {
 
     @Override public Mono<GofpUser> findByEmail(String email) { return r2dbcRepository.findByEmail(email); }
 
-    @Override public Flux<GofpUser> findAll() { return r2dbcRepository.findAll(); }
+    @Override public Mono<GofpUser> findByEmailIgnoreCase(String email) {
+        return email == null || email.isBlank() ? Mono.empty() : r2dbcRepository.findByEmailIgnoreCase(email);
+    }
+
+    @Override public Mono<GofpUser> findByPhoneLast9(String last9) {
+        // a number shared by two accounts designates nobody: a code must never go to a guess
+        return last9 == null || last9.isBlank() ? Mono.empty()
+                : r2dbcRepository.findByPhoneLast9(last9).collectList()
+                        .flatMap(found -> found.size() == 1 ? Mono.just(found.get(0)) : Mono.empty());
+    }
+
+    @Override public Flux<GofpUser> findAll() { return r2dbcRepository.findAllOrdered(); }
 
     @Override public Mono<Void> deleteById(UUID id) { return r2dbcRepository.deleteById(id); }
 }

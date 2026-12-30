@@ -47,10 +47,9 @@ public class InvoiceCoreClient implements InvoiceGenerationPort {
                 .retrieve()
                 .bodyToMono(JsonNode.class)
                 .map(this::toGenerated)
-                .onErrorResume(e -> {
-                    log.warn("[Invoice] generate failed missionId={}: {}", request.missionId(), e.getMessage());
-                    return Mono.empty();
-                });
+                // audit 2026-12-25 (LMA-023): the error is no longer turned into an empty answer; the caller used to
+                // invent an invoice number and a "GENERATED" status out of it
+                .doOnError(e -> log.warn("[Invoice] generate failed missionId={}: {}", request.missionId(), e.getMessage()));
     }
 
     @Override

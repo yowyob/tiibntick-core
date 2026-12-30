@@ -43,6 +43,12 @@
     </developers>
 
     <dependencies>
+        <!-- Standing cache of the account gate: bounded and expiring, never emptied wholesale (audit IDF-015) -->
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
+
 
         <!-- ═══════════════════════════════════════════════════════
              TIIBNTICK FOUNDATION

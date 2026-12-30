@@ -9,6 +9,12 @@ public record ProposeDaoProposalCommand(
         String title,
         String description,
         UUID proposerId,
-        Instant votingDeadline
+        Instant votingDeadline,
+        com.yowyob.tiibntick.core.linkback.domain.model.DaoRuleType ruleType,
+        String ruleValue
 ) {
+    public ProposeDaoProposalCommand(UUID zoneId, UUID tenantId, String title, String description, UUID proposerId,
+                                     Instant votingDeadline) {
+        this(zoneId, tenantId, title, description, proposerId, votingDeadline, null, null);
+    }
 }

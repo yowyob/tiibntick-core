@@ -1,5 +1,8 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
+import jakarta.validation.Valid;
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpUserRepository;
@@ -32,7 +35,7 @@ public class GofpUserMeController {
     private final GofpUserRepository users;
     private final GofpUserProvisioningService provisioning;
 
-    public record MyName(String firstName, String lastName) { }
+    public record MyName(@Size(max = TntInputLimits.SHORT_TEXT) String firstName, @Size(max = TntInputLimits.SHORT_TEXT) String lastName) { }
 
     @GetMapping
     public Mono<MyName> me(@CurrentUser(required = false) TntSecurityContext ctx) {
@@ -45,7 +48,7 @@ public class GofpUserMeController {
     }
 
     @PutMapping
-    public Mono<MyName> rename(@RequestBody(required = false) MyName body,
+    public Mono<MyName> rename(@Valid @RequestBody(required = false) MyName body,
                                @CurrentUser(required = false) TntSecurityContext ctx) {
         if (ctx == null || ctx.userId() == null) {
             return Mono.error(new AccessDeniedException("An authenticated user is required"));

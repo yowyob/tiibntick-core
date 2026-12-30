@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.organization.adapter.in.web;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.organization.application.port.in.ManageHubUseCase;
 import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.organization.domain.model.HubRelais;
@@ -160,10 +162,10 @@ public class HubRelaisController {
     public record CreateHubRequest(
             UUID organizationId,
             UUID kernelAgencyId,
-            @NotBlank String name,
+            @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String name,
             @Min(1) int maxParcelCapacity,
-            @NotBlank String geographicPointWkt,
-            String openingHours,
+            @Size(max = TntInputLimits.MEDIUM_TEXT) @NotBlank String geographicPointWkt,
+            @Size(max = TntInputLimits.MEDIUM_TEXT) String openingHours,
             UUID operatorId
     ) {}
 }

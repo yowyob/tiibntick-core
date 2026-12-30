@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.administration.onboarding.adapter.in.web;
 
+import jakarta.validation.Valid;
 import com.yowyob.tiibntick.common.api.ApiResponse;
 import com.yowyob.tiibntick.core.administration.onboarding.application.port.in.AgencyOnboardingUseCase;
 import com.yowyob.tiibntick.core.administration.onboarding.domain.model.AgencyKernelIdentityRequest;
@@ -53,7 +54,7 @@ public class PlatformAgencyOnboardingController {
     @Operation(summary = "Phase 1 — create the candidate's Kernel BusinessActor (requires the candidate's own Bearer token)")
     public Mono<ResponseEntity<ApiResponse<AgencyKernelIdentityResponse>>> createKernelIdentity(
             @PathVariable String agencyRef,
-            @RequestBody AgencyKernelIdentityRequest request,
+            @Valid @RequestBody AgencyKernelIdentityRequest request,
             @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         return useCase.createKernelIdentity(request, authorization)
                 .map(result -> ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(result)));
@@ -63,7 +64,7 @@ public class PlatformAgencyOnboardingController {
     @Operation(summary = "Phase 2 — create + approve the Kernel Organization, subscribe commercial plan/services (requires the admin's Bearer token)")
     public Mono<ResponseEntity<ApiResponse<ProvisionAgencyOrganizationResponse>>> provision(
             @PathVariable String agencyRef,
-            @RequestBody ProvisionAgencyOrganizationRequest request,
+            @Valid @RequestBody ProvisionAgencyOrganizationRequest request,
             @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         return useCase.provisionOrganization(request, authorization)
                 .map(result -> ResponseEntity.ok(ApiResponse.success(result)));
@@ -73,7 +74,7 @@ public class PlatformAgencyOnboardingController {
     @Operation(summary = "Phase 2b — assign the owner's Kernel administration role (requires the admin's Bearer token)")
     public Mono<ResponseEntity<ApiResponse<AssignAgencyOwnerRoleResponse>>> assignOwnerRole(
             @PathVariable String agencyRef,
-            @RequestBody AssignAgencyOwnerRoleRequest request,
+            @Valid @RequestBody AssignAgencyOwnerRoleRequest request,
             @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         return useCase.assignOwnerRole(request, authorization)
                 .map(result -> ResponseEntity.ok(ApiResponse.success(result)));
@@ -83,7 +84,7 @@ public class PlatformAgencyOnboardingController {
     @Operation(summary = "Recommended one-call orchestration: provision + TiiBnTick Agency + role/settings bootstrap + owner role assignment (requires the admin's Bearer token)")
     public Mono<ResponseEntity<ApiResponse<ApproveAgencyOnboardingResponse>>> approve(
             @PathVariable String agencyRef,
-            @RequestBody ApproveAgencyOnboardingRequest request,
+            @Valid @RequestBody ApproveAgencyOnboardingRequest request,
             @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         return useCase.approve(request, authorization)
                 .map(result -> ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(result)));

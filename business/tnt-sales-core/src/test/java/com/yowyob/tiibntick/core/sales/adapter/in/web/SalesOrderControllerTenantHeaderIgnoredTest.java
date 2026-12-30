@@ -23,6 +23,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -51,6 +52,7 @@ class SalesOrderControllerTenantHeaderIgnoredTest {
     void createOrder_ignoresSpoofedTenantHeader_usesResolvedIdentityTenant() {
         UUID resolvedTenant = UUID.randomUUID();
         UUID attackerSuppliedTenantHeader = UUID.randomUUID();
+        UUID org = UUID.randomUUID(), agency = UUID.randomUUID();
         assertThat(resolvedTenant).isNotEqualTo(attackerSuppliedTenantHeader);
 
         SalesApplicationService service = mock(SalesApplicationService.class);
@@ -62,6 +64,8 @@ class SalesOrderControllerTenantHeaderIgnoredTest {
         TntSecurityContext resolvedContext = TntSecurityContext.builder()
                 .userId(UUID.randomUUID())
                 .tenantId(resolvedTenant)
+                .organizationId(org)
+                .agencyId(agency)
                 .authenticated(true)
                 .build();
         when(resolveCurrentUserUseCase.resolveCurrentIdentity())
@@ -85,8 +89,8 @@ class SalesOrderControllerTenantHeaderIgnoredTest {
 
         webClient.post()
                 .uri("/api/sales/orders")
-                .header("X-Organization-Id", UUID.randomUUID().toString())
-                .header("X-Agency-Id", UUID.randomUUID().toString())
+                .header("X-Organization-Id", org.toString())
+                .header("X-Agency-Id", agency.toString())
                 // The spoofed header a malicious/careless caller would send — must be ignored.
                 .header("X-Tenant-Id", attackerSuppliedTenantHeader.toString())
                 .contentType(MediaType.APPLICATION_JSON)
@@ -100,5 +104,31 @@ class SalesOrderControllerTenantHeaderIgnoredTest {
                 .as("tenant must come from the resolved identity, never from the client-supplied X-Tenant-Id header")
                 .isEqualTo(resolvedTenant)
                 .isNotEqualTo(attackerSuppliedTenantHeader);
+    }
+
+    @Test
+    void createOrder_refusesAnOrganizationOrAgencyThatIsNotTheCallers() {
+        UUID tenant = UUID.randomUUID(), org = UUID.randomUUID(), agency = UUID.randomUUID();
+        SalesApplicationService service = mock(SalesApplicationService.class);
+        SalesOrderController controller = new SalesOrderController(service);
+        ResolveCurrentUserUseCase resolve = mock(ResolveCurrentUserUseCase.class);
+        when(resolve.resolveCurrentIdentity()).thenReturn(Mono.just(TntUserIdentity.from(TntSecurityContext.builder()
+                .userId(UUID.randomUUID()).tenantId(tenant).organizationId(org).agencyId(agency).authenticated(true).build())));
+
+        var request = new CreateSalesOrderRequest(UUID.randomUUID(),
+                List.of(new CreateOrderLineRequest(UUID.randomUUID(), "W", "S", BigDecimal.ONE, BigDecimal.TEN, "XAF", null)),
+                new DeliveryAddressRequest("Rue 1", "B", "Douala", "CM", null, null, null, "Jean", "699000000"),
+                null, OrderPriority.NORMAL, "XAF", null, null);
+        // another organization, then the right organization but another agency: both refused, nothing created
+        for (String[] ids : new String[][]{{UUID.randomUUID().toString(), agency.toString()},
+                {org.toString(), UUID.randomUUID().toString()}}) {
+            WebTestClient web = WebTestClient.bindToController(controller)
+                    .argumentResolvers(c -> c.addCustomResolver(new TntCurrentUserArgumentResolver(resolve)))
+                    .build();
+            web.post().uri("/api/sales/orders").header("X-Organization-Id", ids[0]).header("X-Agency-Id", ids[1])
+                    .contentType(MediaType.APPLICATION_JSON).bodyValue(request).exchange()
+                    .expectStatus().value(c -> assertThat(c).isIn(401, 403, 500));
+        }
+        verify(service, never()).createOrder(any());
     }
 }

@@ -64,6 +64,26 @@ public class DeliveryNeedApplicationService implements DeliveryNeedUseCase {
      */
     private ParcelPort parcels;
 
+    /** D-314: validates and normalises how the sender designates the recipient (absent in narrow tests). */
+    private RecipientDesignationService designations;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setDesignations(RecipientDesignationService designations) {
+        this.designations = designations;
+    }
+
+    private Mono<RecipientDesignationService.Designation> designationOf(DeliveryNeedRequestDTO request, UUID owner) {
+        RecipientDesignationService.Typed typed = new RecipientDesignationService.Typed(request.getRecipientMode(),
+                request.getRecipientUserId(), request.getRecipientFirstName(), request.getRecipientLastName(),
+                request.getRecipientEmail(), request.getRecipientPhone(), request.getRevealAt(), request.getGiftMessage());
+        if (designations == null) {
+            return Mono.just(new RecipientDesignationService.Designation(null, null, clean(request.getRecipientFirstName()),
+                    clean(request.getRecipientLastName()), emailOf(request.getRecipientEmail()),
+                    clean(request.getRecipientPhone()), null, null));
+        }
+        return designations.designate(owner, typed);
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setParcels(ParcelPort parcels) {
         this.parcels = parcels;
@@ -392,8 +412,11 @@ public class DeliveryNeedApplicationService implements DeliveryNeedUseCase {
         Mono<AddressDTO> pickupMono = addressUseCase.createAddress(request.getPickupAddress());
         Mono<AddressDTO> deliveryMono = addressUseCase.createAddress(request.getDeliveryAddress());
 
+        Mono<RecipientDesignationService.Designation> designationMono = designationOf(request, owner);
+
         return requireProposableTarget(request.getTargetRelayPointId())
-                .then(Mono.zip(pickupMono, deliveryMono))
+                .then(designationMono.flatMap(designation -> Mono.zip(pickupMono, deliveryMono)
+                        .map(pair -> reactor.util.function.Tuples.of(pair.getT1(), pair.getT2(), designation))))
                 .flatMap(addresses -> metricsOf(addresses.getT1(), addresses.getT2(), request)
                         .flatMap(metrics -> persistPacketIfPresent(request.getPacket())
                         .map(Optional::of)
@@ -421,9 +444,15 @@ public class DeliveryNeedApplicationService implements DeliveryNeedUseCase {
                                     .senderFirstName(clean(request.getSenderFirstName()))
                                     .senderLastName(clean(request.getSenderLastName()))
                                     .senderPhone(clean(request.getSenderPhone()))
-                                    .recipientFirstName(clean(request.getRecipientFirstName()))
-                                    .recipientLastName(clean(request.getRecipientLastName()))
-                                    .recipientPhone(clean(request.getRecipientPhone()))
+                                    .recipientFirstName(addresses.getT3().firstName())
+                                    .recipientLastName(addresses.getT3().lastName())
+                                    .recipientPhone(addresses.getT3().phone())
+                                    .recipientEmail(addresses.getT3().email())
+                                    .recipientMode(addresses.getT3().mode())
+                                    .recipientUserId(addresses.getT3().accountUserId())
+                                    .revealAt(addresses.getT3().revealAt())
+                                    .giftMessage(addresses.getT3().giftMessage())
+                                    .recipientLanguage(languageOf(request.getRecipientLanguage()))
                                     .createdAt(now)
                                     .updatedAt(now)
                                     .build();
@@ -485,7 +514,7 @@ public class DeliveryNeedApplicationService implements DeliveryNeedUseCase {
     static ParcelDetails toParcelDetails(PacketDTO packet) {
         return new ParcelDetails(null, packet.getDesignation(), packet.getDescription(), packet.getWeight(),
                 packet.getWidth(), packet.getHeight(), packet.getLength(), packet.getThickness(),
-                packet.getFragile(), packet.getIsPerishable(), packet.getPhotoPacket());
+                packet.getFragile(), packet.getIsPerishable(), packet.getPhotoPacket(), packet.getDeclaredValue());
     }
 
     /** The parcel as the API shows a packet (same fields as the DTO the customer sent). */
@@ -501,6 +530,7 @@ public class DeliveryNeedApplicationService implements DeliveryNeedUseCase {
         dto.setFragile(parcel.fragile());
         dto.setIsPerishable(parcel.perishable());
         dto.setPhotoPacket(parcel.photoUrl());
+        dto.setDeclaredValue(parcel.declaredValue());
         return dto;
     }
 
@@ -775,7 +805,13 @@ public class DeliveryNeedApplicationService implements DeliveryNeedUseCase {
                                             packet.volumeM3(), need.getPickupDeadline(),
                                             need.getRequiredVehicleType())
                                     .flatMapMany(Flux::fromIterable)
-                                    .flatMap(candidate -> toPricedCandidate(candidate, distanceKm, packet, need));
+                                    // sequential: the ranking is the value of this answer, the best candidate comes
+                                    // first whatever sub-request finishes first (audit 2026-12-25, GOFP-004)
+                                    .flatMapSequential(candidate -> toPricedCandidate(candidate, distanceKm, packet, need))
+                                    .index((position, dto) -> {
+                                        dto.setRank((int) (position + 1));
+                                        return dto;
+                                    });
                         }));
     }
 
@@ -1107,6 +1143,11 @@ public class DeliveryNeedApplicationService implements DeliveryNeedUseCase {
                 .recipientFirstName(need.getRecipientFirstName())
                 .recipientLastName(need.getRecipientLastName())
                 .recipientPhone(need.getRecipientPhone())
+                .recipientMode(need.mode().name())
+                .recipientUserId(need.getRecipientUserId())
+                .revealAt(need.getRevealAt())
+                .giftMessage(need.getGiftMessage())
+                .recipientLanguage(need.getRecipientLanguage())
                 .build();
     }
 
@@ -1129,5 +1170,19 @@ public class DeliveryNeedApplicationService implements DeliveryNeedUseCase {
         if (raw == null) return null;
         String v = raw.strip();
         return v.isEmpty() ? null : v.substring(0, Math.min(v.length(), 120));
+    }
+
+    /** D-314 — {@code fr} or {@code en}, anything else means the platform default. */
+    static String languageOf(String raw) {
+        if (raw == null) return null;
+        String v = raw.strip().toLowerCase(java.util.Locale.ROOT);
+        return v.startsWith("fr") ? "fr" : v.startsWith("en") ? "en" : null;
+    }
+
+    /** LA-1ter — e-mail of the recipient: stripped, kept only when it looks like an address (a typo must not block the need). */
+    static String emailOf(String raw) {
+        if (raw == null) return null;
+        String v = raw.strip();
+        return v.length() > 254 || !v.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+") ? null : v;
     }
 }

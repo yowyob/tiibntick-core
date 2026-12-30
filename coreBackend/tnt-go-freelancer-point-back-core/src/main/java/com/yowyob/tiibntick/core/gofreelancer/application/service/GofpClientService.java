@@ -188,12 +188,12 @@ public class GofpClientService implements GofpClientUseCase {
 
     @Override
     public Flux<GofpClient> findAll() {
-        return clientRepository.findAll().flatMap(this::hydrate);
+        return clientRepository.findAll().concatMap(this::hydrate);
     }
 
     @Override
     public Flux<GofpClient> findByStatus(ClientStatus status) {
-        return clientRepository.findAllByStatus(status).flatMap(this::hydrate);
+        return clientRepository.findAllByStatus(status).concatMap(this::hydrate);
     }
 
     @Override

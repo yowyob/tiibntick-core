@@ -1,0 +1,51 @@
+databaseChangeLog:
+  # Wave 4, lot V4-C. Additive and idempotent.
+  - changeSet:
+      id: v4c-geo-001-relay-schedule
+      author: MANFOUO_Braun
+      comment: >
+        D-374: weekly opening hours (with the timezone of the relay), closures and holidays of the relays, and the log of
+        the overrides by counter staff (closed relay D-374, full relay D-379). The relay is a plain UUID: the identifier
+        of the relay in the product that holds it (no foreign key).
+      changes:
+        - sql:
+            splitStatements: true
+            stripComments: true
+            sql: |
+              CREATE TABLE IF NOT EXISTS tnt_relay_schedule (
+                  relay_id    UUID PRIMARY KEY,
+                  timezone    VARCHAR(64) NOT NULL,
+                  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+                  updated_by  UUID
+              );
+              CREATE TABLE IF NOT EXISTS tnt_relay_opening_hours (
+                  id          UUID PRIMARY KEY,
+                  relay_id    UUID NOT NULL,
+                  day_of_week INTEGER NOT NULL CHECK (day_of_week BETWEEN 1 AND 7),
+                  opens_at    INTEGER NOT NULL CHECK (opens_at BETWEEN 0 AND 1439),
+                  closes_at   INTEGER NOT NULL CHECK (closes_at BETWEEN 1 AND 1440),
+                  CHECK (opens_at < closes_at)
+              );
+              CREATE INDEX IF NOT EXISTS idx_tnt_relay_opening_hours_relay ON tnt_relay_opening_hours (relay_id);
+              CREATE TABLE IF NOT EXISTS tnt_relay_closures (
+                  id          UUID PRIMARY KEY,
+                  relay_id    UUID,
+                  starts_on   DATE NOT NULL,
+                  ends_on     DATE NOT NULL,
+                  label       VARCHAR(200),
+                  reason      VARCHAR(500),
+                  created_by  UUID,
+                  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+                  CHECK (starts_on <= ends_on)
+              );
+              CREATE INDEX IF NOT EXISTS idx_tnt_relay_closures_relay ON tnt_relay_closures (relay_id, ends_on);
+              CREATE TABLE IF NOT EXISTS tnt_relay_overrides (
+                  id          UUID PRIMARY KEY,
+                  relay_id    UUID NOT NULL,
+                  kind        VARCHAR(20) NOT NULL,
+                  operation   VARCHAR(30) NOT NULL,
+                  actor_id    UUID,
+                  reason      VARCHAR(500) NOT NULL,
+                  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+              );
+              CREATE INDEX IF NOT EXISTS idx_tnt_relay_overrides_relay ON tnt_relay_overrides (relay_id, created_at);

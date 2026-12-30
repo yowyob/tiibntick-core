@@ -501,13 +501,38 @@ public class AnnouncementApplicationService implements AnnouncementUseCase {
             return Mono.empty();
         }
         return Mono.deferContextual(ctx -> {
-            handoverCodeNotifier.announce(assigned.tenantId(), clientId, assigned.trackingCode(),
-                            otp.pickupOtp(), otp.deliveryOtp(), assigned.recipientPhone())
-                    .contextWrite(ctx)
+            // D-314: an announcement born from a delivery need follows the mode of the need; a direct one keeps its way
+            Mono<Void> told = needsForRecipients == null || recipientNotifications == null
+                    ? legacyAnnounce(assigned, clientId, otp)
+                    : needsForRecipients.findByAnnouncementId(assigned.id())
+                            .flatMap(need -> recipientNotifications.onElection(assigned.tenantId(), otpDeliveryId(otp, assigned),
+                                    need, assigned.trackingCode(), otp.pickupOtp(), otp.deliveryOtp()))
+                            .switchIfEmpty(Mono.defer(() -> legacyAnnounce(assigned, clientId, otp)));
+            told.contextWrite(ctx)
                     .subscribe(null, e -> log.warn("Handover codes of announcement {} not announced: {}",
                             assigned.id(), e.getMessage()));
             return Mono.empty();
         });
+    }
+
+    private Mono<Void> legacyAnnounce(AnnouncementSnapshot assigned, UUID clientId, OtpInitResult otp) {
+        return handoverCodeNotifier.announce(assigned.tenantId(), clientId, assigned.trackingCode(),
+                otp.pickupOtp(), otp.deliveryOtp(), assigned.recipientPhone());
+    }
+
+    private static UUID otpDeliveryId(OtpInitResult otp, AnnouncementSnapshot assigned) {
+        return otp.delivery() != null ? otp.delivery().getId() : null;
+    }
+
+    private com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryNeedRepository needsForRecipients;
+    private RecipientNotificationService recipientNotifications;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRecipientNotifications(
+            com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryNeedRepository needs,
+            RecipientNotificationService recipientNotifications) {
+        this.needsForRecipients = needs;
+        this.recipientNotifications = recipientNotifications;
     }
 
     @Override

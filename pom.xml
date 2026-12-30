@@ -159,12 +159,19 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 
-        <spring-framework.version>7.0.8</spring-framework.version>
+        <!-- Used only to attach the commons-logging exclusion to four Spring Framework artifacts: it MUST equal the
+             Spring Framework version of the Spring Boot BOM (7.0.7 for Boot 4.0.6), otherwise spring-core,
+             spring-context, spring-jdbc and spring-messaging end up ahead of spring-aop/beans/web (BOOT-009). -->
+        <spring-framework.version>7.0.7</spring-framework.version>
+        <!-- spring-jcl is deliberate: Spring Framework 7 no longer ships it, commons-logging is banned by the
+             enforcer, and SpringApplication needs org.apache.commons.logging.LogFactory at start-up. -->
         <spring-jcl.version>6.2.19</spring-jcl.version>
 
         <!-- ── Spring Boot ── -->
         <spring-boot.version>4.0.6</spring-boot.version>
-        <spring-cloud.version>2024.0.0</spring-cloud.version>
+        <!-- Still the Boot 3 starter: the Boot 4 line of this starter is not available in the offline build
+             repository; it only brings spring-aop/aspectj (aligned with the Spring Framework of the BOM). To be
+             moved to the Boot 4 starter at the next online build (BOOT-009). -->
         <spring-boot-starter-aop.version>3.5.15</spring-boot-starter-aop.version>
         <!-- <spring-boot-security.version>4.1.0-RC1</spring-boot-security.version>
         <spring-boot-starter-actuator.version>4.0.6</spring-boot-starter-actuator.version>
@@ -182,7 +189,6 @@
         <liquibase.version>4.29.0</liquibase.version>
 
         <!-- ── Messaging ── -->
-        <kafka.version>3.7.0</kafka.version>
         <spring-kafka.version>4.0.6</spring-kafka.version>
         <avro.version>1.11.3</avro.version>
         <reactor-kafka.version>1.3.25</reactor-kafka.version>
@@ -197,7 +203,6 @@
         <duckdb.version>0.10.3</duckdb.version>
 
         <!-- ── Sérialisation ── -->
-        <jackson.version>2.17.1</jackson.version>
 
         <!-- ── Génération de code ── -->
         <mapstruct.version>1.5.5.Final</mapstruct.version>
@@ -208,7 +213,6 @@
         <jasperreports.version>6.21.5</jasperreports.version>
 
         <!-- ── Observabilité ── -->
-        <micrometer.version>1.13.0</micrometer.version>
         <zipkin.version>3.3.0</zipkin.version>
 
         <!-- ── Distributed scheduler lock (Chantier D · Audit n°6 · S2) ──
@@ -248,7 +252,6 @@
         <swagger-annotations-jakarta.version>2.2.47</swagger-annotations-jakarta.version>
 
         <okhttp.version>5.3.2</okhttp.version>
-        <micrometer-tracing-bridge-otel.version>1.7.0-RC1</micrometer-tracing-bridge-otel.version>
         <jcl-over-slf4j.version>2.0.18</jcl-over-slf4j.version>
 
         <!-- ── Tests ── -->
@@ -368,29 +371,15 @@
             </dependency>
 
             <!-- Pins EVERY transitive resilience4j-* artifact (resilience4j-spring6,
-                 resilience4j-circuitbreaker, resilience4j-core, ...) to the same version.
-                 Declared BEFORE spring-cloud-dependencies deliberately: for multiple
-                 import-scope BOMs managing the same GA, Maven's dependencyManagement
-                 uses first-declared-wins — spring-cloud-dependencies 2024.0.0 pins its
-                 own (older, 2.2.0) resilience4j-* versions transitively via
-                 spring-cloud-circuitbreaker-resilience4j, which would silently win and
-                 reintroduce the version mismatch this BOM exists to prevent if imported
-                 after it. Without full alignment, mismatched resilience4j-spring6 vs.
-                 resilience4j-spring-boot4 versions break FallbackConfigurationOnMissingBean's
-                 reflection-based class introspection at context refresh
-                 (NoClassDefFoundError on RxJava3FallbackDecorator). -->
+                 resilience4j-circuitbreaker, resilience4j-core, ...) to the same version. Without full alignment,
+                 mismatched resilience4j-spring6 vs. resilience4j-spring-boot4 versions break
+                 FallbackConfigurationOnMissingBean's reflection-based class introspection at context refresh
+                 (NoClassDefFoundError on RxJava3FallbackDecorator). The Spring Cloud BOM that used to be imported
+                 after it (a Spring Boot 3.4 line, used by no module) was removed with BOOT-009. -->
             <dependency>
                 <groupId>io.github.resilience4j</groupId>
                 <artifactId>resilience4j-bom</artifactId>
                 <version>${resilience4j.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-
-            <dependency>
-                <groupId>org.springframework.cloud</groupId>
-                <artifactId>spring-cloud-dependencies</artifactId>
-                <version>${spring-cloud.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
@@ -823,11 +812,6 @@
             </dependency>
 
 
-            <dependency>
-                <groupId>io.micrometer</groupId>
-                <artifactId>micrometer-tracing-bridge-otel</artifactId>
-                <version>${micrometer-tracing-bridge-otel.version}</version>
-            </dependency>
 
             <!-- ╔══════════════════════════════════════════════════════════╗
                  ║  KAFKA + AVRO                                             ║
@@ -1006,16 +990,9 @@
                  ║  OBSERVABILITÉ                                             ║
                  ╚══════════════════════════════════════════════════════════╝ -->
 
-            <dependency>
-                <groupId>io.micrometer</groupId>
-                <artifactId>micrometer-core</artifactId>
-                <version>${micrometer.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.micrometer</groupId>
-                <artifactId>micrometer-registry-prometheus</artifactId>
-                <version>${micrometer.version}</version>
-            </dependency>
+            <!-- micrometer-core, micrometer-registry-prometheus, micrometer-tracing-*: versions are those of the
+                 Spring Boot BOM (BOOT-009) — never pin them here, an older core next to a newer observation
+                 library is an unsupported mix. -->
             <dependency>
                 <groupId>io.zipkin.reporter2</groupId>
                 <artifactId>zipkin-reporter-brave</artifactId>
@@ -1110,16 +1087,7 @@
                  ║  SÉRIALISATION JSON                                        ║
                  ╚══════════════════════════════════════════════════════════╝ -->
 
-            <dependency>
-                <groupId>com.fasterxml.jackson.core</groupId>
-                <artifactId>jackson-databind</artifactId>
-                <version>${jackson.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.fasterxml.jackson.datatype</groupId>
-                <artifactId>jackson-datatype-jsr310</artifactId>
-                <version>${jackson.version}</version>
-            </dependency>
+            <!-- Jackson (databind, jsr310, ...): versions come from the Spring Boot BOM (BOOT-009). -->
 
             <!-- ╔══════════════════════════════════════════════════════════╗
                  ║  TESTS                                                     ║

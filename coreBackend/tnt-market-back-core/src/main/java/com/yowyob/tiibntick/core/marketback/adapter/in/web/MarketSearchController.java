@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.marketback.adapter.in.web;
 
+import jakarta.validation.Valid;
 import com.yowyob.tiibntick.core.marketback.application.port.in.IMarketSearchUseCase;
 import com.yowyob.tiibntick.core.marketback.application.port.in.query.CompareProvidersQuery;
 import com.yowyob.tiibntick.core.marketback.application.port.in.query.NearbySearchQuery;
@@ -10,6 +11,8 @@ import com.yowyob.tiibntick.core.marketback.application.port.in.query.MarketSear
 import com.yowyob.tiibntick.core.marketback.application.port.in.result.MarketListingResponse;
 import com.yowyob.tiibntick.core.marketback.application.port.in.result.ProviderComparisonResponse;
 import com.yowyob.tiibntick.core.marketback.application.port.in.result.ServiceOfferResponse;
+import com.yowyob.tiibntick.core.marketback.application.port.in.query.OfferSearchQuery;
+import com.yowyob.tiibntick.core.marketback.application.port.in.result.OfferSearchPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -51,6 +54,13 @@ public class MarketSearchController {
         return searchUseCase.findNearbyRelayPoints(query);
     }
 
+    @Operation(summary = "Search the active offers by service, zone (city), price and rating; stable sort "
+            + "(PRICE_ASC, PRICE_DESC, RATING_DESC), paged (size 20 by default, 100 at most)")
+    @GetMapping("/offers")
+    public Mono<OfferSearchPage> searchOffers(OfferSearchQuery query) {
+        return searchUseCase.searchOffers(query);
+    }
+
     @Operation(summary = "Search service offers by service type")
     @GetMapping("/offers/by-type")
     public Flux<ServiceOfferResponse> searchByType(SearchOffersByTypeQuery query) {
@@ -89,7 +99,7 @@ public class MarketSearchController {
     @Operation(summary = "Compare multiple providers")
     @PostMapping("/compare")
     @PreAuthorize("isAuthenticated()")
-    public Mono<ProviderComparisonResponse> compare(@RequestBody CompareProvidersQuery query) {
+    public Mono<ProviderComparisonResponse> compare(@Valid @RequestBody CompareProvidersQuery query) {
         return searchUseCase.compareProviders(query);
     }
 }

@@ -7,10 +7,11 @@ import java.util.UUID;
  * TiiBnTick-enriched security context extracted from the Kernel token (ApiKeyAuthenticationToken).
  * This is a pure domain model — no Spring Security dependency, no logic beyond invariants.
  *
- * <p>Wraps what the Kernel JWT already carries (userId, tenantId, actorId, agencyId, permissions)
+ * <p>Wraps what the Kernel JWT already carries (userId, tenantId, kernelActorId, agencyId, permissions)
  * and adds TiiBnTick-specific metadata (freelancer flag, clientApplicationId).
  *
- * <p>The actorId links back to tnt-actor-core's DelivererProfile / FreelancerProfile
+ * <p>{@code userId} is THE identity of the person (the Kernel {@code sub}); {@code kernelActorId} is the Kernel's own
+ * actor id (claim {@code actor}), only for calls to the Kernel's actor routes (D-259). The userId links back to tnt-actor-core's DelivererProfile / FreelancerProfile
  * without tnt-auth-core depending on tnt-actor-core (inversion via IYowAuthTntAdapter).
  *
  * @author MANFOUO Braun
@@ -18,7 +19,7 @@ import java.util.UUID;
 public record TntSecurityContext(
         UUID userId,
         UUID tenantId,
-        UUID actorId,
+        UUID kernelActorId,
         UUID organizationId,
         UUID agencyId,
         String email,
@@ -66,13 +67,6 @@ public record TntSecurityContext(
     }
 
     /**
-     * Returns true when the actorId is known, meaning the user is fully linked to a TiiBnTick actor.
-     */
-    public boolean hasActorProfile() {
-        return actorId != null;
-    }
-
-    /**
      * Factory — anonymous (unauthenticated) context for public endpoints.
      */
     public static TntSecurityContext anonymous() {
@@ -93,7 +87,7 @@ public record TntSecurityContext(
     public static final class Builder {
         private UUID userId;
         private UUID tenantId;
-        private UUID actorId;
+        private UUID kernelActorId;
         private UUID organizationId;
         private UUID agencyId;
         private String email;
@@ -107,7 +101,7 @@ public record TntSecurityContext(
 
         public Builder userId(UUID userId) { this.userId = userId; return this; }
         public Builder tenantId(UUID tenantId) { this.tenantId = tenantId; return this; }
-        public Builder actorId(UUID actorId) { this.actorId = actorId; return this; }
+        public Builder kernelActorId(UUID kernelActorId) { this.kernelActorId = kernelActorId; return this; }
         public Builder organizationId(UUID organizationId) { this.organizationId = organizationId; return this; }
         public Builder agencyId(UUID agencyId) { this.agencyId = agencyId; return this; }
         public Builder email(String email) { this.email = email; return this; }
@@ -119,7 +113,7 @@ public record TntSecurityContext(
 
         public TntSecurityContext build() {
             return new TntSecurityContext(
-                    userId, tenantId, actorId, organizationId, agencyId,
+                    userId, tenantId, kernelActorId, organizationId, agencyId,
                     email, roles, permissions, authenticated, freelancer, clientApplicationId
             );
         }

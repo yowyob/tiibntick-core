@@ -22,6 +22,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Clock;
@@ -48,6 +49,20 @@ public class EscrowService implements IEscrowUseCase {
     private final UUID platformWalletId;
     private final Clock clock;
 
+    private WalletExceptionService exceptions;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setExceptions(WalletExceptionService exceptions) {
+        this.exceptions = exceptions;
+    }
+
+    /** A durable trace for the administrator (audit 2026-12-25, MET-006); never fails the flow it reports on. */
+    private Mono<Void> reportException(java.util.UUID tenantId, String type, String reference, java.util.UUID delivery,
+                                       java.math.BigDecimal amount, String currency, String detail) {
+        return exceptions == null ? Mono.empty()
+                : exceptions.report(tenantId, type, reference, delivery, amount, currency, detail);
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     public EscrowService(IKernelSettlementPort kernel, IPaymentMirrorRepository mirrors,
                          ISettlementUseCase settlements,
@@ -63,6 +78,14 @@ public class EscrowService implements IEscrowUseCase {
         this.settlements = settlements;
         this.platformWalletId = platformWalletId;
         this.clock = clock;
+    }
+
+    private AgencyShareService agencyShares;
+
+    /** Optional (D-367): the agency of the courier takes its share of the price. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAgencyShares(AgencyShareService agencyShares) {
+        this.agencyShares = agencyShares;
     }
 
     /** Optional: tells the payer and the courier when the escrow is held, released, refunded or frozen. */
@@ -89,7 +112,12 @@ public class EscrowService implements IEscrowUseCase {
     }
 
     private Mono<EscrowMirror> afterOutcome(EscrowMirror saved) {
-        Mono<Void> settle = saved.status() == EscrowMirror.Status.RELEASED ? recordReleased(saved) : Mono.empty();
+        Mono<Void> settle = saved.status() == EscrowMirror.Status.RELEASED
+                ? recordReleased(saved).then(agencyShares == null ? Mono.<Void>empty()
+                        : agencyShares.settle(saved.deliveryId(), SettlementMethod.ESCROW,
+                                saved.kernelEscrowId().toString()))
+                : saved.status() == EscrowMirror.Status.REFUNDED && agencyShares != null
+                ? agencyShares.refunded(saved.deliveryId()) : Mono.empty();
         var event = switch (saved.status()) {
             case RELEASED -> com.yowyob.tiibntick.core.billing.wallet.application.port.out.IEscrowNotificationPort.Event.RELEASED;
             case REFUNDED -> com.yowyob.tiibntick.core.billing.wallet.application.port.out.IEscrowNotificationPort.Event.REFUNDED;
@@ -123,7 +151,38 @@ public class EscrowService implements IEscrowUseCase {
                 .flatMap(existing -> existing.isPresent() && existing.get().consumedAt() != null
                         ? Mono.<IntentChallenge>error(conflict(WalletSettlementException.PAYMENT_INTENT_INVALID,
                                 "The payment of delivery " + r.deliveryId() + " was already made"))
-                        : newIntent(r, shares, existing.map(PaymentIntent::id).orElse(null)));
+                        : withAgencyShare(r, shares)
+                        .flatMap(withAgency -> newIntent(r, withAgency, existing.map(PaymentIntent::id).orElse(null))));
+    }
+
+    /** D-367: the agency of the courier takes its part, a MERCHANT share fixed now (the Kernel cannot change it later). */
+    private Mono<EscrowShares> withAgencyShare(IntentRequest r, EscrowShares shares) {
+        if (agencyShares == null || r.mode() == PaymentIntent.Mode.FUND) {
+            return Mono.just(shares);
+        }
+        return agencyShares.prepare(r.tenantId(), r.deliveryId(), r.courierActorId(), shares.price(),
+                        shares.platform(), r.currency())
+                .map(part -> {
+                    List<EscrowShares.Part> merchants = new ArrayList<>(shares.merchants());
+                    merchants.add(part);
+                    try {
+                        return EscrowSharesPolicy.split(r.price(), r.platformRate(), merchants);
+                    } catch (IllegalArgumentException e) {
+                        log.warn("AGENCY_SHARE_NOT_APPLIED delivery={}: {}", r.deliveryId(), e.getMessage());
+                        return shares;
+                    }
+                })
+                .defaultIfEmpty(shares);
+    }
+
+    /** A second request for the same delivery racing the first one hits the unique delivery: a 409, not a 500 (BIL-017). */
+    private Mono<PaymentIntent> saveNewIntent(PaymentIntent intent, boolean isNew) {
+        Mono<PaymentIntent> saved = mirrors.saveIntent(intent, isNew);
+        return isNew
+                ? saved.onErrorMap(org.springframework.dao.DuplicateKeyException.class,
+                        e -> conflict(WalletSettlementException.PAYMENT_INTENT_INVALID,
+                                "A payment is already being prepared for delivery " + intent.deliveryId()))
+                : saved;
     }
 
     private Mono<IntentChallenge> newIntent(IntentRequest r, EscrowShares shares, UUID reusedId) {
@@ -142,7 +201,7 @@ public class EscrowService implements IEscrowUseCase {
                             r.currency() == null ? "XAF" : r.currency(), shares, r.payerActorId(), w.getT1().orElse(null),
                             r.courierActorId(), w.getT2().id(), platformWalletId, now.plus(ttl), null, now);
                     if (r.mode() != PaymentIntent.Mode.ESCROW) {
-                        return mirrors.saveIntent(intent, isNew).map(i -> new IntentChallenge(i, null, null, null));
+                        return saveNewIntent(intent, isNew).map(i -> new IntentChallenge(i, null, null, null));
                     }
                     return kernel.escrowChallenge(holdRequest(intent))
                             .onErrorMap(EscrowService::kernelError)
@@ -150,7 +209,7 @@ public class EscrowService implements IEscrowUseCase {
                             .flatMap(ch -> {
                                 PaymentIntent bounded = ch.expiresInSeconds() == null ? intent
                                         : boundedBy(intent, now.plusSeconds(ch.expiresInSeconds()));
-                                return mirrors.saveIntent(bounded, isNew).map(i -> new IntentChallenge(i,
+                                return saveNewIntent(bounded, isNew).map(i -> new IntentChallenge(i,
                                         ch.challengeToken(), ch.expiresInSeconds(), ch.codePreview()));
                             });
                 });
@@ -360,6 +419,25 @@ public class EscrowService implements IEscrowUseCase {
         });
     }
 
+    @Override
+    public Mono<Integer> reconcileSettlements(int pageSize, int maxPages) {
+        int size = Math.max(1, Math.min(pageSize, 200));
+        return Flux.range(0, Math.max(1, maxPages))
+                .concatMap(page -> mirrors.listEscrows(EscrowMirror.Status.RELEASED, size, (long) page * size))
+                .filter(e -> EscrowMirror.DELIVERY.equals(e.purpose()))
+                .concatMap(e -> settlements.find(e.tenantId(), SUBJECT_DELIVERY, e.deliveryId())
+                        .hasElement()
+                        .flatMap(recorded -> {
+                            if (recorded) {
+                                return Mono.just(0);
+                            }
+                            log.warn("SETTLEMENT_RECONCILED delivery={} escrow={} — released by the Kernel with no "
+                                    + "settlement recorded: recording it now", e.deliveryId(), e.kernelEscrowId());
+                            return recordReleased(e).thenReturn(1);
+                        }))
+                .reduce(0, Integer::sum);
+    }
+
     /**
      * E4: the delivery is settled (spec §4.5: {@code wallet_settlements} is fed by the release) — PAID by ESCROW, the
      * platform levy as commission SETTLED at source; this publishes {@code payment.confirmed} and
@@ -370,17 +448,26 @@ public class EscrowService implements IEscrowUseCase {
                 .flatMap(intent -> settlements.record(new RecordSettlementCommand(intent.tenantId(),
                         SUBJECT_DELIVERY, intent.deliveryId(), intent.payerActorId(), intent.courierActorId(),
                         escrow.amount(), escrow.currency(), SettlementMethod.ESCROW, SettlementStatus.PAID,
-                        escrow.kernelEscrowId().toString(), rate(intent))))
+                        escrow.kernelEscrowId().toString(), rate(intent), platformShare(intent))))
                 .onErrorResume(e -> {
                     log.error("PAYMENT_UNRECORDED delivery={} escrow={} — released by the Kernel but the settlement "
                             + "could not be saved: {}", escrow.deliveryId(), escrow.kernelEscrowId(), e.toString());
-                    return Mono.empty();
+                    return reportException(escrow.tenantId(), "PAYMENT_UNRECORDED", escrow.deliveryId().toString(),
+                            escrow.deliveryId(), escrow.amount(), escrow.currency(),
+                            "Kernel escrow " + escrow.kernelEscrowId() + " released, settlement not saved: " + e)
+                            .then(Mono.empty());
                 })
                 .then();
     }
 
+    /** The exact platform share of the intent, {@code null} when the intent carries none (BIL-005). */
+    static java.math.BigDecimal platformShare(PaymentIntent intent) {
+        return intent.shares() == null ? null : intent.shares().platform();
+    }
+
     static java.math.BigDecimal rate(PaymentIntent intent) {
-        return intent.amount() == null || intent.amount().signum() == 0 ? java.math.BigDecimal.ZERO
+        return intent.amount() == null || intent.amount().signum() == 0 || intent.shares() == null
+                ? java.math.BigDecimal.ZERO
                 : intent.shares().platform().divide(intent.amount(), 4, java.math.RoundingMode.HALF_UP);
     }
 
@@ -435,16 +522,23 @@ public class EscrowService implements IEscrowUseCase {
         return new WalletSettlementException(WalletSettlementException.KERNEL_UNAVAILABLE, 503, message);
     }
 
+    private static String abbreviate(String body) {
+        return body == null ? "" : body.length() <= 500 ? body : body.substring(0, 500) + "...";
+    }
+
     static Throwable kernelError(Throwable e) {
         if (e instanceof WalletSettlementException) {
             return e;
         }
         if (e instanceof WebClientResponseException w && w.getStatusCode().is4xxClientError()) {
+            // the Kernel's answer is for the logs only: it is never copied into the message the client reads (BIL-030)
+            log.warn("KERNEL_PAYMENT_REFUSED status={} body={}", w.getStatusCode().value(),
+                    abbreviate(w.getResponseBodyAsString()));
             return new WalletSettlementException(WalletSettlementException.KERNEL_REFUSED, 409,
-                    "The Kernel refused the payment operation: " + w.getStatusCode().value() + " "
-                            + w.getResponseBodyAsString(), e);
+                    "The Kernel refused the payment operation (HTTP " + w.getStatusCode().value() + ")", e);
         }
+        log.warn("KERNEL_PAYMENT_UNAVAILABLE {}", e.toString());
         return new WalletSettlementException(WalletSettlementException.KERNEL_UNAVAILABLE, 503,
-                "The Kernel payment service is unavailable: " + e.getMessage(), e);
+                "The Kernel payment service is unavailable", e);
     }
 }

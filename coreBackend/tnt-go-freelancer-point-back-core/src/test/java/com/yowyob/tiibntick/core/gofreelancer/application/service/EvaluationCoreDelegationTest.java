@@ -72,6 +72,49 @@ class EvaluationCoreDelegationTest {
     }
 
     @Test
+    void theMarkChosenByThePersonIsKeptWhateverTheComment_GOFP015() {
+        EvaluationDTO dto = new EvaluationDTO();
+        dto.setDeliveryId(UUID.randomUUID());
+        dto.setEvaluatedId(freelancerProfile.id());
+        dto.setEvaluatorId(clientActor);
+        dto.setRating(1);
+        dto.setComment("Merci beaucoup, très aimable et professionnel");
+        dto.setType("CLIENT_TO_DP");
+        when(ratingService.rate(any())).thenAnswer(inv -> {
+            RateThirdPartyCommand c = inv.getArgument(0);
+            return Mono.just(ThirdPartyRating.create(c.tenantId(), c.ratedThirdPartyId(), c.raterActorId(),
+                    c.deliveryId(), c.score(), c.comment(), c.ratingContext(), c.subjectKind()));
+        });
+        when(rateActor.rateActor(any())).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.submitEvaluation(dto, asCaller(clientActor)))
+                .assertNext(e -> assertThat(e.getRating()).isEqualTo(1))
+                .verifyComplete();
+        org.mockito.Mockito.verifyNoInteractions(sentiment);
+    }
+
+    @Test
+    void theModelOnlyFillsAMissingMark_GOFP015() {
+        EvaluationDTO dto = new EvaluationDTO();
+        dto.setDeliveryId(UUID.randomUUID());
+        dto.setEvaluatedId(freelancerProfile.id());
+        dto.setEvaluatorId(clientActor);
+        dto.setComment("Livraison rapide");
+        dto.setType("CLIENT_TO_DP");
+        when(sentiment.predictRating("Livraison rapide")).thenReturn(Mono.just(4));
+        when(ratingService.rate(any())).thenAnswer(inv -> {
+            RateThirdPartyCommand c = inv.getArgument(0);
+            return Mono.just(ThirdPartyRating.create(c.tenantId(), c.ratedThirdPartyId(), c.raterActorId(),
+                    c.deliveryId(), c.score(), c.comment(), c.ratingContext(), c.subjectKind()));
+        });
+        when(rateActor.rateActor(any())).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.submitEvaluation(dto, asCaller(clientActor)))
+                .assertNext(e -> assertThat(e.getRating()).isEqualTo(4))
+                .verifyComplete();
+    }
+
+    @Test
     void clientRatesFreelancer_ratingAndAverageAreWrittenInTheCoreWithActorIds() {
         UUID delivery = UUID.randomUUID();
         EvaluationDTO dto = new EvaluationDTO();

@@ -29,8 +29,9 @@ public interface DeliveryRepository {
      * core created), else the delivery of the need that registered it. A relay deposit is keyed on the parcel
      * id, so this is how a deposit finds its delivery.
      * <p><b>Reserved</b> for the retrieval of a parcel deposited at a relay point (a deposit is keyed on the
-     * parcel id and has no tenant context). It crosses tenants: do not call it from anywhere else
-     * ({@code ParcelLookupCallersArchitectureTest} fails the build otherwise).
+     * parcel id and has no tenant context). It crosses tenants: only the services that start from a parcel id and first
+     * check that the caller belongs to it may call it ({@code RelayDepositService}, {@code RelayStepCodeService},
+     * {@code ParcelParties}); {@code ParcelLookupCallersArchitectureTest} fails the build otherwise.
      */
     Mono<Delivery> findByParcelId(UUID parcelId);
 

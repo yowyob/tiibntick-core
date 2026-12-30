@@ -37,15 +37,27 @@ public class DeliveryAnnouncementController {
     private final DeliveryAnnouncementUseCase announcementUseCase;
     private final DeliveryQueryUseCase queryUseCase;
 
+    private com.yowyob.tiibntick.core.auth.application.port.in.IAccountEligibility eligibility;
+
+    /** D-368: optional; when present, a declared value above the administrator's threshold asks for a verified identity. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEligibility(com.yowyob.tiibntick.core.auth.application.port.in.IAccountEligibility eligibility) {
+        this.eligibility = eligibility;
+    }
+
     @Operation(summary = "Publish a new delivery announcement")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Mono<DeliveryAnnouncementResponse> publish(
             @PathVariable UUID tenantId,
-            @Valid @RequestBody CreateAnnouncementRequest req) {
+            @Valid @RequestBody CreateAnnouncementRequest req,
+            @io.swagger.v3.oas.annotations.Parameter(hidden = true)
+            @CurrentUser(required = false) com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
 
         CreateDeliveryAnnouncementCommand cmd = req.toCommand(tenantId);
-        return announcementUseCase.publishAnnouncement(cmd)
+        return com.yowyob.tiibntick.core.auth.application.port.in.IdentityGuard
+                .requireForDeclaredValue(eligibility, ctx, req.declaredValue())
+                .then(Mono.defer(() -> announcementUseCase.publishAnnouncement(cmd)))
                 .map(DeliveryAnnouncementResponseMapper::toResponse);
     }
 
@@ -120,20 +132,21 @@ public class DeliveryAnnouncementController {
     }
 
     /**
-     * The client acting on the announcement. {@code X-Client-Id} is also the header a platform backend sends to say
-     * <em>which platform</em> calls (a client id such as {@code mobile-prod-a6eee636}, not a UUID), so it only counts
-     * here when it is a UUID; otherwise the client is the authenticated user, as for every other route.
+     * The client acting on the announcement: the authenticated user, always — a header must not let one user act as
+     * another (audit 2026-12-25, F1). {@code X-Client-Id} only counts for a call that carries no user (a platform
+     * backend acting for a client), and only when it is a UUID: it is also the header a platform backend sends to say
+     * <em>which platform</em> calls (a client id such as {@code mobile-prod-a6eee636}, not a UUID).
      */
     public static UUID resolveClientId(String clientIdHeader, TntUserIdentity caller) {
+        if (caller != null && caller.userId() != null) {
+            return caller.userId();
+        }
         if (clientIdHeader != null) {
             try {
                 return UUID.fromString(clientIdHeader.trim());
             } catch (IllegalArgumentException notAUuid) {
-                // a platform client id: fall through to the caller's identity
+                // a platform client id: not a client
             }
-        }
-        if (caller != null && caller.userId() != null) {
-            return caller.userId();
         }
         throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "The client of the announcement is unknown: send a user token or an X-Client-Id header holding the client's UUID");

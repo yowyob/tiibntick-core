@@ -60,7 +60,7 @@ public class RatingController {
             @Valid @RequestBody RateThirdPartyRequest request) {
         RateThirdPartyCommand command = new RateThirdPartyCommand(
                 currentUser.tenantId(), thirdPartyId,
-                currentUser.actorId() != null ? currentUser.actorId() : request.raterActorId(),
+                currentUser.userId() != null ? currentUser.userId() : request.raterActorId(),
                 request.missionId(), request.score(), request.comment());
         return ratingService.rate(command).map(mapper::toResponse);
     }

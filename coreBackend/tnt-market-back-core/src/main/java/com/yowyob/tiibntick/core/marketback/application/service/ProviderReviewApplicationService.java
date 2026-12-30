@@ -57,27 +57,41 @@ public class ProviderReviewApplicationService implements IManageProviderReviewUs
     @MarketPermission(resource = "market-review", action = "create")
     public Mono<ProviderReviewResponse> submitReview(SubmitReviewCommand command) {
         log.debug("Submitting review for provider={} by client={}", command.providerId(), command.clientId());
+        // audit 2026-12-25 (LMA-011): the review is of a delivered order of the caller's tenant, written by its client;
+        // client, provider and listing come from the order, never from the body
         return orderRepository.findById(MarketOrderId.of(command.orderId()), command.tenantId())
-                .flatMap(o -> ownership.requireAny(MarketOwnership.ORDER, command.orderId(), command.tenantId(), o.getClientId()))
-                .then(Mono.defer(() -> reviewRepository.findByOrderId(MarketOrderId.of(command.orderId()))))
-                .flatMap(existing -> Mono.<ProviderReview>error(
-                        new MarketDomainException("Review already submitted for this order.")))
-                .switchIfEmpty(Mono.defer(() -> {
-                    Rating rating = new Rating(command.overall(), command.punctuality(),
-                            command.communication(), command.packaging(), command.value());
-                    ProviderReview review = ProviderReview.create(command.tenantId(), MarketOrderId.of(command.orderId()),
-                            command.clientId(), MarketListingId.of(command.listingId()), command.providerId(),
-                            rating, command.comment(), command.tags());
-                    return reviewRepository.save(review);
-                }))
-                .map(this::toResponse);
+                .switchIfEmpty(Mono.error(new MarketDomainException("Order not found: " + command.orderId())))
+                .flatMap(o -> ownership.requireAny(MarketOwnership.ORDER, command.orderId(), command.tenantId(), o.getClientId())
+                        .thenReturn(o))
+                .flatMap(order -> {
+                    var st = order.getStatus();
+                    if (st != com.yowyob.tiibntick.core.marketback.domain.model.OrderStatus.DELIVERED
+                            && st != com.yowyob.tiibntick.core.marketback.domain.model.OrderStatus.COMPLETED) {
+                        return Mono.<ProviderReviewResponse>error(new MarketDomainException(
+                                "Only a delivered order can be reviewed."));
+                    }
+                    return reviewRepository.findByOrderId(MarketOrderId.of(command.orderId()))
+                            .flatMap(existing -> Mono.<ProviderReview>error(
+                                    new MarketDomainException("Review already submitted for this order.")))
+                            .switchIfEmpty(Mono.defer(() -> {
+                                Rating rating = new Rating(command.overall(), command.punctuality(),
+                                        command.communication(), command.packaging(), command.value());
+                                ProviderReview review = ProviderReview.create(command.tenantId(),
+                                        MarketOrderId.of(command.orderId()),
+                                        order.getClientId(), order.getListingId(), order.getProviderId(),
+                                        rating, command.comment(), command.tags());
+                                return reviewRepository.save(review);
+                            }))
+                            .map(this::toResponse);
+                });
     }
 
     @Override
     @RequirePermission(resource = "market-moderation-admin", action = "manage")
-    @Transactional
+    @Transactional(transactionManager = "marketTransactionManager")
     public Mono<ProviderReviewResponse> approveReview(UUID reviewId, UUID adminId, String tenantId) {
         return reviewRepository.findById(ReviewId.of(reviewId))
+                .filter(r -> tenantId == null || tenantId.equals(r.getTenantId()))
                 .switchIfEmpty(Mono.error(new MarketDomainException("Review not found: " + reviewId)))
                 .flatMap(review -> {
                     review.approve(adminId);
@@ -97,6 +111,7 @@ public class ProviderReviewApplicationService implements IManageProviderReviewUs
     @RequirePermission(resource = "market-moderation-admin", action = "manage")
     public Mono<ProviderReviewResponse> rejectReview(UUID reviewId, UUID adminId, String reason, String tenantId) {
         return reviewRepository.findById(ReviewId.of(reviewId))
+                .filter(r -> tenantId == null || tenantId.equals(r.getTenantId()))
                 .switchIfEmpty(Mono.error(new MarketDomainException("Review not found: " + reviewId)))
                 .flatMap(review -> {
                     review.reject(adminId, reason);
@@ -109,6 +124,7 @@ public class ProviderReviewApplicationService implements IManageProviderReviewUs
     @RequirePermission(resource = "market-moderation-admin", action = "manage")
     public Mono<ProviderReviewResponse> flagReview(UUID reviewId, String reason, String tenantId) {
         return reviewRepository.findById(ReviewId.of(reviewId))
+                .filter(r -> tenantId == null || tenantId.equals(r.getTenantId()))
                 .switchIfEmpty(Mono.error(new MarketDomainException("Review not found: " + reviewId)))
                 .flatMap(review -> {
                     review.flag(reason);
@@ -119,8 +135,14 @@ public class ProviderReviewApplicationService implements IManageProviderReviewUs
 
     @Override
     public Mono<ProviderReviewResponse> getReview(UUID reviewId, String tenantId) {
+        // audit 2026-12-25 (LMA-003): a published review is public; a pending, rejected or flagged one is read by its
+        // author, the reviewed provider or an administrator
         return reviewRepository.findById(ReviewId.of(reviewId))
+                .filter(r -> tenantId == null || tenantId.equals(r.getTenantId()))
                 .switchIfEmpty(Mono.error(new MarketDomainException("Review not found: " + reviewId)))
+                .flatMap(r -> r.getStatus() == com.yowyob.tiibntick.core.marketback.domain.model.ReviewStatus.PUBLISHED
+                        ? Mono.just(r)
+                        : ownership.requireAny(null, null, tenantId, r.getClientId(), r.getProviderId()).thenReturn(r))
                 .map(this::toResponse);
     }
 
@@ -131,7 +153,8 @@ public class ProviderReviewApplicationService implements IManageProviderReviewUs
 
     @Override
     public Flux<ProviderReviewResponse> getReviewsByClient(UUID clientId, String tenantId) {
-        return reviewRepository.findByClientId(clientId, tenantId).map(this::toResponse);
+        return ownership.requireActor(clientId, tenantId)
+                .thenMany(Flux.defer(() -> reviewRepository.findByClientId(clientId, tenantId))).map(this::toResponse);
     }
 
     @Override

@@ -68,6 +68,15 @@ public class NetworkAlertEntity implements Persistable<UUID> {
     @Column("resolved_at")
     private Instant resolvedAt;
 
+    @Column("expires_at")
+    private Instant expiresAt;
+
+    @Column("moderation_reason")
+    private String moderationReason;
+
+    @Column("moderated_by")
+    private UUID moderatedBy;
+
     @Version
     private long version;
 }

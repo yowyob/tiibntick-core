@@ -149,4 +149,56 @@ class InvoiceTest {
         assertThatThrownBy(() -> new InvoiceNumber("INVALID-FORMAT"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    // ── D-381: the VAT comes from the legal profile of the country ────────────────────────────────────────────────
+
+    private static LegalProfile gabon() {
+        return new LegalProfile("ga", "Gabon", "NIF", "TVA Gabon", "GA-TVA-1800", new BigDecimal("18"), "XAF",
+                "Mention légale du Gabon.", false);
+    }
+
+    @Test
+    void legalProfile_vatRateAndLabelAreTheOnesOfTheProfile() {
+        TaxLine tva = TaxLine.of(gabon(), Money.xaf(100_000));
+
+        assertThat(tva.countryCode()).isEqualTo("GA");
+        assertThat(tva.taxName()).isEqualTo("TVA Gabon");
+        assertThat(tva.taxCode()).isEqualTo("GA-TVA-1800");
+        assertThat(tva.taxAmount().amount()).isEqualByComparingTo("18000");
+    }
+
+    @Test
+    void legalProfile_includedVatIsExtractedFromTheGrossAmount() {
+        TaxLine tva = TaxLine.includedIn(gabon(), Money.xaf(118_000));
+
+        assertThat(tva.taxAmount().amount()).isEqualByComparingTo("18000");
+        assertThat(tva.taxableBase().amount()).isEqualByComparingTo("100000");
+    }
+
+    @Test
+    void legalProfile_aCountryWithoutProfileAddsNoVatAndSaysSo() {
+        Invoice invoice = Invoice.createWithContext(invoiceNumber, TENANT_ID, TENANT_CODE, "ZZ", "MISSION-001", null,
+                "CLIENT-001", List.of(line), List.of(), "XAF", null, null, null, null, null, null, null, false,
+                LegalProfile.none("ZZ"));
+
+        assertThat(invoice.getTotalTax()).isEqualTo(Money.zero("XAF"));
+        assertThat(invoice.getTaxLines()).singleElement().extracting(TaxLine::taxCode).isEqualTo("NO-PROFILE");
+    }
+
+    @Test
+    void legalProfile_theInvoiceUsesTheProfileRateInsteadOfTheBuiltInOne() {
+        Invoice invoice = Invoice.createWithContext(invoiceNumber, TENANT_ID, TENANT_CODE, "GA", "MISSION-001", null,
+                "CLIENT-001", List.of(line), List.of(), "XAF", null, null, null, null, null, null, null, false, gabon());
+
+        assertThat(invoice.getTotalTax().amount()).isEqualByComparingTo("1800");
+        assertThat(invoice.getNetAmount().amount()).isEqualByComparingTo("11800");
+    }
+
+    @Test
+    void legalProfile_rejectsAnImpossibleRateAndACountryCode() {
+        assertThatThrownBy(() -> new LegalProfile("GA", "Gabon", "NIF", "TVA", "X", new BigDecimal("101"), "XAF", null, false))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new LegalProfile("GAB", "Gabon", "NIF", "TVA", "X", BigDecimal.TEN, "XAF", null, false))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

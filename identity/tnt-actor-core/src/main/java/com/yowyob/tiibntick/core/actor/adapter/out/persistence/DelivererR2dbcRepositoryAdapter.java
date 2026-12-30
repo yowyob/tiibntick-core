@@ -120,6 +120,13 @@ public class DelivererR2dbcRepositoryAdapter implements IDelivererRepository {
         return repository.incrementIncidentHistoryCount(actorId, tenantId);
     }
 
+    @Override
+    public Mono<Boolean> updateLocation(UUID tenantId, UUID actorId,
+                                        com.yowyob.tiibntick.core.actor.domain.model.ActorLocation l) {
+        return repository.updateLocation(tenantId, actorId, l.latitude(), l.longitude(), l.accuracy(),
+                l.timestamp(), l.source().name());
+    }
+
     // ── Mapping ────────────────────────────────────────────────────────────────
 
     private DelivererProfileEntity toEntity(DelivererProfile p) {

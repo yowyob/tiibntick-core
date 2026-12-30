@@ -64,6 +64,11 @@
         </dependency>
 
         <!-- ── spring-boot-starter-aop: required for @RequirePermission AOP (tnt-roles-core) ── -->
+        <!-- RetentionPurgeScheduler (D-359): one instance at a time; LockProvider in tnt-bootstrap -->
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-spring</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-aop</artifactId>

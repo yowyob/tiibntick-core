@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.billing.cost.adapter.in.web;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.billing.cost.adapter.in.web.dto.request.ComputeCostRequest;
 import com.yowyob.tiibntick.core.billing.cost.adapter.in.web.dto.response.OperationalCostResponse;
 import com.yowyob.tiibntick.core.billing.cost.application.port.in.ICostUseCase;
@@ -98,18 +100,46 @@ public class CostController {
     @GetMapping("/fleet-params/{ownerOrgId}")
     @Operation(summary = "Get FleetCostParameters for a FreelancerOrg or Agency",
                description = "Retrieves the fleet-specific cost calibration parameters for the given org.")
-    public Mono<FleetCostParameters> getFleetCostParameters(@PathVariable String ownerOrgId) {
+    @com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission(resource = "billing", action = "read")
+    public Mono<FleetCostParameters> getFleetCostParameters(@PathVariable String ownerOrgId,
+            @io.swagger.v3.oas.annotations.Parameter(hidden = true)
+            @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity caller) {
         log.debug("GET /billing/cost/fleet-params/{}", ownerOrgId);
-        return costUseCase.getFleetCostParameters(ownerOrgId);
+        return mayActFor(caller, ownerOrgId)
+                ? costUseCase.getFleetCostParameters(ownerOrgId)
+                : Mono.error(new org.springframework.security.access.AccessDeniedException(
+                        "These cost parameters belong to another organisation"));
+    }
+
+    /**
+     * Audit 2026-12-25 (SEC-010): the parameters of an organisation are read and changed by that organisation's
+     * members (or its agency) and by platform staff — never by a stranger who writes someone else's id.
+     */
+    static boolean mayActFor(com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity caller, String ownerOrgId) {
+        if (caller == null || ownerOrgId == null) {
+            return false;
+        }
+        if (caller.permissions().contains("delivery-admin:manage")) {
+            return true;
+        }
+        return ownerOrgId.equals(String.valueOf(caller.organizationId()))
+                || ownerOrgId.equals(String.valueOf(caller.agencyId()));
     }
 
     @PutMapping("/fleet-params")
     @Operation(summary = "Save or update FleetCostParameters",
                description = "Creates or updates the fleet cost parameters for a FreelancerOrg or Agency. "
                            + "These parameters override global CostParameters in cost computations.")
+    @com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission(resource = "billing", action = "write")
     public Mono<FleetCostParameters> saveFleetCostParameters(
-            @Valid @RequestBody FleetCostParametersRequest request) {
+            @Valid @RequestBody FleetCostParametersRequest request,
+            @io.swagger.v3.oas.annotations.Parameter(hidden = true)
+            @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity caller) {
 
+        if (!mayActFor(caller, request.ownerOrgId())) {
+            return Mono.error(new org.springframework.security.access.AccessDeniedException(
+                    "These cost parameters belong to another organisation"));
+        }
         log.info("PUT /billing/cost/fleet-params ownerOrgId={}", request.ownerOrgId());
         FleetCostParameters params = FleetCostParameters.builder()
                 .ownerOrgId(request.ownerOrgId())
@@ -127,7 +157,7 @@ public class CostController {
 
     /** Request DTO for saving fleet cost parameters. */
     public record FleetCostParametersRequest(
-            String ownerOrgId,
+            @Size(max = TntInputLimits.SHORT_TEXT) String ownerOrgId,
             BigDecimal fuelPriceLiterXAF,
             BigDecimal vehicleWearRatePerKm,
             BigDecimal timeValuePerHour,

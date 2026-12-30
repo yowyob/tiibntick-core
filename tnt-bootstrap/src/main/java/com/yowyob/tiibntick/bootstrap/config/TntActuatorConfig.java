@@ -33,9 +33,7 @@ public class TntActuatorConfig {
                 "baseImage", descriptor.getBaseImage(),
                 "baseOs", descriptor.getBaseOs(),
                 "exposedPorts", descriptor.getExposedPorts(),
-                "healthCheckPath", descriptor.getHealthCheckPath(),
-                "requiredEnvVars", DockerImageDescriptor.REQUIRED_ENV_VARS,
-                "missingEnvVars", descriptor.validate()
+                "healthCheckPath", descriptor.getHealthCheckPath()
         ));
     }
 }

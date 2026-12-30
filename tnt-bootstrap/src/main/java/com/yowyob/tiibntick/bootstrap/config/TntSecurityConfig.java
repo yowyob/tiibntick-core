@@ -81,7 +81,7 @@ public class TntSecurityConfig {
             "/swagger-ui.html",
             "/v3/api-docs/**",
             "/webjars/**",
-            "/ws/**",
+            // "/ws/**" is no longer public (audit 2026-12-25, F3): the WebSocket handshake carries the token
             // OIDC discovery + OAuth2 token/introspect/userinfo (PlatformAuthOidcController):
             // standards-compliant passthrough to the Kernel — must stay callable by any
             // OIDC/OAuth2 client library without TiiBnTick-specific headers.
@@ -237,6 +237,10 @@ public class TntSecurityConfig {
         return builder
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        // Operations endpoints (metrics, loggers, modules, kernel...) are for the platform administrator,
+                        // not for any signed-in account (audit 2026-12-25, BOOT-003 / SEC-017). Health and info stay
+                        // public through the first chain; prometheus is scraped through its own route.
+                        .pathMatchers("/actuator/**").hasAuthority("ROLE_TNT_ADMIN")
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(tntJwtAuthenticationConverter())))

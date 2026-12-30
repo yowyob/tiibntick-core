@@ -44,7 +44,11 @@ public class MerchantContractMapper {
                 .endDate(contract.getEndDate())
                 .signedAt(contract.getSignedAt())
                 .createdAt(contract.getCreatedAt())
-                .updatedAt(contract.getUpdatedAt());
+                .updatedAt(contract.getUpdatedAt())
+                .merchantSigned(contract.isMerchantSigned())
+                .providerSigned(contract.isProviderSigned())
+                .totalOrdersExecuted(contract.getTotalOrdersExecuted())
+                .totalAmountXaf(contract.getTotalAmountXaf());
         if (terms != null) {
             builder.baseDiscountPct(terms.baseDiscountPct())
                     .maxMonthlyOrders(terms.maxMonthlyOrders())
@@ -66,7 +70,8 @@ public class MerchantContractMapper {
                 MarketListingId.of(entity.getListingId()), ContractStatus.valueOf(entity.getStatus()),
                 terms, tiers, entity.getTerminationReason(),
                 entity.getStartDate(), entity.getEndDate(), entity.getSignedAt(),
-                entity.getCreatedAt(), entity.getUpdatedAt());
+                entity.getCreatedAt(), entity.getUpdatedAt(),
+                entity.isMerchantSigned(), entity.isProviderSigned(), entity.getTotalOrdersExecuted(), entity.getTotalAmountXaf());
     }
 
     private String toJson(Object value) {
@@ -76,7 +81,8 @@ public class MerchantContractMapper {
         try {
             return objectMapper.writeValueAsString(value);
         } catch (Exception ex) {
-            return "[]";
+            // never store "[]" in place of volume tiers that could not be written: the discounts would silently vanish
+            throw new IllegalStateException("Cannot serialise the contract's volume tiers", ex);
         }
     }
 
@@ -88,7 +94,7 @@ public class MerchantContractMapper {
             return objectMapper.readValue(json,
                     objectMapper.getTypeFactory().constructCollectionType(List.class, VolumeTier.class));
         } catch (Exception ex) {
-            return Collections.emptyList();
+            throw new IllegalStateException("Stored volume tiers are unreadable", ex);
         }
     }
 }

@@ -1,6 +1,6 @@
 package com.yowyob.tiibntick.core.gofreelancer.application.service;
 
-import com.yowyob.tiibntick.core.auth.application.port.in.ValidateTokenUseCase;
+import com.yowyob.tiibntick.common.logging.LogMasking;
 import com.yowyob.tiibntick.core.auth.domain.model.TntTokenPair;
 import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
 import com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.request.AuthRequestDTO;
@@ -29,9 +29,12 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AuthApplicationService implements AuthUseCase {
 
-    private final ValidateTokenUseCase validateTokenUseCase;
+    /** The authentication call loops back on the application: a hung one must not hold the request (GOFP-014). */
+    private static final java.time.Duration AUTH_CALL_TIMEOUT = java.time.Duration.ofSeconds(15);
+
     private final WebClient.Builder    webClientBuilder;
     private final GofpUserRepository   gofpUserRepository;
+    private final org.springframework.beans.factory.ObjectProvider<com.yowyob.tiibntick.core.roles.application.port.out.IPermissionChangeNotifier> permissionNotifier;
 
     @Value("${yow.auth.base-url:http://localhost:8080}")
     private String authBaseUrl;
@@ -64,12 +67,60 @@ public class AuthApplicationService implements AuthUseCase {
                 .bodyValue(request)
                 .retrieve()
                 .bodyToMono(AuthResponseDTO.class)
-                .doOnError(e -> log.warn("Login failed for {}: {}", request.getEmail(), e.getMessage()));
+                .timeout(AUTH_CALL_TIMEOUT)
+                // the address typed is personal data: only a short fingerprint of it goes to the log (audit 2026-12-25, GOFPM-013)
+                .doOnError(e -> log.warn("Login failed for {}: {}", fingerprint(request.getEmail()), LogMasking.scrubEmails(e.getMessage())));
     }
 
+    /** Ends the Kernel session of the token. It used to only check the token and answer 200: nothing was revoked (GOFPM-013). */
     @Override
-    public Mono<Void> logout(String token) {
-        return Mono.fromCallable(() -> validateTokenUseCase.isValid(token)).then();
+    public Mono<Void> logout(TntUserIdentity user, String accessToken, String refreshToken) {
+        Map<String, String> body = refreshToken == null || refreshToken.isBlank()
+                ? Map.of() : Map.of("refreshToken", refreshToken);
+        Mono<Void> revoke = webClientBuilder.build()
+                .post()
+                .uri(authBaseUrl + "/api/v1/auth/logout")
+                .headers(this::platformClient)
+                .headers(h -> h.setBearerAuth(accessToken))
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .retrieve()
+                .toBodilessEntity()
+                .timeout(AUTH_CALL_TIMEOUT)
+                .then()
+                .onErrorMap(e -> !(e instanceof org.springframework.web.server.ResponseStatusException), e -> {
+                    log.warn("Kernel session revocation failed: {}", e.getMessage());
+                    return new org.springframework.web.server.ResponseStatusException(
+                            org.springframework.http.HttpStatus.BAD_GATEWAY,
+                            "The session could not be revoked at the Kernel; try again", e);
+                });
+        // the caches go first: whatever the Kernel answers, this process and the others stop trusting the cached rights
+        return evictPermissions(user).then(revoke);
+    }
+
+    private Mono<Void> evictPermissions(TntUserIdentity user) {
+        return Mono.fromRunnable(() -> {
+            var notifier = permissionNotifier == null ? null : permissionNotifier.getIfAvailable();
+            if (notifier != null && user != null && user.tenantId() != null && user.userId() != null) {
+                notifier.notifyChanged(user.tenantId(), user.userId());
+            }
+        }).onErrorResume(e -> {
+            log.warn("Permission cache of {} could not be emptied: {}", user == null ? null : user.userId(), e.getMessage());
+            return Mono.empty();
+        }).then();
+    }
+
+    static String fingerprint(String value) {
+        if (value == null || value.isBlank()) {
+            return "(none)";
+        }
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(value.trim().toLowerCase().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(digest, 0, 4);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            return "(unavailable)";
+        }
     }
 
     @Override
@@ -81,6 +132,7 @@ public class AuthApplicationService implements AuthUseCase {
                 .bodyValue(Map.of("refreshToken", refreshToken))
                 .retrieve()
                 .bodyToMono(TntTokenPair.class)
+                .timeout(AUTH_CALL_TIMEOUT)
                 .doOnError(e -> log.warn("Token refresh failed: {}", e.getMessage()));
     }
 

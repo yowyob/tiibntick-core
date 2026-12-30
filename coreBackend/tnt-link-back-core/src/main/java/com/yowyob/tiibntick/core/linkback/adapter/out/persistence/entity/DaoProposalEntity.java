@@ -42,6 +42,10 @@ public class DaoProposalEntity implements Persistable<UUID> {
     @Column("proposer_id")
     private UUID proposerId;
 
+    @Column("rule_type")
+    private String ruleType;
+    @Column("rule_value")
+    private String ruleValue;
     @Column("status")
     private String status;
 

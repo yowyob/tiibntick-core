@@ -13,5 +13,6 @@ public interface UpdateNodeLocationUseCase {
      * @param polPeerCount peer count reported by the client for the Proof-of-Location
      *                     heuristic (see {@link NetworkNode} javadoc) — 0 if not supplied
      */
-    Mono<NetworkNode> updateLocation(UUID tenantId, UUID nodeId, GeoPoint location, Double heading, int polPeerCount);
+    /** Only the node's owner may move it. */
+    Mono<NetworkNode> updateLocation(UUID tenantId, UUID actorId, UUID nodeId, GeoPoint location, Double heading, int polPeerCount);
 }

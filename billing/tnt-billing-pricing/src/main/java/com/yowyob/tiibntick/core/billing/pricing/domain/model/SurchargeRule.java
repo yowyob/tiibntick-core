@@ -23,14 +23,14 @@ public class SurchargeRule {
 
     public Money apply(Money base) {
         if (SurchargeType.PERCENTAGE.equals(surchargeType)) {
-            return base.add(base.percentage(value.intValue()));
+            return base.add(base.percentage(value));
         }
         return base.add(Money.of(value, base.getCurrency().getCurrencyCode()));
     }
 
     public Money computeSurcharge(Money base) {
         if (SurchargeType.PERCENTAGE.equals(surchargeType)) {
-            return base.percentage(value.intValue());
+            return base.percentage(value);
         }
         return Money.of(value, base.getCurrency().getCurrencyCode());
     }

@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.route.adapter.in.web;
 
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -20,9 +21,22 @@ import java.util.UUID;
 @RequestMapping("/api/v1/routes")
 public class RouteOptimizeController {
 
+    /** Nearest-neighbour is quadratic: a request is bounded (audit 2026-12-25, LOG-016). */
+    static final int MAX_STOPS = 200;
+
     @PostMapping("/optimize")
     @ResponseStatus(HttpStatus.OK)
-    public Mono<OptimizeResponse> optimize(@RequestBody OptimizeRequest request) {
+    @org.springframework.security.access.prepost.PreAuthorize("isAuthenticated()")
+    public Mono<OptimizeResponse> optimize(@Valid @RequestBody OptimizeRequest request) {
+        if (request == null || (request.stops() != null && request.stops().size() > MAX_STOPS)) {
+            return Mono.error(new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "At most " + MAX_STOPS + " stops per request"));
+        }
+        if (request.stops() != null && request.stops().stream().anyMatch(s -> s == null
+                || Math.abs(s.latitude()) > 90 || Math.abs(s.longitude()) > 180 || s.serviceTimeMinutes() < 0)) {
+            return Mono.error(new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Invalid stop (coordinates or service time out of range)"));
+        }
         List<StopDto> ordered = nearestNeighborOrder(request.stops());
         double totalKm = estimateDistanceKm(ordered);
         int durationMin = ordered.stream()

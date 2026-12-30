@@ -17,7 +17,7 @@ package com.yowyob.tiibntick.core.administration.domain.model.thresholds;
 public enum DeliveryThreshold {
 
     /** [B.5] Delivery attempts before the delivery fails for good and the parcel goes back. */
-    MAX_DELIVERY_ATTEMPTS("maxDeliveryAttempts", "max_delivery_attempts", Unit.COUNT, 3, 1, 10),
+    MAX_DELIVERY_ATTEMPTS("maxDeliveryAttempts", "max_delivery_attempts", Unit.COUNT, 2, 1, 10),
     /** [B.5] Days a parcel stays at the destination relay before it goes back to the sender. */
     RELAY_STORAGE_DAYS("relayStorageDays", "relay_storage_days", Unit.DAYS, 7, 1, 60),
     /** [B.5] Days before the end of storage the recipient is reminded (0 = no reminder). */

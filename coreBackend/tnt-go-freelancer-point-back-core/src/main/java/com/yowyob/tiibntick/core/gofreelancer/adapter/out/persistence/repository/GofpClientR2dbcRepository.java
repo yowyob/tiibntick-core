@@ -18,4 +18,8 @@ public interface GofpClientR2dbcRepository extends ReactiveCrudRepository<GofpCl
     Mono<GofpClient> findByCoreUserId(UUID coreUserId);
 
     Flux<GofpClient> findAllByStatus(ClientStatus status);
+
+    /** Every row in a fixed order (newest first, then the identifier): a window of it never overlaps the next. */
+    @org.springframework.data.r2dbc.repository.Query("SELECT * FROM gofp_clients ORDER BY created_at DESC NULLS LAST, id")
+    Flux<GofpClient> findAllOrdered();
 }

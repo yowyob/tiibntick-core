@@ -58,7 +58,7 @@ class TntSecurityContextServiceTest {
         .assertNext(ctx -> {
             assertThat(ctx.userId()).isEqualTo(USER_ID);
             assertThat(ctx.tenantId()).isEqualTo(TENANT_ID);
-            assertThat(ctx.actorId()).isEqualTo(ACTOR_ID);
+            assertThat(ctx.kernelActorId()).isEqualTo(ACTOR_ID);
             assertThat(ctx.agencyId()).isEqualTo(AGENCY_ID);
             assertThat(ctx.authenticated()).isTrue();
             assertThat(ctx.permissions()).contains("mission:create");
@@ -100,7 +100,7 @@ class TntSecurityContextServiceTest {
             assertThat(identity).isInstanceOf(TntUserIdentity.class);
             assertThat(identity.userId()).isEqualTo(USER_ID);
             assertThat(identity.tenantId()).isEqualTo(TENANT_ID);
-            assertThat(identity.actorId()).isEqualTo(ACTOR_ID);
+            assertThat(identity.kernelActorId()).isEqualTo(ACTOR_ID);
             assertThat(identity.permissions()).contains("report:read");
         })
         .verifyComplete();

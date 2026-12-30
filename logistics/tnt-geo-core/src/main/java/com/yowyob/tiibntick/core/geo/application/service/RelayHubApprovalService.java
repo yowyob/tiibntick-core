@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.geo.application.service;
 
+import com.yowyob.tiibntick.common.logging.LogMasking;
 import com.yowyob.tiibntick.core.geo.application.port.in.ICheckHubAcceptsDepositsUseCase;
 import com.yowyob.tiibntick.core.geo.application.port.in.IManageHubApprovalUseCase;
 import com.yowyob.tiibntick.core.geo.application.port.out.IRelayHubApprovalListener;
@@ -82,7 +83,7 @@ public class RelayHubApprovalService implements IManageHubApprovalUseCase, IChec
                     transition.accept(hub);
                     return hubRepository.save(hub)
                             .doOnNext(saved -> log.info("Relay hub {} approval {} -> {} by {}{}", hubId, previous,
-                                    saved.approvalStatus(), actorId, trimmed == null ? "" : " — reason: " + trimmed))
+                                    saved.approvalStatus(), actorId, trimmed == null ? "" : " — reason: " + LogMasking.freeText(trimmed)))
                             .flatMap(saved -> tell(new RelayHubApprovalChange(saved, previous, trimmed, actorId))
                                     .thenReturn(saved));
                 });

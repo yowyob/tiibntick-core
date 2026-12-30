@@ -56,6 +56,9 @@ public class SalesOrderController {
             @RequestHeader("X-Organization-Id") UUID organizationId,
             @RequestHeader("X-Agency-Id") UUID agencyId,
             @Valid @RequestBody CreateSalesOrderRequest req) {
+        if (!currentUser.mayActOnOrganization(organizationId) || !currentUser.mayActOnAgency(agencyId)) {
+            return Mono.error(com.yowyob.tiibntick.core.roles.domain.exception.TntRoleException.forbidden("sales", "write"));
+        }
         UUID tenantId = currentUser.tenantId();
 
         var lines = req.lines().stream()
@@ -189,7 +192,7 @@ public class SalesOrderController {
     public Mono<ResponseEntity<SalesOrderResponse>> cancel(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable UUID orderId,
-            @RequestBody(required = false) CancelOrderRequest req) {
+            @Valid @RequestBody(required = false) CancelOrderRequest req) {
         UUID tenantId = currentUser.tenantId();
         String reason = req != null ? req.reason() : null;
         return service.cancelOrder(tenantId, orderId, reason)

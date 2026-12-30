@@ -19,6 +19,10 @@ public interface R2dbcParcelRepository extends ReactiveCrudRepository<ParcelEnti
     @Query("SELECT * FROM tnt_parcels WHERE tracking_code = :trackingCode LIMIT 1")
     Mono<ParcelEntity> findByTrackingCode(String trackingCode);
 
+    /** D-368: the parcel under a dispute. */
+    @Query("SELECT * FROM tnt_parcels WHERE open_dispute_id = :disputeId LIMIT 1")
+    Mono<ParcelEntity> findByOpenDisputeId(UUID disputeId);
+
     /** Parcels registered before D-136 that have no tracking code yet (backfill). */
     @Query("SELECT * FROM tnt_parcels WHERE tracking_code IS NULL ORDER BY created_at LIMIT :limit")
     Flux<ParcelEntity> findWithoutTrackingCode(int limit);

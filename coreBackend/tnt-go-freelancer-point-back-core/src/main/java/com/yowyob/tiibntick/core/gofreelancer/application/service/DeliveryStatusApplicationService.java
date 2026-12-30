@@ -122,6 +122,77 @@ public class DeliveryStatusApplicationService {
         return inAppEvents == null ? Mono.empty() : event.apply(inAppEvents);
     }
 
+    /** D-269 — wrong-code counting and block on every handover step (absent in narrow tests: plain comparison). */
+    private HandoverCodeVerifier codeVerifier;
+    /** D-269 — the deposit and exit codes held by the counter of a relay point (absent in narrow tests: not asked). */
+    private RelayStepCodeService relayCodes;
+
+    /** D-314 — what the recipient is told on the last leg and on a failed attempt (absent in narrow tests). */
+    private RecipientNotificationService recipientNotifications;
+    private com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryNeedRepository needsOfDeliveries;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRecipientNotifications(RecipientNotificationService recipientNotifications,
+            com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryNeedRepository needs) {
+        this.recipientNotifications = recipientNotifications;
+        this.needsOfDeliveries = needs;
+    }
+
+    /** Best effort: a notice never changes the outcome of the status change that triggered it. */
+    private Mono<Void> recipientNotice(Delivery delivery,
+                                       java.util.function.Function<com.yowyob.tiibntick.core.gofreelancer.domain.model.DeliveryNeed, Mono<Void>> notice) {
+        if (recipientNotifications == null || needsOfDeliveries == null || delivery.getDeliveryNeedId() == null) {
+            return Mono.empty();
+        }
+        return needsOfDeliveries.findById(delivery.getDeliveryNeedId())
+                .flatMap(notice)
+                .onErrorResume(e -> {
+                    log.warn("RECIPIENT_NOTICE_FAILED delivery={}: {}", delivery.getId(), e.toString());
+                    return Mono.empty();
+                });
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCodeVerifier(HandoverCodeVerifier codeVerifier) {
+        this.codeVerifier = codeVerifier;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setRelayCodes(RelayStepCodeService relayCodes) {
+        this.relayCodes = relayCodes;
+    }
+
+    private Mono<Boolean> checkCode(UUID tenantId, UUID deliveryId,
+                                    com.yowyob.tiibntick.core.gofreelancer.domain.model.HandoverStep step,
+                                    String code, String hash) {
+        if (codeVerifier == null) {
+            // BCrypt costs tens of milliseconds of CPU: off the event loop (audit 2026-12-25, GOFP-013)
+            return Mono.fromCallable(() -> otpService.verifyOtp(code, hash)).subscribeOn(reactor.core.scheduler.Schedulers.boundedElastic());
+        }
+        return codeVerifier.verify(tenantId, deliveryId, step, code, hash);
+    }
+
+    /**
+     * Audit 2026-12-25 (F4): the check of the hand-over code for the routes of delivery-core that certify a pickup or a
+     * delivery by themselves. A delivery this layer does not know carries no code: nothing to check. Otherwise the code
+     * is required and compared (attempts counted and blocked like on the status route).
+     */
+    public Mono<Void> requireHandoverCode(UUID tenantId, UUID deliveryId,
+            com.yowyob.tiibntick.core.gofreelancer.domain.model.HandoverStep step, String code) {
+        return deliveryRepository.findById(deliveryId)
+                .flatMap(delivery -> {
+                    if (code == null || code.isBlank()) {
+                        return Mono.<Void>error(new IllegalArgumentException(
+                                "A confirmation code is required to certify this hand-over"));
+                    }
+                    String hash = step == com.yowyob.tiibntick.core.gofreelancer.domain.model.HandoverStep.PICKUP
+                            ? delivery.getPickupOtpHash() : delivery.getDeliveryOtpHash();
+                    return checkCode(tenantId, deliveryId, step, code, hash)
+                            .flatMap(ok -> ok ? Mono.<Void>empty() : Mono.<Void>error(new InvalidHandoverCodeException(
+                                    "Wrong confirmation code. Check it with the other party.")));
+                });
+    }
+
     /**
      * Moves a delivery through its lifecycle.
      *
@@ -176,14 +247,19 @@ public class DeliveryStatusApplicationService {
         }
         return switch (target) {
             case PICKED_UP -> pickUp(tenantId, delivery, driver, dto);
-            case IN_TRANSIT -> startOrResumeTransit(tenantId, delivery, core, driver);
+            case IN_TRANSIT -> startOrResumeTransit(tenantId, delivery, core, driver, dto);
             case DELIVERED -> deliverDirect(tenantId, delivery, core, driver, dto);
             // rows D9/D10: a failed hand-over attempt with its reason code; the core decides whether the delivery
             // fails for good (refusal, maximum of attempts) — lot evt-l2, decision [C.2], QO-3
             case FAILED, DELIVERY_ATTEMPT_FAILED -> attemptReason(dto.getReason())
                     .flatMap(reason -> project(delivery,
-                            lifecycle.recordFailedAttempt(tenantId, deliveryId, driver, reason)));
-            case OUT_FOR_DELIVERY -> project(delivery, lifecycle.startFinalLeg(tenantId, deliveryId, driver));
+                            lifecycle.recordFailedAttempt(tenantId, deliveryId, driver, reason)))
+                    .flatMap(saved -> recipientNotice(delivery, need -> recipientNotifications
+                            .onAttemptResult(tenantId, need, saved.getTrackingCode(),
+                                    saved.getStatus() != null ? saved.getStatus().name() : null)).thenReturn(saved));
+            case OUT_FOR_DELIVERY -> project(delivery, lifecycle.startFinalLeg(tenantId, deliveryId, driver))
+                    .flatMap(saved -> recipientNotice(delivery, need -> recipientNotifications
+                            .onLastLeg(tenantId, need, saved.getTrackingCode())).thenReturn(saved));
             case CANCELLED -> project(delivery, lifecycle.cancel(tenantId, deliveryId, driver,
                     dto.getReason() != null && !dto.getReason().isBlank() ? dto.getReason() : "Cancelled by the delivery person"));
             case AT_RELAY_HUB -> Mono.error(new IllegalArgumentException(
@@ -228,10 +304,11 @@ public class DeliveryStatusApplicationService {
                     "Un code de confirmation est requis pour confirmer la prise en charge du colis (PICKED_UP). " +
                     "Demandez le code à l'expéditeur."));
         }
-        if (!otpService.verifyOtp(dto.getConfirmationCode(), delivery.getPickupOtpHash())) {
-            return Mono.error(new InvalidHandoverCodeException(
-                    "Code de confirmation incorrect. Vérifiez le code auprès de l'expéditeur."));
-        }
+        return checkCode(tenantId, deliveryId, com.yowyob.tiibntick.core.gofreelancer.domain.model.HandoverStep.PICKUP,
+                dto.getConfirmationCode(), delivery.getPickupOtpHash())
+                .flatMap(ok -> ok ? Mono.<Void>empty() : Mono.<Void>error(new InvalidHandoverCodeException(
+                        "Code de confirmation incorrect. Vérifiez le code auprès de l'expéditeur.")))
+                .then(Mono.defer(() -> {
         log.info("Pickup OTP verified for delivery {} — confirming pickup in delivery-core", deliveryId);
         return lifecycle.confirmPickup(tenantId, deliveryId, driver)
                 .flatMap(state -> {
@@ -241,6 +318,7 @@ public class DeliveryStatusApplicationService {
                 })
                 .flatMap(saved -> saved.getDeliveryNeedId() == null ? Mono.just(saved)
                         : inApp(n -> n.pickedUp(saved.getDeliveryNeedId())).thenReturn(saved));
+                }));
     }
 
     /**
@@ -274,12 +352,20 @@ public class DeliveryStatusApplicationService {
                 .then();
     }
 
-    private Mono<Delivery> startOrResumeTransit(UUID tenantId, Delivery delivery, CoreDeliveryState before, UUID driver) {
+    private Mono<Delivery> startOrResumeTransit(UUID tenantId, Delivery delivery, CoreDeliveryState before, UUID driver,
+                                                DeliveryStatusUpdateDTO dto) {
         UUID deliveryId = delivery.getId();
         boolean resume = DeliveryStatus.AT_RELAY_HUB.name().equals(before.status());
-        return project(delivery, lifecycle.startOrResumeTransit(tenantId, deliveryId, driver))
-                .flatMap(saved -> resume ? Mono.just(saved)
-                        : anchorMissionCreated(deliveryId, driver).thenReturn(saved));
+        // D-269: taking the parcel out of a relay point needs the exit code held by its counter.
+        Mono<Void> exitCode = resume && relayCodes != null
+                ? relayCodes.requireExitCode(tenantId, deliveryId, dto.getConfirmationCode()) : Mono.empty();
+        return exitCode.then(Mono.defer(() -> project(delivery, lifecycle.startOrResumeTransit(tenantId, deliveryId, driver))
+                .flatMap(saved -> resume
+                        ? (relayCodes == null ? Mono.just(saved)
+                                : relayCodes.consume(deliveryId,
+                                        com.yowyob.tiibntick.core.gofreelancer.domain.model.RelayStepCode.Kind.EXIT)
+                                        .thenReturn(saved))
+                        : anchorMissionCreated(deliveryId, driver).thenReturn(saved))));
     }
 
     /**
@@ -313,14 +399,60 @@ public class DeliveryStatusApplicationService {
                     "Un code de confirmation est requis pour confirmer la livraison directe (DELIVERED). "
                             + "Demandez le code au destinataire."));
         }
-        if (!otpService.verifyOtp(dto.getConfirmationCode(), delivery.getDeliveryOtpHash())) {
-            return Mono.error(new InvalidHandoverCodeException(
-                    "Code de confirmation incorrect. Vérifiez le code auprès du destinataire."));
+        return checkCode(tenantId, deliveryId, com.yowyob.tiibntick.core.gofreelancer.domain.model.HandoverStep.DELIVERY,
+                dto.getConfirmationCode(), delivery.getDeliveryOtpHash())
+                .flatMap(ok -> ok ? Mono.<Void>empty() : Mono.<Void>error(new InvalidHandoverCodeException(
+                        "Code de confirmation incorrect. Vérifiez le code auprès du destinataire.")))
+                .then(Mono.defer(() -> completeDirect(tenantId, delivery, core, driver, dto)));
+    }
+
+    /** D-371 — optional store of the courier's proofs (photos, signature): absent, the closure carries no file. */
+    private com.yowyob.tiibntick.core.gofreelancer.adapter.out.persistence.repository.DeliveryProofRepository proofFiles;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProofFiles(
+            com.yowyob.tiibntick.core.gofreelancer.adapter.out.persistence.repository.DeliveryProofRepository proofFiles) {
+        this.proofFiles = proofFiles;
+    }
+
+    /**
+     * D-371 — the last delivery photo and the last signature the courier attached, and the position sent with the
+     * status change, are handed to the Core with the closure (the Core keeps them as the proof of delivery).
+     */
+    Mono<IDeliveryLifecyclePort.ProofInput> proofOf(UUID deliveryId, DeliveryStatusUpdateDTO dto) {
+        Double lat = dto == null ? null : dto.getLatitude();
+        Double lng = dto == null ? null : dto.getLongitude();
+        if (proofFiles == null) {
+            return Mono.just(new IDeliveryLifecyclePort.ProofInput(null, null, lat, lng));
         }
+        return proofFiles.findByDeliveryIdOrderByCapturedAtAsc(deliveryId).collectList()
+                .map(list -> {
+                    UUID photo = null;
+                    UUID signature = null;
+                    for (var p : list) {
+                        if ("SIGNATURE".equals(p.getKind())) {
+                            signature = p.getFileId();
+                        } else if ("DELIVERY_PHOTO".equals(p.getKind())) {
+                            photo = p.getFileId();
+                        }
+                    }
+                    return new IDeliveryLifecyclePort.ProofInput(photo, signature, lat, lng);
+                })
+                .onErrorResume(e -> {
+                    log.warn("Proofs of delivery {} unreadable ({}): the closure carries the position only",
+                            deliveryId, e.toString());
+                    return Mono.just(new IDeliveryLifecyclePort.ProofInput(null, null, lat, lng));
+                });
+    }
+
+    private Mono<Delivery> completeDirect(UUID tenantId, Delivery delivery, CoreDeliveryState core, UUID driver,
+                                          DeliveryStatusUpdateDTO dto) {
+        UUID deliveryId = delivery.getId();
         log.info("Delivery OTP verified for delivery {} — completing in delivery-core (direct)", deliveryId);
         // DELIVERED is persisted BEFORE the payment runs (Lot C-20.3): the parcel was handed over.
         return project(delivery, ensureInTransit(tenantId, deliveryId, core, driver)
-                .then(Mono.defer(() -> lifecycle.complete(tenantId, deliveryId, driver))))
+                .then(Mono.defer(() -> proofOf(deliveryId, dto)
+                        .flatMap(proof -> lifecycle.complete(tenantId, deliveryId, driver, proof)))))
                 .flatMap(saved -> Mono.when(
                                 processDeliveryPayment(saved, driver, tenantId),
                                 anchorMissionCompleted(deliveryId, driver),
@@ -396,7 +528,11 @@ public class DeliveryStatusApplicationService {
         // nothing else written); 3. the inventory entry (fails → place released); 4. AT_RELAY_HUB in the core (fails →
         // entry cancelled, place released); 5. only then the suites below, best-effort.
         // QO-30: the core computes the storage = min(requested, storage of the relay) — no default here.
-        return project(delivery, ensureInTransit(tenantId, deliveryId, core, driver)
+        // D-269: the courier types the deposit code held by the counter before anything is reserved or written, and
+        // the courier's payment (below) only follows a deposit certified by it.
+        Mono<Void> depositCode = relayCodes == null ? Mono.empty()
+                : relayCodes.requireDepositCode(tenantId, deliveryId, hubId, dto.getConfirmationCode());
+        return depositCode.then(Mono.defer(() -> project(delivery, ensureInTransit(tenantId, deliveryId, core, driver)
                 .then(Mono.defer(() -> relayDepositService
                         .reserveDeposit(parcelId, clientId, hubId, dto.getStorageFee(), driver)))
                 .doOnNext(reservedRef::set)
@@ -424,6 +560,8 @@ public class DeliveryStatusApplicationService {
                                 deliveryId, hubId);
                     }
                     return Mono.when(confirmDeposit,
+                                    relayCodes == null ? Mono.<Void>empty() : relayCodes.consume(deliveryId,
+                                            com.yowyob.tiibntick.core.gofreelancer.domain.model.RelayStepCode.Kind.DEPOSIT),
                                     destination ? processDeliveryPayment(saved, driver, tenantId) : Mono.empty(),
                                     destination ? anchorMissionCompleted(deliveryId, driver) : Mono.empty(),
                                     anchorCustodyTransferToHub(deliveryId, driver, parcelId, hubId))
@@ -432,7 +570,7 @@ public class DeliveryStatusApplicationService {
                                     ? inApp(n -> n.depositedAtRelay(saved.getDeliveryNeedId(), hubId))
                                     : Mono.empty())
                             .thenReturn(saved);
-                });
+                })));
     }
 
     private Mono<Void> anchorMissionCompleted(UUID deliveryId, UUID driver) {

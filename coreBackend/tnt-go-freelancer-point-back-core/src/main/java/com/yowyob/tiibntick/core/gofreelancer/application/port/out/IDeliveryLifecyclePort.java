@@ -44,7 +44,36 @@ public interface IDeliveryLifecyclePort {
             Double parcelVolumeM3,
             Integer relayStorageDays,
             Instant relayStorageExpiresAt,
-            boolean atDestinationRelay) {
+            boolean atDestinationRelay,
+            StorageReminders reminders) {
+
+        /**
+         * The reminders the core schedules for a parcel waiting at its destination relay: two early ones (D-315,
+         * D-341; {@code null} = none) and the one before the end of storage. The early ones carry no sending time in
+         * the core, only how many were raised.
+         *
+         * @param firstEarlyAt   when the first early reminder is due
+         * @param secondEarlyAt  when the second early reminder is due
+         * @param earlyRaised    how many early reminders were raised (0 to 2)
+         * @param finalAt        when the reminder before the end of storage is due
+         * @param finalSentAt    when it was raised, {@code null} while not
+         */
+        public record StorageReminders(Instant firstEarlyAt, Instant secondEarlyAt, int earlyRaised,
+                                       Instant finalAt, Instant finalSentAt) {
+        }
+
+        /** State without the reminders (read only by the relay counter view). */
+        public CoreDeliveryState(UUID deliveryId, String status, String trackingCode, UUID deliveryPersonId,
+                                 Instant actualPickupTime, Instant actualDeliveryTime, BigDecimal agreedAmount,
+                                 String agreedCurrency, Instant pickupWindowStart, Instant pickupWindowEnd,
+                                 Instant deliveryWindowStart, Instant deliveryWindowEnd, UUID announcementId,
+                                 UUID parcelId, Double parcelVolumeM3, Integer relayStorageDays,
+                                 Instant relayStorageExpiresAt, boolean atDestinationRelay) {
+            this(deliveryId, status, trackingCode, deliveryPersonId, actualPickupTime, actualDeliveryTime,
+                    agreedAmount, agreedCurrency, pickupWindowStart, pickupWindowEnd, deliveryWindowStart,
+                    deliveryWindowEnd, announcementId, parcelId, parcelVolumeM3, relayStorageDays,
+                    relayStorageExpiresAt, atDestinationRelay, null);
+        }
 
         /** State without the destination flag (the delivery is not at its destination relay). */
         public CoreDeliveryState(UUID deliveryId, String status, String trackingCode, UUID deliveryPersonId,
@@ -130,6 +159,12 @@ public interface IDeliveryLifecyclePort {
                                               Instant pickupWindowStart, Instant pickupWindowEnd,
                                               Instant deliveryWindowStart, Instant deliveryWindowEnd);
 
+    /**
+     * The sender changed where the parcel goes and the courier agreed (D-342): the core moves the delivery address
+     * of a delivery still on its way. No status change.
+     */
+    Mono<CoreDeliveryState> redirect(UUID tenantId, UUID deliveryId, com.yowyob.tiibntick.common.vo.Address newAddress);
+
     /** ASSIGNED -> PICKED_UP (row D4). */
     Mono<CoreDeliveryState> confirmPickup(UUID tenantId, UUID deliveryId, UUID deliveryPersonId);
 
@@ -150,6 +185,25 @@ public interface IDeliveryLifecyclePort {
 
     /** IN_TRANSIT, OUT_FOR_DELIVERY or AT_RELAY_HUB -> DELIVERED (row D11). */
     Mono<CoreDeliveryState> complete(UUID tenantId, UUID deliveryId, UUID deliveryPersonId);
+
+    /**
+     * D-371 — what the courier showed at the hand-over, kept by the Core with the closure: the files in the media
+     * storage and the position of the courier. Every field is optional.
+     */
+    record ProofInput(UUID photoFileId, UUID signatureFileId, Double latitude, Double longitude) {
+        public static ProofInput none() {
+            return new ProofInput(null, null, null, null);
+        }
+
+        public boolean isEmpty() {
+            return photoFileId == null && signatureFileId == null && latitude == null && longitude == null;
+        }
+    }
+
+    /** {@link #complete(UUID, UUID, UUID)} with the proof of the hand-over; ignores the proof by default. */
+    default Mono<CoreDeliveryState> complete(UUID tenantId, UUID deliveryId, UUID deliveryPersonId, ProofInput proof) {
+        return complete(tenantId, deliveryId, deliveryPersonId);
+    }
 
     /**
      * A failed hand-over attempt (rows D9/D10): DELIVERY_ATTEMPT_FAILED, or FAILED on a refusal by the recipient or

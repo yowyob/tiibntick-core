@@ -33,6 +33,9 @@ public interface DeliveryRepository {
     /** Deliveries at their destination relay whose storage reminder is due (spec §5.2), at most {@code limit}. */
     Flux<Delivery> findRelayStorageReminderDue(java.time.Instant now, int limit);
 
+    /** Deliveries at their destination relay whose next early reminder (1 or 4 days after the deposit) is due, at most {@code limit}. */
+    Flux<Delivery> findRelayStorageEarlyReminderDue(java.time.Instant now, int limit);
+
     /** Deliveries the alert watch evaluates (lot L3: courier responsible, parcel not at a relay), at most {@code limit}. */
     Flux<Delivery> findWatchCandidates(int limit);
 

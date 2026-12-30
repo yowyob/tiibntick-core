@@ -21,8 +21,8 @@ import java.util.stream.Collectors;
 /**
  * Validates JWT tokens locally using the Kernel's public key.
  *
- * <p>No dependency on any Kernel bean — the public key is fetched once at startup
- * via KernelPublicKeyProvider and cached for the lifetime of the application.
+ * <p>No dependency on any Kernel bean — the public key is fetched at startup via KernelPublicKeyProvider and
+ * reloaded (rate-limited) when it is missing or when a signature is refused after a Kernel key rotation.
  *
  * @author MANFOUO Braun
  */
@@ -32,69 +32,111 @@ import java.util.stream.Collectors;
 public class TntJwtValidator {
 
     private final KernelPublicKeyProvider publicKeyProvider;
-    private PublicKey verificationKey;
+
+    /**
+     * Issuer and audience of the Kernel token (decision SEC-012, audit SEC-012). Driven by configuration and DELIVERED
+     * OFF: the signature and the expiry are always checked, the issuer ({@code iss}) and the audience ({@code aud}) only
+     * when {@code tnt.auth.jwt.enforce-issuer-audience=true}, after the Kernel's claims have been confirmed in each
+     * environment (the Kernel issues {@code iss: "kernel-core"}, not a URL). An empty expected value is not checked.
+     */
+    @org.springframework.beans.factory.annotation.Value("${tnt.auth.jwt.enforce-issuer-audience:false}")
+    private boolean enforceIssuerAudience;
+
+    @org.springframework.beans.factory.annotation.Value("${tnt.auth.jwt.expected-issuer:kernel-core}")
+    private String expectedIssuer = "kernel-core";
+
+    @org.springframework.beans.factory.annotation.Value("${tnt.auth.jwt.expected-audience:}")
+    private String expectedAudience = "";
 
     @PostConstruct
     public void init() {
-        this.verificationKey = publicKeyProvider.getPublicKey();
-        if (this.verificationKey == null) {
-            log.warn("TntJwtValidator: Kernel RSA public key is not available — " +
-                     "all JWT validation calls will return UNAUTHORIZED until the Kernel is reachable.");
+        if (!publicKeyProvider.hasKey()) {
+            log.warn("TntJwtValidator: Kernel RSA public key is not available — it is reloaded on the next request "
+                    + "(at most every 30 s) until the Kernel answers.");
         } else {
             log.info("TntJwtValidator initialized with Kernel RSA public key");
         }
     }
 
     public Mono<TntTokenClaims> validateAndExtract(String bearerToken) {
-        if (verificationKey == null) {
-            return Mono.error(TntAuthException.tokenInvalid(
-                "JWT validation unavailable: Kernel public key not loaded (Kernel unreachable at startup)."
-            ));
+        final String token;
+        try {
+            token = stripBearerPrefix(bearerToken);
+        } catch (TntAuthException e) {
+            return Mono.error(e);
         }
-        return Mono.fromCallable(() -> {
-            String token = stripBearerPrefix(bearerToken);
+        // no key yet (Kernel down at startup): try to load it now instead of refusing everybody until a restart
+        Mono<PublicKey> key = Mono.justOrEmpty(publicKeyProvider.getPublicKey())
+                .switchIfEmpty(Mono.defer(publicKeyProvider::refreshIfAllowed))
+                .switchIfEmpty(Mono.error(TntAuthException.tokenInvalid(
+                        "JWT validation unavailable: Kernel public key not loaded (Kernel unreachable).")));
+        return key.flatMap(current -> Mono.fromCallable(() -> parse(token, current))
+                        // signature refused: the Kernel may have rotated its key — reload once (rate-limited), retry once
+                        .onErrorResume(io.jsonwebtoken.security.SignatureException.class, e ->
+                                publicKeyProvider.refreshIfAllowed()
+                                        .filter(fresh -> !java.util.Arrays.equals(fresh.getEncoded(), current.getEncoded()))
+                                        .flatMap(fresh -> Mono.fromCallable(() -> parse(token, fresh)))
+                                        .switchIfEmpty(Mono.error(e))))
+                .onErrorMap(e -> {
+                    if (e instanceof TntAuthException) return e;
+                    log.warn("JWT validation failed: {}", e.getMessage());
+                    return TntAuthException.tokenInvalid("Token validation failed: " + e.getMessage());
+                });
+    }
 
-            Claims claims = Jwts.parser()
-                    .verifyWith(verificationKey)
-                    .build()
-                    .parseSignedClaims(token)
-                    .getPayload();
+    private TntTokenClaims parse(String token, PublicKey verificationKey) {
+        Claims claims = Jwts.parser()
+                .verifyWith(verificationKey)
+                .build()
+                .parseSignedClaims(token)
+                .getPayload();
 
-            Date expiration = claims.getExpiration();
-            if (expiration != null && expiration.toInstant().isBefore(Instant.now())) {
-                throw TntAuthException.tokenExpired();
+        Date expiration = claims.getExpiration();
+        if (expiration != null && expiration.toInstant().isBefore(Instant.now())) {
+            throw TntAuthException.tokenExpired();
+        }
+
+        Date notBefore = claims.getNotBefore();
+        if (notBefore != null && notBefore.toInstant().isAfter(Instant.now())) {
+            throw TntAuthException.tokenInvalid("Token not yet valid.");
+        }
+
+        if (enforceIssuerAudience) {
+            requireIssuerAndAudience(claims);
+        }
+
+        return new TntTokenClaims(
+                extractUuid(claims, "sub"),
+                // the claim names of the Kernel token, the ones the real converter reads (tid, actor, oid, aid);
+                // the former long names stay accepted (audit IDF-016: the two vocabularies diverged)
+                extractUuid(claims, "tid", "tenant_id"),
+                extractUuid(claims, "actor", "actor_id"),
+                extractUuid(claims, "oid", "organization_id"),
+                extractUuid(claims, "aid", "agency_id"),
+                extractPermissions(claims),
+                toInstant(claims.getIssuedAt()),
+                toInstant(expiration),
+                claims.getId()
+        );
+    }
+
+    private void requireIssuerAndAudience(Claims claims) {
+        if (expectedIssuer != null && !expectedIssuer.isBlank() && !expectedIssuer.equals(claims.getIssuer())) {
+            throw TntAuthException.tokenInvalid("Token issuer not accepted.");
+        }
+        if (expectedAudience != null && !expectedAudience.isBlank()) {
+            java.util.Set<String> audience = claims.getAudience();
+            if (audience == null || !audience.contains(expectedAudience)) {
+                throw TntAuthException.tokenInvalid("Token audience not accepted.");
             }
-
-            Date notBefore = claims.getNotBefore();
-            if (notBefore != null && notBefore.toInstant().isAfter(Instant.now())) {
-                throw TntAuthException.tokenInvalid("Token not yet valid.");
-            }
-
-            return new TntTokenClaims(
-                    extractUuid(claims, "sub"),
-                    extractUuid(claims, "tenant_id"),
-                    extractUuid(claims, "actor_id"),
-                    extractUuid(claims, "organization_id"),
-                    extractUuid(claims, "agency_id"),
-                    extractPermissions(claims),
-                    toInstant(claims.getIssuedAt()),
-                    toInstant(expiration),
-                    claims.getId()
-            );
-        }).onErrorMap(e -> {
-            if (e instanceof TntAuthException) return e;
-            log.warn("JWT validation failed: {}", e.getMessage());
-            return TntAuthException.tokenInvalid("Token validation failed: " + e.getMessage());
-        });
+        }
     }
 
     public boolean isValid(String bearerToken) {
+        PublicKey key = publicKeyProvider.getPublicKey();
+        if (key == null) return false;
         try {
-            String token = stripBearerPrefix(bearerToken);
-            Jwts.parser()
-                    .verifyWith(verificationKey)
-                    .build()
-                    .parseSignedClaims(token);
+            Jwts.parser().verifyWith(key).build().parseSignedClaims(stripBearerPrefix(bearerToken));
             return true;
         } catch (Exception e) {
             return false;
@@ -107,6 +149,11 @@ public class TntJwtValidator {
         }
         String trimmed = bearerToken.trim();
         return trimmed.startsWith("Bearer ") ? trimmed.substring(7) : trimmed;
+    }
+
+    private static UUID extractUuid(Claims claims, String key, String legacyKey) {
+        UUID value = extractUuid(claims, key);
+        return value != null ? value : extractUuid(claims, legacyKey);
     }
 
     private static UUID extractUuid(Claims claims, String key) {

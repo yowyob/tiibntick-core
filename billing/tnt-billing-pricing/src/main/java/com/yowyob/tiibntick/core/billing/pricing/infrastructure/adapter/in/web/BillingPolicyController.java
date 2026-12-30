@@ -231,7 +231,7 @@ public class BillingPolicyController {
     private static boolean isSelf(TntUserIdentity user, String ownerActorId) {
         if (user == null || ownerActorId == null) return false;
         return (user.userId() != null && user.userId().toString().equalsIgnoreCase(ownerActorId))
-                || (user.actorId() != null && user.actorId().toString().equalsIgnoreCase(ownerActorId));
+                || (user.kernelActorId() != null && user.kernelActorId().toString().equalsIgnoreCase(ownerActorId));
     }
 
     private static void assertStaff(TntUserIdentity user) {

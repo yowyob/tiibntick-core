@@ -52,15 +52,16 @@ public class MarketOwnership {
         this.identity = identity;
     }
 
-    /** Records the caller as the creator of a resource. Best effort: a failure is logged, the creation stands. */
+    /**
+     * Records the caller as the creator of a resource. Audit 2026-12-25 (LMA-033): a failure is no longer swallowed, so
+     * the creation fails with it (and rolls back where it is transactional) instead of leaving a resource nobody owns.
+     * A call with no end user records nothing: there is no one to own it.
+     */
     public Mono<Void> recordOwner(String type, UUID id, String tenantId) {
         return users.resolveCurrentContextOrAnonymous().flatMap(ctx -> ctx.userId() == null
                         ? Mono.<Void>empty()
                         : owners.record(type, id, tenantId, ctx.userId(), ctx.organizationId()))
-                .onErrorResume(e -> {
-                    log.warn("Owner of {} {} was not recorded: {}", type, id, e.toString());
-                    return Mono.empty();
-                });
+                .doOnError(e -> log.error("Owner of {} {} was not recorded: {}", type, id, e.toString()));
     }
 
     /**
@@ -132,6 +133,23 @@ public class MarketOwnership {
             }
             return owners.record(type, id, ctx.tenantId() == null ? null : ctx.tenantId().toString(),
                     ctx.userId(), ctx.organizationId()).onErrorResume(e -> Mono.empty());
+        });
+    }
+
+    /**
+     * Audit 2026-12-25 (LMA-003): platform-wide figures and lists belong to the platform administrators. Like every
+     * check here, a call with no end user attached (internal) is not refused.
+     */
+    public Mono<Void> requireAdmin() {
+        return users.resolveCurrentContextOrAnonymous().flatMap(ctx -> {
+            if (ctx.userId() == null) {
+                return Mono.<Void>empty();
+            }
+            return access.isPlatformAdmin().flatMap(admin -> Boolean.TRUE.equals(admin)
+                    ? Mono.<Void>empty()
+                    : access.refuse(String.valueOf(ctx.userId()),
+                            new TntRoleException("ROLE_FORBIDDEN", "Access denied: reserved to the platform administrators."),
+                            "access to platform-wide Market data"));
         });
     }
 

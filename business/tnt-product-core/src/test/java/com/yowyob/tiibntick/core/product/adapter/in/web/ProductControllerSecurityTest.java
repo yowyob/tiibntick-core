@@ -102,7 +102,9 @@ class ProductControllerSecurityTest {
 
     @Test
     void activateProduct_anonymousCaller_isDeniedBeforeReachingUseCase() {
-        StepVerifier.create(controller.activateProduct(UUID.randomUUID()))
+        TntUserIdentity currentUser = new TntUserIdentity(
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), null, null, Set.of(), false);
+        StepVerifier.create(controller.activateProduct(UUID.randomUUID(), currentUser))
                 .expectErrorMatches(e -> e instanceof AccessDeniedException
                         || e instanceof AuthenticationCredentialsNotFoundException)
                 .verify();

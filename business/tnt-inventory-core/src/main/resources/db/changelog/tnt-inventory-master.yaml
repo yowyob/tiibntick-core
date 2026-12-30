@@ -8,5 +8,8 @@ databaseChangeLog:
       file: db/changelog/002_kernel_integration.sql
       relativeToChangelogFile: false
   - include:
+      file: db/changelog/003_quantities_numeric.sql
+      relativeToChangelogFile: false
+  - include:
       file: db/changelog/gdd-l4-inventory.yaml
       relativeToChangelogFile: false

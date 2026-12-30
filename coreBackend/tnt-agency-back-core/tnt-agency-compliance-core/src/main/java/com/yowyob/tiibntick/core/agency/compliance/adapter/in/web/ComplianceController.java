@@ -5,6 +5,7 @@ import com.yowyob.tiibntick.core.agency.compliance.application.port.out.DisputeC
 import com.yowyob.tiibntick.core.agency.compliance.application.port.out.IncidentCorePort;
 import com.yowyob.tiibntick.core.agency.compliance.application.service.ClaimSubmissionService;
 import com.yowyob.tiibntick.core.agency.compliance.application.service.ComplianceQueryService;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,7 @@ public class ComplianceController {
     private final ClaimSubmissionService claimSubmissionService;
 
     @GetMapping("/api/v1/tenants/{tenantId}/agency-registry/agencies/{agencyId}/disputes")
+    @RequirePermission(resource = "dispute", action = "read")
     @Operation(summary = "List client disputes for an agency")
     public Mono<ApiResponse<DisputePageResponse>> listDisputes(
             @PathVariable UUID tenantId,
@@ -49,12 +51,13 @@ public class ComplianceController {
     }
 
     @GetMapping("/api/v1/tenants/{tenantId}/agency-registry/agencies/{agencyId}/disputes/{disputeId}")
+    @RequirePermission(resource = "dispute", action = "read")
     @Operation(summary = "Get dispute detail")
     public Mono<ApiResponse<DisputeDetailResponse>> getDispute(
             @PathVariable UUID tenantId,
             @PathVariable UUID agencyId,
             @PathVariable String disputeId) {
-        return queryService.getDispute(tenantId, disputeId)
+        return queryService.getDispute(tenantId, agencyId, disputeId)
                 .map(d -> new DisputeDetailResponse(
                         d.id(), d.reference(), d.status(), d.category(), d.priority(),
                         d.deliveryId(), d.trackingCode(), d.description(), d.claimantId(),
@@ -63,6 +66,7 @@ public class ComplianceController {
     }
 
     @GetMapping("/api/v1/tenants/{tenantId}/agency-registry/agencies/{agencyId}/incidents")
+    @RequirePermission(resource = "incident", action = "read")
     @Operation(summary = "List delivery incidents for an agency")
     public Mono<ApiResponse<List<IncidentResponse>>> listIncidents(
             @PathVariable UUID tenantId,
@@ -78,12 +82,13 @@ public class ComplianceController {
     }
 
     @GetMapping("/api/v1/tenants/{tenantId}/agency-registry/agencies/{agencyId}/incidents/{incidentId}")
+    @RequirePermission(resource = "incident", action = "read")
     @Operation(summary = "Get incident detail")
     public Mono<ApiResponse<IncidentDetailResponse>> getIncident(
             @PathVariable UUID tenantId,
             @PathVariable UUID agencyId,
             @PathVariable UUID incidentId) {
-        return queryService.getIncident(incidentId)
+        return queryService.getIncident(tenantId, agencyId, incidentId)
                 .map(i -> new IncidentDetailResponse(
                         i.id(), i.referenceCode(), i.deliveryId(), i.type(), i.status(),
                         i.severity(), i.description(), i.reportedAt(), i.resolvedAt(), i.slaBreached()))
@@ -91,6 +96,7 @@ public class ComplianceController {
     }
 
     @PostMapping("/api/v1/tenants/{tenantId}/agency-registry/agencies/{agencyId}/claims")
+    @RequirePermission(resource = "dispute", action = "create")
     @Operation(summary = "Submit a client claim (opens a dispute + emits a claim event)")
     public Mono<ApiResponse<ClaimResponse>> submitClaim(
             @PathVariable UUID tenantId,

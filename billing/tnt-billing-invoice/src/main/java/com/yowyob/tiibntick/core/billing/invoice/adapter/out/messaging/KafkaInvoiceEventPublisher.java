@@ -133,6 +133,7 @@ public class KafkaInvoiceEventPublisher implements InvoiceEventPublisher {
             case InvoiceGenerated e  -> e.invoiceId().toString();
             case InvoicePaid e       -> e.invoiceId().toString();
             case InvoiceCancelled e  -> e.invoiceId().toString();
+            case com.yowyob.tiibntick.core.billing.invoice.domain.event.InvoiceCredited e -> e.invoiceId().toString();
             default -> "unknown";
         };
     }

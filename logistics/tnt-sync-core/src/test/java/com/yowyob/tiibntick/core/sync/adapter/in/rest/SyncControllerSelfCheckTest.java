@@ -38,7 +38,7 @@ class SyncControllerSelfCheckTest {
     @DisplayName("pull with another user's id in X-User-Id is refused before any delta is computed")
     void pullForAnotherUserIsRefused() {
         TntUserIdentity me = identity(UUID.randomUUID());
-        assertThatThrownBy(() -> controller.pullSync(UUID.randomUUID().toString(), me, "dev", null, null))
+        assertThatThrownBy(() -> controller.pullSync(UUID.randomUUID().toString(), me, null, "dev", null, null))
                 .satisfies(SyncControllerSelfCheckTest::assertForbidden);
         verifyNoInteractions(delta);
     }
@@ -47,7 +47,7 @@ class SyncControllerSelfCheckTest {
     @DisplayName("bootstrap with another user's id is refused")
     void bootstrapForAnotherUserIsRefused() {
         TntUserIdentity me = identity(UUID.randomUUID());
-        assertThatThrownBy(() -> controller.bootstrap(UUID.randomUUID().toString(), me, "dev", null))
+        assertThatThrownBy(() -> controller.bootstrap(UUID.randomUUID().toString(), me, null, "dev", null))
                 .satisfies(SyncControllerSelfCheckTest::assertForbidden);
         verifyNoInteractions(delta);
     }
@@ -56,7 +56,7 @@ class SyncControllerSelfCheckTest {
     @DisplayName("push as another user is refused before anything is written")
     void pushAsAnotherUserIsRefused() {
         TntUserIdentity me = identity(UUID.randomUUID());
-        assertThatThrownBy(() -> controller.pushSync(UUID.randomUUID().toString(), me, "dev", null))
+        assertThatThrownBy(() -> controller.pushSync(UUID.randomUUID().toString(), me, null, "dev", null))
                 .satisfies(SyncControllerSelfCheckTest::assertForbidden);
         verifyNoInteractions(push);
     }

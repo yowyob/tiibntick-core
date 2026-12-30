@@ -232,7 +232,7 @@ public class TntAdministrationController {
             @PathVariable String orgId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
         return freelancerOrgAdminService.approveKycBasic(currentUser.tenantId().toString(), orgId,
-                        currentUser.actorId().toString())
+                        currentUser.userId().toString())
                 .then(Mono.just(ResponseEntity.noContent().<Void>build()));
     }
 
@@ -247,7 +247,7 @@ public class TntAdministrationController {
             @PathVariable String orgId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
         return freelancerOrgAdminService.approveKycFull(currentUser.tenantId().toString(), orgId,
-                        currentUser.actorId().toString())
+                        currentUser.userId().toString())
                 .then(Mono.just(ResponseEntity.noContent().<Void>build()));
     }
 
@@ -263,7 +263,7 @@ public class TntAdministrationController {
             @RequestParam String reason,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
         return freelancerOrgAdminService.rejectKyc(currentUser.tenantId().toString(), orgId,
-                        currentUser.actorId().toString(), reason)
+                        currentUser.userId().toString(), reason)
                 .then(Mono.just(ResponseEntity.noContent().<Void>build()));
     }
 
@@ -279,7 +279,7 @@ public class TntAdministrationController {
             @RequestParam String reason,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
         return freelancerOrgAdminService.suspendFreelancerOrg(currentUser.tenantId().toString(), orgId,
-                        currentUser.actorId().toString(), reason)
+                        currentUser.userId().toString(), reason)
                 .then(Mono.just(ResponseEntity.noContent().<Void>build()));
     }
 
@@ -294,7 +294,7 @@ public class TntAdministrationController {
             @PathVariable String orgId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
         return freelancerOrgAdminService.unsuspendFreelancerOrg(currentUser.tenantId().toString(), orgId,
-                        currentUser.actorId().toString())
+                        currentUser.userId().toString())
                 .then(Mono.just(ResponseEntity.noContent().<Void>build()));
     }
 
@@ -310,7 +310,7 @@ public class TntAdministrationController {
             @RequestParam String reason,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
         return freelancerOrgAdminService.blacklistFreelancerOrg(currentUser.tenantId().toString(), orgId,
-                        currentUser.actorId().toString(), reason)
+                        currentUser.userId().toString(), reason)
                 .then(Mono.just(ResponseEntity.noContent().<Void>build()));
     }
 

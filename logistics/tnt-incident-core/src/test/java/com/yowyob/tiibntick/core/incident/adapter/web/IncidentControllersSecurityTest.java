@@ -58,9 +58,9 @@ class IncidentControllersSecurityTest {
     private IncidentCooperationController coop;
 
     private final TntUserIdentity driver =
-            new TntUserIdentity(UUID.randomUUID(), TENANT, DRIVER, null, null, Set.of("incident:create", "incident:read"), false);
+            new TntUserIdentity(DRIVER, TENANT, null, null, null, Set.of("incident:create", "incident:read"), false);
     private final TntUserIdentity manager =
-            new TntUserIdentity(UUID.randomUUID(), TENANT, MANAGER, null, null, Set.of("incident:read", "incident:manage"), false);
+            new TntUserIdentity(MANAGER, TENANT, null, null, null, Set.of("incident:read", "incident:manage"), false);
 
     @BeforeEach
     void setUp() {

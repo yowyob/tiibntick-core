@@ -88,6 +88,18 @@ public class MerchantContractEntity implements Persistable<UUID> {
     @Column("updated_at")
     private LocalDateTime updatedAt;
 
+    @Column("merchant_signed")
+    private boolean merchantSigned;
+
+    @Column("provider_signed")
+    private boolean providerSigned;
+
+    @Column("total_orders_executed")
+    private int totalOrdersExecuted;
+
+    @Column("total_amount_xaf")
+    private long totalAmountXaf;
+
     @Version
     private long version;
 }

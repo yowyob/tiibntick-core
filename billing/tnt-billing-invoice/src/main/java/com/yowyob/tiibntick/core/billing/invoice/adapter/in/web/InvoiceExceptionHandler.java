@@ -26,6 +26,15 @@ public class InvoiceExceptionHandler {
         return Mono.just(pd);
     }
 
+    @ExceptionHandler(IllegalArgumentException.class)
+    public Mono<ProblemDetail> handleBadInput(IllegalArgumentException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        pd.setType(URI.create("urn:tiibntick:billing:invoice-bad-request"));
+        pd.setTitle("Invalid Request");
+        pd.setProperty("timestamp", Instant.now());
+        return Mono.just(pd);
+    }
+
     @ExceptionHandler(InvoiceStateException.class)
     public Mono<ProblemDetail> handleStateError(InvoiceStateException ex) {
         log.warn("Invoice state error: {}", ex.getMessage());

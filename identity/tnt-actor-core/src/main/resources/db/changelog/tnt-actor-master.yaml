@@ -14,3 +14,21 @@ databaseChangeLog:
   - include:
       file: db/changelog/gdd-l3-actor.yaml
       relativeToChangelogFile: false
+  - include:
+      file: db/changelog/migrations/V5__create_tnt_user.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/migrations/V6__create_tnt_user_support_message.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/migrations/V7__backfill_tnt_user_identity.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/migrations/V8__create_tnt_actor_kyc_submission.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/migrations/V9__tnt_user_history_append_only.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/migrations/V10__tnt_data_subject_requests.sql
+      relativeToChangelogFile: false

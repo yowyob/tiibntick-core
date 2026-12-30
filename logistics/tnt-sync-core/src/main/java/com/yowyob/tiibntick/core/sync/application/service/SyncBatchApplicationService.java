@@ -8,6 +8,7 @@ import com.yowyob.tiibntick.core.sync.domain.event.SyncCompletedEvent;
 import com.yowyob.tiibntick.core.sync.domain.model.OfflineOperation;
 import com.yowyob.tiibntick.core.sync.domain.model.SyncSession;
 import com.yowyob.tiibntick.core.sync.domain.model.SyncToken;
+import com.yowyob.tiibntick.core.sync.domain.model.SyncViewer;
 import com.yowyob.tiibntick.core.sync.domain.service.DeltaSyncDomainService;
 import com.yowyob.tiibntick.core.sync.domain.service.OfflineQueueDomainService;
 import com.yowyob.tiibntick.core.sync.domain.service.SyncSessionManager;
@@ -50,17 +51,18 @@ public class SyncBatchApplicationService implements IProcessSyncBatchUseCase {
     @Override
     @Transactional
     public Mono<SyncPushResponse> processSyncBatch(String userId, String tenantId, String deviceId,
-                                                    SyncPushRequest request) {
+                                                    SyncPushRequest request, SyncViewer viewer) {
         pushSyncCounter.increment();
 
         return Mono.fromCallable(() -> parseSyncToken(request.lastSyncToken(), userId, tenantId, deviceId))
                 .flatMap(sinceToken -> sessionManager.open(userId, tenantId, deviceId, sinceToken)
-                        .flatMap(session -> processBatch(session, userId, tenantId, deviceId, request)))
+                        .flatMap(session -> processBatch(session, userId, tenantId, deviceId, request, viewer)))
                 .doOnError(ex -> log.error("Push sync failed for user={}, tenant={}: {}", userId, tenantId, ex.getMessage()));
     }
 
     private Mono<SyncPushResponse> processBatch(SyncSession session, String userId, String tenantId,
-                                                  String deviceId, SyncPushRequest request) {
+                                                  String deviceId, SyncPushRequest request,
+                                                SyncViewer viewer) {
         List<OfflineOperation> operations = request.hasOperations()
                 ? request.operations().stream()
                         .map(dto -> dto.toDomain(userId, tenantId, deviceId))
@@ -71,7 +73,7 @@ public class SyncBatchApplicationService implements IProcessSyncBatchUseCase {
                 .flatMap(result -> {
                     session.recordPushStats(operations.size(), result.applied(), result.conflicts(), result.conflicts());
 
-                    return deltaSyncService.computeDelta(session.getSinceToken(), tenantId, null)
+                    return deltaSyncService.computeDelta(session.getSinceToken(), tenantId, null, viewer)
                             .flatMap(delta -> {
                                 SyncToken newToken = delta.newToken();
                                 session.complete(newToken);
@@ -108,7 +110,7 @@ public class SyncBatchApplicationService implements IProcessSyncBatchUseCase {
                 newToken.value(),
                 "Sync completed",
                 result.rejections().stream()
-                        .map(r -> new SyncPushResponse.RejectedDto(r.operationId(), r.aggregateType(), r.aggregateId(), r.code(), r.reason()))
+                        .map(r -> new SyncPushResponse.RejectedDto(r.operationId(), r.aggregateType(), r.aggregateId(), r.code(), r.reason(), r.details()))
                         .toList()
         );
     }

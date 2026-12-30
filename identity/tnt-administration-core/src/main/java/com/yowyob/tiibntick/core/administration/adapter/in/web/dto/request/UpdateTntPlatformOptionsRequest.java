@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.administration.adapter.in.web.dto.request;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
@@ -20,7 +22,7 @@ import java.math.BigDecimal;
 public record UpdateTntPlatformOptionsRequest(
         boolean blockchainEnabled,
         boolean smartDisputeResolutionEnabled,
-        String blockchainNetwork,
+        @Size(max = TntInputLimits.MEDIUM_TEXT) String blockchainNetwork,
         boolean freelancerModeEnabled,
         boolean requireFreelancerApproval,
         @Positive int maxFreelancerConcurrentMissions,
@@ -28,7 +30,7 @@ public record UpdateTntPlatformOptionsRequest(
         boolean announcementMarketplaceEnabled,
         @Positive int maxCourierAnnouncementResponses,
         BigDecimal tvaRate,
-        @NotBlank String defaultCurrency,
+        @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String defaultCurrency,
         boolean disputeManagementEnabled,
         @Positive int disputeFilingWindowDays
 ) {}

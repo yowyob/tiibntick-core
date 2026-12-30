@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.accounting.adapter.in.web.dto.request;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.accounting.domain.model.JournalType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
@@ -13,8 +15,8 @@ import java.util.List;
  */
 public record PostJournalEntryRequest(
         @NotNull JournalType type,
-        String referenceType,
-        String referenceId,
+        @Size(max = TntInputLimits.SHORT_TEXT) String referenceType,
+        @Size(max = TntInputLimits.SHORT_TEXT) String referenceId,
         @NotEmpty @Valid List<JournalEntryLineRequest> lines,
-        String description
+        @Size(max = TntInputLimits.LONG_TEXT) String description
 ) {}

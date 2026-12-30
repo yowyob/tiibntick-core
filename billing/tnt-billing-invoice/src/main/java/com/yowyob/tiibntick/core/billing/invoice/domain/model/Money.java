@@ -2,6 +2,8 @@ package com.yowyob.tiibntick.core.billing.invoice.domain.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.yowyob.tiibntick.common.vo.CurrencyScale;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Objects;
@@ -10,7 +12,8 @@ import java.util.Objects;
  * Value Object: Money.
  *
  * <p>Represents a monetary amount with its currency.
- * Immutable and null-safe. All arithmetic preserves the same currency.
+ * Immutable and null-safe. All arithmetic preserves the same currency; amounts are rounded HALF_UP to the decimals
+ * of the currency (XAF has none, see {@link CurrencyScale}).
  * Supports XAF (Cameroon), NGN (Nigeria), KES (Kenya), and other ISO 4217 currencies.</p>
  *
  * @author MANFOUO Braun
@@ -22,7 +25,7 @@ public record Money(BigDecimal amount, String currency) {
         Objects.requireNonNull(amount, "amount is required");
         Objects.requireNonNull(currency, "currency is required");
         if (currency.isBlank()) throw new IllegalArgumentException("currency must not be blank");
-        amount = amount.setScale(2, RoundingMode.HALF_UP);
+        amount = amount.setScale(CurrencyScale.of(currency), RoundingMode.HALF_UP);
     }
 
     // ─── Factory methods ─────────────────────────────────────────────────────
@@ -61,7 +64,7 @@ public record Money(BigDecimal amount, String currency) {
     }
 
     public Money multiply(BigDecimal factor) {
-        return new Money(this.amount.multiply(factor).setScale(2, RoundingMode.HALF_UP), this.currency);
+        return new Money(this.amount.multiply(factor), this.currency);
     }
 
     public Money multiply(double factor) {

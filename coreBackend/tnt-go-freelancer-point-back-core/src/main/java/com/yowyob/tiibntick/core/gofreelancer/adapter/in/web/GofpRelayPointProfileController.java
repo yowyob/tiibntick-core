@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
+import jakarta.validation.Valid;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.request.RelayPointUpdateRequest;
@@ -254,7 +255,7 @@ public class GofpRelayPointProfileController {
     @PatchMapping("/{id}/storage")
     public Mono<ResponseEntity<GofpRelayPoint>> updateStorage(
             @PathVariable UUID id,
-            @RequestBody RelayPointUpdateRequest request,
+            @Valid @RequestBody RelayPointUpdateRequest request,
             @CurrentUser(required = false) TntSecurityContext ctx) {
         return guard.requireOnPoint(id, ctx, a -> a.hasPermission("relay-point", "manage"))
                 .flatMap(owned -> relayPointUseCase.findById(owned.getId()))

@@ -33,4 +33,15 @@ public class MarketBackR2dbcConfig {
     public R2dbcEntityTemplate marketR2dbcEntityTemplate(@Qualifier("marketConnectionFactory") ConnectionFactory connectionFactory) {
         return new R2dbcEntityTemplate(connectionFactory);
     }
+
+    /**
+     * Transaction manager of the Market pool (audit 2026-12-25, REA-003): the repositories use
+     * {@code marketConnectionFactory}, whereas an unqualified {@code @Transactional} resolves the {@code @Primary}
+     * manager of the core pool, whose transaction the Market connections never join. Market services name this one.
+     */
+    @Bean("marketTransactionManager")
+    public org.springframework.transaction.ReactiveTransactionManager marketTransactionManager(
+            @Qualifier("marketConnectionFactory") ConnectionFactory connectionFactory) {
+        return new org.springframework.r2dbc.connection.R2dbcTransactionManager(connectionFactory);
+    }
 }

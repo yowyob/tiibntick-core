@@ -340,6 +340,42 @@ class RelayPointAccessControllerTest {
     }
 
     @Test
+    @DisplayName("counter view of the deposits (end of custody + reminders): owner or staff only, no contact, "
+            + "the plain deposit routes are unchanged")
+    void depositStorageViews() {
+        Instant ends = Instant.parse("2027-01-10T08:00:00Z");
+        Instant reminder = Instant.parse("2027-01-09T08:00:00Z");
+        RelayDeposit deposit = RelayDeposit.builder().id(DEPOSIT).packetId(NEED).clientId(CLIENT).relayPointId(HUB)
+                .status(RelayDepositStatus.DELIVERED).createdAt(Instant.now()).build();
+        when(depositUseCase.getStorageViewsByRelayPointId(any())).thenReturn(Flux.just(
+                new com.yowyob.tiibntick.core.gofreelancer.domain.model.RelayDepositStorage(deposit, "AT_RELAY_HUB", 3,
+                        ends, "RUNNING", List.of(new com.yowyob.tiibntick.core.gofreelancer.domain.model
+                                .RelayDepositStorage.Reminder("STORAGE_EXPIRING", reminder, false, null)))));
+
+        as(STRANGER_USER, "ROLE_FREELANCER").get().uri("/api/relay-deposits/relay-point/{id}/storage", HUB)
+                .exchange().expectStatus().isForbidden();
+        verify(depositUseCase, never()).getStorageViewsByRelayPointId(any());
+
+        String body = new String(as(OWNER_USER, "ROLE_FREELANCER").get()
+                .uri("/api/relay-deposits/relay-point/{id}/storage", HUB)
+                .exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$[0].deposit.id").isEqualTo(DEPOSIT.toString())
+                .jsonPath("$[0].storageState").isEqualTo("RUNNING")
+                .jsonPath("$[0].storageDays").isEqualTo(3)
+                .jsonPath("$[0].reminders[0].kind").isEqualTo("STORAGE_EXPIRING")
+                .jsonPath("$[0].reminders[0].sentAt").doesNotExist()
+                .returnResult().getResponseBody());
+        assertThat(body).contains("\"storageEndsAt\":" + ends.getEpochSecond()).contains("\"scheduledAt\":" + reminder.getEpochSecond())
+                .doesNotContain("Phone").doesNotContain("phone").doesNotContain("email");
+        as(OWNER_USER, "ROLE_FREELANCER").get().uri("/api/relay-deposits/mine/storage")
+                .exchange().expectStatus().isOk().expectBody().jsonPath("$[0].deposit.id").isEqualTo(DEPOSIT.toString());
+        // the existing routes still answer the plain deposit
+        as(OWNER_USER, "ROLE_FREELANCER").get().uri("/api/relay-deposits/relay-point/{id}", HUB)
+                .exchange().expectStatus().isOk().expectBody().jsonPath("$[0].id").isEqualTo(DEPOSIT.toString())
+                .jsonPath("$[0].storageEndsAt").doesNotExist();
+    }
+
+    @Test
     @DisplayName("handing a parcel over is for the relay point that holds it, with the code")
     void retrieve() {
         as(STRANGER_USER, "ROLE_FREELANCER").patch().uri("/api/relay-deposits/{id}/retrieve?otpCode=123456", DEPOSIT)

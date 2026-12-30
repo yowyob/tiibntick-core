@@ -1,0 +1,25 @@
+databaseChangeLog:
+  # Early storage reminders (D-315 Q5, 2026-12-25): a parcel waiting at its destination relay is recalled to its
+  # recipient and its sender one day and four days after the deposit, besides the reminder before the end of storage.
+  # Additive and idempotent.
+  - changeSet:
+      id: la1q-001-delivery-early-storage-reminders
+      author: MANFOUO_Braun
+      comment: Number of early storage reminders already raised for the parcel at its destination relay (0, 1 or 2).
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE tnt_deliveries ADD COLUMN IF NOT EXISTS storage_early_reminders INTEGER NOT NULL DEFAULT 0;
+
+  - changeSet:
+      id: la1q-002-delivery-early-reminder-moments
+      author: MANFOUO_Braun
+      comment: >
+        Moments of the two early reminders, fixed at the deposit from the days the administrator chose (D-341);
+        null = none. Replaces any calculation at reading time, so a change of the setting never moves a reminder that
+        is already planned.
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE tnt_deliveries ADD COLUMN IF NOT EXISTS early_reminder_1_at TIMESTAMPTZ;
+              ALTER TABLE tnt_deliveries ADD COLUMN IF NOT EXISTS early_reminder_2_at TIMESTAMPTZ;

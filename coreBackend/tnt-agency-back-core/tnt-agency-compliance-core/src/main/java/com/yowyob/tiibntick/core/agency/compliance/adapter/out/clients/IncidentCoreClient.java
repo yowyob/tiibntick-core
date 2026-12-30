@@ -95,9 +95,10 @@ public class IncidentCoreClient implements IncidentCorePort {
     }
 
     @Override
-    public Mono<IncidentDetail> getIncident(UUID incidentId) {
+    public Mono<IncidentDetail> getIncident(UUID tenantId, UUID incidentId) {
         return webClient.get()
                 .uri("/api/v1/incidents/{id}", incidentId)
+                .header("X-Tenant-Id", tenantId.toString())
                 .retrieve()
                 .bodyToMono(CoreIncidentDetail.class)
                 .map(item -> new IncidentDetail(
@@ -110,7 +111,8 @@ public class IncidentCoreClient implements IncidentCorePort {
                         item.description(),
                         item.reportedAt(),
                         item.resolvedAt(),
-                        item.slaBreached()))
+                        item.slaBreached(),
+                        item.agencyId()))
                 .doOnError(e -> log.warn("[IncidentCore] get failed id={}: {}", incidentId, e.getMessage()));
     }
 
@@ -154,5 +156,6 @@ public class IncidentCoreClient implements IncidentCorePort {
             String description,
             Instant reportedAt,
             Instant resolvedAt,
-            boolean slaBreached) {}
+            boolean slaBreached,
+            UUID agencyId) {}
 }

@@ -65,6 +65,9 @@ public interface IUploadMediaUseCase {
      */
     Mono<String> generatePresignedUrl(MediaFileId fileId, int ttlSeconds);
 
+    /** The metadata of a file (owner, tenant), without any content; empty when unknown (audit 2026-12-25, F1). */
+    Mono<MediaFile> findFile(MediaFileId fileId);
+
     /**
      * Reads the bytes of a file owned by {@code tenantId}. Pre-signed URLs carry MinIO's internal host,
      * which browsers cannot reach; this lets an authenticated caller stream the file instead.

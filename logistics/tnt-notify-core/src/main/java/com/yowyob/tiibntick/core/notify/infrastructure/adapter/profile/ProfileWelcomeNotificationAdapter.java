@@ -1,10 +1,10 @@
 package com.yowyob.tiibntick.core.notify.infrastructure.adapter.profile;
 
 import com.yowyob.tiibntick.core.actor.application.port.out.IProfileWelcomePort;
-import com.yowyob.tiibntick.core.notify.application.port.in.ISendNotificationUseCase;
+import com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase;
+import com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.Contact;
+import com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.UserNotification;
 import com.yowyob.tiibntick.core.notify.config.NotifyProperties;
-import com.yowyob.tiibntick.core.notify.domain.enums.NotificationChannel;
-import com.yowyob.tiibntick.core.notify.domain.vo.NotificationModel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -13,25 +13,27 @@ import reactor.core.publisher.Mono;
 import java.util.Map;
 
 /**
- * Welcomes a person whose profile has just been created, through the normal notification process:
- * <ul>
- *   <li>on screen ({@code IN_APP_WEBSOCKET}) with {@code notify.profile.welcome.<kind>};</li>
- *   <li>by e-mail ({@code EMAIL}) with {@code notify.profile.created.<kind>} (subject + body variants).</li>
- * </ul>
- * Both are rendered by {@code NotificationService} in the language of the account, so a client who chose
- * English reads English whatever the language of the platform. Each channel is independent: a failed
- * e-mail never prevents the on-screen notice, and no address means no e-mail.
+ * Second of the two welcome messages (D-262 Q6): the one specific to the profile that has just been created. It goes
+ * through the automatic sending system as one {@code INFO} message {@code notify.profile.created.<kind>}: the inbox
+ * and the live channel keep it, and — through the rule {@code notify.profile.created.*} seeded by the notify module —
+ * the e-mail goes too when the address is known. One request, so the engine owns the retries: a failed e-mail no
+ * longer prevents the on-screen notice, and nothing is lost if the Kernel is down. The first, generic message is
+ * {@link com.yowyob.tiibntick.core.notify.infrastructure.adapter.account.AccountWelcomeNotificationAdapter}.
  */
 @Component
 public class ProfileWelcomeNotificationAdapter implements IProfileWelcomePort {
 
     private static final Logger log = LoggerFactory.getLogger(ProfileWelcomeNotificationAdapter.class);
 
-    private final ISendNotificationUseCase notifications;
+    /** Label of the inbox application the welcome belongs to (the Go / POINT bell). */
+    public static final String APPLICATION = "tiibntick-go";
+    public static final String TEMPLATE_PREFIX = "notify.profile.created.";
+
+    private final INotifyUserUseCase notifier;
     private final NotifyProperties properties;
 
-    public ProfileWelcomeNotificationAdapter(ISendNotificationUseCase notifications, NotifyProperties properties) {
-        this.notifications = notifications;
+    public ProfileWelcomeNotificationAdapter(INotifyUserUseCase notifier, NotifyProperties properties) {
+        this.notifier = notifier;
         this.properties = properties;
     }
 
@@ -40,33 +42,16 @@ public class ProfileWelcomeNotificationAdapter implements IProfileWelcomePort {
         String tenant = welcome.tenantId() != null
                 ? welcome.tenantId().toString() : properties.getKernel().getDefaultTenantId();
         String organization = properties.getKernel().getDefaultOrganizationId();
-        String actor = welcome.actorId().toString();
         // "name" is mandatory in the texts; a person without a known name is greeted without one.
         Map<String, Object> params = Map.of("name", welcome.displayName() != null ? welcome.displayName() : "");
-
-        Mono<Void> onScreen = notifications.send(tenant, organization, actor, actor,
-                        model("notify.profile.welcome." + welcome.kind().key(), params), NotificationChannel.IN_APP_WEBSOCKET)
+        String key = TEMPLATE_PREFIX + welcome.kind().key();
+        Contact contact = new Contact(welcome.email() == null || welcome.email().isBlank() ? null : welcome.email(), null);
+        return notifier.notifyUser(new UserNotification(tenant, organization, welcome.actorId(), APPLICATION, key, params,
+                        INotifyUserUseCase.Kind.INFO, contact, Map.of("type", key)))
                 .then()
                 .onErrorResume(e -> {
-                    log.warn("On-screen welcome failed for actor {}: {}", actor, e.getMessage());
+                    log.warn("Profile welcome failed for actor {}: {}", welcome.actorId(), e.getMessage());
                     return Mono.empty();
                 });
-
-        Mono<Void> email = welcome.email() == null || welcome.email().isBlank()
-                ? Mono.empty()
-                : notifications.send(tenant, organization, actor, welcome.email(),
-                                model("notify.profile.created." + welcome.kind().key(), params), NotificationChannel.EMAIL)
-                        .then()
-                        .onErrorResume(e -> {
-                            log.warn("Welcome e-mail failed for actor {}: {}", actor, e.getMessage());
-                            return Mono.empty();
-                        });
-
-        return Mono.when(onScreen, email);
-    }
-
-    private static NotificationModel model(String key, Map<String, Object> params) {
-        // The language is decided per recipient when the notification is rendered; this is only the default.
-        return NotificationModel.of(key, "fr", params);
     }
 }

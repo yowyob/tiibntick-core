@@ -1,5 +1,8 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
+import jakarta.validation.Valid;
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.gofreelancer.application.service.DeliveryProofService;
@@ -31,11 +34,11 @@ public class GofpDeliveryProofController {
     private final DeliveryProofService proofs;
 
     /** Body: the author and the delivery are never read from it. */
-    public record AddProofRequest(Kind kind, UUID fileId, String note, Instant capturedAt) {}
+    public record AddProofRequest(Kind kind, UUID fileId, @Size(max = TntInputLimits.LONG_TEXT) String note, Instant capturedAt) {}
 
     @PostMapping
     public Mono<ResponseEntity<ProofView>> add(@PathVariable UUID deliveryId,
-                                               @RequestBody AddProofRequest body,
+                                               @Valid @RequestBody AddProofRequest body,
                                                @CurrentUser(required = false) TntSecurityContext ctx) {
         UUID caller = caller(ctx);
         return proofs.add(deliveryId, caller, new NewProof(body.kind(), body.fileId(), body.note(), body.capturedAt()))
@@ -46,7 +49,15 @@ public class GofpDeliveryProofController {
     @GetMapping
     public Flux<ProofView> list(@PathVariable UUID deliveryId,
                                 @CurrentUser(required = false) TntSecurityContext ctx) {
-        return proofs.list(deliveryId, caller(ctx));
+        UUID caller = caller(ctx);
+        return proofs.list(deliveryId, caller, isStaff(ctx));
+    }
+
+    /** Dispute and support staff read the proofs of any delivery (D-371). */
+    private static boolean isStaff(TntSecurityContext ctx) {
+        return ctx != null && ctx.permissions() != null && ctx.permissions().stream().anyMatch(
+                p -> p.equals("dispute:resolve") || p.equals("dispute:read") || p.equals("dispute-admin:read")
+                        || p.equals("delivery-admin:read") || p.equals("delivery-admin:manage"));
     }
 
     private static UUID caller(TntSecurityContext ctx) {

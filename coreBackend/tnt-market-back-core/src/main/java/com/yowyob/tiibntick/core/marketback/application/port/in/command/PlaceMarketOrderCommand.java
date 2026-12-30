@@ -29,4 +29,10 @@ public record PlaceMarketOrderCommand(
         String specialInstructions,
         // Optional promo
         String promoCode
-) {}
+) {
+
+    /** The same command for the tenant of the authenticated caller (audit 2026-12-25, LMA-002): the body's tenant is never trusted. */
+    public PlaceMarketOrderCommand withTenantId(String tenantId) {
+        return new PlaceMarketOrderCommand(tenantId, clientId, listingId, providerId, offerId, pickupStreet, pickupDistrict, pickupCity, pickupLat, pickupLng, deliveryStreet, deliveryDistrict, deliveryCity, deliveryLat, deliveryLng, parcelDescription, weightKg, lengthCm, widthCm, heightCm, valueXaf, fragile, perishable, requiresInsurance, quantity, urgency, specialInstructions, promoCode);
+    }
+}

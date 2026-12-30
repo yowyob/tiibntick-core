@@ -139,6 +139,15 @@ class DisputeControllerTest {
     }
 
     @Test
+    @DisplayName("LOG-036: an unknown filter value or a bad date answers 400, not 500")
+    void invalidFiltersAnswer400() {
+        webClient.get().uri("/api/v1/disputes?status=NOT_A_STATUS").header("X-Tenant-ID", TENANT_ID)
+                .exchange().expectStatus().isBadRequest();
+        webClient.get().uri("/api/v1/disputes?from=yesterday").header("X-Tenant-ID", TENANT_ID)
+                .exchange().expectStatus().isBadRequest();
+    }
+
+    @Test
     @DisplayName("GET /api/v1/disputes/{id} — should return 404 when dispute not found")
     void shouldReturn404WhenDisputeNotFound() {
         when(queryUseCase.getDispute(any()))

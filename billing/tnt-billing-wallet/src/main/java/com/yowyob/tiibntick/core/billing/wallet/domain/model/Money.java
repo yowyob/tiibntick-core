@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.billing.wallet.domain.model;
 
+import com.yowyob.tiibntick.common.vo.CurrencyScale;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Currency;
@@ -8,19 +10,18 @@ import java.util.Objects;
 /**
  * Money value object — immutable, currency-aware monetary amount.
  * All arithmetic operations produce a new Money instance.
- * Amounts are always rounded to 2 decimal places (HALF_UP).
+ * Amounts are rounded HALF_UP to the decimals of the currency (0 for XAF, 2 for EUR…), see {@link CurrencyScale}.
  *
  * @author MANFOUO Braun
  */
 public record Money(BigDecimal amount, Currency currency) {
 
-    private static final int SCALE = 2;
     private static final RoundingMode ROUNDING = RoundingMode.HALF_UP;
 
     public Money {
         Objects.requireNonNull(amount, "amount must not be null");
         Objects.requireNonNull(currency, "currency must not be null");
-        amount = amount.setScale(SCALE, ROUNDING);
+        amount = amount.setScale(CurrencyScale.of(currency), ROUNDING);
     }
 
     public static Money of(BigDecimal amount, String currencyCode) {
@@ -66,7 +67,7 @@ public record Money(BigDecimal amount, Currency currency) {
     }
 
     public Money percentage(BigDecimal pct) {
-        return new Money(this.amount.multiply(pct).divide(BigDecimal.valueOf(100), SCALE, ROUNDING), this.currency);
+        return new Money(this.amount.multiply(pct).divide(BigDecimal.valueOf(100), CurrencyScale.of(currency), ROUNDING), this.currency);
     }
 
     public Money negate() {

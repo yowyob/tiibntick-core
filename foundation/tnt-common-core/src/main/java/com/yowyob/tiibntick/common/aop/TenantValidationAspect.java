@@ -21,6 +21,9 @@ import java.util.UUID;
  * AOP aspect that enforces tenant context validation for methods annotated
  * with {@link TenantScoped}.
  *
+ * <p><b>Currently unused:</b> no business method carries {@code @TenantScoped}, so this aspect guards nothing today
+ * (audit IDF-023). The tenant boundary is enforced by the security chain and the repositories, not by this aspect.
+ *
  * <p>Integrates with {@link CurrentTenantUseCase} to read the current tenant from the
  * Reactor Context. TiiBnTick's own JWT authentication filter sets the tenant at the
  * HTTP boundary; this aspect validates it is present at the use-case boundary.

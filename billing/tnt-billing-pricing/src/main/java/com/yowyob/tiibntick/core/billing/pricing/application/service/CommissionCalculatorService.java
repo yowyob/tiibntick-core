@@ -66,6 +66,13 @@ public class CommissionCalculatorService {
                         platformFee = policy.getPlatformFeeRule().compute(sellingPrice);
                     }
 
+                    // the parts cannot exceed the price: a negative net to the agency is a policy error, not a result
+                    if (delivererCommission.add(platformFee).compareTo(sellingPrice) > 0) {
+                        throw new IllegalArgumentException("COMMISSION_EXCEEDS_PRICE: deliverer commission "
+                                + delivererCommission + " plus platform fee " + platformFee
+                                + " exceed the selling price " + sellingPrice);
+                    }
+
                     return new CommissionBreakdown(sellingPrice, delivererCommission,
                             platformFee, agencyCommission);
                 });
@@ -102,6 +109,9 @@ public class CommissionCalculatorService {
 
                     // Sub-deliverer allocation
                     BigDecimal pct = subDelivererPct != null ? subDelivererPct : BigDecimal.ZERO;
+                    if (pct.signum() < 0 || pct.compareTo(BigDecimal.valueOf(100)) > 0) {
+                        throw new IllegalArgumentException("subDelivererPct must be between 0 and 100, got " + pct);
+                    }
                     Money subDelivererShare = orgRevenue.percentage(pct);
 
                     // OWNER keeps the remainder

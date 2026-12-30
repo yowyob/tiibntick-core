@@ -1,5 +1,8 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
+import jakarta.validation.Valid;
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.gofreelancer.application.service.MapsService;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.maps.GeocodeMatch;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.maps.LatLon;
@@ -77,7 +80,7 @@ public class MapsController {
 
     /** Best route: distance, duration and a GeoJSON line to draw; 404 when there is none. */
     @PostMapping("/route")
-    public Mono<RouteEstimate> route(@RequestBody RouteRequest body) {
+    public Mono<RouteEstimate> route(@Valid @RequestBody RouteRequest body) {
         List<LatLon> points;
         try {
             points = body.waypoints() == null ? List.of()
@@ -115,6 +118,6 @@ public class MapsController {
     }
 
     /** {@code mode}: CAR, MOTORCYCLE, BICYCLE, PEDESTRIAN, TRUCK (or driving, moto, bike, foot); CAR by default. */
-    public record RouteRequest(List<Point> waypoints, String mode) {
+    public record RouteRequest(List<Point> waypoints, @Size(max = TntInputLimits.SHORT_TEXT) String mode) {
     }
 }

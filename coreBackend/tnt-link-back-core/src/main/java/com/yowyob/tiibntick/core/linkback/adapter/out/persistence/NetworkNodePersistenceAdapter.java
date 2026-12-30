@@ -4,6 +4,7 @@ import com.yowyob.tiibntick.core.geo.domain.model.GeoPoint;
 import com.yowyob.tiibntick.core.linkback.adapter.out.persistence.entity.NetworkNodeEntity;
 import com.yowyob.tiibntick.core.linkback.adapter.out.persistence.repository.NetworkNodeR2dbcRepository;
 import com.yowyob.tiibntick.core.linkback.application.port.out.NetworkNodeRepository;
+import com.yowyob.tiibntick.core.linkback.domain.model.LocationSharing;
 import com.yowyob.tiibntick.core.linkback.domain.model.NetworkNode;
 import com.yowyob.tiibntick.core.linkback.domain.model.NodeRefType;
 import com.yowyob.tiibntick.core.linkback.domain.model.NodeStatus;
@@ -28,11 +29,19 @@ public class NetworkNodePersistenceAdapter implements NetworkNodeRepository {
     @Override
     public Mono<NetworkNode> save(NetworkNode node) {
         NetworkNodeEntity entity = toEntity(node);
-        return r2dbcRepository.existsById(entity.getId())
-                .flatMap(exists -> {
-                    entity.setNew(!exists);
-                    return r2dbcRepository.save(entity);
+        // The domain object does not carry the row version, so the stored one is read back: writing version 0
+        // over a row already at version 1+ makes every second update fail with an optimistic-locking error.
+        return r2dbcRepository.findById(entity.getId())
+                .map(stored -> {
+                    entity.setNew(false);
+                    entity.setVersion(stored.getVersion());
+                    // The standing flag is written only by setHiddenByStanding (the sanction events): a copy of the node
+                    // read before a sanction must not write the old value back over it.
+                    entity.setHiddenByStanding(stored.isHiddenByStanding());
+                    return entity;
                 })
+                .defaultIfEmpty(entity)
+                .flatMap(r2dbcRepository::save)
                 .map(this::toDomain);
     }
 
@@ -57,8 +66,37 @@ public class NetworkNodePersistenceAdapter implements NetworkNodeRepository {
     }
 
     @Override
+    public Flux<NetworkNode> findMembersWithinBoundingBox(UUID tenantId, com.yowyob.tiibntick.core.linkback.domain.model.KernelScope scope,
+                                                          UUID contextId, double minLat, double minLng, double maxLat, double maxLng) {
+        return (scope == com.yowyob.tiibntick.core.linkback.domain.model.KernelScope.AGENCY
+                ? r2dbcRepository.findAgencyMembersWithinBoundingBox(tenantId, contextId, minLat, maxLat, minLng, maxLng)
+                : r2dbcRepository.findOrganizationMembersWithinBoundingBox(tenantId, contextId, minLat, maxLat, minLng, maxLng))
+                .map(this::toDomain);
+    }
+
+    @Override
     public Flux<NetworkNode> findTopRanked(UUID tenantId, int limit) {
         return r2dbcRepository.findTopRanked(tenantId, limit).map(this::toDomain);
+    }
+
+    @Override
+    public Flux<NetworkNode> findAllByRefId(UUID refId) {
+        return r2dbcRepository.findByRefId(refId).map(this::toDomain);
+    }
+
+    @Override
+    public Flux<NetworkNode> searchByText(UUID tenantId, String likePattern, Collection<String> refTypes, int limit) {
+        return r2dbcRepository.searchByText(tenantId, likePattern, refTypes, limit).map(this::toDomain);
+    }
+
+    @Override
+    public Mono<Long> setHiddenByStanding(UUID refId, boolean hidden) {
+        return r2dbcRepository.setHiddenByStanding(refId, hidden);
+    }
+
+    @Override
+    public Mono<Integer> deactivateExpiredBeacons(java.time.Instant now) {
+        return r2dbcRepository.deactivateExpiredBeacons(now);
     }
 
     private NetworkNodeEntity toEntity(NetworkNode node) {
@@ -81,6 +119,7 @@ public class NetworkNodePersistenceAdapter implements NetworkNodeRepository {
                 .badges(String.join(",", node.getBadges()))
                 .lastZoneId(node.getLastZoneId())
                 .zoneTransitionCount(node.getZoneTransitionCount())
+                .deliveredCount(node.getDeliveredCount())
                 .polVerified(node.isPolVerified())
                 .polPeerCount(node.getPolPeerCount())
                 .polVerifiedAt(node.getPolVerifiedAt())
@@ -91,8 +130,16 @@ public class NetworkNodePersistenceAdapter implements NetworkNodeRepository {
                 .beaconMessage(node.getBeaconMessage())
                 .beaconExpiresAt(node.getBeaconExpiresAt())
                 .beaconRadiusKm(node.getBeaconRadiusKm())
+                .lastSeenAt(node.getLastSeenAt())
+                .displayName(node.getDisplayName())
+                .projected(node.isProjected())
+                .locationSharing(node.getLocationSharing().name())
+                .hiddenByAdmin(node.isHiddenByAdmin())
+                                .kernelOrganizationId(node.getKernelOrganizationId())
+                .kernelAgencyId(node.getKernelAgencyId())
                 .createdAt(node.getCreatedAt())
                 .updatedAt(node.getUpdatedAt())
+                .isNew(true)
                 .build();
     }
 
@@ -121,6 +168,7 @@ public class NetworkNodePersistenceAdapter implements NetworkNodeRepository {
                 .badges(badges)
                 .lastZoneId(entity.getLastZoneId())
                 .zoneTransitionCount(entity.getZoneTransitionCount())
+                .deliveredCount(entity.getDeliveredCount())
                 .polVerified(entity.isPolVerified())
                 .polPeerCount(entity.getPolPeerCount())
                 .polVerifiedAt(entity.getPolVerifiedAt())
@@ -131,6 +179,15 @@ public class NetworkNodePersistenceAdapter implements NetworkNodeRepository {
                 .beaconMessage(entity.getBeaconMessage())
                 .beaconExpiresAt(entity.getBeaconExpiresAt())
                 .beaconRadiusKm(entity.getBeaconRadiusKm())
+                .lastSeenAt(entity.getLastSeenAt())
+                .displayName(entity.getDisplayName())
+                .projected(entity.isProjected())
+                .locationSharing(entity.getLocationSharing() == null ? LocationSharing.OFF
+                        : LocationSharing.valueOf(entity.getLocationSharing()))
+                .hiddenByAdmin(entity.isHiddenByAdmin())
+                .hiddenByStanding(entity.isHiddenByStanding())
+                .kernelOrganizationId(entity.getKernelOrganizationId())
+                .kernelAgencyId(entity.getKernelAgencyId())
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())
                 .build();

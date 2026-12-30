@@ -137,6 +137,13 @@ public class GlobalExceptionHandler {
         if (status == null) {
             status = HttpStatus.INTERNAL_SERVER_ERROR;
         }
+        if (ex instanceof com.yowyob.tiibntick.core.gofreelancer.domain.exception.HandoverCodeBlockedException blocked) {
+            // the apps count down from this instead of parsing the sentence (LA-1bis)
+            long seconds = Math.max(1, blocked.getRetryAfterSeconds());
+            return Mono.just(ResponseEntity.status(status).header("Retry-After", Long.toString(seconds))
+                    .body(new ErrorResponse(LocalDateTime.now(), status.value(), status.getReasonPhrase(), ex.getReason(),
+                            exchange.getRequest().getPath().value(), ex.getCode(), null, seconds)));
+        }
         return error(status, status.getReasonPhrase(), ex.getReason(), ex.getCode(), exchange);
     }
 
@@ -147,6 +154,15 @@ public class GlobalExceptionHandler {
             ServerWebExchange exchange) {
         return error(HttpStatus.BAD_REQUEST, "Bad Request", ex.getMessage(),
                 com.yowyob.tiibntick.core.gofreelancer.domain.exception.InvalidHandoverCodeException.CODE, exchange);
+    }
+
+    /** A verified identity is needed first (D-262): 403 with a stable code the apps turn into the verification screen. */
+    @ExceptionHandler(com.yowyob.tiibntick.core.auth.domain.exception.IdentityRequiredException.class)
+    public Mono<ResponseEntity<ErrorResponse>> handleIdentityRequired(
+            com.yowyob.tiibntick.core.auth.domain.exception.IdentityRequiredException ex, ServerWebExchange exchange) {
+        return Mono.just(ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(new ErrorResponse(LocalDateTime.now(), HttpStatus.FORBIDDEN.value(), "Forbidden", ex.getReason(),
+                        exchange.getRequest().getPath().value(), "IDENTITY_REQUIRED", ex.scope().name(), null)));
     }
 
     @ExceptionHandler(ResponseStatusException.class)
@@ -219,15 +235,20 @@ public class GlobalExceptionHandler {
             return error(
                     HttpStatus.INTERNAL_SERVER_ERROR,
                     "Internal Server Error",
-                    "An unexpected error occurred: " + ex.getMessage() + cause.sqlStateSuffix()
+                    // the exception text of a database failure names tables and columns: only the SQLSTATE goes out
+                    // (audit 2026-12-25, F10); the full text stays in the log
+                    "An unexpected error occurred" + cause.sqlStateSuffix()
                             + (exposeDatabaseCause ? " — " + cause.message() : ""),
                     exchange);
         }
-        log.error("[Unexpected] {} failed", where, ex);
+        // the text of an unexpected exception can carry internals (SQL, paths, hosts): it is logged with a reference the
+        // client can quote, never returned
+        String reference = java.util.UUID.randomUUID().toString().substring(0, 8);
+        log.error("[Unexpected] {} failed (ref {})", where, reference, ex);
         return error(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "Internal Server Error",
-                "An unexpected error occurred: " + ex.getMessage(),
+                "An unexpected error occurred (ref " + reference + ")",
                 exchange);
     }
 
@@ -244,7 +265,7 @@ public class GlobalExceptionHandler {
                 error,
                 message,
                 exchange.getRequest().getPath().value(),
-                code);
+                code, null, null);
         return Mono.just(ResponseEntity.status(status).body(body));
     }
 
@@ -260,5 +281,11 @@ public class GlobalExceptionHandler {
         /** Stable machine-readable code, only for refusals that clients must tell apart. */
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
         private String code;
+        /** For {@code IDENTITY_REQUIRED}: what the verified identity is needed for (DELIVERY, WITHDRAWAL, RELAY_OPS...). */
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        private String scope;
+        /** For {@code HANDOVER_CODE_BLOCKED}: seconds before the step can be tried again (also the Retry-After header). */
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        private Long retryAfterSeconds;
     }
 }

@@ -54,6 +54,6 @@ public class FreelancerOrgAccessPolicy {
 
     private static boolean isSame(TntSecurityContext ctx, UUID expectedActorId) {
         return expectedActorId != null
-                && (expectedActorId.equals(ctx.actorId()) || expectedActorId.equals(ctx.userId()));
+                && expectedActorId.equals(ctx.userId());
     }
 }

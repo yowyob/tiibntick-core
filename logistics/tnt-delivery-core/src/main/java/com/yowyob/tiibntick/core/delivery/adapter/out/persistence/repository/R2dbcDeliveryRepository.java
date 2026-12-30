@@ -23,16 +23,16 @@ public interface R2dbcDeliveryRepository extends ReactiveCrudRepository<Delivery
 
     Mono<DeliveryEntity> findByTrackingCode(String trackingCode);
 
-    @Query("SELECT * FROM tnt_deliveries WHERE tenant_id = :tenantId AND sender_id = :senderId ORDER BY created_at DESC")
+    @Query("SELECT * FROM tnt_deliveries WHERE tenant_id = :tenantId AND sender_id = :senderId ORDER BY created_at DESC, id DESC")
     Flux<DeliveryEntity> findByTenantIdAndSenderId(UUID tenantId, UUID senderId);
 
-    @Query("SELECT * FROM tnt_deliveries WHERE tenant_id = :tenantId AND delivery_person_id = :dpId ORDER BY created_at DESC")
+    @Query("SELECT * FROM tnt_deliveries WHERE tenant_id = :tenantId AND delivery_person_id = :dpId ORDER BY created_at DESC, id DESC")
     Flux<DeliveryEntity> findByTenantIdAndDeliveryPersonId(UUID tenantId, UUID dpId);
 
-    @Query("SELECT * FROM tnt_deliveries WHERE delivery_person_id = :dpId ORDER BY created_at DESC")
+    @Query("SELECT * FROM tnt_deliveries WHERE delivery_person_id = :dpId ORDER BY created_at DESC, id DESC")
     Flux<DeliveryEntity> findByDeliveryPersonIdNoTenant(UUID dpId);
 
-    @Query("SELECT * FROM tnt_deliveries WHERE tenant_id = :tenantId AND status = :status ORDER BY created_at DESC")
+    @Query("SELECT * FROM tnt_deliveries WHERE tenant_id = :tenantId AND status = :status ORDER BY created_at DESC, id DESC")
     Flux<DeliveryEntity> findByTenantIdAndStatus(UUID tenantId, String status);
 
     @Query("""
@@ -134,6 +134,21 @@ public interface R2dbcDeliveryRepository extends ReactiveCrudRepository<Delivery
             LIMIT :limit
             """)
     Flux<DeliveryEntity> findRelayStorageReminderDue(Instant now, int limit);
+
+    /**
+     * Deliveries at their destination relay whose next early reminder is due (the platform sets its day, D-341; the
+     * moments are fixed at the deposit and never overlap the reminder before the end of storage).
+     */
+    @Query("""
+            SELECT * FROM tnt_deliveries
+            WHERE status = 'AT_RELAY_HUB'
+              AND storage_early_reminders < 2
+              AND CASE storage_early_reminders WHEN 0 THEN early_reminder_1_at ELSE early_reminder_2_at END <= :now
+              AND (relay_storage_expires_at IS NULL OR relay_storage_expires_at > :now)
+            ORDER BY relay_deposited_at
+            LIMIT :limit
+            """)
+    Flux<DeliveryEntity> findRelayStorageEarlyReminderDue(Instant now, int limit);
 
     /** Non-terminal deliveries at a relay hub (custody of a revoked relay, D-129). */
     @Query("""

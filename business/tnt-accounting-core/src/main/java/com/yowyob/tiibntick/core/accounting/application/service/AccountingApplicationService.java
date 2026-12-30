@@ -4,9 +4,7 @@ import com.yowyob.tiibntick.core.accounting.application.port.in.*;
 import com.yowyob.tiibntick.core.accounting.domain.model.Account;
 import com.yowyob.tiibntick.core.accounting.application.port.out.*;
 import com.yowyob.tiibntick.core.accounting.domain.event.AccountingPeriodClosedEvent;
-import com.yowyob.tiibntick.core.accounting.domain.event.JournalEntryPostedEvent;
 import com.yowyob.tiibntick.core.accounting.domain.model.*;
-import com.yowyob.tiibntick.core.accounting.domain.service.JournalBalanceValidator;
 import com.yowyob.tiibntick.core.accounting.domain.service.OhadaChartOfAccountsInitializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,26 +25,20 @@ import java.util.UUID;
 /**
  * Central application service for tnt-accounting-core.
  *
- * <p>Orchestrates use cases: chart of accounts management, OHADA journal entry posting
- * with balance validation, financial reporting, and period lifecycle management.</p>
- *
- * <p><b>Kernel integration:</b> When posting a journal entry, this service optionally
- * queries the Kernel (RT-comops-accounting-core) via {@link KernelAccountingPort} to
- * resolve a {@code kernelInvoiceId} link. The Kernel lookup is best-effort and
- * non-blocking — journal entries are always posted even when no Kernel link exists.</p>
+ * <p>Chart of accounts management, period lifecycle and read access to the local journal.
+ * The books themselves are written in the Kernel accounting service (D-118): the local journal
+ * is read-only, its running balances are no longer fed, and the local statements (trial balance,
+ * income statement, balance sheet) were retired for that reason (audit BIL-014).</p>
  *
  * @author MANFOUO Braun
  */
 @Service
 public class AccountingApplicationService implements
         CreateAccountUseCase,
-        PostJournalEntryUseCase,
         GetAccountUseCase,
         ListAccountsUseCase,
         InitializeOhadaChartUseCase,
         InitializeFreelancerOrgAccountsUseCase,
-        GetTrialBalanceUseCase,
-        GetFinancialStatementUseCase,
         CloseAccountingPeriodUseCase,
         GetJournalEntryUseCase {
 
@@ -56,33 +48,19 @@ public class AccountingApplicationService implements
     private final JournalEntryRepository journalEntryRepository;
     private final AccountingPeriodRepository accountingPeriodRepository;
     private final AccountingEventPublisher eventPublisher;
-    private final JournalSequencePort journalSequencePort;
-    private final JournalBalanceValidator balanceValidator;
     private final OhadaChartOfAccountsInitializer chartInitializer;
-
-    /**
-     * Outbound port to the Yowyob Kernel accounting domain.
-     * Optional — used during journal entry posting for best-effort Kernel link resolution.
-     */
-    private final KernelAccountingPort kernelAccountingPort;
 
     public AccountingApplicationService(
             AccountRepository accountRepository,
             JournalEntryRepository journalEntryRepository,
             AccountingPeriodRepository accountingPeriodRepository,
             AccountingEventPublisher eventPublisher,
-            JournalSequencePort journalSequencePort,
-            JournalBalanceValidator balanceValidator,
-            OhadaChartOfAccountsInitializer chartInitializer,
-            KernelAccountingPort kernelAccountingPort) {
+            OhadaChartOfAccountsInitializer chartInitializer) {
         this.accountRepository = accountRepository;
         this.journalEntryRepository = journalEntryRepository;
         this.accountingPeriodRepository = accountingPeriodRepository;
         this.eventPublisher = eventPublisher;
-        this.journalSequencePort = journalSequencePort;
-        this.balanceValidator = balanceValidator;
         this.chartInitializer = chartInitializer;
-        this.kernelAccountingPort = kernelAccountingPort;
     }
 
     // ─── CreateAccountUseCase ─────────────────────────────────────────────────
@@ -99,94 +77,6 @@ public class AccountingApplicationService implements
                             command.type(), command.currency(), command.parentAccountId());
                     return accountRepository.save(account);
                 });
-    }
-
-    // ─── PostJournalEntryUseCase ──────────────────────────────────────────────
-
-    /**
-     * {@inheritDoc}
-     *
-     * <p>Generates a unique journal number, optionally resolves a Kernel invoice link
-     * (best-effort — failure proceeds without a link), validates balance, posts, and
-     * persists the entry. Account balances are updated reactively after posting.</p>
-     */
-    @Transactional
-    @Override
-    public Mono<JournalEntry> postJournalEntry(PostJournalEntryCommand command) {
-        int year = LocalDate.now().getYear();
-        return journalSequencePort.nextSequence(command.tenantId(), year)
-                .flatMap(seq -> {
-                    JournalNumber number = JournalNumber.generate(
-                            command.tenantId().toString().substring(0, 3).toUpperCase(), seq);
-                    List<JournalEntryLine> lines = buildLines(command.lines());
-
-                    // Optionally resolve a Kernel invoice link from the referenceId
-                    Mono<java.util.Optional<UUID>> kernelInvoiceIdMono = resolveKernelInvoiceId(
-                            command.tenantId(), command.referenceId());
-
-                    return kernelInvoiceIdMono.flatMap(kernelInvoiceIdOpt -> {
-                        UUID kernelInvoiceId = kernelInvoiceIdOpt.orElse(null);
-                        JournalEntry draft = kernelInvoiceId != null
-                                ? JournalEntry.createWithKernelInvoice(
-                                        command.tenantId(), command.organizationId(), number,
-                                        command.type(), command.referenceType(), command.referenceId(),
-                                        lines, command.description(), command.createdByUserId(),
-                                        kernelInvoiceId)
-                                : JournalEntry.create(
-                                        command.tenantId(), command.organizationId(), number,
-                                        command.type(), command.referenceType(), command.referenceId(),
-                                        lines, command.description(), command.createdByUserId());
-
-                        balanceValidator.validateOrThrow(draft);
-                        JournalEntry posted = draft.validate().post();
-                        return journalEntryRepository.save(posted);
-                    });
-                })
-                .flatMap(saved -> updateAccountBalances(saved)
-                        .then(eventPublisher.publishJournalEntryPosted(JournalEntryPostedEvent.of(saved)))
-                        .thenReturn(saved));
-    }
-
-    /**
-     * Attempts to resolve a Kernel invoice UUID from the billing referenceId.
-     * Returns a Mono that always emits (possibly with null value) — never errors.
-     */
-    private Mono<java.util.Optional<UUID>> resolveKernelInvoiceId(UUID tenantId, String referenceId) {
-        if (referenceId == null || referenceId.isBlank()) {
-            return Mono.just(java.util.Optional.empty());
-        }
-        return kernelAccountingPort
-                .findInvoiceByReferenceId(tenantId, referenceId)
-                .map(dto -> {
-                    log.debug("Linked journal entry to Kernel invoiceId={}", dto.kernelInvoiceId());
-                    return java.util.Optional.of(dto.kernelInvoiceId());
-                })
-                .defaultIfEmpty(java.util.Optional.empty())
-                .onErrorResume(e -> { log.debug("Kernel invoice lookup failed (non-fatal): {}", e.getMessage()); return Mono.just(java.util.Optional.empty()); });
-    }
-
-    private List<JournalEntryLine> buildLines(List<JournalEntryLineCommand> commandLines) {
-        List<JournalEntryLine> lines = new ArrayList<>();
-        for (int i = 0; i < commandLines.size(); i++) {
-            JournalEntryLineCommand cmd = commandLines.get(i);
-            lines.add(new JournalEntryLine(i + 1, cmd.accountId(), cmd.accountCode(),
-                    cmd.label(), cmd.debitAmount(), cmd.creditAmount(), cmd.currency()));
-        }
-        return lines;
-    }
-
-    private Mono<Void> updateAccountBalances(JournalEntry posted) {
-        return Flux.fromIterable(posted.getLines())
-                .concatMap(line ->
-                        accountRepository.findByCode(posted.getTenantId(), line.accountCode())
-                                .flatMap(account -> {
-                                    Account updated = line.isDebit()
-                                            ? account.debit(line.debitAmount())
-                                            : account.credit(line.creditAmount());
-                                    return accountRepository.save(updated);
-                                })
-                                .onErrorResume(e -> Mono.empty()))
-                .then();
     }
 
     // ─── GetAccountUseCase ────────────────────────────────────────────────────
@@ -220,80 +110,6 @@ public class AccountingApplicationService implements
                     List<Account> accounts = chartInitializer.buildDefaultAccounts(tenantId, defaultCurrency);
                     return accountRepository.saveAll(accounts).then();
                 });
-    }
-
-    // ─── GetTrialBalanceUseCase ───────────────────────────────────────────────
-
-    @Override
-    public Mono<FinancialStatement> getTrialBalance(UUID tenantId, YearMonth period) {
-        return accountRepository.findByTenantId(tenantId, true)
-                .map(TrialBalanceLine::from)
-                .collectList()
-                .map(lines -> {
-                    BigDecimal totalDebit = lines.stream()
-                            .map(TrialBalanceLine::debitBalance)
-                            .reduce(BigDecimal.ZERO, BigDecimal::add);
-                    BigDecimal totalCredit = lines.stream()
-                            .map(TrialBalanceLine::creditBalance)
-                            .reduce(BigDecimal.ZERO, BigDecimal::add);
-                    List<FinancialLine> fLines = lines.stream()
-                            .map(tbl -> new FinancialLine(tbl.accountCode(),
-                                    tbl.accountName() + " (" + tbl.accountCode() + ")",
-                                    tbl.netBalance(), tbl.category().name()))
-                            .toList();
-                    return FinancialStatement.generate(tenantId, StatementType.TRIAL_BALANCE,
-                            period, "XAF", fLines, totalDebit, totalCredit);
-                });
-    }
-
-    // ─── GetFinancialStatementUseCase ─────────────────────────────────────────
-
-    @Override
-    public Mono<FinancialStatement> getFinancialStatement(UUID tenantId, YearMonth period, StatementType type) {
-        return switch (type) {
-            case TRIAL_BALANCE -> getTrialBalance(tenantId, period);
-            case INCOME_STATEMENT -> buildIncomeStatement(tenantId, period);
-            case BALANCE_SHEET -> buildBalanceSheet(tenantId, period);
-            default -> Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unsupported statement type: " + type));
-        };
-    }
-
-    private Mono<FinancialStatement> buildIncomeStatement(UUID tenantId, YearMonth period) {
-        return accountRepository.findByTenantId(tenantId, true).collectList().map(accounts -> {
-            List<FinancialLine> lines = new ArrayList<>();
-            BigDecimal totalRevenue = BigDecimal.ZERO;
-            BigDecimal totalExpense = BigDecimal.ZERO;
-            for (Account a : accounts) {
-                if (a.getType() == AccountType.REVENUE || a.getType() == AccountType.CONTRA_REVENUE) {
-                    lines.add(new FinancialLine(a.getCode(), a.getName(), a.getBalance(), "REVENUE"));
-                    totalRevenue = totalRevenue.add(a.getBalance());
-                } else if (a.getType() == AccountType.EXPENSE) {
-                    lines.add(new FinancialLine(a.getCode(), a.getName(), a.getBalance(), "EXPENSE"));
-                    totalExpense = totalExpense.add(a.getBalance());
-                }
-            }
-            return FinancialStatement.generate(tenantId, StatementType.INCOME_STATEMENT,
-                    period, "XAF", lines, totalExpense, totalRevenue);
-        });
-    }
-
-    private Mono<FinancialStatement> buildBalanceSheet(UUID tenantId, YearMonth period) {
-        return accountRepository.findByTenantId(tenantId, true).collectList().map(accounts -> {
-            List<FinancialLine> lines = new ArrayList<>();
-            BigDecimal totalAssets = BigDecimal.ZERO;
-            BigDecimal totalLiabilities = BigDecimal.ZERO;
-            for (Account a : accounts) {
-                if (a.getType() == AccountType.ASSET || a.getType() == AccountType.CONTRA_ASSET) {
-                    lines.add(new FinancialLine(a.getCode(), a.getName(), a.getBalance(), "ASSET"));
-                    totalAssets = totalAssets.add(a.getBalance());
-                } else if (a.getType() == AccountType.LIABILITY || a.getType() == AccountType.EQUITY) {
-                    lines.add(new FinancialLine(a.getCode(), a.getName(), a.getBalance(), "LIABILITY_EQUITY"));
-                    totalLiabilities = totalLiabilities.add(a.getBalance());
-                }
-            }
-            return FinancialStatement.generate(tenantId, StatementType.BALANCE_SHEET,
-                    period, "XAF", lines, totalAssets, totalLiabilities);
-        });
     }
 
     // ─── CloseAccountingPeriodUseCase ─────────────────────────────────────────

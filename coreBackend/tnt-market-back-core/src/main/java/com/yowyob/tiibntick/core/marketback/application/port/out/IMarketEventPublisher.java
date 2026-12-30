@@ -23,10 +23,14 @@ public interface IMarketEventPublisher {
     /** Publishes any domain event to the appropriate Kafka topic. */
     Mono<Void> publish(Object domainEvent, String tenantId);
 
-    /** Publishes a batch of domain events (pulled from an aggregate). */
+    /**
+     * Publishes a batch of domain events (pulled from an aggregate), one after the other: the outbox write opens its own
+     * transaction, and several of them in parallel inside a service transaction fight over the outer transaction's
+     * synchronizations (suspend/resume) so that its commit fails with "Transaction synchronization is not active".
+     */
     default Mono<Void> publishAll(java.util.List<Object> events, String tenantId) {
         return reactor.core.publisher.Flux.fromIterable(events)
-                .flatMap(event -> publish(event, tenantId))
+                .concatMap(event -> publish(event, tenantId))
                 .then();
     }
 }

@@ -185,7 +185,9 @@ public class NeedAnnouncementService {
                 pickup,
                 delivery,
                 orDash(fullName(need.getRecipientFirstName(), need.getRecipientLastName())),
-                orDash(need.getRecipientPhone()),
+                // D-315 Q8: the recipient's number is not published with the announcement, which every courier can read;
+                // the elected courier reaches the recipient through the platform (last-leg contact route)
+                ABSENT,
                 null,
                 new AnnouncementExtras(fullName(need.getSenderFirstName(), need.getSenderLastName()),
                         blankToNull(need.getSenderPhone()), null, null, null, need.getRequiredVehicleType(),

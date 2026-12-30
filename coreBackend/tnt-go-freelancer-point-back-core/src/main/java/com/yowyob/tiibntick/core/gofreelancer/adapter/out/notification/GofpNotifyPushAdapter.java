@@ -143,6 +143,13 @@ public class GofpNotifyPushAdapter implements PushNotificationPort {
     @Override
     public Mono<Void> notifyUser(UUID tenant, UUID userId, String kind, String templateKey,
                                  Map<String, Object> params, String email, String phone, String pushTemplateKey) {
+        return notifyUser(tenant, userId, kind, templateKey, params, email, phone, pushTemplateKey, null);
+    }
+
+    @Override
+    public Mono<Void> notifyUser(UUID tenant, UUID userId, String kind, String templateKey,
+                                 Map<String, Object> params, String email, String phone, String pushTemplateKey,
+                                 Map<String, String> metadata) {
         if (notifier == null) {
             return sendLocalized(tenant, userId, templateKey, params);
         }
@@ -157,17 +164,17 @@ public class GofpNotifyPushAdapter implements PushNotificationPort {
                         .filter(ph -> !ph.isBlank()).onErrorResume(e -> Mono.empty());
         return phoneOf.map(java.util.Optional::of).defaultIfEmpty(java.util.Optional.empty())
                 .flatMap(ph -> notifyWith(k, tenantId, userId, templateKey, params, email, ph.orElse(null),
-                        pushTemplateKey));
+                        pushTemplateKey, metadata));
     }
 
     private Mono<Void> notifyWith(com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.Kind k,
                                   String tenantId, UUID userId, String templateKey, Map<String, Object> params,
-                                  String email, String phone, String pushTemplateKey) {
+                                  String email, String phone, String pushTemplateKey, Map<String, String> metadata) {
         return notifier.notifyUser(new com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase
                         .UserNotification(tenantId, null, userId, INBOX_APPLICATION, templateKey,
                         params != null ? params : Map.of(), k,
                         new com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.Contact(email, phone),
-                        Map.of("type", templateKey), pushTemplateKey))
+                        metadata != null && !metadata.isEmpty() ? metadata : Map.of("type", templateKey), pushTemplateKey))
                 .doOnNext(sent -> log.debug("Notification {} to {} over {}", templateKey, userId, sent))
                 .onErrorResume(e -> {
                     log.warn("Notification {} to {} failed: {}", templateKey, userId, e.getMessage());
@@ -179,13 +186,19 @@ public class GofpNotifyPushAdapter implements PushNotificationPort {
     @Override
     public Mono<Void> notifyAddress(UUID tenant, String kind, String templateKey, Map<String, Object> params,
                                     String email, String phone) {
+        return notifyAddress(tenant, kind, templateKey, params, email, phone, null);
+    }
+
+    @Override
+    public Mono<Void> notifyAddress(UUID tenant, String kind, String templateKey, Map<String, Object> params,
+                                    String email, String phone, String language) {
         if (notifier == null) {
             return Mono.empty();
         }
         var k = com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.Kind.valueOf(kind);
         String tenantId = tenant != null ? tenant.toString() : defaultTenantId();
         return notifier.notifyAddress(new com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase
-                        .AddressNotification(tenantId, null, templateKey, params != null ? params : Map.of(), k,
+                        .AddressNotification(tenantId, language, templateKey, params != null ? params : Map.of(), k,
                         new com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase.Contact(email, phone)))
                 .onErrorResume(e -> {
                     log.warn("Notification {} to an address failed: {}", templateKey, e.getMessage());

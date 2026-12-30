@@ -61,6 +61,13 @@
             <artifactId>spring-webflux</artifactId>
         </dependency>
 
+        <!-- Bean Validation annotations (@Size...) used by the request DTOs of every module, with TntInputLimits.
+             The implementation (Hibernate Validator) comes with spring-boot-starter-validation in the modules. -->
+        <dependency>
+            <groupId>jakarta.validation</groupId>
+            <artifactId>jakarta.validation-api</artifactId>
+        </dependency>
+
         <!-- DatabaseClient, used only by the administration list helper (AdminListQuery.execute). Optional: the modules
              that call it already carry R2DBC; common-core itself stays free of any database dependency. -->
         <dependency>
@@ -106,6 +113,21 @@
         </dependency>
 
         <!-- ══════════════════════════════════════════════════════════════
+             RATE LIMITING — the single limiter (audit REA-026 / SEC-013): expiring in-memory
+             counters (Caffeine) and, when the application has Redis, a shared counter
+             (optional: only the application that uses RedisRateLimiter needs it on the classpath).
+             ══════════════════════════════════════════════════════════════ -->
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis-reactive</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <!-- ══════════════════════════════════════════════════════════════
              LOMBOK — compile-time only
              ══════════════════════════════════════════════════════════════ -->
         <dependency>
@@ -143,6 +165,12 @@
         <dependency>
             <groupId>org.mockito</groupId>
             <artifactId>mockito-junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- BoundedListAspectTest drives a proxied controller through WebTestClient. -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-test</artifactId>
             <scope>test</scope>
         </dependency>
         <!-- Validation of the aggregate-event envelope against kafka/schemas/v1 (lot L0, spec §3.6). -->

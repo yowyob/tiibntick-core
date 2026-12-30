@@ -138,4 +138,60 @@ class CommissionCalculatorServiceTest {
                         bd.delivererCommission().getAmount().compareTo(BigDecimal.ZERO) == 0)
                 .verifyComplete();
     }
+
+    @Test
+    @DisplayName("BIL-022: a rule with a missing percentage counts as zero, no NullPointerException")
+    void missingPercentagesCountAsZero() {
+        CommissionRule rule = CommissionRule.builder().id(UUID.randomUUID())
+                .applyToType(CommissionAppliesTo.ALL).delivererBaseCommissionPct(new BigDecimal("10")).build();
+        when(policyRepository.findByIdAndTenantId(POLICY_ID, TENANT_ID))
+                .thenReturn(Mono.just(policyWith(rule, null)));
+
+        StepVerifier.create(commissionService.compute(POLICY_ID, Money.of(1000L, "XAF"),
+                        CommissionAppliesTo.ALL, TENANT_ID))
+                .expectNextMatches(bd -> bd.platformFee().getAmount().signum() == 0
+                        && bd.delivererCommission().getAmount().compareTo(new BigDecimal("100")) == 0)
+                .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("BIL-022: parts above the price are a policy error, not a negative net")
+    void partsAboveThePriceAreRefused() {
+        CommissionRule rule = CommissionRule.builder().id(UUID.randomUUID())
+                .applyToType(CommissionAppliesTo.ALL)
+                .delivererBaseCommissionPct(new BigDecimal("80"))
+                .platformCommissionPct(new BigDecimal("40")).build();
+        when(policyRepository.findByIdAndTenantId(POLICY_ID, TENANT_ID))
+                .thenReturn(Mono.just(policyWith(rule, null)));
+
+        StepVerifier.create(commissionService.compute(POLICY_ID, Money.of(1000L, "XAF"),
+                        CommissionAppliesTo.ALL, TENANT_ID))
+                .expectErrorMatches(e -> e instanceof IllegalArgumentException
+                        && e.getMessage().startsWith("COMMISSION_EXCEEDS_PRICE"))
+                .verify();
+    }
+
+    @Test
+    @DisplayName("BIL-022: a percentage above 100 is refused")
+    void percentageAbove100IsRefused() {
+        CommissionRule rule = CommissionRule.builder().id(UUID.randomUUID())
+                .applyToType(CommissionAppliesTo.ALL).delivererBaseCommissionPct(new BigDecimal("150")).build();
+        when(policyRepository.findByIdAndTenantId(POLICY_ID, TENANT_ID))
+                .thenReturn(Mono.just(policyWith(rule, null)));
+
+        StepVerifier.create(commissionService.compute(POLICY_ID, Money.of(1000L, "XAF"),
+                        CommissionAppliesTo.ALL, TENANT_ID))
+                .expectError(IllegalArgumentException.class).verify();
+    }
+
+    @Test
+    @DisplayName("BIL-022: the sub-deliverer share must stay within 0..100")
+    void subDelivererShareIsBounded() {
+        when(policyRepository.findByIdAndTenantId(POLICY_ID, TENANT_ID))
+                .thenReturn(Mono.just(policyWith(null, null)));
+
+        StepVerifier.create(commissionService.computeFreelancerOrgSplit(POLICY_ID, Money.of(1000L, "XAF"),
+                        new BigDecimal("120"), TENANT_ID))
+                .expectError(IllegalArgumentException.class).verify();
+    }
 }

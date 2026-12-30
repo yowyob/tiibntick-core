@@ -53,4 +53,9 @@ public class ParcelService implements ParcelUseCase {
     public Mono<Parcel> findParcelById(UUID parcelId) {
         return parcelId == null ? Mono.empty() : parcelRepository.findById(parcelId);
     }
+
+    @Override
+    public Mono<Parcel> findParcelByOpenDispute(UUID disputeId) {
+        return disputeId == null ? Mono.empty() : parcelRepository.findByOpenDisputeId(disputeId);
+    }
 }

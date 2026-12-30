@@ -58,13 +58,27 @@ public class UserNotifier implements INotifyUserUseCase {
             log.debug("Notification {} to {} already sent a moment ago: skipped", n.templateKey(), n.userId());
             return Mono.just(List.of());
         }
-        List<String> plan = ChannelPlan.of(n.kind() == null ? Kind.INFO : n.kind(), n.contact(), overrides);
+        return deliver(n, java.util.Set.of(), null);
+    }
+
+    /**
+     * The automatic sending system's entry: no de-duplication here (the engine does it), the channels the administrator
+     * switched off are removed, and a rule may replace the channels of the kind. Empty result: no channel accepted.
+     */
+    public Mono<List<String>> deliver(UserNotification n, java.util.Set<String> disabled, List<String> channelsOverride) {
+        Kind kind = n.kind() == null ? Kind.INFO : n.kind();
+        Map<String, List<String>> effective = overrides;
+        if (channelsOverride != null && !channelsOverride.isEmpty()) {
+            effective = new java.util.HashMap<>(overrides == null ? Map.of() : overrides);
+            effective.put(kind.name(), channelsOverride);
+        }
+        List<String> plan = new java.util.ArrayList<>(ChannelPlan.of(kind, n.contact(), effective));
+        plan.removeAll(disabled == null ? java.util.Set.of() : disabled);
         Contact contact = n.contact() == null ? Contact.NONE : n.contact();
         String user = n.userId().toString();
         NotificationModel model = NotificationModel.of(n.templateKey(), "fr",
                 n.params() == null ? Map.of() : n.params());
-        return dispatch(plan, n.kind() == null ? Kind.INFO : n.kind(), n.templateKey(), user,
-                channel -> send(channel, n, user, contact, model));
+        return dispatch(plan, kind, n.templateKey(), user, channel -> send(channel, n, user, contact, model));
     }
 
     @Override
@@ -78,7 +92,21 @@ public class UserNotifier implements INotifyUserUseCase {
                 + n.params(), System.currentTimeMillis())) {
             return Mono.just(List.of());
         }
-        List<String> plan = ChannelPlan.addressOnly(ChannelPlan.of(kind, contact, overrides));
+        return deliverAddress(n, java.util.Set.of(), null);
+    }
+
+    /** Same as {@link #deliver} for a person with no account. */
+    public Mono<List<String>> deliverAddress(AddressNotification n, java.util.Set<String> disabled,
+                                             List<String> channelsOverride) {
+        Kind kind = n.kind() == null ? Kind.CRITICAL : n.kind();
+        Contact contact = n.contact() == null ? Contact.NONE : n.contact();
+        Map<String, List<String>> effective = overrides;
+        if (channelsOverride != null && !channelsOverride.isEmpty()) {
+            effective = new java.util.HashMap<>(overrides == null ? Map.of() : overrides);
+            effective.put(kind.name(), channelsOverride);
+        }
+        List<String> plan = new java.util.ArrayList<>(ChannelPlan.addressOnly(ChannelPlan.of(kind, contact, effective)));
+        plan.removeAll(disabled == null ? java.util.Set.of() : disabled);
         NotificationModel model = NotificationModel.of(n.templateKey(), "fr", n.params() == null ? Map.of() : n.params());
         String who = contact.phone() != null ? contact.phone() : String.valueOf(contact.email());
         return dispatch(plan, kind, n.templateKey(), who, channel -> switch (channel) {
@@ -92,15 +120,20 @@ public class UserNotifier implements INotifyUserUseCase {
     }
 
     /**
-     * Runs every channel of the plan independently. SMS, when it is only WhatsApp's fallback, runs after WhatsApp
-     * and only if WhatsApp failed or was refused.
+     * Runs every channel of the plan independently (a failing channel never stops the others). SMS, when it is only
+     * WhatsApp's fallback, runs after WhatsApp and only if WhatsApp failed or was refused.
+     *
+     * <p>The channels run one after the other, not in parallel: a caller often notifies from inside its own transaction,
+     * and each channel writes to the outbox in a transaction of its own; several of them subscribed at once on the
+     * caller's transaction context suspend and resume its synchronizations concurrently, which loses them and makes the
+     * caller's commit fail with "Transaction synchronization is not active" (found on the Market escrow, 2026-12-25).
      */
     private Mono<List<String>> dispatch(List<String> plan, Kind kind, String key, String who,
                                         java.util.function.Function<String, Mono<?>> send) {
         boolean smsFallback = ChannelPlan.smsIsFallback(kind, plan);
         Flux<String> direct = Flux.fromIterable(plan)
                 .filter(c -> !(smsFallback && c.equals(ChannelPlan.SMS)))
-                .flatMap(channel -> attempt(channel, key, who, send).flatMap(ok -> ok ? Mono.just(channel) : Mono.empty()));
+                .concatMap(channel -> attempt(channel, key, who, send).flatMap(ok -> ok ? Mono.just(channel) : Mono.empty()));
         if (!smsFallback) {
             return direct.collectList();
         }

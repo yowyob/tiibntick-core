@@ -23,6 +23,9 @@ public class DaoProposal {
     private final String title;
     private final String description;
     private final UUID proposerId;
+    /** The rule put to the vote, or null for a proposal that is only a discussion. */
+    private final DaoRuleType ruleType;
+    private final String ruleValue;
     private DaoProposalStatus status;
     private int votesFor;
     private int votesAgainst;
@@ -32,6 +35,15 @@ public class DaoProposal {
 
     public static DaoProposal propose(UUID zoneId, UUID tenantId, String title, String description,
                                        UUID proposerId, Instant votingDeadline) {
+        return propose(zoneId, tenantId, title, description, proposerId, votingDeadline, null, null);
+    }
+
+    public static DaoProposal propose(UUID zoneId, UUID tenantId, String title, String description,
+                                       UUID proposerId, Instant votingDeadline, DaoRuleType ruleType, String ruleValue) {
+        if ((ruleType == null) != (ruleValue == null || ruleValue.isBlank())) {
+            throw new DaoZoneDomainException("A rule needs both its type and its value");
+        }
+        String value = ruleType == null ? null : ruleType.normalise(ruleValue);
         if (title == null || title.isBlank()) {
             throw new DaoZoneDomainException("A proposal requires a title");
         }
@@ -46,6 +58,8 @@ public class DaoProposal {
                 .title(title)
                 .description(description)
                 .proposerId(proposerId)
+                .ruleType(ruleType)
+                .ruleValue(value)
                 .status(DaoProposalStatus.OPEN)
                 .votesFor(0)
                 .votesAgainst(0)
@@ -77,5 +91,29 @@ public class DaoProposal {
         }
         this.status = votesFor > votesAgainst ? DaoProposalStatus.APPROVED : DaoProposalStatus.REJECTED;
         this.updatedAt = Instant.now();
+    }
+
+    public boolean hasRule() {
+        return ruleType != null;
+    }
+
+    /** True once the voting period is over: from then on anybody may close the vote. */
+    public boolean isDue(Instant now) {
+        return status == DaoProposalStatus.OPEN && !now.isBefore(votingDeadline);
+    }
+
+    /**
+     * Closes the vote by the tally. Only an administrator may close it before its deadline: anybody else would be
+     * able to cut the vote short when it suits them.
+     */
+    public void closeBy(boolean administrator, Instant now) {
+        if (!administrator && !isDue(now)) {
+            if (status != DaoProposalStatus.OPEN) {
+                throw new DaoZoneDomainException("Proposal already closed: " + id);
+            }
+            throw new com.yowyob.tiibntick.core.linkback.domain.exception.LinkAccessDeniedException(
+                    "The vote is still open until " + votingDeadline);
+        }
+        close();
     }
 }

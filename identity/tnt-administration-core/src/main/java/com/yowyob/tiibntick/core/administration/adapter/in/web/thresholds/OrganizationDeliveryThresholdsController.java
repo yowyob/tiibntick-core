@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.administration.adapter.in.web.thresholds;
 
+import jakarta.validation.Valid;
 import com.yowyob.tiibntick.core.administration.adapter.in.web.thresholds.DeliveryThresholdsDtos.EffectiveResponse;
 import com.yowyob.tiibntick.core.administration.adapter.in.web.thresholds.DeliveryThresholdsDtos.OrganizationRequest;
 import com.yowyob.tiibntick.core.administration.adapter.in.web.thresholds.DeliveryThresholdsDtos.OrganizationResponse;
@@ -67,7 +68,7 @@ public class OrganizationDeliveryThresholdsController {
     @Operation(summary = "Create or replace the override (422 if not an Agency or out of range, 409 if stale)")
     public Mono<OrganizationResponse> put(@Parameter(hidden = true) @CurrentUser TntUserIdentity caller,
                                           @PathVariable UUID organizationId,
-                                          @RequestBody OrganizationRequest request) {
+                                          @Valid @RequestBody OrganizationRequest request) {
         return scope.check(caller, organizationId)
                 .then(Mono.defer(() -> thresholds.putOrganizationOverride(new PutOrganizationCommand(organizationId,
                         request.values(), request.version(), caller == null ? null : caller.userId(),

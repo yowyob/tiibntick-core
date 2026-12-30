@@ -43,17 +43,18 @@ public class MarketKafkaEventPublisher implements IMarketEventPublisher {
      * Topic of each Market event (lot L8, spec annex 9.1: the topic was built by concatenating "tnt.market." with the
      * class name; it is now the {@code TntTopics} constant, declared as a {@code NewTopic}). Same names as before.
      */
-    static final java.util.Map<Class<?>, String> TOPICS = java.util.Map.of(
-            com.yowyob.tiibntick.core.marketback.domain.event.MarketListingPublishedEvent.class, TntTopics.MARKET_LISTING_PUBLISHED,
-            com.yowyob.tiibntick.core.marketback.domain.event.MarketListingApprovedEvent.class, TntTopics.MARKET_LISTING_APPROVED,
-            com.yowyob.tiibntick.core.marketback.domain.event.MarketListingRejectedEvent.class, TntTopics.MARKET_LISTING_REJECTED,
-            com.yowyob.tiibntick.core.marketback.domain.event.MerchantContractSignedEvent.class, TntTopics.MARKET_MERCHANT_CONTRACT_SIGNED,
-            com.yowyob.tiibntick.core.marketback.domain.event.MarketOrderCreatedEvent.class, TntTopics.MARKET_ORDER_CREATED,
-            com.yowyob.tiibntick.core.marketback.domain.event.MarketOrderCompletedEvent.class, TntTopics.MARKET_ORDER_COMPLETED,
-            com.yowyob.tiibntick.core.marketback.domain.event.MarketOrderPaidEvent.class, TntTopics.MARKET_ORDER_PAID,
-            com.yowyob.tiibntick.core.marketback.domain.event.ProviderReviewPublishedEvent.class, TntTopics.MARKET_PROVIDER_REVIEW_PUBLISHED,
-            com.yowyob.tiibntick.core.marketback.domain.event.QuoteRequestCreatedEvent.class, TntTopics.MARKET_QUOTE_REQUEST_CREATED,
-            com.yowyob.tiibntick.core.marketback.domain.event.QuoteResponseSubmittedEvent.class, TntTopics.MARKET_QUOTE_RESPONSE_SUBMITTED);
+    static final java.util.Map<Class<?>, String> TOPICS = java.util.Map.ofEntries(
+            java.util.Map.entry(com.yowyob.tiibntick.core.marketback.domain.event.MarketListingPublishedEvent.class, TntTopics.MARKET_LISTING_PUBLISHED),
+            java.util.Map.entry(com.yowyob.tiibntick.core.marketback.domain.event.MarketListingApprovedEvent.class, TntTopics.MARKET_LISTING_APPROVED),
+            java.util.Map.entry(com.yowyob.tiibntick.core.marketback.domain.event.MarketListingRejectedEvent.class, TntTopics.MARKET_LISTING_REJECTED),
+            java.util.Map.entry(com.yowyob.tiibntick.core.marketback.domain.event.MerchantContractSignedEvent.class, TntTopics.MARKET_MERCHANT_CONTRACT_SIGNED),
+            java.util.Map.entry(com.yowyob.tiibntick.core.marketback.domain.event.MarketOrderCreatedEvent.class, TntTopics.MARKET_ORDER_CREATED),
+            java.util.Map.entry(com.yowyob.tiibntick.core.marketback.domain.event.MarketOrderCompletedEvent.class, TntTopics.MARKET_ORDER_COMPLETED),
+            java.util.Map.entry(com.yowyob.tiibntick.core.marketback.domain.event.MarketOrderPaidEvent.class, TntTopics.MARKET_ORDER_PAID),
+            java.util.Map.entry(com.yowyob.tiibntick.core.marketback.domain.event.ProviderReviewPublishedEvent.class, TntTopics.MARKET_PROVIDER_REVIEW_PUBLISHED),
+            java.util.Map.entry(com.yowyob.tiibntick.core.marketback.domain.event.QuoteRequestCreatedEvent.class, TntTopics.MARKET_QUOTE_REQUEST_CREATED),
+            java.util.Map.entry(com.yowyob.tiibntick.core.marketback.domain.event.QuoteResponseSubmittedEvent.class, TntTopics.MARKET_QUOTE_RESPONSE_SUBMITTED),
+            java.util.Map.entry(com.yowyob.tiibntick.core.marketback.domain.event.MarketOrderRefundedEvent.class, TntTopics.MARKET_ORDER_REFUNDED));
     private static final String SOLUTION_CODE = "TNT";
     private static final String DEFAULT_AGGREGATE_TYPE = "Market";
 
@@ -64,6 +65,12 @@ public class MarketKafkaEventPublisher implements IMarketEventPublisher {
     public Mono<Void> publish(Object event, String tenantId) {
         return Mono.fromCallable(() -> toEnvelope(event, tenantId))
                 .flatMap(publishEventUseCase::publish)
+                // The outbox write has its own transaction (core pool), committed apart from the Market one. Opening it
+                // inside the Market transaction made Spring suspend the Market connection synchronizations and fail with
+                // "No value for key [ConnectionPool…] bound to context" as soon as the use case had read through the
+                // core pool before (a MarketOrder placed from a quote). Detaching it changes nothing to atomicity —
+                // it never joined the Market transaction — and removes the interplay.
+                .contextWrite(MarketKafkaEventPublisher::withoutTransaction)
                 .doOnSuccess(v -> log.debug("Enqueued event {} to outbox (topic={})",
                         event.getClass().getSimpleName(),
                         topicOf(event)))
@@ -72,6 +79,22 @@ public class MarketKafkaEventPublisher implements IMarketEventPublisher {
     }
 
     // ── Private helpers ───────────────────────────────────────────────
+
+    /** The Reactor context key under which Spring keeps the stack of transaction contexts (package-private class). */
+    private static final Class<?> TX_HOLDER = holderClass();
+
+    private static Class<?> holderClass() {
+        try {
+            return Class.forName("org.springframework.transaction.reactive.TransactionContextHolder");
+        } catch (ClassNotFoundException e) {
+            return org.springframework.transaction.reactive.TransactionContext.class;
+        }
+    }
+
+    static reactor.util.context.Context withoutTransaction(reactor.util.context.ContextView ctx) {
+        return reactor.util.context.Context.of(ctx).delete(TX_HOLDER)
+                .delete(org.springframework.transaction.reactive.TransactionContext.class);
+    }
 
     private DomainEventEnvelope toEnvelope(Object event, String tenantId) throws Exception {
         String topic = topicOf(event);

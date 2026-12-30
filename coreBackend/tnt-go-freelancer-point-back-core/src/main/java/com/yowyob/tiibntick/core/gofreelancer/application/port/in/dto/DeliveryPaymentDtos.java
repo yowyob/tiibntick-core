@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.gofreelancer.application.port.in.dto;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.math.BigDecimal;
@@ -17,8 +19,8 @@ public final class DeliveryPaymentDtos {
                                            String codePreview) {
     }
 
-    public record ConfirmPaymentRequest(@jakarta.validation.constraints.NotBlank String challengeToken,
-                                        @jakarta.validation.constraints.NotBlank String code) {
+    public record ConfirmPaymentRequest(@Size(max = TntInputLimits.LONG_TEXT) @jakarta.validation.constraints.NotBlank String challengeToken,
+                                        @Size(max = TntInputLimits.SHORT_TEXT) @jakarta.validation.constraints.NotBlank String code) {
     }
 
     /**
@@ -37,7 +39,7 @@ public final class DeliveryPaymentDtos {
     // ── Lot L5: paid selection (spec §4.1) ────────────────────────────────────────────────────────
 
     /** @param paymentMode ESCROW | CASH; absent → the announcement's payment method (CASH, else ESCROW) */
-    public record SelectionChallengeRequest(String paymentMode) {
+    public record SelectionChallengeRequest(@Size(max = TntInputLimits.SHORT_TEXT) String paymentMode) {
     }
 
     /**
@@ -68,8 +70,8 @@ public final class DeliveryPaymentDtos {
      * returned a return guarantee (delivery to a relay hub, D-152).
      */
     public record SelectionConfirmRequest(@jakarta.validation.constraints.NotNull UUID intentId,
-                                          String challengeToken, String code, String guaranteeChallengeToken,
-                                          String guaranteeCode) {
+                                          @Size(max = TntInputLimits.LONG_TEXT) String challengeToken, @Size(max = TntInputLimits.SHORT_TEXT) String code, @Size(max = TntInputLimits.LONG_TEXT) String guaranteeChallengeToken,
+                                          @Size(max = TntInputLimits.SHORT_TEXT) String guaranteeCode) {
 
         public SelectionConfirmRequest(UUID intentId, String challengeToken, String code) {
             this(intentId, challengeToken, code, null, null);

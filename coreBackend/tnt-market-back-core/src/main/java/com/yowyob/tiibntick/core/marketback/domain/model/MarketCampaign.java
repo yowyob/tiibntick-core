@@ -3,6 +3,7 @@ package com.yowyob.tiibntick.core.marketback.domain.model;
 import com.yowyob.tiibntick.core.marketback.domain.exception.MarketDomainException;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -13,7 +14,7 @@ public class MarketCampaign {
 
     private final CampaignId id;
     private final String tenantId;
-    private final UUID adminId;
+    private UUID adminId;
     private String name;
     private String description;
     private CampaignType type;
@@ -25,6 +26,9 @@ public class MarketCampaign {
     private int usageCount;
     private int maxUsage;
     private String promoCode;
+    /** The provider whose offers the campaign covers; {@code null} for a platform campaign (D-360). */
+    private UUID providerId;
+    private DiscountFunding fundedBy = DiscountFunding.PLATFORM;
 
     private final LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -33,6 +37,20 @@ public class MarketCampaign {
             CampaignType type, DiscountRule discount, CampaignScope scope,
             LocalDateTime startDate, LocalDateTime endDate, int maxUsage, String promoCode) {
         return new MarketCampaign(tenantId, adminId, name, type, discount, scope, startDate, endDate, maxUsage, promoCode);
+    }
+
+    /**
+     * A campaign of a provider (D-360): it covers only that provider's offers and the discount is at the provider's
+     * expense, the commission of the platform being left whole.
+     */
+    public static MarketCampaign createForProvider(String tenantId, UUID providerId, String name,
+            CampaignType type, DiscountRule discount, CampaignScope scope,
+            LocalDateTime startDate, LocalDateTime endDate, int maxUsage, String promoCode) {
+        MarketCampaign c = new MarketCampaign(tenantId, providerId, name, type, discount, scope, startDate, endDate,
+                maxUsage, promoCode);
+        c.providerId = providerId;
+        c.fundedBy = DiscountFunding.PROVIDER;
+        return c;
     }
 
     private MarketCampaign(String tenantId, UUID adminId, String name, CampaignType type,
@@ -74,6 +92,24 @@ public class MarketCampaign {
                 discountRule, scope, budget, spentAmount, startDate, endDate, createdAt, updatedAt);
     }
 
+    /** Reconstitutes with the promo code, administrator and usage counters (audit 2026-12-25, LMA-010). */
+    public static MarketCampaign reconstitute(
+            CampaignId id, String tenantId, String name, String description,
+            CampaignType campaignType, CampaignStatus status,
+            DiscountRule discountRule, CampaignScope scope,
+            Money budget, Money spentAmount,
+            LocalDateTime startDate, LocalDateTime endDate,
+            LocalDateTime createdAt, LocalDateTime updatedAt,
+            UUID adminId, String promoCode, int maxUsage, int usageCount) {
+        MarketCampaign c = reconstitute(id, tenantId, name, description, campaignType, status, discountRule, scope,
+                budget, spentAmount, startDate, endDate, createdAt, updatedAt);
+        c.adminId = adminId;
+        c.promoCode = promoCode;
+        c.maxUsage = maxUsage;
+        c.usageCount = usageCount;
+        return c;
+    }
+
     private MarketCampaign(
             CampaignId id, String tenantId, String name, String description,
             CampaignType campaignType, CampaignStatus status,
@@ -96,6 +132,13 @@ public class MarketCampaign {
         this.endDate = endDate;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
+    }
+
+    /** Restores the owner and the funding of a stored campaign. */
+    public MarketCampaign withOwner(UUID providerId, DiscountFunding fundedBy) {
+        this.providerId = providerId;
+        this.fundedBy = fundedBy == null ? DiscountFunding.PLATFORM : fundedBy;
+        return this;
     }
 
     public void activate() {
@@ -135,6 +178,26 @@ public class MarketCampaign {
                 && (maxUsage <= 0 || usageCount < maxUsage);
     }
 
+    /**
+     * Whether the campaign covers an order of this provider for this listing and, when known, this service type (D-360):
+     * a provider's campaign only covers that provider; the scope then narrows by listing and service type.
+     */
+    public boolean covers(UUID orderProviderId, MarketListingId listingId, ServiceType serviceType) {
+        if (providerId != null && !providerId.equals(orderProviderId)) {
+            return false;
+        }
+        if (targetScope == null) {
+            return providerId != null;
+        }
+        if (!targetScope.applyToAll()
+                && (listingId == null || targetScope.targetListingIds() == null
+                || !targetScope.targetListingIds().contains(listingId))) {
+            return false;
+        }
+        List<ServiceType> types = targetScope.targetServiceTypes();
+        return serviceType == null || types == null || types.isEmpty() || types.contains(serviceType);
+    }
+
     public boolean applicableToListing(MarketListingId listingId) {
         return targetScope != null && targetScope.includes(listingId);
     }
@@ -162,6 +225,8 @@ public class MarketCampaign {
     public int getUsageCount() { return usageCount; }
     public int getMaxUsage() { return maxUsage; }
     public String getPromoCode() { return promoCode; }
+    public UUID getProviderId() { return providerId; }
+    public DiscountFunding getFundedBy() { return fundedBy; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
 }

@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.billing.pricing.infrastructure.adapter.in.web;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.billing.dsl.domain.model.DeliveryPriority;
 import com.yowyob.tiibntick.core.billing.dsl.domain.model.PackageType;
 import com.yowyob.tiibntick.core.billing.dsl.domain.model.RoadType;
@@ -27,7 +29,7 @@ import java.util.UUID;
 public record EvaluatePriceRequest(
 
         @NotNull UUID policyId,
-        String missionId,
+        @Size(max = TntInputLimits.SHORT_TEXT) String missionId,
 
         @PositiveOrZero double weightKg,
         @PositiveOrZero double distanceKm,
@@ -45,7 +47,7 @@ public record EvaluatePriceRequest(
         // FreelancerOrg context ─────────────────────────────────────
         String selectedVehicleType,
         Set<String> activeEquipmentTypeCodes,
-        String activatedSpecialization,
+        @Size(max = TntInputLimits.MEDIUM_TEXT) String activatedSpecialization,
         Boolean isSubDelivererAssigned,
 
         // Enriched parcel context ────────────────────────────────────
@@ -58,11 +60,11 @@ public record EvaluatePriceRequest(
 
         // Geographic context ──────────────────────────────────────────
         String deliveryZoneType,
-        String zoneAccessDifficulty,
+        @Size(max = TntInputLimits.MEDIUM_TEXT) String zoneAccessDifficulty,
 
         // Client context ─────────────────────────────────────────────
         String paymentMethod,
-        String clientSegment,
+        @Size(max = TntInputLimits.MEDIUM_TEXT) String clientSegment,
         Boolean isRecurringClient,
 
         // Extended temporal context ─────────────────────────────────
@@ -71,7 +73,7 @@ public record EvaluatePriceRequest(
 
         // Policy owner context ───────────────────────────────────────
         String policyOwnerType,
-        String ownerActorId,
+        @Size(max = TntInputLimits.SHORT_TEXT) String ownerActorId,
 
         // Hub Point context ──────────────────────────────────────────
         @PositiveOrZero Integer storageHours,

@@ -151,7 +151,7 @@ public class TntModuleRegistry {
                 "IYowAuthTntAdapter impl, IActorReputationPort impl)",
                 ModuleLayer.IDENTITY_L2, ModuleOrigin.TNT_EXTENSION,
                 List.of("comops-actor-core", "tnt-auth-core", "tnt-roles-core"),
-                List.of(TntTopics.ACTOR_PROFILE_UPDATED),
+                List.of(TntTopics.ACTOR_PROFILE_UPDATED, TntTopics.USER_STANDING_CHANGED, TntTopics.USER_IDENTITY_CHANGED),
                 "tnt_actor");
 
         register("tnt-organization-core",

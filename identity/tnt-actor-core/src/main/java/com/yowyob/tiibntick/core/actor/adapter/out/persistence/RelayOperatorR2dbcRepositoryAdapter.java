@@ -39,7 +39,9 @@ public class RelayOperatorR2dbcRepositoryAdapter implements IRelayOperatorReposi
 
     @Override
     public Mono<RelayOperatorProfile> findById(UUID tenantId, UUID id) {
-        return language.enrich(repository.findById(id).map(this::toDomain));
+        return language.enrich(repository.findById(id)
+                .filter(e -> tenantId == null || tenantId.equals(e.tenantId())) // audit 2026-12-25, IDF-011
+                .map(this::toDomain));
     }
 
     @Override

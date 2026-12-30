@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.chat.adapter.in.web;
 
+import jakarta.validation.Valid;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.chat.adapter.in.web.ChatDtos.CountResponse;
@@ -100,7 +101,7 @@ public class ChatController {
     @ResponseStatus(HttpStatus.CREATED)
     public Mono<MessageResponse> post(@PathVariable String contextType, @PathVariable UUID contextId,
                                       @RequestParam(required = false) UUID with,
-                                      @RequestBody PostMessageRequest request,
+                                      @Valid @RequestBody PostMessageRequest request,
                                       @CurrentUser(required = false) TntSecurityContext ctx) {
         return Mono.defer(() -> {
             List<AttachmentInput> files = request.attachments() == null ? List.of() : request.attachments().stream()
@@ -168,7 +169,7 @@ public class ChatController {
     @PutMapping("/{contextType}/{contextId}/mute")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public Mono<Void> mute(@PathVariable String contextType, @PathVariable UUID contextId,
-                           @RequestParam(required = false) UUID with, @RequestBody FlagRequest request,
+                           @RequestParam(required = false) UUID with, @Valid @RequestBody FlagRequest request,
                            @CurrentUser(required = false) TntSecurityContext ctx) {
         return Mono.defer(() -> chat.setMuted(type(contextType), contextId, caller(ctx), with, request.value()));
     }
@@ -177,7 +178,7 @@ public class ChatController {
     @PutMapping("/{contextType}/{contextId}/archive")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public Mono<Void> archive(@PathVariable String contextType, @PathVariable UUID contextId,
-                              @RequestParam(required = false) UUID with, @RequestBody FlagRequest request,
+                              @RequestParam(required = false) UUID with, @Valid @RequestBody FlagRequest request,
                               @CurrentUser(required = false) TntSecurityContext ctx) {
         return Mono.defer(() -> chat.setArchived(type(contextType), contextId, caller(ctx), with, request.value()));
     }
@@ -229,14 +230,14 @@ public class ChatController {
     @Operation(summary = "Edit a message the caller wrote",
             description = "Within the edit window (15 min by default); not once removed or reported.")
     @PatchMapping("/messages/{messageId}")
-    public Mono<MessageResponse> edit(@PathVariable UUID messageId, @RequestBody EditRequest request,
+    public Mono<MessageResponse> edit(@PathVariable UUID messageId, @Valid @RequestBody EditRequest request,
                                       @CurrentUser(required = false) TntSecurityContext ctx) {
         return Mono.defer(() -> chat.edit(messageId, caller(ctx), request.content())).map(MessageResponse::of);
     }
 
     @Operation(summary = "React to a message (toggle)", description = "The same emoji twice removes the reaction.")
     @PutMapping("/messages/{messageId}/reaction")
-    public Mono<ReactionResponse> react(@PathVariable UUID messageId, @RequestBody ReactionRequest request,
+    public Mono<ReactionResponse> react(@PathVariable UUID messageId, @Valid @RequestBody ReactionRequest request,
                                         @CurrentUser(required = false) TntSecurityContext ctx) {
         return Mono.defer(() -> chat.react(messageId, caller(ctx), request.emoji())).map(ReactionResponse::new);
     }
@@ -244,7 +245,7 @@ public class ChatController {
     @Operation(summary = "Pin or unpin a message for the whole conversation")
     @PutMapping("/messages/{messageId}/pin")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public Mono<Void> pin(@PathVariable UUID messageId, @RequestBody FlagRequest request,
+    public Mono<Void> pin(@PathVariable UUID messageId, @Valid @RequestBody FlagRequest request,
                           @CurrentUser(required = false) TntSecurityContext ctx) {
         return Mono.defer(() -> chat.pin(messageId, caller(ctx), request.value()));
     }
@@ -261,7 +262,7 @@ public class ChatController {
             description = "A participant, not the author. One report per message and reporter (409 after).")
     @PostMapping("/messages/{messageId}/report")
     @ResponseStatus(HttpStatus.CREATED)
-    public Mono<Void> report(@PathVariable UUID messageId, @RequestBody ReportRequest request,
+    public Mono<Void> report(@PathVariable UUID messageId, @Valid @RequestBody ReportRequest request,
                              @CurrentUser(required = false) TntSecurityContext ctx) {
         return Mono.defer(() -> chat.report(messageId, caller(ctx), request.reason()));
     }

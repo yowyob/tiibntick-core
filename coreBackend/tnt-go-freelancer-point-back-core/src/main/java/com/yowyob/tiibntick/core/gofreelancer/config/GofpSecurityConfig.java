@@ -38,8 +38,8 @@ public class GofpSecurityConfig {
             // Auth — credential endpoints (no token needed to log in or refresh)
             "/api/auth/login",
             "/api/auth/refresh",
-            // Static files — uploaded images served without auth
-            "/uploads/**",
+            // Pictures shown to the other party (profile photo, vehicle, relay point): public, identity documents are refused
+            "/uploads/images/**",
     };
 
     /**

@@ -4,6 +4,7 @@ import com.yowyob.tiibntick.common.api.ApiResponse;
 import com.yowyob.tiibntick.core.agency.billing.application.service.BillingService;
 import com.yowyob.tiibntick.core.agency.billing.domain.BillingPolicy;
 import com.yowyob.tiibntick.core.agency.billing.domain.InvoiceRecord;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +33,7 @@ public class BillingController {
     @PostMapping("/api/v1/tenants/{tenantId}/agency-registry/agencies/{agencyId}/billing-policies")
     @PreAuthorize("isAuthenticated()")
     @ResponseStatus(HttpStatus.CREATED)
+    @RequirePermission(resource = "billing", action = "write")
     @Operation(summary = "Create billing policy")
     public Mono<ApiResponse<PolicyResponse>> createPolicy(
             @PathVariable UUID tenantId,
@@ -47,6 +49,7 @@ public class BillingController {
 
     @PatchMapping("/api/v1/tenants/{tenantId}/agency-registry/billing-policies/{policyId}/activate")
     @PreAuthorize("isAuthenticated()")
+    @RequirePermission(resource = "billing", action = "write")
     @Operation(summary = "Activate billing policy")
     public Mono<ApiResponse<PolicyResponse>> activatePolicy(
             @PathVariable UUID tenantId, @PathVariable UUID policyId) {
@@ -57,6 +60,7 @@ public class BillingController {
 
     @PatchMapping("/api/v1/tenants/{tenantId}/agency-registry/billing-policies/{policyId}/archive")
     @PreAuthorize("isAuthenticated()")
+    @RequirePermission(resource = "billing", action = "write")
     @Operation(summary = "Archive billing policy")
     public Mono<ApiResponse<PolicyResponse>> archivePolicy(
             @PathVariable UUID tenantId, @PathVariable UUID policyId) {
@@ -66,6 +70,7 @@ public class BillingController {
     }
 
     @GetMapping("/api/v1/tenants/{tenantId}/agency-registry/agencies/{agencyId}/billing-policies")
+    @RequirePermission(resource = "billing", action = "read")
     @Operation(summary = "List policies by agency")
     public Mono<ApiResponse<List<PolicyResponse>>> listByAgency(
             @PathVariable UUID tenantId, @PathVariable UUID agencyId) {
@@ -76,6 +81,7 @@ public class BillingController {
     }
 
     @GetMapping("/api/v1/tenants/{tenantId}/agency-registry/billing-policies/{policyId}")
+    @RequirePermission(resource = "billing", action = "read")
     @Operation(summary = "Get billing policy")
     public Mono<ApiResponse<PolicyResponse>> getPolicy(
             @PathVariable UUID tenantId, @PathVariable UUID policyId) {
@@ -86,6 +92,7 @@ public class BillingController {
 
     @PostMapping("/api/v1/tenants/{tenantId}/agency-registry/billing/estimate")
     @PreAuthorize("isAuthenticated()")
+    @RequirePermission(resource = "billing", action = "read")
     @Operation(summary = "Estimate billing")
     public Mono<ApiResponse<BillingService.EstimateResult>> estimate(
             @PathVariable UUID tenantId,
@@ -97,6 +104,7 @@ public class BillingController {
     @PostMapping("/api/v1/tenants/{tenantId}/agency-registry/missions/{missionId}/invoice")
     @PreAuthorize("isAuthenticated()")
     @ResponseStatus(HttpStatus.CREATED)
+    @RequirePermission(resource = "invoice", action = "issue")
     @Operation(summary = "Generate mission invoice")
     public Mono<ApiResponse<InvoiceResponse>> generateInvoice(
             @PathVariable UUID tenantId,
@@ -108,6 +116,7 @@ public class BillingController {
     }
 
     @GetMapping("/api/v1/tenants/{tenantId}/agency-registry/agencies/{agencyId}/invoices")
+    @RequirePermission(resource = "invoice", action = "read")
     @Operation(summary = "List agency invoices")
     public Mono<ApiResponse<List<InvoiceResponse>>> listInvoices(
             @PathVariable UUID tenantId, @PathVariable UUID agencyId) {
@@ -118,6 +127,7 @@ public class BillingController {
     }
 
     @GetMapping("/api/v1/tenants/{tenantId}/agency-registry/invoices/{invoiceId}")
+    @RequirePermission(resource = "invoice", action = "read")
     @Operation(summary = "Get invoice")
     public Mono<ApiResponse<InvoiceResponse>> getInvoice(
             @PathVariable UUID tenantId, @PathVariable UUID invoiceId) {
@@ -127,6 +137,7 @@ public class BillingController {
     }
 
     @GetMapping("/api/v1/tenants/{tenantId}/agency-registry/invoices/{invoiceId}/download")
+    @RequirePermission(resource = "invoice", action = "read")
     @Operation(summary = "Download invoice URL")
     public Mono<ApiResponse<BillingService.InvoiceDownloadResult>> downloadInvoice(
             @PathVariable UUID tenantId, @PathVariable UUID invoiceId) {

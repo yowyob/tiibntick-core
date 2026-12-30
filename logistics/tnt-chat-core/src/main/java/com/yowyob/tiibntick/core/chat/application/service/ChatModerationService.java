@@ -73,7 +73,7 @@ public class ChatModerationService {
                     }
                     return store.markRemoved(messageId, admin, Instant.now())
                             .then(record(admin, "CHAT_MESSAGE_REMOVE", "CHAT_MESSAGE", messageId.toString(), reason,
-                                    Map.of("originalContent", String.valueOf(m.content()),
+                                    Map.of("originalContent", shown(m),
                                             "senderUserId", String.valueOf(m.senderId()))))
                             .then(announceRemoval(m))
                             .thenReturn(Map.<String, Object>of("id", messageId, "removed", true));
@@ -150,12 +150,18 @@ public class ChatModerationService {
                 })));
     }
 
+    /** What an administrator sees of a message: a code message is never shown, not even sealed (D-270). */
+    private static String shown(Message m) {
+        return m.kind() == com.yowyob.tiibntick.core.chat.domain.model.MessageKind.CODE
+                ? Message.CODE_MASK : String.valueOf(m.content());
+    }
+
     private static Map<String, Object> row(Message m) {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("id", m.id());
         r.put("senderUserId", m.senderId());
         r.put("senderRole", m.senderRole());
-        r.put("content", m.content());
+        r.put("content", shown(m));
         r.put("createdAt", m.createdAt());
         r.put("readAt", m.readAt());
         r.put("removed", m.isRemoved());

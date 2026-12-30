@@ -22,7 +22,7 @@ public class BonusRule {
 
     public Money computeBonus(Money base) {
         if (BonusType.PERCENTAGE.equals(bonusType)) {
-            return base.percentage(bonusValue.intValue());
+            return base.percentage(bonusValue);
         }
         return Money.of(bonusValue, base.getCurrency().getCurrencyCode());
     }

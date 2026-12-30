@@ -58,6 +58,28 @@ public class QuoteResponse {
         this.createdAt = LocalDateTime.now();
     }
 
+    /** Rebuilds a stored response (persistence adapter only): nothing is recomputed, no event is raised. */
+    public static QuoteResponse reconstitute(
+            QuoteResponseId id, UUID providerId, Money proposedPrice,
+            LocalDateTime estimatedPickupAt, LocalDateTime estimatedDeliveryAt,
+            double etaHours, String message, List<String> conditions,
+            LocalDateTime validUntil, QuoteResponseStatus status, LocalDateTime createdAt) {
+        QuoteResponse r = new QuoteResponse(id, providerId, createdAt);
+        r.proposedPrice = proposedPrice;
+        r.estimatedPickupAt = estimatedPickupAt;
+        r.estimatedDeliveryAt = estimatedDeliveryAt;
+        r.etaHours = etaHours;
+        r.message = message;
+        r.conditions = conditions;
+        r.validUntil = validUntil;
+        r.status = status != null ? status : QuoteResponseStatus.PENDING;
+        return r;
+    }
+
+    private QuoteResponse(QuoteResponseId id, UUID providerId, LocalDateTime createdAt) {
+        this.id = id; this.providerId = providerId; this.createdAt = createdAt;
+    }
+
     QuoteResponse() {
         this.id = null; this.providerId = null; this.createdAt = null;
     }

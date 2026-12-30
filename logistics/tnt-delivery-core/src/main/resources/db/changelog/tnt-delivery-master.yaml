@@ -44,3 +44,9 @@ databaseChangeLog:
   - include:
       file: db/changelog/rep-l1-delivery.yaml
       relativeToChangelogFile: false
+  - include:
+      file: db/changelog/la1q-delivery.yaml
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/v4c-delivery.yaml
+      relativeToChangelogFile: false

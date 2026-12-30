@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.media.service;
 
+import com.yowyob.tiibntick.common.logging.LogMasking;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.EncodeHintType;
 import com.google.zxing.WriterException;
@@ -85,11 +86,13 @@ public class QrCodeService implements IGenerateQrCodeUseCase {
                     "QR tenantId mismatch: expected " + tenantId + " got " + parsed.getTenantId());
             }
             String expectedSig = computeHmac(parsed.signingMessage(), properties.getHmacSecret());
-            if (!expectedSig.equals(parsed.getHmacSignature())) {
+            if (parsed.getHmacSignature() == null || !java.security.MessageDigest.isEqual(
+                    expectedSig.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    parsed.getHmacSignature().getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
                 throw new QrSignatureInvalidException("QR HMAC signature is invalid for tracking code: "
                         + parsed.getTrackingCode());
             }
-            log.debug("QR verified successfully for tracking code: {}", parsed.getTrackingCode());
+            log.debug("QR verified successfully for tracking code: {}", LogMasking.trackingCode(parsed.getTrackingCode()));
             return parsed;
         }).subscribeOn(Schedulers.boundedElastic());
     }

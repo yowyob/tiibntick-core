@@ -1,11 +1,18 @@
 package com.yowyob.tiibntick.core.organization.adapter.in.web;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.organization.application.port.in.ManageFreelancerOrgUseCase;
 import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.organization.domain.model.FreelancerOrganization;
 import com.yowyob.tiibntick.core.organization.domain.vo.AssociatedDelivererRef;
 import com.yowyob.tiibntick.core.organization.domain.vo.OrganizationId;
+import com.yowyob.tiibntick.common.audit.IAdminActionRecorder;
+import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
+import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import org.springframework.beans.factory.ObjectProvider;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -40,6 +47,7 @@ import java.util.UUID;
 public class FreelancerOrgController {
 
     private final ManageFreelancerOrgUseCase manageFreelancerOrgUseCase;
+    private final ObjectProvider<IAdminActionRecorder> adminActions;
 
     // ─── Query endpoints ───────────────────────────────────────────────────────
 
@@ -118,8 +126,13 @@ public class FreelancerOrgController {
     @RequirePermission(resource = "freelancer-org-admin", action = "manage")
     public Mono<FreelancerOrganization> verify(
             @PathVariable UUID orgId,
-            @RequestParam UUID adminActorId) {
-        return manageFreelancerOrgUseCase.verifyFreelancerOrg(OrganizationId.of(orgId), adminActorId);
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity admin,
+            @Parameter(description = "Ignored since the audit of 2026-12-25 (IDF-019): the decision is attributed to the "
+                    + "authenticated administrator", deprecated = true)
+            @RequestParam(required = false) UUID adminActorId) {
+        return manageFreelancerOrgUseCase.verifyFreelancerOrg(OrganizationId.of(orgId), admin.userId())
+                .flatMap(org -> journal(admin, "FREELANCER_ORG_VERIFY", orgId, null)
+                        .thenReturn(org));
     }
 
     @Operation(summary = "Activate a verified FreelancerOrganization")
@@ -135,9 +148,14 @@ public class FreelancerOrgController {
     public Mono<FreelancerOrganization> suspend(
             @PathVariable UUID orgId,
             @RequestParam String reason,
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity admin,
+            @Parameter(description = "Ignored since the audit of 2026-12-25 (IDF-019): the decision is attributed to the "
+                    + "authenticated administrator", deprecated = true)
             @RequestParam(required = false) UUID adminActorId) {
         return manageFreelancerOrgUseCase.suspendFreelancerOrg(
-                OrganizationId.of(orgId), reason, adminActorId);
+                OrganizationId.of(orgId), reason, admin.userId())
+                .flatMap(org -> journal(admin, "FREELANCER_ORG_SUSPEND", orgId, reason)
+                        .thenReturn(org));
     }
 
     @Operation(summary = "Reactivate a suspended FreelancerOrganization")
@@ -152,8 +170,23 @@ public class FreelancerOrgController {
     @RequirePermission(resource = "freelancer-org-admin", action = "manage")
     public Mono<FreelancerOrganization> blacklist(
             @PathVariable UUID orgId,
-            @RequestParam UUID adminActorId) {
-        return manageFreelancerOrgUseCase.blacklistFreelancerOrg(OrganizationId.of(orgId), adminActorId);
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity admin,
+            @Parameter(description = "Ignored since the audit of 2026-12-25 (IDF-019): the decision is attributed to the "
+                    + "authenticated administrator", deprecated = true)
+            @RequestParam(required = false) UUID adminActorId) {
+        return manageFreelancerOrgUseCase.blacklistFreelancerOrg(OrganizationId.of(orgId), admin.userId())
+                .flatMap(org -> journal(admin, "FREELANCER_ORG_BLACKLIST", orgId, null)
+                        .thenReturn(org));
+    }
+
+    /** Every administrative decision on an organisation goes to the immutable journal (audit IDF-019). */
+    private Mono<Void> journal(TntUserIdentity admin, String action, UUID orgId, String reason) {
+        IAdminActionRecorder recorder = adminActions.getIfAvailable();
+        if (recorder == null) {
+            return Mono.empty();
+        }
+        return recorder.record(new IAdminActionRecorder.AdminAction(admin.userId(), action, "FREELANCER_ORG",
+                orgId.toString(), admin.tenantId(), reason, null));
     }
 
     // ─── Sub-deliverer management ──────────────────────────────────────────────
@@ -202,7 +235,7 @@ public class FreelancerOrgController {
     public record RegisterFreelancerOrgRequest(
             UUID organizationId,
             UUID ownerActorId,
-            @NotBlank String tradeName
+            @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String tradeName
     ) {}
 
     /**

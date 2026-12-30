@@ -74,6 +74,10 @@ import java.util.Map;
         KycVerificationProxyController.class,
         // ── tnt-auth-core outbound adapter ──────────────────────────────────────
         ActorCoreYowAuthTntAdapter.class,
+        com.yowyob.tiibntick.core.actor.adapter.out.user.R2dbcTntUserRepository.class,
+        com.yowyob.tiibntick.core.actor.adapter.out.user.ActorCoreAccountDirectory.class,
+        com.yowyob.tiibntick.core.actor.application.service.TntUserService.class,
+        com.yowyob.tiibntick.core.actor.adapter.in.web.UserController.class,
         // ── Kernel outbound adapter ─────────────────────────────────────────────
         KernelActorAdapter.class,
         KernelKycVerificationAdapter.class,

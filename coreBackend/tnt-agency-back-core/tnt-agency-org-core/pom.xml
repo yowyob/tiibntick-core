@@ -39,6 +39,11 @@
             <groupId>com.yowyob.tiibntick.core</groupId>
             <artifactId>tnt-delivery-core</artifactId>
         </dependency>
+        <!-- D-374 / D-379: opening hours and the RELAY_CLOSED / RELAY_FULL answers (also on the delivery-core path) -->
+        <dependency>
+            <groupId>com.yowyob.tiibntick.core</groupId>
+            <artifactId>tnt-geo-core</artifactId>
+        </dependency>
         <!-- In-process ManageAgency/Branch/Hub (avoid HTTP loopback → TenantPathGuard) -->
         <dependency>
             <groupId>com.yowyob.tiibntick.core</groupId>

@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.billing.dsl.infrastructure.adapter.in.web;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
 import com.yowyob.tiibntick.core.billing.dsl.domain.model.DslAccessLevel;
@@ -151,7 +153,7 @@ public class DslRuleController {
 
     @PostMapping("/validate")
     @Operation(summary = "Validate a DSL condition expression without persisting")
-    public Mono<ValidationResponse> validate(@RequestBody ValidateExpressionRequest request) {
+    public Mono<ValidationResponse> validate(@Valid @RequestBody ValidateExpressionRequest request) {
         return dslRuleUseCase.validateExpression(request.expression())
                 .map(errors -> new ValidationResponse(errors.isEmpty(), errors));
     }
@@ -167,7 +169,7 @@ public class DslRuleController {
             description = "Returns errors if the expression uses variables or operators "
                     + "restricted to FULL access when the caller has SIMPLIFIED access.")
     public Mono<ValidationResponse> validateWithLevel(
-            @RequestBody ValidateWithLevelRequest request) {
+            @Valid @RequestBody ValidateWithLevelRequest request) {
         return dslRuleUseCase.validateExpressionWithAccessLevel(
                         request.expression(), request.accessLevel())
                 .map(errors -> new ValidationResponse(errors.isEmpty(), errors));
@@ -248,11 +250,11 @@ public class DslRuleController {
 
     // ─────────────────── INNER DTOs ──────────────────────────────────────────
 
-    public record ValidateExpressionRequest(String expression) {}
+    public record ValidateExpressionRequest(@Size(max = TntInputLimits.DOCUMENT_TEXT) String expression) {}
 
     /**  — Validates expression with explicit access level. */
     public record ValidateWithLevelRequest(
-            String expression,
+            @Size(max = TntInputLimits.DOCUMENT_TEXT) String expression,
             DslAccessLevel accessLevel) {}
 
     public record ValidationResponse(

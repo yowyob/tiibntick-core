@@ -42,8 +42,11 @@ public class GofpFileUploadController {
                  consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Mono<ResponseEntity<GofpUser>> uploadProfilePhoto(
             @PathVariable UUID coreUserId,
-            @RequestPart("file") FilePart file) {
-        return uploadService.uploadProfilePhoto(coreUserId, file)
+            @RequestPart("file") FilePart file,
+            @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false)
+            com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
+        return com.yowyob.tiibntick.core.gofreelancer.application.service.SelfOrAdmin.run(coreUserId, ctx,
+                        () -> uploadService.uploadProfilePhoto(coreUserId, file))
                 .map(ResponseEntity::ok)
                 .onErrorResume(IllegalArgumentException.class,
                         e -> Mono.just(ResponseEntity.notFound().build()));
@@ -58,8 +61,11 @@ public class GofpFileUploadController {
                  consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Mono<ResponseEntity<FreelancerOnboardingDocs>> uploadCniRecto(
             @PathVariable UUID freelancerId,
-            @RequestPart("file") FilePart file) {
-        return uploadService.uploadCniRecto(freelancerId, file)
+            @RequestPart("file") FilePart file,
+            @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false)
+            com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
+        return vehicleGuard.requireSelfOrStaff(freelancerId, ctx)
+                .flatMap(ownId -> uploadService.uploadCniRecto(ownId, file))
                 .map(ResponseEntity::ok)
                 .onErrorResume(IllegalArgumentException.class,
                         e -> Mono.just(ResponseEntity.notFound().build()));
@@ -72,8 +78,11 @@ public class GofpFileUploadController {
                  consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Mono<ResponseEntity<FreelancerOnboardingDocs>> uploadCniVerso(
             @PathVariable UUID freelancerId,
-            @RequestPart("file") FilePart file) {
-        return uploadService.uploadCniVerso(freelancerId, file)
+            @RequestPart("file") FilePart file,
+            @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false)
+            com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
+        return vehicleGuard.requireSelfOrStaff(freelancerId, ctx)
+                .flatMap(ownId -> uploadService.uploadCniVerso(ownId, file))
                 .map(ResponseEntity::ok)
                 .onErrorResume(IllegalArgumentException.class,
                         e -> Mono.just(ResponseEntity.notFound().build()));
@@ -86,8 +95,11 @@ public class GofpFileUploadController {
                  consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Mono<ResponseEntity<FreelancerOnboardingDocs>> uploadNuiPhoto(
             @PathVariable UUID freelancerId,
-            @RequestPart("file") FilePart file) {
-        return uploadService.uploadNuiPhoto(freelancerId, file)
+            @RequestPart("file") FilePart file,
+            @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false)
+            com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
+        return vehicleGuard.requireSelfOrStaff(freelancerId, ctx)
+                .flatMap(ownId -> uploadService.uploadNuiPhoto(ownId, file))
                 .map(ResponseEntity::ok)
                 .onErrorResume(IllegalArgumentException.class,
                         e -> Mono.just(ResponseEntity.notFound().build()));
@@ -100,8 +112,11 @@ public class GofpFileUploadController {
                  consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Mono<ResponseEntity<FreelancerOnboardingDocs>> uploadPhotoCard(
             @PathVariable UUID freelancerId,
-            @RequestPart("file") FilePart file) {
-        return uploadService.uploadPhotoCard(freelancerId, file)
+            @RequestPart("file") FilePart file,
+            @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false)
+            com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
+        return vehicleGuard.requireSelfOrStaff(freelancerId, ctx)
+                .flatMap(ownId -> uploadService.uploadPhotoCard(ownId, file))
                 .map(ResponseEntity::ok)
                 .onErrorResume(IllegalArgumentException.class,
                         e -> Mono.just(ResponseEntity.notFound().build()));
@@ -114,8 +129,11 @@ public class GofpFileUploadController {
                  consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Mono<ResponseEntity<FreelancerOnboardingDocs>> uploadCommercialRegister(
             @PathVariable UUID freelancerId,
-            @RequestPart("file") FilePart file) {
-        return uploadService.uploadCommercialRegister(freelancerId, file)
+            @RequestPart("file") FilePart file,
+            @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false)
+            com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
+        return vehicleGuard.requireSelfOrStaff(freelancerId, ctx)
+                .flatMap(ownId -> uploadService.uploadCommercialRegister(ownId, file))
                 .map(ResponseEntity::ok)
                 .onErrorResume(IllegalArgumentException.class,
                         e -> Mono.just(ResponseEntity.notFound().build()));
@@ -198,6 +216,7 @@ public class GofpFileUploadController {
     /**
      * POST /api/v1/gofp/files/packets/{corePacketId}/cover-image
      */
+    @com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission(resource = "gofp-admin", action = "manage")
     @PostMapping(value = "/packets/{corePacketId}/cover-image",
                  consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public Mono<ResponseEntity<PacketProof>> uploadPacketCoverImage(

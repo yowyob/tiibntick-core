@@ -20,3 +20,33 @@ databaseChangeLog:
   - include:
       file: db/changelog/007-add-spatial-gist-indexes.sql
       relativeToChangelogFile: false
+  - include:
+      file: db/changelog/008-network-nodes-projection.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/009-link-privacy-moderation-expiry.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/010-link-dao-rules-and-read-receipts.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/011-link-board-listings.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/012-link-pooling-suggestions.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/013-link-reputation-challenges-geofence.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/014-link-pooling-road-checked.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/015-link-node-kernel-context.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/016-link-node-hidden-by-standing.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/017-link-person-standing-hold.sql
+      relativeToChangelogFile: false

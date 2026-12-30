@@ -31,13 +31,24 @@ public class DeliveryNeedRepositoryAdapter implements IDeliveryNeedRepository {
     }
 
     @Override
+    public reactor.core.publisher.Flux<DeliveryNeed> findRevealDue(java.time.Instant now, int limit) {
+        return r2dbcRepository.findRevealDue(java.time.OffsetDateTime.ofInstant(now, java.time.ZoneOffset.UTC), limit);
+    }
+
+    @Override
+    public Mono<DeliveryNeed> findByAnnouncementId(UUID announcementId) {
+        return announcementId == null ? Mono.empty()
+                : r2dbcRepository.findFirstByAnnouncementId(announcementId).flatMap(stateService::hydrate);
+    }
+
+    @Override
     public Mono<DeliveryNeed> findById(UUID id) {
         return r2dbcRepository.findById(id).flatMap(stateService::hydrate);
     }
 
     @Override
     public Flux<DeliveryNeed> findAll() {
-        return stateService.hydrateAll(r2dbcRepository.findAll());
+        return hydrateInChunks(r2dbcRepository.findAllOrdered());
     }
 
     @Override
@@ -48,7 +59,15 @@ public class DeliveryNeedRepositoryAdapter implements IDeliveryNeedRepository {
     /** Filters on the derived status, so every need is read then derived (no stored column to query). */
     @Override
     public Flux<DeliveryNeed> findAllByStatus(DeliveryNeedStatus status) {
-        return stateService.hydrateAll(r2dbcRepository.findAll()).filter(n -> n.getStatus() == status);
+        return hydrateInChunks(r2dbcRepository.findAllOrdered()).filter(n -> n.getStatus() == status);
+    }
+
+    /**
+     * Derives the needs a chunk at a time, so that a caller who stops reading (a window of a list) stops the read of
+     * the table too, instead of loading and deriving every need first (REA-017).
+     */
+    private Flux<DeliveryNeed> hydrateInChunks(Flux<DeliveryNeed> needs) {
+        return needs.buffer(100).concatMap(chunk -> stateService.hydrateAll(Flux.fromIterable(chunk)), 1);
     }
 
     @Override

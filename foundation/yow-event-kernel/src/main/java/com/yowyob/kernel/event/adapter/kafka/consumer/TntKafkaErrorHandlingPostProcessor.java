@@ -117,7 +117,12 @@ public class TntKafkaErrorHandlingPostProcessor implements BeanPostProcessor, Di
         ExponentialBackOffWithMaxRetries backOff = new ExponentialBackOffWithMaxRetries(maxAttempts - 1);
         backOff.setInitialInterval(INITIAL_INTERVAL_MS);
         backOff.setMultiplier(MULTIPLIER);
-        return new DefaultErrorHandler(recoverer(), backOff);
+        DefaultErrorHandler handler = new DefaultErrorHandler(recoverer(), backOff);
+        // a record that cannot be read or carries an invalid value does not fix itself: straight to the DLQ instead
+        // of holding the partition for the whole back-off (REA-029)
+        handler.addNotRetryableExceptions(IllegalArgumentException.class,
+                com.fasterxml.jackson.core.JsonProcessingException.class);
+        return handler;
     }
 
     int maxAttempts() {

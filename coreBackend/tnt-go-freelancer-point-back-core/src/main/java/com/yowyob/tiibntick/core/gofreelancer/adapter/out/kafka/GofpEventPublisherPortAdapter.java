@@ -41,7 +41,7 @@ public class GofpEventPublisherPortAdapter implements IEventPublisherPort {
                 .map(json -> DomainEventEnvelope.wrap()
                         .correlationId(UUID.randomUUID().toString())
                         .eventType(payload.getClass().getSimpleName())
-                        .aggregateId(UUID.randomUUID().toString())
+                        .aggregateId(aggregateIdOf(payload))
                         .aggregateType("GofpEvent")
                         .tenantId(SOLUTION_CODE)
                         .solutionCode(SOLUTION_CODE)
@@ -51,5 +51,21 @@ public class GofpEventPublisherPortAdapter implements IEventPublisherPort {
                         .build())
                 .flatMap(publishEventUseCase::publish)
                 .doOnError(e -> log.error("Failed to publish event to topic {}: {}", topic, e.getMessage()));
+    }
+
+    /**
+     * The aggregate an event is about, so that the events of one announcement or one need share a key (and an order on
+     * their partition). A random identifier per event, as before, gave no order at all (audit 2026-12-25, GOFP-008).
+     */
+    static String aggregateIdOf(Object payload) {
+        if (payload instanceof java.util.Map<?, ?> map) {
+            for (String key : new String[]{"announcementId", "deliveryNeedId", "needId"}) {
+                Object value = map.get(key);
+                if (value != null && !value.toString().isBlank()) {
+                    return value.toString();
+                }
+            }
+        }
+        return UUID.randomUUID().toString();
     }
 }

@@ -41,6 +41,14 @@ public class EvidenceUploadController {
 
     private final IKernelFileStoragePort kernelFileStoragePort;
 
+    /** The immutable journal (D-376): who obtained the link of a file; absent, nothing is recorded. */
+    private com.yowyob.tiibntick.common.audit.IAdminActionRecorder accessJournal;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAccessJournal(com.yowyob.tiibntick.common.audit.IAdminActionRecorder accessJournal) {
+        this.accessJournal = accessJournal;
+    }
+
     public EvidenceUploadController(IKernelFileStoragePort kernelFileStoragePort) {
         this.kernelFileStoragePort = kernelFileStoragePort;
     }
@@ -60,8 +68,15 @@ public class EvidenceUploadController {
     @GetMapping("/{fileId}/signed-url")
     public Mono<SignedUrlResponse> signedUrl(
             @PathVariable UUID fileId,
+            @Parameter(hidden = true) @CurrentUser(required = false) TntUserIdentity currentUser,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
-        return kernelFileStoragePort.getSignedUrl(fileId, authorization).map(SignedUrlResponse::new);
+        return kernelFileStoragePort.getSignedUrl(fileId, authorization)
+                .flatMap(url -> accessJournal != null && isStaff(currentUser)
+                        ? accessJournal.record(new com.yowyob.tiibntick.common.audit.IAdminActionRecorder.AdminAction(
+                                currentUser.userId(), "READ_EVIDENCE_LINK", "FILE", fileId.toString(),
+                                currentUser.tenantId(), null, null)).thenReturn(url)
+                        : Mono.just(url))
+                .map(SignedUrlResponse::new);
     }
 
     @GetMapping("/{fileId}/metadata")
@@ -69,6 +84,13 @@ public class EvidenceUploadController {
             @PathVariable UUID fileId,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
         return kernelFileStoragePort.getMetadata(fileId, authorization).map(EvidenceUploadController::toResponse);
+    }
+
+    /** The staff who read evidence of others (disputes, support): only their reads are journaled (D-376). */
+    private static boolean isStaff(TntUserIdentity user) {
+        return user != null && user.userId() != null && user.permissions() != null && user.permissions().stream().anyMatch(
+                p -> p.equals("dispute:resolve") || p.equals("dispute:read") || p.equals("dispute-admin:read")
+                        || p.equals("delivery-admin:read") || p.equals("delivery-admin:manage") || p.equals("*"));
     }
 
     private static EvidenceUploadResponse toResponse(KernelStoredFile stored) {

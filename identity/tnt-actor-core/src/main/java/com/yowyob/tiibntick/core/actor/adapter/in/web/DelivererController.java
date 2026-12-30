@@ -218,8 +218,11 @@ public class DelivererController {
                 .map(r -> ResponseEntity.ok(ApiResponse.success(r)));
     }
 
+    // audit 2026-12-25 (IDF-007): a rating needs the proof of a completed delivery, which the Go and Market flows
+    // check (EvaluationApplicationService, ProviderReviewApplicationService); this direct route is left to the
+    // platform arbitration and never takes the rater from the body
     @PostMapping("/{actorId}/rate")
-    @PreAuthorize("isAuthenticated()")
+    @RequirePermission(resource = "delivery-admin", action = "manage")
     @Operation(summary = "Rate a deliverer after a completed delivery")
     public Mono<ResponseEntity<Void>> rateDeliverer(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
@@ -231,7 +234,7 @@ public class DelivererController {
                         actorId,
                         ActorType.PERMANENT_DELIVERER,
                         req.score(),
-                        req.ratedByActorId())))
+                        currentUser.userId())))
                 .thenReturn(ResponseEntity.noContent().build());
     }
 }

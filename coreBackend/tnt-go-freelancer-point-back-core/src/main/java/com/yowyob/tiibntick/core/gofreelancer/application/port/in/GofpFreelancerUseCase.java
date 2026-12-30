@@ -14,6 +14,14 @@ public interface GofpFreelancerUseCase {
 
     Mono<GofpFreelancer> createOrUpdate(GofpFreelancer freelancer);
 
+    /**
+     * The caller's own courier profile (audit 2026-12-25, F1): the row is found by the caller's account, never by an id
+     * of the body; only the identity-neutral fields of the body are copied (names, registers, addresses); counters,
+     * quota, activity, rate and subscription are never taken from the body. A {@code coreFreelancerId} already held by
+     * another account is refused ({@link org.springframework.security.access.AccessDeniedException}).
+     */
+    Mono<GofpFreelancer> createOrUpdateOwn(GofpFreelancer body, UUID callerUserId);
+
     Mono<GofpFreelancer> findById(UUID id);
 
     Mono<GofpFreelancer> findByCoreFreelancerId(UUID coreFreelancerId);

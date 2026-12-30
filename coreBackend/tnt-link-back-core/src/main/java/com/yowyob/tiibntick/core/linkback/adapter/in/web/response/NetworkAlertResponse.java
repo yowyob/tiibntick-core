@@ -15,6 +15,7 @@ public record NetworkAlertResponse(
         int confirmCount,
         Instant createdAt,
         Instant updatedAt,
-        Instant resolvedAt
+        Instant resolvedAt,
+        Instant expiresAt
 ) {
 }

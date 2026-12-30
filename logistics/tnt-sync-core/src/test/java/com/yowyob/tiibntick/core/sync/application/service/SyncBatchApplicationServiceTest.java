@@ -6,6 +6,7 @@ import com.yowyob.tiibntick.core.sync.application.port.out.ISyncEventPublisher;
 import com.yowyob.tiibntick.core.sync.domain.model.SyncDelta;
 import com.yowyob.tiibntick.core.sync.domain.model.SyncSession;
 import com.yowyob.tiibntick.core.sync.domain.model.SyncToken;
+import com.yowyob.tiibntick.core.sync.domain.model.SyncViewer;
 import com.yowyob.tiibntick.core.sync.domain.service.DeltaSyncDomainService;
 import com.yowyob.tiibntick.core.sync.domain.service.OfflineQueueDomainService;
 import com.yowyob.tiibntick.core.sync.domain.service.SyncSessionManager;
@@ -78,12 +79,12 @@ class SyncBatchApplicationServiceTest {
     void processBatchWithNoOperations() {
         when(offlineQueueService.processOperations(anyList(), anyString()))
                 .thenReturn(Mono.just(OfflineQueueDomainService.ProcessResult.empty()));
-        when(deltaSyncService.computeDelta(any(), any(), any()))
+        when(deltaSyncService.computeDelta(any(), any(), any(), any()))
                 .thenReturn(Mono.just(buildEmptyDelta()));
 
         SyncPushRequest request = new SyncPushRequest(null, Collections.emptyList());
 
-        StepVerifier.create(service.processSyncBatch(USER_ID, TENANT_ID, DEVICE_ID, request))
+        StepVerifier.create(service.processSyncBatch(USER_ID, TENANT_ID, DEVICE_ID, request, SyncViewer.everything()))
                 .assertNext(response -> {
                     assertThat(response.operationsSubmitted()).isEqualTo(0);
                     assertThat(response.operationsApplied()).isEqualTo(0);
@@ -105,12 +106,12 @@ class SyncBatchApplicationServiceTest {
                 .thenReturn(Mono.just(new OfflineQueueDomainService.ProcessResult(
                         1, 0, 0, Collections.emptyList())));
 
-        when(deltaSyncService.computeDelta(any(), any(), any()))
+        when(deltaSyncService.computeDelta(any(), any(), any(), any()))
                 .thenReturn(Mono.just(buildEmptyDelta()));
 
         SyncPushRequest request = new SyncPushRequest(null, List.of(dto));
 
-        StepVerifier.create(service.processSyncBatch(USER_ID, TENANT_ID, DEVICE_ID, request))
+        StepVerifier.create(service.processSyncBatch(USER_ID, TENANT_ID, DEVICE_ID, request, SyncViewer.everything()))
                 .assertNext(response -> {
                     assertThat(response.operationsSubmitted()).isEqualTo(1);
                     assertThat(response.conflicts()).isEmpty();
@@ -133,14 +134,14 @@ class SyncBatchApplicationServiceTest {
         when(offlineQueueService.processOperations(anyList(), anyString()))
                 .thenReturn(Mono.just(new OfflineQueueDomainService.ProcessResult(
                         0, 1, 0, List.of(conflictRecord))));
-        when(deltaSyncService.computeDelta(any(), any(), any()))
+        when(deltaSyncService.computeDelta(any(), any(), any(), any()))
                 .thenReturn(Mono.just(buildEmptyDelta()));
 
         OfflineOpDto dto = new OfflineOpDto(null, "MISSION_STATUS_UPDATE", "MISSION", "M-001",
                 "{\"status\":\"PICKED_UP\"}", System.currentTimeMillis() - 60000L, 1L);
         SyncPushRequest request = new SyncPushRequest(null, List.of(dto));
 
-        StepVerifier.create(service.processSyncBatch(USER_ID, TENANT_ID, DEVICE_ID, request))
+        StepVerifier.create(service.processSyncBatch(USER_ID, TENANT_ID, DEVICE_ID, request, SyncViewer.everything()))
                 .assertNext(response -> {
                     assertThat(response.conflictsDetected()).isEqualTo(1);
                     assertThat(response.conflicts()).hasSize(1);

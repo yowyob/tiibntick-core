@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yowyob.tiibntick.core.sync.application.port.out.IEntityVersionRepository;
 import com.yowyob.tiibntick.core.sync.domain.model.EntityVersionRecord;
 import com.yowyob.tiibntick.core.sync.domain.model.enums.DeltaOperation;
+import com.yowyob.tiibntick.core.sync.domain.service.SyncScopeKeys;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -127,7 +128,7 @@ public class EntityChangedEventConsumer {
                 acknowledgment.acknowledge();
                 return;
             }
-            String tenantId = extractField(node, "tenantId", "default");
+            String tenantId = requireTenant(node, topic);
             String aggregateId = record.key() != null
                     ? record.key()
                     : extractField(node, "id", extractField(node, "missionId", "unknown"));
@@ -141,7 +142,9 @@ public class EntityChangedEventConsumer {
                     deltaOp,
                     record.value(),
                     LocalDateTime.now(),
-                    extractField(node, "userId", extractField(node, "updatedBy", "system"))
+                    extractField(node, "userId", extractField(node, "updatedBy", "system")),
+                    SyncScopeKeys.keysFor(aggregateType, node, null),
+                    SyncScopeKeys.accumulates(aggregateType)
             );
 
             entityVersionRepository.upsert(versionRecord)
@@ -173,10 +176,25 @@ public class EntityChangedEventConsumer {
         String by = actor.hasNonNull("id") ? actor.path("type").asText("SYSTEM") + ":" + actor.path("id").asText()
                 : actor.path("type").asText("system");
         entityVersionRepository.upsert(new EntityVersionRecord(
-                        extractField(event, "tenantId", "default"), aggregateType,
+                        requireTenant(event, aggregateType), aggregateType,
                         event.path("aggregateId").asText(), System.currentTimeMillis(), op, value,
-                        LocalDateTime.now(), by))
+                        LocalDateTime.now(), by,
+                        // who may read this row (D-362): the parties and the organization / agency of the snapshot
+                        SyncScopeKeys.keysFor(aggregateType, event, null),
+                        SyncScopeKeys.accumulates(aggregateType)))
                 .block(Duration.ofSeconds(30));
+    }
+
+    /**
+     * An event without a tenant is not indexed under a made-up one: it fails, is retried and then dead-lettered
+     * (LOG-037).
+     */
+    private static String requireTenant(JsonNode node, String origin) {
+        JsonNode t = node.get("tenantId");
+        if (t == null || t.isNull() || t.asText().isBlank()) {
+            throw new IllegalArgumentException("Event from " + origin + " carries no tenantId: not indexed");
+        }
+        return t.asText();
     }
 
     private String extractField(JsonNode node, String field, String defaultValue) {

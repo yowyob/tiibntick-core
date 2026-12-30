@@ -140,11 +140,11 @@ class MarketOwnershipTest {
     }
 
     @Test
-    @DisplayName("recording a creator never fails the creation")
-    void recordIsBestEffort() {
+    @DisplayName("a creator that cannot be recorded fails the creation instead of leaving a resource without owner (LMA-033)")
+    void recordFailureFailsTheCreation() {
         caller(alice, null);
         when(owners.record(anyString(), any(), any(), any(), any())).thenReturn(Mono.error(new IllegalStateException("db down")));
-        ownership.recordOwner("ORDER", resource, "t").block();
-        assertThat(true).isTrue();
+        assertThatThrownBy(() -> ownership.recordOwner("ORDER", resource, "t").block())
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("db down");
     }
 }

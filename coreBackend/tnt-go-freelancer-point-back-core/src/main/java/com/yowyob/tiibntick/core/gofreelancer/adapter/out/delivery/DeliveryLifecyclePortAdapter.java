@@ -116,6 +116,14 @@ public class DeliveryLifecyclePortAdapter implements IDeliveryLifecyclePort {
     }
 
     @Override
+    public Mono<CoreDeliveryState> redirect(UUID tenantId, UUID deliveryId, com.yowyob.tiibntick.common.vo.Address newAddress) {
+        return tenantFor(tenantId, deliveryId).flatMap(t -> lifecycle.redirect(
+                        new com.yowyob.tiibntick.core.delivery.application.port.in.command.RedirectDeliveryCommand(t, deliveryId,
+                                DeliveryAnnouncementPortAdapter.toDeliveryAddress(newAddress, "Delivery"))))
+                .map(DeliveryLifecyclePortAdapter::toState);
+    }
+
+    @Override
     public Mono<CoreDeliveryState> confirmPickup(UUID tenantId, UUID deliveryId, UUID deliveryPersonId) {
         return tenantFor(tenantId, deliveryId)
                 .flatMap(t -> lifecycle.confirmPickup(new ConfirmPickupCommand(t, deliveryId, deliveryPersonId)))
@@ -151,8 +159,18 @@ public class DeliveryLifecyclePortAdapter implements IDeliveryLifecyclePort {
 
     @Override
     public Mono<CoreDeliveryState> complete(UUID tenantId, UUID deliveryId, UUID deliveryPersonId) {
+        return complete(tenantId, deliveryId, deliveryPersonId, ProofInput.none());
+    }
+
+    /** D-371 — the proof of the hand-over (files, position) goes to the Core with the closure, source {@code GO}. */
+    @Override
+    public Mono<CoreDeliveryState> complete(UUID tenantId, UUID deliveryId, UUID deliveryPersonId, ProofInput proof) {
+        ProofInput p = proof == null ? ProofInput.none() : proof;
+        boolean position = p.latitude() != null && p.longitude() != null;
         return tenantFor(tenantId, deliveryId).flatMap(t -> lifecycle.completeDelivery(new CompleteDeliveryCommand(
-                        t, deliveryId, deliveryPersonId, null, null, null, null, null)))
+                        t, deliveryId, deliveryPersonId, null, null, null,
+                        position ? p.latitude() : null, position ? p.longitude() : null,
+                        p.photoFileId(), null, p.signatureFileId(), "GO")))
                 .map(DeliveryLifecyclePortAdapter::toState);
     }
 
@@ -182,6 +200,8 @@ public class DeliveryLifecyclePortAdapter implements IDeliveryLifecyclePort {
                 d.getPickupWindowStart(), d.getPickupWindowEnd(),
                 d.getDeliveryWindowStart(), d.getDeliveryWindowEnd(),
                 d.getAnnouncementId(), parcel != null ? parcel.getId() : null, volumeM3,
-                d.getRelayStorageDays(), d.getRelayStorageExpiresAt(), d.isAtDestinationHub());
+                d.getRelayStorageDays(), d.getRelayStorageExpiresAt(), d.isAtDestinationHub(),
+                new CoreDeliveryState.StorageReminders(d.getFirstEarlyReminderAt(), d.getSecondEarlyReminderAt(),
+                        d.getStorageEarlyReminders(), d.getStorageReminderAt(), d.getStorageReminderSentAt()));
     }
 }

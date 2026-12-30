@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.delivery.application.service;
 
+import com.yowyob.tiibntick.common.logging.LogMasking;
 import com.yowyob.tiibntick.core.delivery.application.port.in.DeliveryLifecycleUseCase;
 import com.yowyob.tiibntick.core.delivery.application.port.in.command.*;
 import java.time.Instant;
@@ -60,6 +61,17 @@ public class DeliveryLifecycleService implements DeliveryLifecycleUseCase {
     @Autowired(required = false)
     public void setHubDepositGuard(ICheckHubAcceptsDepositsUseCase hubDepositGuard) {
         this.hubDepositGuard = hubDepositGuard;
+    }
+
+    /**
+     * D-371: the proof of the delivery kept by the Core, required to close when the administrator asks for it. Optional
+     * (setter): absent, no proof is kept nor required (narrow tests).
+     */
+    private CoreDeliveryProofService deliveryProofs;
+
+    @Autowired(required = false)
+    public void setDeliveryProofs(CoreDeliveryProofService deliveryProofs) {
+        this.deliveryProofs = deliveryProofs;
     }
 
     @Override
@@ -141,7 +153,10 @@ public class DeliveryLifecycleService implements DeliveryLifecycleUseCase {
                                                     d.effectiveStorageDays(), d.expiresAt(), d.reminderAt()))
                                     : Mono.just(new RelayDeposit(cmd.relayHubId(), cmd.hubPackageEntryId(),
                                             depositedAt, false, cmd.requestedStorageDays(), null, null, null));
-                            return deposit.flatMap(d -> {
+                            return deposit.flatMap(d -> !d.destination() ? Mono.just(d)
+                                    : thresholds.earlyReminderDays(delivery.getTenantId())
+                                            .map(days -> d.withEarlyReminders(days[0], days[1])))
+                                    .flatMap(d -> {
                                 delivery.depositAtRelayHub(d);
                                 return saveAndPublish(delivery);
                             });
@@ -166,6 +181,30 @@ public class DeliveryLifecycleService implements DeliveryLifecycleUseCase {
                                         return saveAndPublish(delivery);
                                     });
                         }));
+    }
+
+    /** Row D6 with another courier: only a parcel waiting at that very hub can be handed over. */
+    @Override
+    @Transactional
+    public Mono<Delivery> handOverFromRelayHub(com.yowyob.tiibntick.core.delivery.application.port.in.command.HandOverFromRelayHubCommand cmd) {
+        log.info("Handing over delivery={} from relay hub={} to a new courier", cmd.deliveryId(), cmd.relayHubId());
+        return loadDelivery(cmd.tenantId(), cmd.deliveryId())
+                .flatMap(delivery -> {
+                    if (!cmd.relayHubId().equals(delivery.getRelayHubId())) {
+                        return Mono.error(new DeliveryDomainException(
+                                "Delivery " + delivery.getId() + " is not waiting at relay hub " + cmd.relayHubId()));
+                    }
+                    return resolveDeliveryPersonId(cmd.tenantId(), cmd.newDeliveryPersonId())
+                            .flatMap(newCourier -> {
+                                var dest = delivery.getDeliveryAddress().coordinates();
+                                double distKm = cmd.hubPoint().haversineDistanceTo(dest);
+                                return etaComputationPort.computeInitial(cmd.hubPoint(), dest, distKm)
+                                        .flatMap(eta -> {
+                                            delivery.handOverFromRelayHub(eta, newCourier, cmd.hubPoint());
+                                            return saveAndPublish(delivery);
+                                        });
+                            });
+                });
     }
 
     /** Row D8: the attempt maximum is read from the thresholds at the time of the transition. */
@@ -221,7 +260,9 @@ public class DeliveryLifecycleService implements DeliveryLifecycleUseCase {
     @RequirePermission(resource = "mission", action = "complete")
     public Mono<Delivery> completeDelivery(CompleteDeliveryCommand cmd) {
         log.info("Completing delivery={}", cmd.deliveryId());
-        return loadDelivery(cmd.tenantId(), cmd.deliveryId())
+        // D-371: refused before anything moves when the administrator asks for a proof and none is given
+        Mono<Void> proofGate = deliveryProofs == null ? Mono.empty() : deliveryProofs.requireWhenAsked(cmd);
+        return proofGate.then(Mono.defer(() -> loadDelivery(cmd.tenantId(), cmd.deliveryId())))
                 .flatMap(delivery -> resolveDeliveryPersonId(cmd.tenantId(), cmd.deliveryPersonId())
                         .flatMap(dpId -> {
                             validateDeliveryPerson(delivery, dpId);
@@ -234,6 +275,7 @@ public class DeliveryLifecycleService implements DeliveryLifecycleUseCase {
                             delivery.complete(finalCost);
 
                             return saveAndPublish(delivery)
+                                    .flatMap(saved -> keepProof(cmd, saved).thenReturn(saved))
                                     .flatMap(saved -> anchorProofIfAvailable(cmd, saved).thenReturn(saved))
                                     .flatMap(saved -> deliveryPersonRepository
                                             .findById(cmd.tenantId(), dpId)
@@ -243,6 +285,11 @@ public class DeliveryLifecycleService implements DeliveryLifecycleUseCase {
                                             })
                                             .thenReturn(saved));
                         }));
+    }
+
+    /** D-371: keeps the photo / signature / position of the closure in the Core, in the transaction of the closure. */
+    private Mono<Void> keepProof(CompleteDeliveryCommand cmd, Delivery saved) {
+        return deliveryProofs == null ? Mono.empty() : deliveryProofs.record(saved, cmd);
     }
 
     /**
@@ -303,12 +350,29 @@ public class DeliveryLifecycleService implements DeliveryLifecycleUseCase {
     @Transactional
     @RequirePermission(resource = "delivery", action = "cancel")
     public Mono<Delivery> cancelDelivery(CancelDeliveryCommand cmd) {
-        log.info("Cancelling delivery={} by={} reason={}", cmd.deliveryId(), cmd.requesterId(), cmd.reason());
+        log.info("Cancelling delivery={} by={} reason={}", cmd.deliveryId(), cmd.requesterId(), LogMasking.freeText(cmd.reason()));
         return loadDelivery(cmd.tenantId(), cmd.deliveryId())
                 .flatMap(delivery -> {
+                    // audit 2026-12-25 (F4, MET-002): the actor of a cancellation is who asked for it — the escrow outcome
+                    // depends on it (QO-24: a courier who cancels after the pickup is at fault, the sender is not)
+                    delivery.actingAs(cancellationActor(delivery, cmd.requesterId()));
                     delivery.cancel(cmd.reason());
                     return saveAndPublish(delivery);
                 });
+    }
+
+    /** The courier of the delivery, its sender, or — anybody else (staff, an agency, unknown) — support. */
+    public static com.yowyob.tiibntick.common.kafka.TntEventActor cancellationActor(Delivery delivery, UUID requesterId) {
+        if (requesterId != null && requesterId.equals(delivery.getDeliveryPersonId())) {
+            return com.yowyob.tiibntick.common.kafka.TntEventActor.of(
+                    com.yowyob.tiibntick.common.kafka.TntEventActor.Type.COURIER, requesterId);
+        }
+        if (requesterId != null && requesterId.equals(delivery.getSenderId())) {
+            return com.yowyob.tiibntick.common.kafka.TntEventActor.of(
+                    com.yowyob.tiibntick.common.kafka.TntEventActor.Type.SENDER, requesterId);
+        }
+        return com.yowyob.tiibntick.common.kafka.TntEventActor.of(
+                com.yowyob.tiibntick.common.kafka.TntEventActor.Type.SUPPORT, requesterId);
     }
 
     private static final org.slf4j.Logger AUDIT = org.slf4j.LoggerFactory.getLogger("tnt.audit.cross-tenant");
@@ -330,6 +394,8 @@ public class DeliveryLifecycleService implements DeliveryLifecycleUseCase {
                     AUDIT.info("TNT_ADMIN {} cancels delivery {} of tenant {}: {}", adminUserId, deliveryId,
                             delivery.getTenantId(), reason);
                     String previous = String.valueOf(delivery.getStatus());
+                    delivery.actingAs(com.yowyob.tiibntick.common.kafka.TntEventActor.of(
+                            com.yowyob.tiibntick.common.kafka.TntEventActor.Type.SUPPORT, adminUserId));
                     delivery.cancel(reason);
                     return saveAndPublish(delivery).flatMap(saved -> adminJournal == null ? Mono.just(saved)
                             : adminJournal.record(new com.yowyob.tiibntick.common.audit.IAdminActionRecorder
@@ -351,6 +417,16 @@ public class DeliveryLifecycleService implements DeliveryLifecycleUseCase {
                     // D-147, D-151: the delivery to a relay is now priced -> its return guarantee is frozen
                     return transitionExecutor.holdReturnGuarantee(delivery).flatMap(deliveryRepository::save);
                 });
+    }
+
+    @Override
+    @Transactional
+    public Mono<Delivery> redirect(com.yowyob.tiibntick.core.delivery.application.port.in.command.RedirectDeliveryCommand cmd) {
+        log.info("Redirecting delivery={} tenant={}", cmd.deliveryId(), cmd.tenantId());
+        return loadDelivery(cmd.tenantId(), cmd.deliveryId()).flatMap(delivery -> {
+            delivery.redirectTo(cmd.newDeliveryAddress());
+            return saveAndPublish(delivery);
+        });
     }
 
     // ── : FreelancerOrg integration ──────────────────────────────────

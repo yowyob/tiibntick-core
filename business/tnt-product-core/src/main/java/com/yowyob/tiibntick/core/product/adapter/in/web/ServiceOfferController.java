@@ -1,5 +1,8 @@
 package com.yowyob.tiibntick.core.product.adapter.in.web;
 
+import jakarta.validation.Valid;
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
 import com.yowyob.tiibntick.core.product.application.port.in.*;
@@ -45,7 +48,7 @@ public class ServiceOfferController {
     @PreAuthorize("isAuthenticated()")
     public Mono<ServiceOffer> createOffer(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
-            @RequestBody CreateOfferRequest body) {
+            @Valid @RequestBody CreateOfferRequest body) {
         UUID catalogProductId = body.catalogProductId() != null
                 ? UUID.fromString(body.catalogProductId()) : null;
         CreateServiceOfferCommand cmd = new CreateServiceOfferCommand(
@@ -82,7 +85,7 @@ public class ServiceOfferController {
 
     @Operation(summary = "Compare multiple service offers side by side")
     @PostMapping("/api/service-offers/compare")
-    public Mono<OfferComparison> compareOffers(@RequestBody CompareOffersRequest body) {
+    public Mono<OfferComparison> compareOffers(@Valid @RequestBody CompareOffersRequest body) {
         return compareOffersUseCase.compareOffers(
                 body.offerIds().stream().map(UUID::fromString).toList());
     }
@@ -106,16 +109,16 @@ public class ServiceOfferController {
     // ── Request DTOs ─────────────────────────────────────────────────────────
 
     public record CreateOfferRequest(
-            String providerId,
-            String catalogProductId,
-            String name,
-            String description,
-            String type,
+            @Size(max = TntInputLimits.SHORT_TEXT) String providerId,
+            @Size(max = TntInputLimits.SHORT_TEXT) String catalogProductId,
+            @Size(max = TntInputLimits.SHORT_TEXT) String name,
+            @Size(max = TntInputLimits.LONG_TEXT) String description,
+            @Size(max = TntInputLimits.SHORT_TEXT) String type,
             Double maxWeightKg,
             Double maxDistanceKm,
             Integer deliveryWindowHours,
-            String coverageZoneId,
-            String policyId
+            @Size(max = TntInputLimits.SHORT_TEXT) String coverageZoneId,
+            @Size(max = TntInputLimits.SHORT_TEXT) String policyId
     ) {}
 
     public record CompareOffersRequest(List<String> offerIds) {}

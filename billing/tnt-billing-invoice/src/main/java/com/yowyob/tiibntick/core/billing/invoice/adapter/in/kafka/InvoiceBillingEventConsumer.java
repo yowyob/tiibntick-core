@@ -90,8 +90,9 @@ public class InvoiceBillingEventConsumer {
             return null;
         }
         String currency = p.hasNonNull("currency") ? p.path("currency").asText() : "XAF";
+        // the agreed amount is what the client pays, VAT included (D-356): no round trip through double
         InvoiceLine line = InvoiceLine.of(1, "Livraison " + deliveryId, 1.0,
-                Money.of(new BigDecimal(amount).doubleValue(), currency), BigDecimal.ZERO, LineItemType.DELIVERY_FEE);
+                Money.of(new BigDecimal(amount), currency), BigDecimal.ZERO, LineItemType.DELIVERY_FEE);
         String issuerType = null;
         String issuerId = null;
         if (p.hasNonNull("agencyId")) {
@@ -101,9 +102,13 @@ public class InvoiceBillingEventConsumer {
             issuerType = "FREELANCER_ORG";
             issuerId = p.path("freelancerOrgId").asText();
         }
-        return new GenerateInvoiceCommand(UUID.fromString(tenant), "DEFAULT", "CM", deliveryId, null, sender,
+        // same labels as the payment flow of the Go backend (one operation, one labelling); the country comes with the
+        // event when it carries one; an agency is liable to VAT, an independent courier is not (D-356)
+        String country = p.hasNonNull("countryCode") ? p.path("countryCode").asText() : "CM";
+        boolean vatLiable = "AGENCY".equals(issuerType);
+        return new GenerateInvoiceCommand(UUID.fromString(tenant), "TNT", country, deliveryId, null, sender,
                 List.of(line), List.of(), currency, LocalDateTime.now().plusDays(7), issuerType, issuerId, null,
-                null, List.of(), null, null);
+                vatLiable, List.of(), null, null, true);
     }
 
     /**
@@ -130,8 +135,11 @@ public class InvoiceBillingEventConsumer {
         }
         UUID tenantId = UUID.fromString((String) payload.get("tenantId"));
         UUID invoiceId = UUID.fromString((String) payload.get("invoiceId"));
+        java.math.BigDecimal amount = payload.get("amount") == null ? null
+                : new java.math.BigDecimal(String.valueOf(payload.get("amount")));
         var invoice = ReactiveListenerSupport.awaitBounded(
-                invoiceService.markPaidAsSystem(new MarkInvoicePaidCommand(tenantId, invoiceId, paymentRef)), TIMEOUT);
+                invoiceService.markPaidAsSystem(new MarkInvoicePaidCommand(tenantId, invoiceId, paymentRef, amount)),
+                TIMEOUT);
         log.info("Invoice marked paid: {}", invoice != null ? invoice.getNumber() : invoiceId);
     }
 }

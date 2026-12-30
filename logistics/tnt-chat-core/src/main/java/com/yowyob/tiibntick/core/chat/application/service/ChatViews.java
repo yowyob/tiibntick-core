@@ -45,8 +45,10 @@ public class ChatViews {
     private static ChatMessageView view(Conversation c, Message m, AuthorName name, List<Attachment> files,
                                         Map<String, Long> reactions) {
         return new ChatMessageView(m.id(), c.contextType(), c.contextId(), c.id(), m.senderId(), m.senderRole(),
-                name == null ? null : name.firstName(), name == null ? null : name.lastName(), m.content(),
+                name == null ? null : name.firstName(), name == null ? null : name.lastName(), m.kind() == com.yowyob.tiibntick.core.chat.domain.model.MessageKind.CODE
+                        ? com.yowyob.tiibntick.core.chat.domain.model.Message.CODE_MASK : m.content(),
                 m.createdAt(), m.readAt(), m.isRemoved(), m.kind().name(), m.replyToId(), m.editedAt(), m.isPinned(),
-                m.isRemoved() ? List.of() : files, reactions);
+                m.isRemoved() ? List.of() : files, reactions, m.isRemoved() ? null : m.systemCode(),
+                m.isRemoved() ? Map.of() : m.systemParams());
     }
 }

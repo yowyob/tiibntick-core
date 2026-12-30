@@ -1,0 +1,23 @@
+databaseChangeLog:
+  - changeSet:
+      id: 010-persist-contract-signatures-and-campaign-usage
+      author: tiibntick-core
+      comment: >
+        Audit 2026-12-25 (LMA-009, LMA-010). The merchant contract never kept who had signed, so a counter-signature
+        reloaded merchantSigned=false and the contract could not become ACTIVE; its executed totals were lost too.
+        The campaign lost its promo code, administrator and usage counters at every reload. Additive and idempotent;
+        existing rows keep the neutral values (not signed, 0 uses).
+      changes:
+        - sql:
+            splitStatements: true
+            stripComments: true
+            sql: |
+              ALTER TABLE tnt_market.merchant_contracts ADD COLUMN IF NOT EXISTS merchant_signed BOOLEAN NOT NULL DEFAULT FALSE;
+              ALTER TABLE tnt_market.merchant_contracts ADD COLUMN IF NOT EXISTS provider_signed BOOLEAN NOT NULL DEFAULT FALSE;
+              ALTER TABLE tnt_market.merchant_contracts ADD COLUMN IF NOT EXISTS total_orders_executed INTEGER NOT NULL DEFAULT 0;
+              ALTER TABLE tnt_market.merchant_contracts ADD COLUMN IF NOT EXISTS total_amount_xaf BIGINT NOT NULL DEFAULT 0;
+              UPDATE tnt_market.merchant_contracts SET merchant_signed = TRUE, provider_signed = TRUE
+               WHERE status IN ('ACTIVE', 'EXPIRED') AND NOT merchant_signed;
+              ALTER TABLE tnt_market.market_campaigns ADD COLUMN IF NOT EXISTS admin_id UUID;
+              ALTER TABLE tnt_market.market_campaigns ADD COLUMN IF NOT EXISTS max_usage INTEGER NOT NULL DEFAULT 0;
+              ALTER TABLE tnt_market.market_campaigns ADD COLUMN IF NOT EXISTS usage_count INTEGER NOT NULL DEFAULT 0;

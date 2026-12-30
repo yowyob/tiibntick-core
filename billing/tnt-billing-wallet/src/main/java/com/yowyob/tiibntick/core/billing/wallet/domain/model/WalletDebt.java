@@ -18,7 +18,9 @@ public record WalletDebt(UUID id, UUID tenantId, DebtorType debtorType, UUID deb
                          UUID kernelCollectionId, String note, Instant createdAt, Instant updatedAt) {
 
     public enum DebtorType {
-        COURIER, RELAY, AGENCY;
+        COURIER, RELAY, AGENCY,
+        /** The sender who cancelled after the pickup owes the cancellation fee (D-373). */
+        SENDER;
 
         /** @return the debtor type of a responsible party, {@code null} when the party owes nothing back */
         public static DebtorType ofResponsibleParty(String party) {
@@ -35,7 +37,13 @@ public record WalletDebt(UUID id, UUID tenantId, DebtorType debtorType, UUID deb
     }
 
     /** {@code COURIER_REPLACEMENT}: the fund paid a replacement courier (QO-11 / D-153), the first courier owes it. */
-    public enum Reason { DISPUTE_COMPENSATION, RETURN_COST, COURIER_REPLACEMENT }
+    public enum Reason {
+        DISPUTE_COMPENSATION, RETURN_COST, COURIER_REPLACEMENT,
+        /** A shortage beyond the threshold at the closing of a courier's cash (D-361). */
+        CASH_VARIANCE,
+        /** The fee of a cancellation by the sender after the pickup (D-373). */
+        CANCELLATION_FEE
+    }
 
     /**
      * PENDING: the fund has not paid yet (a return at the courier's expense, until it is delivered); OPEN: owed;
@@ -51,6 +59,14 @@ public record WalletDebt(UUID id, UUID tenantId, DebtorType debtorType, UUID deb
 
     public static String disputeReference(String disputeId) {
         return "DISPUTE:" + disputeId;
+    }
+
+    public static String cashClosureReference(UUID closureId) {
+        return "CASH_CLOSURE:" + closureId;
+    }
+
+    public static String cancellationFeeReference(UUID deliveryId) {
+        return "CANCEL_FEE:" + deliveryId;
     }
 
     public static String returnReference(UUID returnDeliveryId) {

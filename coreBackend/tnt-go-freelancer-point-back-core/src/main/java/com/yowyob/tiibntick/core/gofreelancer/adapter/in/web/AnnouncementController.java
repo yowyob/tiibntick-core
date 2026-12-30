@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
+import jakarta.validation.Valid;
 import com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.request.AnnouncementRequestDTO;
 import com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.request.AnnouncementResponseDTO;
 import com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.request.AssignFreelancerRequestDTO;
@@ -27,24 +28,39 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class AnnouncementController {
 
+    private com.yowyob.tiibntick.core.auth.application.port.in.IAccountEligibility eligibility;
+
+    /** Optional: when present, taking a delivery asks for a verified identity if the administrator switched that on. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEligibility(com.yowyob.tiibntick.core.auth.application.port.in.IAccountEligibility eligibility) {
+        this.eligibility = eligibility;
+    }
+
+
     private final AnnouncementUseCase announcementUseCase;
     private final com.yowyob.tiibntick.core.gofreelancer.application.service.FreelancerWhereaboutsResolver whereabouts;
     private final com.yowyob.tiibntick.core.gofreelancer.application.service.AnnouncementAccessGuard access;
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Mono<AnnouncementResponseDTO> createAnnouncement(@RequestBody AnnouncementRequestDTO request,
+    public Mono<AnnouncementResponseDTO> createAnnouncement(@Valid @RequestBody AnnouncementRequestDTO request,
             @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false) com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
-        return access.clientIdFor(request.getClientId(), ctx)
+        // the terms of use the platform requires must be accepted before a parcel is put on offer (D-377)
+        return com.yowyob.tiibntick.core.auth.application.port.in.IdentityGuard.requireTerms(eligibility, ctx)
+                .then(Mono.defer(() -> com.yowyob.tiibntick.core.auth.application.port.in.IdentityGuard.requireForDeclaredValue(eligibility, ctx,
+                        request.getPacket() == null ? null : request.getPacket().getDeclaredValue())))
+                .then(Mono.defer(() -> access.clientIdFor(request.getClientId(), ctx)))
                 .flatMap(clientId -> {
                     request.setClientId(clientId);
                     return announcementUseCase.createAnnouncement(request);
                 });
     }
 
+    /** Open announcements as a candidate sees them: no phone, no e-mail, no exact address (audit F1). */
     @GetMapping
-    public Flux<AnnouncementResponseDTO> getAllAnnouncements() {
-        return announcementUseCase.getAllAnnouncements();
+    public Flux<AnnouncementResponseDTO> getAllAnnouncements(
+            @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false) com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
+        return announcementUseCase.getAllAnnouncements().concatMap(a -> viewFor(a, ctx));
     }
 
     /**
@@ -65,7 +81,8 @@ public class AnnouncementController {
             com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
         UUID caller = ctx != null ? ctx.userId() : null;
         return whereabouts.resolve(lat, lng, radiusKm, city, caller)
-                .flatMapMany(criteria -> announcementUseCase.getNearbyAnnouncementsFor(criteria, caller));
+                .flatMapMany(criteria -> announcementUseCase.getNearbyAnnouncementsFor(criteria, caller))
+                .concatMap(a -> viewFor(a, ctx));
     }
 
     /**
@@ -79,24 +96,38 @@ public class AnnouncementController {
         return access.clientIdFor(null, ctx).flatMapMany(announcementUseCase::getAnnouncementsByClientId);
     }
 
+    /** D-228: the announcements of that client — the client himself or staff; another id is refused (403). */
     @GetMapping("/client/{clientId}")
-    public Flux<AnnouncementResponseDTO> getAnnouncementsByClientId(@PathVariable UUID clientId) {
-        return announcementUseCase.getAnnouncementsByClientId(clientId);
+    public Flux<AnnouncementResponseDTO> getAnnouncementsByClientId(@PathVariable UUID clientId,
+            @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false) com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
+        return access.clientIdFor(clientId, ctx).flatMapMany(announcementUseCase::getAnnouncementsByClientId);
     }
 
     @GetMapping("/{id}")
     public Mono<AnnouncementResponseDTO> getAnnouncement(
             @PathVariable UUID id,
-            @RequestParam(required = false) UUID viewerFreelancerId) {
+            @RequestParam(required = false) UUID viewerFreelancerId,
+            @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false) com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
         if (viewerFreelancerId != null) {
-            return announcementUseCase.getAnnouncementForCandidate(id, viewerFreelancerId);
+            // the viewer is the caller's own courier id, never another courier's
+            return access.courierIdFor(viewerFreelancerId, ctx)
+                    .flatMap(own -> announcementUseCase.getAnnouncementForCandidate(id, own))
+                    .flatMap(a -> viewFor(a, ctx));
         }
-        return announcementUseCase.getAnnouncement(id);
+        return announcementUseCase.getAnnouncement(id).flatMap(a -> viewFor(a, ctx));
+    }
+
+    /** The full announcement for its client, the chosen courier and staff; the masked one for everybody else. */
+    private Mono<AnnouncementResponseDTO> viewFor(AnnouncementResponseDTO dto,
+            com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
+        return access.canSeeFullDetails(dto, ctx)
+                .map(full -> full ? dto
+                        : com.yowyob.tiibntick.core.gofreelancer.application.service.AnnouncementViews.maskedForCandidates(dto));
     }
 
     @PutMapping("/{id}")
     public Mono<AnnouncementResponseDTO> updateAnnouncement(
-            @PathVariable UUID id, @RequestBody AnnouncementRequestDTO request,
+            @PathVariable UUID id, @Valid @RequestBody AnnouncementRequestDTO request,
             @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false) com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
         return access.requireOwner(id, ctx).then(Mono.defer(() -> announcementUseCase.updateAnnouncement(id, request)));
     }
@@ -109,17 +140,20 @@ public class AnnouncementController {
     }
 
     @PatchMapping("/{id}/publish")
-    public Mono<AnnouncementResponseDTO> publishAnnouncement(@PathVariable UUID id) {
-        return announcementUseCase.publishAnnouncement(id);
+    public Mono<AnnouncementResponseDTO> publishAnnouncement(@PathVariable UUID id,
+            @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false) com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
+        return access.requireOwner(id, ctx).then(Mono.defer(() -> announcementUseCase.publishAnnouncement(id)));
     }
 
     @PostMapping("/{id}/respond")
     @ResponseStatus(HttpStatus.CREATED)
     public Mono<AnnouncementResponseDTO> respond(
             @PathVariable("id") UUID announcementId,
-            @RequestBody RespondAnnouncementRequestDTO request,
+            @Valid @RequestBody RespondAnnouncementRequestDTO request,
             @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false) com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
-        return access.courierIdFor(request.getFreelancerId(), ctx)
+        return com.yowyob.tiibntick.core.auth.application.port.in.IdentityGuard.require(eligibility, ctx, com.yowyob.tiibntick.core.auth.domain.model.IdentityScope.DELIVERY)
+
+                .then(Mono.defer(() -> access.courierIdFor(request.getFreelancerId(), ctx)))
                 .flatMap(freelancerId -> {
                     request.setFreelancerId(freelancerId);
                     return announcementUseCase.respondToAnnouncement(announcementId, request);
@@ -129,7 +163,7 @@ public class AnnouncementController {
     @PostMapping("/{id}/subscribe")
     public Mono<ResponseEntity<Void>> subscribe(
             @PathVariable("id") UUID announcementId,
-            @RequestBody SubscriptionRequestDTO request,
+            @Valid @RequestBody SubscriptionRequestDTO request,
             @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false) com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
         return access.courierIdFor(request.getFreelancerId(), ctx)
                 .flatMap(freelancerId -> {
@@ -153,7 +187,7 @@ public class AnnouncementController {
     @PostMapping("/{id}/assign")
     public Mono<ResponseEntity<AnnouncementResponseDTO>> assignFreelancer(
             @PathVariable("id") UUID announcementId,
-            @RequestBody AssignFreelancerRequestDTO request,
+            @Valid @RequestBody AssignFreelancerRequestDTO request,
             @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false) com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
         // Lot C-46 : le client est celui de l'annonce, jamais celui du corps.
         return access.requireCanElect(announcementId, request.getResponseId(), request.getFreelancerId(), ctx)

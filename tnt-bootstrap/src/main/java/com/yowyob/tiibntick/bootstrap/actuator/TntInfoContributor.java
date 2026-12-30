@@ -89,8 +89,7 @@ public class TntInfoContributor implements InfoContributor {
                 "baseImage", docker.getBaseImage(),
                 "baseOs", docker.getBaseOs(),
                 "exposedPorts", docker.getExposedPorts(),
-                "requiredEnvVars", DockerImageDescriptor.REQUIRED_ENV_VARS,
-                "missingEnvVars", missing,
+                // the names of the variables are not published on the public info route (audit 2026-12-25, BOOT-003)
                 "configurationValid", missing.isEmpty()
         ));
 

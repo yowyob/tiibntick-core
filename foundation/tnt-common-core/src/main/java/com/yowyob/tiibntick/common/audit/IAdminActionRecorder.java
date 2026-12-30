@@ -27,4 +27,23 @@ public interface IAdminActionRecorder {
     }
 
     Mono<Void> record(AdminAction action);
+
+    /**
+     * Same line, but the caller depends on it (decision D-378, audit IDF-010): when the journal cannot be written the
+     * returned Mono fails with a 503 ({@link JournalUnavailableException}) and the caller must not have changed
+     * anything yet. Used for the sensitive actions: sanction, resolution of a money case, credit note, identity
+     * decision. The other actions keep {@link #record}, which tolerates a failure. The default is the tolerant write,
+     * for implementations that cannot tell a failure apart.
+     */
+    default Mono<Void> recordRequired(AdminAction action) {
+        return record(action);
+    }
+
+    /** The journal of administrator actions could not be written: the sensitive action is refused, nothing was done. */
+    class JournalUnavailableException extends org.springframework.web.server.ResponseStatusException {
+        public JournalUnavailableException(Throwable cause) {
+            super(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,
+                    "The administration journal is unavailable: the action was not carried out", cause);
+        }
+    }
 }

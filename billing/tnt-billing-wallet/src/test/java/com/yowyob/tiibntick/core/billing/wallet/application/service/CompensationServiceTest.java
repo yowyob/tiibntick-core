@@ -126,4 +126,65 @@ class CompensationServiceTest {
                 .verify();
         verify(mirrors, never()).insert(any());
     }
+
+    // ── D-368: the indemnity never exceeds min(declared value, platform ceiling) ────────────────────────────────
+
+    private void withCeiling(String cap) {
+        var policy = mock(com.yowyob.tiibntick.core.auth.application.port.out.IDeliveryOpsRulesPolicy.class);
+        when(policy.deliveryOpsRulesOf(tenant)).thenReturn(Mono.just(
+                new com.yowyob.tiibntick.core.auth.domain.model.DeliveryOpsRules(false, 10, new BigDecimal(cap),
+                        new BigDecimal("100000"), "XAF")));
+        service.setOpsRules(policy);
+    }
+
+    private void expectAboveCeiling(PayCompensationCommand c) {
+        StepVerifier.create(service.payDisputeCompensation(c))
+                .expectErrorSatisfies(e -> {
+                    assertThat(e).isInstanceOf(WalletSettlementException.class);
+                    assertThat(((WalletSettlementException) e).getCode()).isEqualTo("COMPENSATION_ABOVE_CEILING");
+                    assertThat(((WalletSettlementException) e).getHttpStatus()).isEqualTo(409);
+                }).verify();
+        verifyNoInteractions(kernel);
+    }
+
+    @Test
+    @DisplayName("above the declared value of the parcel: 409 COMPENSATION_ABOVE_CEILING, the Kernel is not called")
+    void refusesAboveTheDeclaredValue() {
+        withCeiling("50000");
+        expectAboveCeiling(new PayCompensationCommand(tenant, "d-1", beneficiary, new BigDecimal("15000"), "XAF",
+                new BigDecimal("10000")));
+    }
+
+    @Test
+    @DisplayName("without declared value, the platform ceiling applies")
+    void refusesAboveThePlatformCeiling() {
+        withCeiling("12000");
+        expectAboveCeiling(cmd);
+    }
+
+    @Test
+    @DisplayName("at or below min(declared value, ceiling) the indemnity is paid")
+    void paysUnderTheCeiling() {
+        withCeiling("50000");
+        UUID fundWallet = UUID.randomUUID();
+        when(kernel.compensationFund()).thenReturn(Mono.just(new Fund(fundWallet, new BigDecimal("100000"))));
+        when(kernel.compensate(any())).thenReturn(Mono.just(new Compensation(UUID.randomUUID(), "DISPUTE:d-1",
+                fundWallet, wallet, new BigDecimal("15000"), Instant.now())));
+        StepVerifier.create(service.payDisputeCompensation(new PayCompensationCommand(tenant, "d-1", beneficiary,
+                        new BigDecimal("15000"), "XAF", new BigDecimal("15000"))))
+                .expectNextCount(1).verifyComplete();
+    }
+
+    @Test
+    @DisplayName("a rule that cannot be read never blocks an indemnity")
+    void unreadableCeilingDoesNotBlock() {
+        var policy = mock(com.yowyob.tiibntick.core.auth.application.port.out.IDeliveryOpsRulesPolicy.class);
+        when(policy.deliveryOpsRulesOf(tenant)).thenReturn(Mono.error(new IllegalStateException("db")));
+        service.setOpsRules(policy);
+        UUID fundWallet = UUID.randomUUID();
+        when(kernel.compensationFund()).thenReturn(Mono.just(new Fund(fundWallet, new BigDecimal("100000"))));
+        when(kernel.compensate(any())).thenReturn(Mono.just(new Compensation(UUID.randomUUID(), "DISPUTE:d-1",
+                fundWallet, wallet, new BigDecimal("15000"), Instant.now())));
+        StepVerifier.create(service.payDisputeCompensation(cmd)).expectNextCount(1).verifyComplete();
+    }
 }

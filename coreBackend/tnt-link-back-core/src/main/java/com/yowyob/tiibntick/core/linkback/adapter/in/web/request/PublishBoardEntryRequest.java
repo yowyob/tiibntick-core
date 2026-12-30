@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.linkback.adapter.in.web.request;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.delivery.domain.model.enums.DeliveryUrgency;
 import com.yowyob.tiibntick.core.delivery.domain.model.valueobject.DeliveryAddress;
 import com.yowyob.tiibntick.core.delivery.domain.model.valueobject.PackageSpecification;
@@ -16,10 +18,10 @@ import java.math.BigDecimal;
  * shapes for exactly the same data.
  */
 public record PublishBoardEntryRequest(
-        @NotBlank String title,
-        String description,
+        @Size(max = TntInputLimits.MEDIUM_TEXT) @NotBlank String title,
+        @Size(max = TntInputLimits.LONG_TEXT) String description,
         @NotNull @DecimalMin("1") BigDecimal offeredAmount,
-        @NotBlank String currency,
+        @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String currency,
         @NotNull PackageSpecification packageSpec,
         @NotNull DeliveryAddress pickupAddress,
         @NotNull DeliveryAddress deliveryAddress,

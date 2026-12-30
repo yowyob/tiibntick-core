@@ -62,6 +62,87 @@ public class RelayPointMineDetailsController {
                 .defaultIfEmpty(ResponseEntity.notFound().build());
     }
 
+    private com.yowyob.tiibntick.core.geo.application.service.RelayScheduleService schedules;
+
+    /** D-374: hours, timezone and closures that the counter enforces. Optional (setter): absent, the routes answer 404. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSchedules(com.yowyob.tiibntick.core.geo.application.service.RelayScheduleService schedules) {
+        this.schedules = schedules;
+    }
+
+    private static final org.springframework.web.server.ResponseStatusException NO_SCHEDULES =
+            new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND,
+                    "Opening schedules are not available");
+
+    /** D-374: the opening schedule of the point (weekly hours with timezone, closures, open now / next opening). */
+    @GetMapping("/schedule")
+    public Mono<ResponseEntity<com.yowyob.tiibntick.core.geo.adapter.in.web.RelayScheduleController.ScheduleView>>
+            getMySchedule(@CurrentUser(required = false) TntSecurityContext ctx) {
+        if (schedules == null) {
+            return Mono.error(NO_SCHEDULES);
+        }
+        return mine(ctx)
+                .flatMap(rp -> com.yowyob.tiibntick.core.geo.adapter.in.web.RelayScheduleController
+                        .view(rp.getCoreRelayPointId(), schedules))
+                .map(ResponseEntity::ok)
+                .defaultIfEmpty(ResponseEntity.notFound().build());
+    }
+
+    /**
+     * D-374: replaces the weekly hours enforced at the counter (timezone required with hours, {@code HH:mm}); empty
+     * hours = always open. Same body as the platform administrator's route.
+     */
+    @PutMapping("/schedule")
+    public Mono<ResponseEntity<com.yowyob.tiibntick.core.geo.adapter.in.web.RelayScheduleController.ScheduleView>>
+            putMySchedule(
+            @RequestBody com.yowyob.tiibntick.core.geo.adapter.in.web.RelayScheduleController.ScheduleRequest body,
+            @CurrentUser(required = false) TntSecurityContext ctx) {
+        if (schedules == null) {
+            return Mono.error(NO_SCHEDULES);
+        }
+        return mineToManage(ctx)
+                .flatMap(rp -> com.yowyob.tiibntick.core.geo.adapter.in.web.RelayScheduleController
+                        .save(rp.getCoreRelayPointId(), body, ctx != null ? ctx.userId() : null, schedules)
+                        .then(Mono.defer(() -> com.yowyob.tiibntick.core.geo.adapter.in.web.RelayScheduleController
+                                .view(rp.getCoreRelayPointId(), schedules))))
+                .map(ResponseEntity::ok)
+                .defaultIfEmpty(ResponseEntity.notFound().build());
+    }
+
+    /** D-374: declares a closure of the point (holiday, works, leave): whole days, both bounds included. */
+    @org.springframework.web.bind.annotation.PostMapping("/closures")
+    public Mono<ResponseEntity<com.yowyob.tiibntick.core.geo.adapter.in.web.RelayScheduleController.ClosureDto>>
+            addMyClosure(
+            @RequestBody com.yowyob.tiibntick.core.geo.adapter.in.web.RelayScheduleController.ClosureRequest body,
+            @CurrentUser(required = false) TntSecurityContext ctx) {
+        if (schedules == null) {
+            return Mono.error(NO_SCHEDULES);
+        }
+        return mineToManage(ctx)
+                .flatMap(rp -> schedules.addClosure(rp.getCoreRelayPointId(), body.startsOn(), body.endsOn(),
+                        body.label(), body.reason(), ctx != null ? ctx.userId() : null))
+                .map(com.yowyob.tiibntick.core.geo.adapter.in.web.RelayScheduleController.ClosureDto::of)
+                .map(c -> ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(c))
+                .onErrorMap(IllegalArgumentException.class, e -> new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.BAD_REQUEST, e.getMessage(), e))
+                .defaultIfEmpty(ResponseEntity.notFound().build());
+    }
+
+    /** D-374: removes a closure of the caller's own point. */
+    @org.springframework.web.bind.annotation.DeleteMapping("/closures/{closureId}")
+    public Mono<ResponseEntity<Void>> deleteMyClosure(@org.springframework.web.bind.annotation.PathVariable java.util.UUID closureId,
+                                                      @CurrentUser(required = false) TntSecurityContext ctx) {
+        if (schedules == null) {
+            return Mono.error(NO_SCHEDULES);
+        }
+        return mineToManage(ctx)
+                .flatMap(rp -> schedules.allClosures(rp.getCoreRelayPointId())
+                        .filter(c -> closureId.equals(c.id())).hasElements()
+                        .flatMap(own -> own ? schedules.deleteClosure(closureId).thenReturn(ResponseEntity.noContent().<Void>build())
+                                : Mono.just(ResponseEntity.notFound().<Void>build())))
+                .defaultIfEmpty(ResponseEntity.notFound().build());
+    }
+
     @GetMapping("/visuals")
     public Mono<ResponseEntity<RelayPointVisuals>> getMyVisuals(
             @CurrentUser(required = false) TntSecurityContext ctx) {

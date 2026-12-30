@@ -4,6 +4,7 @@ import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
 import com.yowyob.tiibntick.core.billing.wallet.application.service.EscrowAdminService;
+import com.yowyob.tiibntick.core.billing.wallet.application.service.WalletExceptionService;
 import com.yowyob.tiibntick.core.billing.wallet.domain.policy.EscrowOutcomePolicy;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -32,9 +33,34 @@ import java.util.UUID;
 public class EscrowAdminController {
 
     private final EscrowAdminService admin;
+    private final WalletExceptionService exceptions;
 
-    public EscrowAdminController(EscrowAdminService admin) {
+    public EscrowAdminController(EscrowAdminService admin, WalletExceptionService exceptions) {
         this.admin = admin;
+        this.exceptions = exceptions;
+    }
+
+    @Operation(summary = "Money cases left to the administrator (TNT_ADMIN)",
+            description = "Unrecorded payments, undecided outcomes, failed fund payments... newest first, 100 per page "
+                    + "at most. Filter by status OPEN or RESOLVED.")
+    @GetMapping("/wallet-exceptions")
+    @RequirePermission(resource = "escrow-admin", action = "read")
+    public Mono<List<Map<String, Object>>> walletExceptions(@RequestParam(required = false) String status,
+                                                            @RequestParam(defaultValue = "0") int page,
+                                                            @RequestParam(defaultValue = "20") int size) {
+        return exceptions.list(status, page, size);
+    }
+
+    @Operation(summary = "Close a money case once settled by hand (TNT_ADMIN)",
+            description = "The note is mandatory and journaled. 404 when the case does not exist or is already resolved.")
+    @PostMapping("/wallet-exceptions/{id}/resolve")
+    @RequirePermission(resource = "escrow-admin", action = "manage")
+    public Mono<Map<String, Object>> resolveWalletException(
+            @PathVariable UUID id, @Parameter(hidden = true) @CurrentUser TntUserIdentity adminUser,
+            @RequestParam String note) {
+        return exceptions.resolve(id, adminUser.userId(), note)
+                .switchIfEmpty(Mono.error(new org.springframework.web.server.ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "No open case " + id)));
     }
 
     @Operation(summary = "Escrows of every tenant (TNT_ADMIN)", description = "Newest first, 100 per page at most.")
@@ -71,6 +97,15 @@ public class EscrowAdminController {
                                             @Parameter(hidden = true) @CurrentUser TntUserIdentity adminUser,
                                             @RequestParam String reason) {
         return admin.settle(deliveryId, EscrowOutcomePolicy.Action.REFUND, adminUser.userId(), reason);
+    }
+
+    @Operation(summary = "Record again the settlements the Kernel release left unrecorded (TNT_ADMIN)",
+            description = "Looks at the latest released escrows; returns how many settlements it wrote. Journaled.")
+    @PostMapping("/escrows/reconcile-settlements")
+    @RequirePermission(resource = "escrow-admin", action = "manage")
+    public Mono<Map<String, Object>> reconcileSettlements(
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity adminUser) {
+        return admin.reconcileSettlements(adminUser.userId());
     }
 
     /** A refused settlement answers with its own status (404 unknown, 409 already settled, 400 bad input). */

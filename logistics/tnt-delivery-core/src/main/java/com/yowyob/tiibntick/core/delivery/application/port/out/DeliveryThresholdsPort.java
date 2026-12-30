@@ -90,6 +90,14 @@ public interface DeliveryThresholdsPort {
      */
     Mono<StorageDeadline> relayStorageDeadline(UUID hubId, Instant depositedAt, Integer requestedStorageDays);
 
+    /**
+     * Days after the deposit of the two reminders sent while a parcel waits at its destination relay (D-341), as set
+     * by the platform administrator for the tenant; 0 = none. Defaults: 1 and 4.
+     */
+    default Mono<int[]> earlyReminderDays(UUID tenantId) {
+        return Mono.just(new int[] {1, 4});
+    }
+
     /** Forgets every cached value (a threshold changed). */
     void invalidateAll();
 }

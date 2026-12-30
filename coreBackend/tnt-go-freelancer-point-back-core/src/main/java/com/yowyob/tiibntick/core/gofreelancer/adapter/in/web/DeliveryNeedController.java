@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
+import jakarta.validation.Valid;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.in.DeliveryNeedUseCase;
@@ -47,9 +48,25 @@ public class DeliveryNeedController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Mono<DeliveryNeedResponseDTO> createDeliveryNeed(
-            @RequestBody DeliveryNeedRequestDTO request,
+            @Valid @RequestBody DeliveryNeedRequestDTO request,
             @CurrentUser(required = false) TntSecurityContext ctx) {
-        return deliveryNeedUseCase.createDeliveryNeed(request, callerId(ctx));
+        // the terms of use the platform requires must be accepted before a parcel is put on offer (D-377)
+        return com.yowyob.tiibntick.core.auth.application.port.in.IdentityGuard.requireTerms(eligibility, ctx)
+                .then(Mono.defer(() -> com.yowyob.tiibntick.core.auth.application.port.in.IdentityGuard
+                        .requireForDeclaredValue(eligibility, ctx, declaredValueOf(request))))
+                .then(Mono.defer(() -> deliveryNeedUseCase.createDeliveryNeed(request, callerId(ctx))));
+    }
+
+    private com.yowyob.tiibntick.core.auth.application.port.in.IAccountEligibility eligibility;
+
+    /** D-368: optional; when present, a declared value above the administrator's threshold asks for a verified identity. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEligibility(com.yowyob.tiibntick.core.auth.application.port.in.IAccountEligibility eligibility) {
+        this.eligibility = eligibility;
+    }
+
+    private static java.math.BigDecimal declaredValueOf(DeliveryNeedRequestDTO request) {
+        return request == null || request.getPacket() == null ? null : request.getPacket().getDeclaredValue();
     }
 
     @GetMapping("/{id}")
@@ -84,7 +101,7 @@ public class DeliveryNeedController {
     @PostMapping("/{id}/assign")
     public Mono<ResponseEntity<DeliveryNeedResponseDTO>> assignFreelancer(
             @PathVariable UUID id,
-            @RequestBody AssignFreelancerRequestDTO request,
+            @Valid @RequestBody AssignFreelancerRequestDTO request,
             @CurrentUser(required = false) TntSecurityContext ctx) {
         return deliveryNeedUseCase.assignFreelancer(id, request.getFreelancerId(), callerId(ctx),
                         com.yowyob.tiibntick.core.gofreelancer.application.service.RelayPointAccessGuard.isStaff(ctx))

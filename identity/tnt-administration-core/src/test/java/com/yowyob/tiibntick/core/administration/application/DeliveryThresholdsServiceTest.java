@@ -96,7 +96,7 @@ class DeliveryThresholdsServiceTest {
                 .containsEntry("independentRelayStorageMaxDays", 14).containsEntry("organizationId", null);
         assertThat((Map<String, Object>) payload.getValue().get("thresholds")).containsEntry("maxDeliveryAttempts", 4);
         assertThat((Map<String, Object>) payload.getValue().get("previousThresholds"))
-                .containsEntry("maxDeliveryAttempts", 3);
+                .containsEntry("maxDeliveryAttempts", 2);
     }
 
     @Test

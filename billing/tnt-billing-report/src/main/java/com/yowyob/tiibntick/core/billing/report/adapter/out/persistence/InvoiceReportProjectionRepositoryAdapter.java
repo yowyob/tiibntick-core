@@ -55,7 +55,7 @@ public class InvoiceReportProjectionRepositoryAdapter implements InvoiceReportPr
                 " status = CASE WHEN tnt_invoice_report_entries.status IN ('PAID','CANCELLED') " +
                 "     THEN tnt_invoice_report_entries.status ELSE EXCLUDED.status END, " +
                 " paid_date = COALESCE(tnt_invoice_report_entries.paid_date, EXCLUDED.paid_date), " +
-                " gross_amount = EXCLUDED.gross_amount, net_amount = EXCLUDED.net_amount, " +
+                " gross_amount = EXCLUDED.gross_amount, net_amount = EXCLUDED.net_amount, tax_amount = EXCLUDED.tax_amount, " +
                 " issuer_org_type = COALESCE(EXCLUDED.issuer_org_type, tnt_invoice_report_entries.issuer_org_type), " +
                 " issuer_org_id = COALESCE(EXCLUDED.issuer_org_id, tnt_invoice_report_entries.issuer_org_id), " +
                 " applied_template_name = COALESCE(EXCLUDED.applied_template_name, tnt_invoice_report_entries.applied_template_name)")

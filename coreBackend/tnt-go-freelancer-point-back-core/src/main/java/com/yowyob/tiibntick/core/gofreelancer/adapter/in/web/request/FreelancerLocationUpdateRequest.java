@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.request;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
@@ -41,11 +43,13 @@ public class FreelancerLocationUpdateRequest {
     private double accuracy = 0.0;
 
     /** Active mission UUID string. Optional — null for pings outside a mission. */
+    @Size(max = TntInputLimits.SHORT_TEXT)
     private String missionId;
 
     /**
      * FreelancerOrg UUID string. Optional — when set, the ping is also broadcast
      * to the fleet tracking topic {@code /topic/fleet/{freelancerOrgId}}.
      */
+    @Size(max = TntInputLimits.SHORT_TEXT)
     private String freelancerOrgId;
 }

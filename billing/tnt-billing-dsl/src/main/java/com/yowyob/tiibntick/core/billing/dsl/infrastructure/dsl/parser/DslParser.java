@@ -50,8 +50,12 @@ import java.util.List;
  */
 public class DslParser {
 
+    /** Deepest accepted parenthesis nesting (audit 2026-12-25, BIL-011). */
+    public static final int MAX_PARENTHESES_DEPTH = 32;
+
     private List<Token> tokens;
     private int pos;
+    private int depth;
 
     // ─────────────────────────────── CONDITION PARSER ────────────────────────
 
@@ -64,6 +68,7 @@ public class DslParser {
     public AstNode parseCondition(List<Token> tokens) {
         this.tokens = tokens;
         this.pos = 0;
+        this.depth = 0;
         AstNode result = parseOrExpr();
         if (!peek().is(TokenType.EOF)) {
             Token t = peek();
@@ -104,9 +109,14 @@ public class DslParser {
     private AstNode parsePrimary() {
         // Parenthesised sub-expression
         if (peek().is(TokenType.LPAREN)) {
-            consume(TokenType.LPAREN);
+            Token open = consume(TokenType.LPAREN);
+            if (++depth > MAX_PARENTHESES_DEPTH) {
+                throw new DslParseException("Parentheses nested too deeply (max " + MAX_PARENTHESES_DEPTH + ")",
+                        open.position(), open.value());
+            }
             AstNode inner = parseOrExpr();
             consume(TokenType.RPAREN);
+            depth--;
             return inner;
         }
 

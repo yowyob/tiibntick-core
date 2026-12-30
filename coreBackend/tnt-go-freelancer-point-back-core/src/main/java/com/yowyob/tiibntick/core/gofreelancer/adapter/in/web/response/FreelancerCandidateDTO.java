@@ -12,6 +12,8 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class FreelancerCandidateDTO {
     private UUID freelancerId;
+    /** Position in the TOPSIS ranking, 1 = best candidate; the list is returned in that order. */
+    private Integer rank;
     private String lastName;
     private String firstName;
     private Double rating;

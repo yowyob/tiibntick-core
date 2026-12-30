@@ -14,5 +14,11 @@ import java.util.UUID;
 public record PlaceOrderFromQuoteCommand(
         @NotNull String tenantId,
         @NotNull UUID quoteRequestId,
-        @NotNull UUID clientId
-) {}
+        @NotNull UUID clientId,
+        String promoCode
+) {
+    /** Without promo code. */
+    public PlaceOrderFromQuoteCommand(String tenantId, UUID quoteRequestId, UUID clientId) {
+        this(tenantId, quoteRequestId, clientId, null);
+    }
+}

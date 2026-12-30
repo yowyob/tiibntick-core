@@ -143,6 +143,19 @@ class LiquibaseMasterChangelogIntegrationTest {
             // lot L6: correspondences with the Kernel books; the local journal stays (read-only, QO-21)
             assertThat(tables(conn, "accounting"))
                     .contains("kernel_account_links", "kernel_journal_links", "kernel_entry_links", "journal_entries");
+
+            // IDF-010: the administrator journal refuses UPDATE, DELETE and TRUNCATE
+            conn.setAutoCommit(true);
+            try (var st = conn.createStatement()) {
+                st.execute("INSERT INTO administration.tnt_admin_actions (id, actor_user_id, action, object_type, object_id) "
+                        + "VALUES (gen_random_uuid(), gen_random_uuid(), 'X', 'T', '1')");
+                for (String forbidden : new String[]{"DELETE FROM administration.tnt_admin_actions",
+                        "UPDATE administration.tnt_admin_actions SET action = 'Y'",
+                        "TRUNCATE administration.tnt_admin_actions"}) {
+                    org.assertj.core.api.Assertions.assertThatThrownBy(() -> st.execute(forbidden))
+                            .as(forbidden).hasMessageContaining("append-only");
+                }
+            }
         }
     }
 

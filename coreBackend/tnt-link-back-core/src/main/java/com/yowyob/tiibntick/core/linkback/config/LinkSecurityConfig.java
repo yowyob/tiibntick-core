@@ -34,14 +34,14 @@ import org.springframework.security.web.server.util.matcher.ServerWebExchangeMat
  *   <li><b>The platform backend</b> — every request must carry a valid Client-Id / API key granted
  *       {@code LINK:*} ({@link LinkPlatformKeyWebFilter}, which delegates to the gateway's own
  *       {@link PlatformClientAuthenticationService}).</li>
- *   <li><b>The end user</b> — every endpoint except the two public ones below needs a valid Kernel JWT, read
+ *   <li><b>The end user</b> — every endpoint except the public ones below needs a valid Kernel JWT, read
  *       with the same {@code tntJwtAuthenticationConverter} bean as the application's main JWT chain (injected
  *       by type, so this module never depends on {@code tnt-bootstrap}). {@code @CurrentUser} then sees the
  *       tenant, actor and user of the token, and no controller needs to change.</li>
  * </ol>
  *
- * <p>Public (backend credentials only, no user token): {@code GET /health} and
- * {@code GET /parcels/track/{code}} — the parcel tracking endpoint is public by design, masked and rate
+ * <p>Public (backend credentials only, no user token): {@code GET /health}, the
+ * {@code GET /public/**} map for visitors and {@code GET /parcels/track/{code}} — the parcel tracking endpoint is public by design, masked and rate
  * limited per IP. A caller must NOT send a bearer token to those two routes: the JWT filter would reject an
  * invalid or expired one even though the route itself needs none.
  *
@@ -72,6 +72,7 @@ public class LinkSecurityConfig {
                         .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .pathMatchers(HttpMethod.GET, LINK_BASE_PATH + "/health").permitAll()
                         .pathMatchers(HttpMethod.GET, LINK_BASE_PATH + "/parcels/track/*").permitAll()
+                        .pathMatchers(HttpMethod.GET, LINK_BASE_PATH + "/public/**").permitAll()
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)))

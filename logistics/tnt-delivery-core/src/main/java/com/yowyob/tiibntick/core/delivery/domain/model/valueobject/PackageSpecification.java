@@ -1,6 +1,7 @@
 package com.yowyob.tiibntick.core.delivery.domain.model.valueobject;
 
 import com.yowyob.tiibntick.core.delivery.domain.exception.DeliveryDomainException;
+import java.math.BigDecimal;
 
 /**
  * Physical characteristics of a parcel affecting vehicle capacity constraints in VRP.
@@ -8,7 +9,8 @@ import com.yowyob.tiibntick.core.delivery.domain.exception.DeliveryDomainExcepti
  *
  * <p>Units: weight in kilograms, every dimension (width, height, length, thickness) in centimetres.
  * {@code designation} (short commercial label of the goods, e.g. "Carton électroménager") and
- * {@code thicknessCm} are optional.
+ * {@code thicknessCm} are optional. {@code declaredValue} (D-368) is the value of the goods declared by the sender, in the
+ * currency of the platform; optional, it caps the indemnity of a loss or a damage.
  *
  * @author MANFOUO Braun
  */
@@ -21,13 +23,21 @@ public record PackageSpecification(
         boolean perishable,
         String description,
         String designation,
-        Double thicknessCm
+        Double thicknessCm,
+        BigDecimal declaredValue
 ) {
+
+    /** Backward-compatible constructor: no declared value (calls made before D-368). */
+    public PackageSpecification(double weightKg, double widthCm, double heightCm, double lengthCm,
+                                boolean fragile, boolean perishable, String description, String designation,
+                                Double thicknessCm) {
+        this(weightKg, widthCm, heightCm, lengthCm, fragile, perishable, description, designation, thicknessCm, null);
+    }
 
     /** Backward-compatible constructor: no designation, no thickness. */
     public PackageSpecification(double weightKg, double widthCm, double heightCm, double lengthCm,
                                 boolean fragile, boolean perishable, String description) {
-        this(weightKg, widthCm, heightCm, lengthCm, fragile, perishable, description, null, null);
+        this(weightKg, widthCm, heightCm, lengthCm, fragile, perishable, description, null, null, null);
     }
 
     public PackageSpecification {
@@ -39,6 +49,9 @@ public record PackageSpecification(
         }
         if (thicknessCm != null && thicknessCm <= 0) {
             throw new DeliveryDomainException("Package thickness must be positive when given, got: " + thicknessCm);
+        }
+        if (declaredValue != null && declaredValue.signum() < 0) {
+            throw new DeliveryDomainException("Declared value must not be negative, got: " + declaredValue);
         }
     }
 

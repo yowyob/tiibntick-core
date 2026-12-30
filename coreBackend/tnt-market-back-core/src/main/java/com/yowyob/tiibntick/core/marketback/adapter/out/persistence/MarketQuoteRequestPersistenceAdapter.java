@@ -69,7 +69,8 @@ public class MarketQuoteRequestPersistenceAdapter implements IQuoteRequestReposi
 
     @Override
     public Flux<QuoteRequest> findPendingExpired() {
-        return r2dbcRepo.findByStatusAndExpiresAtBefore(QuoteStatus.PENDING.name(), LocalDateTime.now())
+        return r2dbcRepo.findByStatusInAndExpiresAtBefore(
+                        java.util.List.of(QuoteStatus.PENDING.name(), QuoteStatus.RESPONDED.name()), LocalDateTime.now())
                 .map(this::toDomain);
     }
 
@@ -142,17 +143,10 @@ public class MarketQuoteRequestPersistenceAdapter implements IQuoteRequestReposi
                 e.getUrgency() != null ? DeliveryUrgency.valueOf(e.getUrgency()) : null,
                 e.getSpecialInstructions());
 
-        // TODO(market-migration): domain.model.QuoteResponse has no public reconstitute
-        // factory (unlike QuoteRequest.reconstitute), so persisted responses cannot be
-        // rehydrated into real domain objects here without resorting to reflection.
-        // responses_json is written on every save() (see toResponsesJson) as a durable
-        // snapshot for audit purposes, but it is not read back into the aggregate yet —
-        // this faithfully matches the original QuoteRequestRepositoryAdapter.toDomain(),
-        // which also always reconstituted with an empty list ("responses loaded
-        // separately", never actually implemented). Once QuoteResponse gains a
-        // reconstitute(...) factory in the domain layer, replace the empty list below
-        // with a proper deserialization of e.getResponsesJson().
-        List<QuoteResponse> responses = Collections.emptyList();
+        // The responses are part of the aggregate and live in responses_json: they are read back here. Reading an empty
+        // list instead (as it was) made every save() write an empty snapshot over the stored responses, so a quote lost
+        // its responses at the next change and a selected response could no longer be resolved.
+        List<QuoteResponse> responses = fromResponsesJson(e.getResponsesJson(), e.getId());
 
         return QuoteRequest.reconstitute(
                 QuoteRequestId.of(e.getId()), e.getTenantId(), e.getClientId(),
@@ -188,6 +182,27 @@ public class MarketQuoteRequestPersistenceAdapter implements IQuoteRequestReposi
         } catch (Exception ex) {
             log.warn("Failed to serialize QuoteRequest responses to JSON, storing null", ex);
             return null;
+        }
+    }
+
+    private List<QuoteResponse> fromResponsesJson(String json, UUID quoteId) {
+        if (json == null || json.isBlank()) {
+            return Collections.emptyList();
+        }
+        try {
+            List<QuoteResponseSnapshot> snapshot = objectMapper.readValue(json,
+                    objectMapper.getTypeFactory().constructCollectionType(List.class, QuoteResponseSnapshot.class));
+            return snapshot.stream()
+                    .map(s -> QuoteResponse.reconstitute(QuoteResponseId.of(s.id()), s.providerId(),
+                            Money.of(s.proposedPriceAmount(), s.proposedPriceCurrency() != null ? s.proposedPriceCurrency() : "XAF"),
+                            s.estimatedPickupAt(), s.estimatedDeliveryAt(), s.etaHours(), s.message(),
+                            s.conditions(), s.validUntil(),
+                            s.status() != null ? QuoteResponseStatus.valueOf(s.status()) : null, s.createdAt()))
+                    .toList();
+        } catch (Exception ex) {
+            // An unreadable snapshot must not hide the quote itself; the responses are then unavailable, loudly.
+            log.error("Responses of quote request {} could not be read back from responses_json", quoteId, ex);
+            return Collections.emptyList();
         }
     }
 }

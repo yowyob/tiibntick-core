@@ -28,4 +28,19 @@ public interface ILinkTileEventPublisher {
 
     /** Publishes an alert's resolution on its geohash tile channel (the hazard leaves the map). */
     Mono<Void> publishAlertResolved(NetworkAlert alert);
+
+    /**
+     * A sanction took the node off the map (D-320): tells the maps already open to drop it. Published on every tile the
+     * node may have been shown on (its exact position and the rounded one a viewer sees).
+     */
+    Mono<Void> publishNodeRemoved(NetworkNode node);
+
+    /** The sanction was lifted: tells the open maps the node is back (they read it again). */
+    Mono<Void> publishNodeRestored(NetworkNode node);
+
+    /** A sanction masked an alert of the person: the hazard leaves the open maps. */
+    Mono<Void> publishAlertRemoved(NetworkAlert alert);
+
+    /** The sanction was lifted: the alert (still active) is back. */
+    Mono<Void> publishAlertRestored(NetworkAlert alert);
 }

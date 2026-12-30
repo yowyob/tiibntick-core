@@ -68,12 +68,15 @@ public class DeliveryOtpService {
         String pickupOtp = otpService.generateOtp();
         String deliveryOtp = otpService.generateOtp();
 
-        delivery.setPickupOtpHash(otpService.hashOtp(pickupOtp));
-        delivery.setDeliveryOtpHash(otpService.hashOtp(deliveryOtp));
-        delivery.setPickupCodeEnc(cipher.encrypt(pickupOtp));
-        delivery.setDeliveryCodeEnc(cipher.encrypt(deliveryOtp));
-
-        return deliveryRepository.save(delivery)
+        // two BCrypt hashes: on a worker thread, not on the event loop (audit 2026-12-25, GOFP-013)
+        return Mono.fromRunnable(() -> {
+                    delivery.setPickupOtpHash(otpService.hashOtp(pickupOtp));
+                    delivery.setDeliveryOtpHash(otpService.hashOtp(deliveryOtp));
+                    delivery.setPickupCodeEnc(cipher.encrypt(pickupOtp));
+                    delivery.setDeliveryCodeEnc(cipher.encrypt(deliveryOtp));
+                })
+                .subscribeOn(reactor.core.scheduler.Schedulers.boundedElastic())
+                .then(Mono.defer(() -> deliveryRepository.save(delivery)))
                 .map(saved -> new OtpInitResult(saved, pickupOtp, deliveryOtp, true));
     }
 
@@ -85,7 +88,22 @@ public class DeliveryOtpService {
      * the verification accepts. Codes are created first when the delivery has none yet.
      */
     public Mono<HandoverCodes> readHandoverCodes(Delivery delivery, boolean pickupUseful, boolean deliveryUseful) {
-        return initOtpIfAbsent(delivery).flatMap(d -> {
+        return initOtpIfAbsent(delivery).flatMap(d -> Mono.fromCallable(() -> readOrReissue(d, pickupUseful, deliveryUseful))
+                .subscribeOn(reactor.core.scheduler.Schedulers.boundedElastic())
+                .flatMap(r -> {
+                    if (!r.changed()) {
+                        return Mono.just(r.codes());
+                    }
+                    log.info("Handover codes re-issued for delivery {} (no readable copy)", d.getId());
+                    return deliveryRepository.save(d).thenReturn(r.codes());
+                }));
+    }
+
+    private record ReadResult(HandoverCodes codes, boolean changed) { }
+
+    /** Reads the stored codes; a code with no readable copy is regenerated (BCrypt: runs on a worker thread). */
+    private ReadResult readOrReissue(Delivery d, boolean pickupUseful, boolean deliveryUseful) {
+        {
             boolean changed = false;
             String pickup = null;
             String deliveryCode = null;
@@ -107,12 +125,24 @@ public class DeliveryOtpService {
                     changed = true;
                 }
             }
-            HandoverCodes codes = new HandoverCodes(pickup, deliveryCode);
-            if (!changed) {
-                return Mono.just(codes);
-            }
-            log.info("Handover codes re-issued for delivery {} (no readable copy)", d.getId());
-            return deliveryRepository.save(d).thenReturn(codes);
-        });
+            return new ReadResult(new HandoverCodes(pickup, deliveryCode), changed);
+        }
+    }
+
+    /**
+     * A new delivery code replaces the one in use (the recipient changed, D-315 Q7): new hash and new encrypted
+     * value, saved. The old code no longer verifies. Returns the new plain code.
+     */
+    public Mono<String> reissueDeliveryCode(Delivery delivery) {
+        String code = otpService.generateOtp();
+        return Mono.fromRunnable(() -> {
+                    delivery.setDeliveryOtpHash(otpService.hashOtp(code));
+                    delivery.setDeliveryCodeEnc(cipher.encrypt(code));
+                })
+                .subscribeOn(reactor.core.scheduler.Schedulers.boundedElastic())
+                .then(Mono.defer(() -> {
+                    log.info("Delivery code re-issued for delivery {} (recipient changed)", delivery.getId());
+                    return deliveryRepository.save(delivery).thenReturn(code);
+                }));
     }
 }

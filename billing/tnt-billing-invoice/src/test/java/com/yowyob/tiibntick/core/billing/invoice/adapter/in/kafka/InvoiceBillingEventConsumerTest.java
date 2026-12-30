@@ -53,6 +53,10 @@ class InvoiceBillingEventConsumerTest {
                 .satisfies(l -> assertThat(l.unitPrice().amount().doubleValue()).isEqualTo(2500.0));
         assertThat(command.issuerOrgType()).isEqualTo("AGENCY");
         assertThat(command.issuerOrgId()).isEqualTo("a-1");
+        // D-356: the agreed price is what the client pays, VAT included; an agency is liable to VAT
+        assertThat(command.pricesIncludeVat()).isTrue();
+        assertThat(command.vatApplicable()).isTrue();
+        assertThat(command.tenantCode()).isEqualTo("TNT");
     }
 
     @Test
@@ -63,6 +67,7 @@ class InvoiceBillingEventConsumerTest {
         assertThat(command.issuerOrgType()).isEqualTo("FREELANCER_ORG");
         assertThat(command.issuerOrgId()).isEqualTo("f-1");
         assertThat(command.currency()).isEqualTo("XAF");
+        assertThat(command.vatApplicable()).as("an independent courier is not liable to VAT").isFalse();
     }
 
     @Test

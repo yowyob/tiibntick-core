@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.notify.adapter.in.web;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.kernel.i18n.domain.enums.SupportedLanguage;
 import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
@@ -186,7 +188,7 @@ public class NotificationController {
 
     public record UpdatePreferencesRequest(
             java.util.Set<NotificationChannel> activeChannels,
-            String preferredLanguage,
+            @Size(max = TntInputLimits.SHORT_TEXT) String preferredLanguage,
             Boolean notificationsEnabled) {}
 
     @Operation(summary = "Disable a notification channel for a user")
@@ -317,12 +319,12 @@ public class NotificationController {
      * @param priority          NORMAL | HIGH | CRITICAL. Defaults to NORMAL when null.
      */
     public record SendNotificationRequest(
-            @NotBlank String recipientId,
-            @NotBlank String targetDestination,
-            @NotBlank String channel,
-            @NotBlank String templateKey,
-            String targetLanguage,
+            @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String recipientId,
+            @Size(max = TntInputLimits.MEDIUM_TEXT) @NotBlank String targetDestination,
+            @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String channel,
+            @Size(max = TntInputLimits.MEDIUM_TEXT) @NotBlank String templateKey,
+            @Size(max = TntInputLimits.SHORT_TEXT) String targetLanguage,
             Map<String, Object> parameters,
-            String priority
+            @Size(max = TntInputLimits.SHORT_TEXT) String priority
     ) {}
 }

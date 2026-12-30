@@ -1,0 +1,63 @@
+# Alert rules of the TiiBnTick Core (BOOT-016). Names follow the Micrometer to Prometheus convention
+# (dots become underscores, counters get _total). Thresholds are starting points to tune on real traffic.
+groups:
+  - name: tiibntick-core
+    rules:
+      - alert: CoreDown
+        expr: up{job="tiibntick-core"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "The Core does not answer the metrics scrape"
+
+      - alert: OutboxEventsDead
+        expr: increase(yow_event_outbox_dead_total[15m]) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: "Events gave up after all their relay attempts (outbox DEAD): they need a manual replay"
+
+      - alert: DeadLetterQueueGrowing
+        expr: yow_event_dlq_pending > 0
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "Messages sit in the dead-letter queue for more than 15 minutes"
+
+      - alert: OutboxBacklog
+        expr: yow_event_outbox_pending > 500
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "More than 500 events wait in the outbox: Kafka or the relay is late"
+
+      - alert: WalletMoneyCasesToHandle
+        expr: increase(tnt_wallet_exceptions_total[1h]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "Money cases were reported for manual handling (see the wallet exceptions screen of the administrator)"
+
+      - alert: WalletMoneyCaseNotStored
+        expr: increase(tnt_wallet_exceptions_total{stored="false"}[15m]) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: "A money case could not even be written: read the WALLET_EXCEPTION_NOT_STORED log lines"
+
+      - alert: CourierPaymentFailures
+        expr: increase(gofp_delivery_payment_failures_total[15m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "A delivery payment failed to be recorded"
+
+      - alert: CircuitBreakerOpen
+        expr: resilience4j_circuitbreaker_state{state="open"} == 1
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "A circuit breaker has been open for 5 minutes (Kernel or another dependency)"
+
+      - alert: HighServerErrorRate
+        expr: sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m])) / sum(rate(http_server_requests_seconds_count[5m])) > 0.05
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "More than 5 percent of the requests end in a 5xx error"

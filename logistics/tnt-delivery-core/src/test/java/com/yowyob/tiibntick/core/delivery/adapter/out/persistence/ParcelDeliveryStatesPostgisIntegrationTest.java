@@ -88,7 +88,8 @@ import static org.mockito.Mockito.when;
 class ParcelDeliveryStatesPostgisIntegrationTest {
 
     static final String MASTER = "db/changelog/tnt-delivery-master.yaml";
-    static final int EVT_L2_CHANGESETS = 13;
+    /** The changesets that follow the last base one in the master, counted from the end (la1q-001 and la1q-002 added two). */
+    static final int EVT_L2_CHANGESETS = 15;
 
     static PostgreSQLContainer<?> container;
     static String host;
@@ -289,7 +290,7 @@ class ParcelDeliveryStatesPostgisIntegrationTest {
         delivery.startTransit(EtaEstimate.of(Instant.now().plusSeconds(900), 3.0, 15));
         Instant depositedAt = Instant.now().minus(5, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MILLIS);
         delivery.depositAtRelayHub(new RelayDeposit(hub, null, depositedAt, true, 3, 3,
-                depositedAt.plus(3, ChronoUnit.DAYS), depositedAt.plus(2, ChronoUnit.DAYS)));
+                depositedAt.plus(3, ChronoUnit.DAYS), depositedAt.plus(2, ChronoUnit.DAYS)).withEarlyReminders(1, 4));
         executor.saveAndPublish(delivery).block();
 
         String code = parcel.getTrackingCode();
@@ -310,6 +311,13 @@ class ParcelDeliveryStatesPostgisIntegrationTest {
         published.clear();
 
         RelayStorageService storage = new RelayStorageService(a.deliveries, executor);
+        // D-315 Q5, D-341: deposited 5 days ago with 3 days of storage and the final reminder at day 2: day 1 is planned
+        // at the deposit; day 4 would fall after the end of storage, so it was never planned. Asked 3 days ago, the
+        // parcel was waiting (day 1 due, storage not over); asked now, storage is over: nothing is raised any more.
+        Instant threeDaysAgo = Instant.now().minus(3, ChronoUnit.DAYS);
+        assertThat(storage.sendDueEarlyReminders(Instant.now()).block()).as("storage is over").isZero();
+        assertThat(storage.sendDueEarlyReminders(threeDaysAgo).block()).isEqualTo(1L);
+        assertThat(storage.sendDueEarlyReminders(threeDaysAgo).block()).as("day 4 was never planned").isZero();
         assertThat(storage.sendDueReminders(Instant.now()).block()).isEqualTo(1L);
         assertThat(storage.sendDueReminders(Instant.now()).block()).as("reminder sent once").isZero();
         assertThat(storage.expireStorage(Instant.now()).block()).isEqualTo(1L);

@@ -56,6 +56,7 @@ public class InvoiceEntity implements Persistable<UUID> {
     @Column("cancelled_at")     private OffsetDateTime cancelledAt;
     @Column("cancellation_reason") private String cancellationReason;
     @Column("credit_note_ref")  private String creditNoteRef;
+    @Column("payment_ref")      private String paymentRef;
 
     // : FreelancerOrg issuer context
     @Column("issuer_org_type")       private String issuerOrgType;
@@ -129,6 +130,8 @@ public class InvoiceEntity implements Persistable<UUID> {
     public void setCancelledAt(OffsetDateTime cancelledAt) { this.cancelledAt = cancelledAt; }
     public String getCancellationReason() { return cancellationReason; }
     public void setCancellationReason(String cancellationReason) { this.cancellationReason = cancellationReason; }
+    public String getPaymentRef() { return paymentRef; }
+    public void setPaymentRef(String paymentRef) { this.paymentRef = paymentRef; }
     public String getCreditNoteRef() { return creditNoteRef; }
     public void setCreditNoteRef(String creditNoteRef) { this.creditNoteRef = creditNoteRef; }
     public Instant getCreatedAt() { return createdAt; }

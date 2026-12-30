@@ -110,7 +110,7 @@ public class TntSecurityContextService implements ResolveCurrentUserUseCase, Val
                 .collect(Collectors.toUnmodifiableSet());
 
         // Extract synthetic UUID authorities added by tntJwtAuthenticationConverter
-        UUID actorId  = extractSyntheticUuid(allAuthorities, "ACTOR_");
+        UUID kernelActorId = extractSyntheticUuid(allAuthorities, "ACTOR_");
         UUID tenantId = extractSyntheticUuid(allAuthorities, "TENANT_");
         UUID agencyId = extractSyntheticUuid(allAuthorities, "AGENCY_");
         UUID orgId    = extractSyntheticUuid(allAuthorities, "ORG_");
@@ -134,15 +134,16 @@ public class TntSecurityContextService implements ResolveCurrentUserUseCase, Val
         TntSecurityContext.Builder base = TntSecurityContext.builder()
                 .userId(userId)
                 .tenantId(tenantId)
-                .actorId(actorId)
+                .kernelActorId(kernelActorId)
                 .organizationId(orgId)
                 .agencyId(agencyId)
                 .roles(roles)
                 .permissions(permissions)
                 .authenticated(true);
 
-        if (actorId != null && tenantId != null) {
-            return enrichWithActorData(base, actorId, tenantId, agencyId);
+        // The person is the account (sub): profiles are keyed by it, not by the Kernel actor id (D-259).
+        if (userId != null && tenantId != null) {
+            return enrichWithActorData(base, userId, tenantId, agencyId);
         }
 
         return Mono.just(base.build());
@@ -163,16 +164,15 @@ public class TntSecurityContextService implements ResolveCurrentUserUseCase, Val
 
     private Mono<TntSecurityContext> enrichWithActorData(
             TntSecurityContext.Builder base,
-            UUID actorId,
+            UUID userId,
             UUID tenantId,
             UUID agencyId) {
         return Mono.zip(
-                yowAuthTntAdapter.isFreelancer(actorId, tenantId).onErrorReturn(false),
+                yowAuthTntAdapter.isFreelancer(userId, tenantId).onErrorReturn(false),
                 agencyId != null
                         ? Mono.just(Optional.of(agencyId))
-                        : yowAuthTntAdapter.resolveAgencyId(actorId, tenantId).onErrorReturn(Optional.empty())
+                        : yowAuthTntAdapter.resolveAgencyId(userId, tenantId).onErrorReturn(Optional.empty())
         ).map(tuple -> base
-                .actorId(actorId)
                 .freelancer(tuple.getT1())
                 .agencyId(tuple.getT2().orElse(agencyId))
                 .build());

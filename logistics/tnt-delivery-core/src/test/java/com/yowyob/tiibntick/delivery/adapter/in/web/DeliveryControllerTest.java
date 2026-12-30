@@ -130,6 +130,42 @@ class DeliveryControllerTest {
                 .jsonPath("$.status").isEqualTo("PICKED_UP");
     }
 
+    @Test
+    @DisplayName("audit F4: pickup without the right code is refused and the lifecycle is never moved")
+    void pickupIsRefusedWithoutTheCode() {
+        var gate = org.mockito.Mockito.mock(com.yowyob.tiibntick.core.delivery.application.port.out.HandoverCodeGate.class);
+        when(gate.require(any(), any(), any(), any())).thenReturn(Mono.error(
+                new com.yowyob.tiibntick.core.delivery.domain.exception.DeliveryDomainException("Invalid code")));
+        controller.setCodeGate(gate);
+
+        webTestClient.post()
+                .uri("/api/v1/tenants/{t}/deliveries/{d}/pickup?confirmationCode=000000", TENANT_ID, DELIVERY_ID)
+                .exchange()
+                .expectStatus().is4xxClientError();
+
+        org.mockito.Mockito.verify(lifecycleUseCase, org.mockito.Mockito.never()).confirmPickup(any());
+        org.mockito.Mockito.verify(gate).require(
+                org.mockito.ArgumentMatchers.eq(TENANT_ID), org.mockito.ArgumentMatchers.eq(DELIVERY_ID),
+                org.mockito.ArgumentMatchers.eq(com.yowyob.tiibntick.core.delivery.application.port.out.HandoverCodeGate.Step.PICKUP),
+                org.mockito.ArgumentMatchers.eq("000000"));
+    }
+
+    @Test
+    @DisplayName("audit F4: completion without a code is refused too")
+    void completionIsRefusedWithoutTheCode() {
+        var gate = org.mockito.Mockito.mock(com.yowyob.tiibntick.core.delivery.application.port.out.HandoverCodeGate.class);
+        when(gate.require(any(), any(), any(), any())).thenReturn(Mono.error(
+                new com.yowyob.tiibntick.core.delivery.domain.exception.DeliveryDomainException("A code is required")));
+        controller.setCodeGate(gate);
+
+        webTestClient.post()
+                .uri("/api/v1/tenants/{t}/deliveries/{d}/complete", TENANT_ID, DELIVERY_ID)
+                .exchange()
+                .expectStatus().is4xxClientError();
+
+        org.mockito.Mockito.verify(lifecycleUseCase, org.mockito.Mockito.never()).completeDelivery(any());
+    }
+
     // ── Helpers ──────────────────────────────────────────────────────
 
     private Delivery buildTestDelivery() {

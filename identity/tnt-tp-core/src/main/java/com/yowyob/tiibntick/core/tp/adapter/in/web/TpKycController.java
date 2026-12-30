@@ -44,6 +44,21 @@ public class TpKycController {
     private final TpKycService kycService;
     private final TntTpWebMapper mapper;
 
+    /** The reviewers of identity files; everyone else only reads their own (audit 2026-12-25, IDF-001). */
+    private static final String REVIEWER_PERMISSION = "actor:approve";
+
+    static boolean isSelf(TntUserIdentity who, UUID thirdPartyId) {
+        return who != null && thirdPartyId != null
+                && (thirdPartyId.equals(who.userId()) || thirdPartyId.equals(who.kernelActorId()));
+    }
+
+    private static <T> Mono<T> readableBy(TntUserIdentity who, UUID thirdPartyId, java.util.function.Supplier<Mono<T>> read) {
+        return isSelf(who, thirdPartyId) || (who != null && who.permissions().contains(REVIEWER_PERMISSION))
+                ? read.get()
+                : Mono.error(new org.springframework.security.access.AccessDeniedException(
+                        "Identity files are readable by their owner and by reviewers only"));
+    }
+
     public TpKycController(TpKycService kycService, TntTpWebMapper mapper) {
         this.kycService = kycService;
         this.mapper = mapper;
@@ -62,6 +77,10 @@ public class TpKycController {
             @CurrentUser TntUserIdentity currentUser,
             @PathVariable UUID thirdPartyId,
             @Valid @RequestBody SubmitKycRequest request) {
+        if (!isSelf(currentUser, thirdPartyId) && !currentUser.permissions().contains(REVIEWER_PERMISSION)) {
+            return Mono.error(new org.springframework.security.access.AccessDeniedException(
+                    "Identity files are submitted by their owner or by a reviewer"));
+        }
         SubmitKycCommand command = new SubmitKycCommand(
                 currentUser.tenantId(), thirdPartyId,
                 request.documentType(), request.documentStorageKey(),
@@ -82,7 +101,7 @@ public class TpKycController {
             @CurrentUser TntUserIdentity currentUser,
             @PathVariable UUID kycRecordId) {
         ApproveKycCommand command = new ApproveKycCommand(
-                currentUser.tenantId(), kycRecordId, currentUser.actorId());
+                currentUser.tenantId(), kycRecordId, currentUser.userId());
         return kycService.approve(command).map(mapper::toResponse);
     }
 
@@ -99,7 +118,7 @@ public class TpKycController {
             @PathVariable UUID kycRecordId,
             @RequestParam String reason) {
         RejectKycCommand command = new RejectKycCommand(
-                currentUser.tenantId(), kycRecordId, currentUser.actorId(), reason);
+                currentUser.tenantId(), kycRecordId, currentUser.userId(), reason);
         return kycService.reject(command).map(mapper::toResponse);
     }
 
@@ -113,8 +132,8 @@ public class TpKycController {
     public Mono<KycRecordResponse> getLatest(
             @CurrentUser TntUserIdentity currentUser,
             @PathVariable UUID thirdPartyId) {
-        return kycService.getLatestByThirdPartyId(currentUser.tenantId(), thirdPartyId)
-                .map(mapper::toResponse);
+        return readableBy(currentUser, thirdPartyId,
+                () -> kycService.getLatestByThirdPartyId(currentUser.tenantId(), thirdPartyId).map(mapper::toResponse));
     }
 
     /**
@@ -127,7 +146,9 @@ public class TpKycController {
     public Flux<KycRecordResponse> getHistory(
             @CurrentUser TntUserIdentity currentUser,
             @PathVariable UUID thirdPartyId) {
-        return kycService.getHistoryByThirdPartyId(currentUser.tenantId(), thirdPartyId)
-                .map(mapper::toResponse);
+        return readableBy(currentUser, thirdPartyId,
+                        () -> kycService.getHistoryByThirdPartyId(currentUser.tenantId(), thirdPartyId)
+                                .map(mapper::toResponse).collectList())
+                .flatMapMany(Flux::fromIterable);
     }
 }

@@ -19,7 +19,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.web.reactive.function.client.WebClient;
 
 /**
@@ -34,18 +33,19 @@ import org.springframework.web.reactive.function.client.WebClient;
  * @author MANFOUO Braun
  */
 @AutoConfiguration
-@EnableConfigurationProperties(TntAuthProperties.class)
+@EnableConfigurationProperties({TntAuthProperties.class, TntUserGateProperties.class})
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.REACTIVE)
 @Import(TntWebFluxConfiguration.class)
 public class TntAuthAutoConfiguration {
 
     /**
-     * No-op fallback adapter. Replaced by tnt-actor-core's real implementation
-     * when that module is on the classpath.
+     * No-op fallback adapter, registered ONLY when no other {@link IYowAuthTntAdapter} exists. tnt-actor-core's
+     * real implementation is component-scanned before the auto-configurations are evaluated, so it is already
+     * defined here and this fallback steps aside (audit IDF-022: an unconditional {@code @Primary} used to mask the
+     * real adapter and left the actor and agency of the context empty without any error).
      */
     @Bean
-    //@ConditionalOnMissingBean(IYowAuthTntAdapter.class)
-    @Primary
+    @ConditionalOnMissingBean(IYowAuthTntAdapter.class)
     public NoOpYowAuthTntAdapter noOpYowAuthTntAdapter() {
         return new NoOpYowAuthTntAdapter();
     }
@@ -109,5 +109,21 @@ public class TntAuthAutoConfiguration {
     @ConditionalOnMissingBean(TenantPathGuardWebFilter.class)
     public TenantPathGuardWebFilter tenantPathGuardWebFilter(ResolveCurrentUserUseCase resolveCurrentUserUseCase) {
         return new TenantPathGuardWebFilter(resolveCurrentUserUseCase);
+    }
+
+    /**
+     * Records people in the registry and applies their standing (D-257). Created only when a registry implementation
+     * ({@code ITntAccountDirectory}, from {@code tnt-actor-core}) exists: without it nothing is recorded nor refused.
+     */
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(
+            com.yowyob.tiibntick.core.auth.application.port.out.ITntAccountDirectory.class)
+    @ConditionalOnMissingBean(com.yowyob.tiibntick.core.auth.adapter.in.web.AccountGateWebFilter.class)
+    public com.yowyob.tiibntick.core.auth.adapter.in.web.AccountGateWebFilter accountGateWebFilter(
+            com.yowyob.tiibntick.core.auth.application.port.out.ITntAccountDirectory directory,
+            TntUserGateProperties properties,
+            org.springframework.beans.factory.ObjectProvider<com.yowyob.tiibntick.core.auth.application.port.out.IAccountGateMode> modeSource) {
+        return new com.yowyob.tiibntick.core.auth.adapter.in.web.AccountGateWebFilter(directory, properties,
+                modeSource.getIfAvailable());
     }
 }

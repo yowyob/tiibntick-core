@@ -249,13 +249,47 @@ public class MatchingUseCase {
         });
     }
 
+    /** D-374: how many couriers are notified of an offer. Optional (setter): absent, the default of the rules. */
+    private com.yowyob.tiibntick.core.auth.application.port.out.IDeliveryOpsRulesPolicy opsRules;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setOpsRules(com.yowyob.tiibntick.core.auth.application.port.out.IDeliveryOpsRulesPolicy opsRules) {
+        this.opsRules = opsRules;
+    }
+
+    /** Number of couriers notified per offer chosen by the administrator (10 by default, also when unreadable). */
+    Mono<Integer> maxNotified(UUID tenantId) {
+        if (opsRules == null || tenantId == null) {
+            return Mono.just(com.yowyob.tiibntick.core.auth.domain.model.DeliveryOpsRules.DEFAULT_MATCHING_MAX_NOTIFIED);
+        }
+        return opsRules.deliveryOpsRulesOf(tenantId)
+                .map(com.yowyob.tiibntick.core.auth.domain.model.DeliveryOpsRules::matchingMaxNotified)
+                .defaultIfEmpty(com.yowyob.tiibntick.core.auth.domain.model.DeliveryOpsRules.DEFAULT_MATCHING_MAX_NOTIFIED)
+                .onErrorReturn(com.yowyob.tiibntick.core.auth.domain.model.DeliveryOpsRules.DEFAULT_MATCHING_MAX_NOTIFIED);
+    }
+
+    /** The {@code max} best ranked candidates (highest TOPSIS score first; a missing score counts as 0). */
+    static List<FreelancerCandidate> bestRanked(List<FreelancerCandidate> ranked, int max) {
+        return ranked.stream()
+                .sorted(java.util.Comparator.comparingDouble(
+                        (FreelancerCandidate c) -> c.getTopsisScore() != null ? c.getTopsisScore() : 0.0).reversed())
+                .limit(Math.max(1, max))
+                .toList();
+    }
+
     private Mono<Void> publishAndNotify(
             AnnouncementSnapshot announcement, List<FreelancerCandidate> ranked) {
         if (ranked.isEmpty()) {
             return Mono.empty();
         }
-        log.info("[Matching] {} ranked candidates for announcement {}",
-                ranked.size(), announcement.id());
+        return maxNotified(announcement.tenantId())
+                .flatMap(max -> publishAndNotify(announcement, ranked, max));
+    }
+
+    private Mono<Void> publishAndNotify(
+            AnnouncementSnapshot announcement, List<FreelancerCandidate> ranked, int max) {
+        log.info("[Matching] {} ranked candidates for announcement {} ({} will be notified)",
+                ranked.size(), announcement.id(), Math.min(ranked.size(), max));
 
         Map<String, Object> rankedPayload = Map.of(
                 "announcementId", announcement.id().toString(),
@@ -275,7 +309,8 @@ public class MatchingUseCase {
         AnnouncementDocument annDoc = AnnouncementDocument.builder()
                 .id(announcement.id())
                 .build();
-        List<FreelancerDocument> freelancers = ranked.stream()
+        // D-374: only the best ranked are notified; the full ranking is still published above
+        List<FreelancerDocument> freelancers = bestRanked(ranked, max).stream()
                 .map(c -> FreelancerDocument.builder()
                         .id(c.getFreelancerId())
                         .personId(c.getFreelancerId())

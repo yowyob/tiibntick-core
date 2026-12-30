@@ -3,79 +3,48 @@ package com.yowyob.tiibntick.core.billing.cost.adapter.out.route;
 import com.yowyob.tiibntick.core.billing.cost.application.port.out.IRouteDataPort;
 import com.yowyob.tiibntick.core.billing.cost.domain.enums.RoadType;
 import com.yowyob.tiibntick.core.billing.cost.domain.enums.WeatherCondition;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
+
 import java.util.UUID;
 
 /**
- * RouteDataAdapter — calls tnt-route-core and tnt-geo-core HTTP APIs
- * to fetch route distance, duration, road type, and weather condition.
+ * Route data of a mission for the cost engine.
+ *
+ * <p>The previous adapter called four HTTP routes on the application itself ({@code /routes/missions/{id}/distance},
+ * {@code .../duration}, {@code .../road-type}, {@code /weather/missions/{id}}); none of them exists, so every call
+ * failed and the engine silently priced the mission with an invented 5 km, 20 min, paved urban road and clear
+ * weather (audit 2026-12-25, BOOT-007). Until a real in-process source is wired, the adapter says plainly that it
+ * knows nothing: it answers empty, and the engine then prices with the explicit {@code UNKNOWN} values (documented
+ * conservative road factor, neutral weather factor) and logs that the cost is an estimate. A caller that knows the
+ * road type or the weather passes them in the command and never reaches this adapter.</p>
  *
  * @author MANFOUO Braun
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class RouteDataAdapter implements IRouteDataPort {
-
-    private final WebClient routeCoreWebClient;
-    private final WebClient geoCoreWebClient;
 
     @Override
     public Mono<Double> getRouteDistanceKm(String missionId) {
-        return routeCoreWebClient.get()
-                .uri("/routes/missions/{id}/distance", missionId)
-                .retrieve()
-                .bodyToMono(Double.class)
-                .doOnError(e -> log.warn("Failed to fetch distance for missionId={}: {}", missionId, e.getMessage()))
-                .onErrorReturn(5.0); // fallback distance
+        return Mono.empty();
     }
 
     @Override
     public Mono<Integer> getRouteDurationMin(String missionId) {
-        return routeCoreWebClient.get()
-                .uri("/routes/missions/{id}/duration", missionId)
-                .retrieve()
-                .bodyToMono(Integer.class)
-                .doOnError(e -> log.warn("Failed to fetch duration for missionId={}: {}", missionId, e.getMessage()))
-                .onErrorReturn(20); // fallback duration
+        return Mono.empty();
     }
 
     @Override
     public Mono<RoadType> getDominantRoadType(String missionId) {
-        return routeCoreWebClient.get()
-                .uri("/routes/missions/{id}/road-type", missionId)
-                .retrieve()
-                .bodyToMono(String.class)
-                .map(s -> {
-                    try {
-                        return RoadType.valueOf(s.toUpperCase());
-                    } catch (IllegalArgumentException e) {
-                        return RoadType.URBAN_PAVED;
-                    }
-                })
-                .onErrorReturn(RoadType.URBAN_PAVED);
+        log.debug("No route data source for mission {}: road type stays UNKNOWN", missionId);
+        return Mono.empty();
     }
 
     @Override
     public Mono<WeatherCondition> getWeatherCondition(String missionId, UUID tenantId) {
-        return geoCoreWebClient.get()
-                .uri(uriBuilder -> uriBuilder
-                        .path("/weather/missions/{id}")
-                        .queryParam("tenantId", tenantId)
-                        .build(missionId))
-                .retrieve()
-                .bodyToMono(String.class)
-                .map(s -> {
-                    try {
-                        return WeatherCondition.valueOf(s.toUpperCase());
-                    } catch (IllegalArgumentException e) {
-                        return WeatherCondition.CLEAR;
-                    }
-                })
-                .onErrorReturn(WeatherCondition.CLEAR);
+        log.debug("No weather source for mission {}: weather stays UNKNOWN", missionId);
+        return Mono.empty();
     }
 }

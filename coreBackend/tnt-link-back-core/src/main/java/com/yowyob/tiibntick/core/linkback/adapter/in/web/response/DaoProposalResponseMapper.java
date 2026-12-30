@@ -14,6 +14,8 @@ public final class DaoProposalResponseMapper {
                 proposal.getTitle(),
                 proposal.getDescription(),
                 proposal.getProposerId(),
+                proposal.getRuleType() == null ? null : proposal.getRuleType().name(),
+                proposal.getRuleValue(),
                 proposal.getStatus().name(),
                 proposal.getVotesFor(),
                 proposal.getVotesAgainst(),

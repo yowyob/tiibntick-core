@@ -53,6 +53,43 @@ public final class GofpNotificationTemplates {
     public static final String HANDOVER_CODES_READY = "notify.gofp.handover.codes_ready";
     /** The delivery code alone, for the recipient of a parcel (WhatsApp / SMS); params ref, deliveryCode. */
     public static final String HANDOVER_RECIPIENT_CODE = "notify.gofp.handover.recipient_code";
+    /** The pickup code alone, to the owner when the recipient alone holds the delivery code; params ref, pickupCode. */
+    public static final String HANDOVER_PICKUP_CODE = "notify.gofp.handover.pickup_code";
+    /** A parcel is coming for an account (D-314); params ref, sender. Never carries the code (it is in the parcel chat). */
+    public static final String PARCEL_INCOMING = "notify.parcel.recipient.incoming";
+    /** Same to a person without an account, with the delivery code and the tracking link; params ref, sender, deliveryCode, trackUrl. */
+    public static final String PARCEL_EXTERNAL = "notify.parcel.recipient.external";
+    /** Same without a tracking link (none configured); params ref, sender, deliveryCode. */
+    public static final String PARCEL_EXTERNAL_NOLINK = "notify.parcel.recipient.external_nolink";
+    /** The courier is on the last leg (no gift message); params ref, giftMessage (empty). */
+    public static final String PARCEL_ARRIVING = "notify.parcel.recipient.arriving";
+    /** The courier is on the last leg, with the gift message; params ref, giftMessage. */
+    public static final String PARCEL_ARRIVING_GIFT = "notify.parcel.recipient.arriving_gift";
+    /** To the sender: the delivery code went to the recipient; params ref, recipient, channels. */
+    public static final String PARCEL_CODE_SENT = "notify.parcel.sender.code_sent";
+    /** To the sender: the recipient could not be reached at all; params ref, recipient. */
+    public static final String PARCEL_RECIPIENT_UNREACHED = "notify.parcel.sender.recipient_unreached";
+    /** The recipient was changed; to the previous recipient, params ref. */
+    public static final String PARCEL_RECIPIENT_REPLACED = "notify.parcel.recipient.replaced";
+    /** A failed delivery attempt; to the sender and the recipient, params ref, attempt, max. */
+    public static final String PARCEL_ATTEMPT_FAILED = "notify.parcel.attempt_failed";
+    /** The parcel waits at a relay point; params ref, relay, until. */
+    public static final String PARCEL_HELD_AT_RELAY = "notify.parcel.held_at_relay";
+    /** Reminder before the end of the storage; params ref, relay, until. */
+    public static final String PARCEL_STORAGE_REMINDER = "notify.parcel.storage_reminder";
+    /** Discreet surprise: the date chosen by the sender has come, the recipient may be told (with the gift message). */
+    public static final String PARCEL_REVEAL = "notify.parcel.recipient.reveal";
+    /** The parcel goes back to the sender; params ref. */
+    public static final String PARCEL_RETURNED = "notify.parcel.returned";
+    /** The parcel goes to another place (D-342), to the sender and the recipient. */
+    public static final String PARCEL_PLACE_CHANGED = "notify.parcel.place_changed";
+    /** To the elected courier: the sender asks to send the parcel elsewhere; to answer before a time. */
+    public static final String DESTINATION_CHANGE_REQUESTED = "notify.destination.change.requested";
+    /** To the sender: the courier accepted, refused, did not answer in time; to the courier: the sender cancelled. */
+    public static final String DESTINATION_CHANGE_ACCEPTED = "notify.destination.change.accepted";
+    public static final String DESTINATION_CHANGE_REFUSED = "notify.destination.change.refused";
+    public static final String DESTINATION_CHANGE_EXPIRED = "notify.destination.change.expired";
+    public static final String DESTINATION_CHANGE_CANCELLED = "notify.destination.change.cancelled";
     // platform administrators: params title, message
     public static final String ADMIN_BROADCAST = "notify.admin.broadcast";
     // money: params amount, currency

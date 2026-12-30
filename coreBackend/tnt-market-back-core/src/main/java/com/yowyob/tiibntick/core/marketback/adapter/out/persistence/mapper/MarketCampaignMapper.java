@@ -58,7 +58,12 @@ public class MarketCampaignMapper {
                 .startDate(campaign.getStartDate())
                 .endDate(campaign.getEndDate())
                 .createdAt(campaign.getCreatedAt())
-                .updatedAt(campaign.getUpdatedAt());
+                .updatedAt(campaign.getUpdatedAt())
+                .adminId(campaign.getAdminId())
+                .maxUsage(campaign.getMaxUsage())
+                .usageCount(campaign.getUsageCount())
+                .providerId(campaign.getProviderId())
+                .fundedBy(campaign.getFundedBy().name());
 
         DiscountRule discount = campaign.getDiscountRule();
         if (discount != null) {
@@ -106,11 +111,14 @@ public class MarketCampaignMapper {
         Money spentAmount = entity.getSpentAmount() != null
                 ? new Money(entity.getSpentAmount().longValue(), entity.getCurrency()) : null;
 
-        return MarketCampaign.reconstitute(
+        MarketCampaign loaded = MarketCampaign.reconstitute(
                 CampaignId.of(entity.getId()), entity.getTenantId(), entity.getName(), entity.getDescription(),
                 CampaignType.valueOf(entity.getCampaignType()), CampaignStatus.valueOf(entity.getStatus()),
                 discount, scope, budget, spentAmount,
-                entity.getStartDate(), entity.getEndDate(), entity.getCreatedAt(), entity.getUpdatedAt());
+                entity.getStartDate(), entity.getEndDate(), entity.getCreatedAt(), entity.getUpdatedAt(),
+                entity.getAdminId(), entity.getPromoCode(), entity.getMaxUsage(), entity.getUsageCount());
+        return loaded.withOwner(entity.getProviderId(), entity.getFundedBy() == null ? null
+                : com.yowyob.tiibntick.core.marketback.domain.model.DiscountFunding.valueOf(entity.getFundedBy()));
     }
 
     private String toJson(Object value) {
@@ -120,7 +128,7 @@ public class MarketCampaignMapper {
         try {
             return objectMapper.writeValueAsString(value);
         } catch (Exception ex) {
-            return "[]";
+            throw new IllegalStateException("Cannot serialise the campaign scope", ex);
         }
     }
 

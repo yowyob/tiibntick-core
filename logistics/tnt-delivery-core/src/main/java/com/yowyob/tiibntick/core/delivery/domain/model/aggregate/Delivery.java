@@ -61,7 +61,7 @@ import static com.yowyob.tiibntick.core.delivery.domain.statemachine.DeliverySta
 public class Delivery implements EventSource {
 
     /** Default maximum of hand-over attempts when the thresholds are not given (spec §5, platform default). */
-    public static final int DEFAULT_MAX_ATTEMPTS = 3;
+    public static final int DEFAULT_MAX_ATTEMPTS = 2;
 
     private final UUID id;
     private final UUID tenantId;
@@ -85,7 +85,8 @@ public class Delivery implements EventSource {
     private UUID deliveryPersonId;
 
     private final DeliveryAddress pickupAddress;
-    private final DeliveryAddress deliveryAddress;
+    /** Where the parcel goes; moved only by {@link #redirectTo} while the delivery is on its way (D-342). */
+    private DeliveryAddress deliveryAddress;
     private final RecipientInfo recipient;
 
     private DeliveryStatus status;
@@ -152,6 +153,11 @@ public class Delivery implements EventSource {
     private Instant relayStorageExpiresAt;
     private Instant storageReminderAt;
     private Instant storageReminderSentAt;
+    /** Early reminders already raised at the destination relay (the platform sets their days, D-341). */
+    private int storageEarlyReminders;
+    /** When the first and the second early reminder are due, {@code null} = none (fixed at the deposit). */
+    private Instant firstEarlyReminderAt;
+    private Instant secondEarlyReminderAt;
 
     // ── lateness (alert, not a state [C.3]) ───────────────────────────────────────────────────
 
@@ -345,6 +351,30 @@ public class Delivery implements EventSource {
         apply(D6, DeliveryStatus.IN_TRANSIT, old, "RESUME_FROM_RELAY_HUB", courier(), Map.of());
     }
 
+    /**
+     * Row D6 with another courier (pooling): the parcel leaves the relay hub in the hands of {@code newCourierId}. The
+     * event carries the courier legs, so the leaving courier is paid for the distance up to the hub and the new one for
+     * the rest (QO-11 / D-153); the parcel's custody goes to the new courier.
+     */
+    public void handOverFromRelayHub(EtaEstimate updatedEta, UUID newCourierId, GeoCoordinates hubPoint) {
+        Objects.requireNonNull(newCourierId, "newCourierId");
+        guard(D6, DeliveryStatus.IN_TRANSIT);
+        Map<String, Object> old = new LinkedHashMap<>();
+        old.put("relayHubId", relayHubId);
+        UUID previousCourier = deliveryPersonId;
+        boolean changes = previousCourier != null && !previousCourier.equals(newCourierId);
+        if (changes) {
+            old.put("courierId", previousCourier);
+        }
+        this.deliveryPersonId = newCourierId;
+        this.currentEta = updatedEta;
+        this.relayHubId = null;
+        this.hubPackageEntryId = null;
+        clearStorage();
+        Map<String, Object> details = changes ? courierLegs(previousCourier, hubPoint) : Map.of();
+        apply(D6, DeliveryStatus.IN_TRANSIT, old, "RELAY_HANDOVER", courier(), details);
+    }
+
     /** Row D7: the parcel is deposited at a relay hub; storage starts when the hub is the destination. */
     public void depositAtRelayHub(RelayDeposit deposit) {
         Objects.requireNonNull(deposit, "deposit");
@@ -359,6 +389,9 @@ public class Delivery implements EventSource {
         this.relayStorageExpiresAt = deposit.storageExpiresAt();
         this.storageReminderAt = deposit.reminderAt();
         this.storageReminderSentAt = null;
+        this.storageEarlyReminders = 0;
+        this.firstEarlyReminderAt = deposit.firstEarlyReminderAt();
+        this.secondEarlyReminderAt = deposit.secondEarlyReminderAt();
         // lot L5 (QO-10): the escrow is released at the deposit when this hub is the destination
         Map<String, Object> details = new LinkedHashMap<>();
         details.put("atDestination", destinationHubId == null || destinationHubId.equals(deposit.hubId()));
@@ -690,6 +723,32 @@ public class Delivery implements EventSource {
         return true;
     }
 
+    /**
+     * Early reminder of the parcel waiting at its destination relay (D-315 Q5): one day, then four days after the
+     * deposit, each only if it falls before the reminder of the end of storage. Raised as a
+     * {@code DeliveryAlertRaised(RELAY_STORAGE_EXPIRING)} with its number.
+     *
+     * @return whether a reminder was recorded
+     */
+    public boolean raiseEarlyStorageReminder(Instant now) {
+        if (!isAtDestinationHub() || relayDepositedAt == null || storageEarlyReminders >= 2) {
+            return false;
+        }
+        Instant due = storageEarlyReminders == 0 ? firstEarlyReminderAt : secondEarlyReminderAt;
+        if (due == null || now.isBefore(due)) {
+            return false;
+        }
+        this.storageEarlyReminders++;
+        this.updatedAt = now;
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("alertType", "RELAY_STORAGE_EXPIRING");
+        details.put("observedValue", relayStorageExpiresAt == null ? null : relayStorageExpiresAt.toString());
+        details.put("threshold", relayStorageDays);
+        details.put("reminderNumber", storageEarlyReminders);
+        recordChange("ALERT_RAISED", Map.of(), "RELAY_STORAGE_REMINDER", TntEventActor.system(), details);
+        return true;
+    }
+
     // ── delivery alerts (lot L3, spec §3.5: detections are alerts, never incidents [D.1]) ─────────
 
     /** @return the active alert types, in raising order */
@@ -830,6 +889,25 @@ public class Delivery implements EventSource {
         if (platform != null && !platform.isBlank()) {
             this.platform = platform;
         }
+    }
+
+    /**
+     * The sender changed where the parcel goes and the courier agreed (D-342). Allowed while the delivery is not over;
+     * no transition. The event carries the cities only (never a street or a coordinate, spec D-150).
+     */
+    public void redirectTo(DeliveryAddress newAddress) {
+        Objects.requireNonNull(newAddress, "newAddress");
+        if (status.isTerminal()) {
+            throw new DeliveryDomainException("Cannot redirect terminal delivery " + id + " (status=" + status + ")");
+        }
+        Map<String, Object> old = new LinkedHashMap<>();
+        old.put("city", deliveryAddress == null ? null : deliveryAddress.city());
+        this.deliveryAddress = newAddress;
+        this.updatedAt = Instant.now();
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("previousCity", old.get("city"));
+        details.put("newCity", newAddress.city());
+        recordChange("REDIRECTED", old, "DESTINATION_CHANGED", sender(), details);
     }
 
     /** Relay hub that is the destination of the delivery (D12 applies only there). */
@@ -978,6 +1056,9 @@ public class Delivery implements EventSource {
         this.relayStorageExpiresAt = null;
         this.storageReminderAt = null;
         this.storageReminderSentAt = null;
+        this.storageEarlyReminders = 0;
+        this.firstEarlyReminderAt = null;
+        this.secondEarlyReminderAt = null;
     }
 
     private static String name(Enum<?> value) {

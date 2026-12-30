@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.time.Instant;
 import java.util.UUID;
 
 @Component
@@ -21,12 +22,22 @@ public class DaoProposalPersistenceAdapter implements DaoProposalRepository {
     @Override
     public Mono<DaoProposal> save(DaoProposal proposal) {
         DaoProposalEntity entity = toEntity(proposal);
-        return r2dbcRepository.existsById(entity.getId())
-                .flatMap(exists -> {
-                    entity.setNew(!exists);
-                    return r2dbcRepository.save(entity);
+        // The domain object does not carry the row version: read the stored one back, or every second
+        // update of the same row fails with an optimistic-locking error.
+        return r2dbcRepository.findById(entity.getId())
+                .map(stored -> {
+                    entity.setNew(false);
+                    entity.setVersion(stored.getVersion());
+                    return entity;
                 })
+                .defaultIfEmpty(entity)
+                .flatMap(r2dbcRepository::save)
                 .map(this::toDomain);
+    }
+
+    @Override
+    public Mono<Void> refreshTally(UUID proposalId) {
+        return r2dbcRepository.refreshTally(proposalId).then();
     }
 
     @Override
@@ -45,6 +56,11 @@ public class DaoProposalPersistenceAdapter implements DaoProposalRepository {
                 .map(this::toDomain);
     }
 
+    @Override
+    public Flux<DaoProposal> findDueForClosing(Instant now) {
+        return r2dbcRepository.findDueForClosing(now).map(this::toDomain);
+    }
+
     private DaoProposalEntity toEntity(DaoProposal proposal) {
         return DaoProposalEntity.builder()
                 .id(proposal.getId())
@@ -53,12 +69,15 @@ public class DaoProposalPersistenceAdapter implements DaoProposalRepository {
                 .title(proposal.getTitle())
                 .description(proposal.getDescription())
                 .proposerId(proposal.getProposerId())
+                .ruleType(proposal.getRuleType() == null ? null : proposal.getRuleType().name())
+                .ruleValue(proposal.getRuleValue())
                 .status(proposal.getStatus().name())
                 .votesFor(proposal.getVotesFor())
                 .votesAgainst(proposal.getVotesAgainst())
                 .votingDeadline(proposal.getVotingDeadline())
                 .createdAt(proposal.getCreatedAt())
                 .updatedAt(proposal.getUpdatedAt())
+                .isNew(true)
                 .build();
     }
 
@@ -70,6 +89,8 @@ public class DaoProposalPersistenceAdapter implements DaoProposalRepository {
                 .title(entity.getTitle())
                 .description(entity.getDescription())
                 .proposerId(entity.getProposerId())
+                .ruleType(entity.getRuleType() == null ? null : com.yowyob.tiibntick.core.linkback.domain.model.DaoRuleType.valueOf(entity.getRuleType()))
+                .ruleValue(entity.getRuleValue())
                 .status(DaoProposalStatus.valueOf(entity.getStatus()))
                 .votesFor(entity.getVotesFor())
                 .votesAgainst(entity.getVotesAgainst())

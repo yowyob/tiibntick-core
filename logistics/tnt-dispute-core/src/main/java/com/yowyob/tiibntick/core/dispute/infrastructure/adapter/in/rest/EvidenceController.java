@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.dispute.infrastructure.adapter.in.rest;
 
+import jakarta.validation.Valid;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
 import com.yowyob.tiibntick.core.dispute.application.port.inbound.IDisputeQueryUseCase;
@@ -54,7 +55,7 @@ public class EvidenceController {
         if (isPrivileged(currentUser)) {
             return Mono.empty();
         }
-        String requesterId = currentUser.actorId() != null ? currentUser.actorId().toString() : null;
+        String requesterId = currentUser.userId() != null ? currentUser.userId().toString() : null;
         return queryUseCase.getDispute(new GetDisputeQuery(
                         DisputeId.of(disputeId), null, requesterId, false))
                 .then();
@@ -76,8 +77,8 @@ public class EvidenceController {
     public Mono<DisputeResponses.DisputeDetailResponse> submitEvidence(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String disputeId,
-            @RequestBody DisputeRequests.AddEvidenceRequest request) {
-        String self = currentUser.actorId() != null ? currentUser.actorId().toString() : null;
+            @Valid @RequestBody DisputeRequests.AddEvidenceRequest request) {
+        String self = currentUser.userId() != null ? currentUser.userId().toString() : null;
         if (!isPrivileged(currentUser) && (request.submittedBy() == null || !request.submittedBy().equals(self))) {
             throw TntRoleException.forbidden("dispute", "create");
         }
@@ -113,8 +114,8 @@ public class EvidenceController {
     public Mono<DisputeResponses.DisputeDetailResponse> requestEvidence(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String disputeId,
-            @RequestBody DisputeRequests.RequestEvidenceRequest request) {
-        String actorId = currentUser.actorId() != null ? currentUser.actorId().toString() : null;
+            @Valid @RequestBody DisputeRequests.RequestEvidenceRequest request) {
+        String actorId = currentUser.userId() != null ? currentUser.userId().toString() : null;
         return DisputeTenantScope.commandTenant(currentUser, queryUseCase, disputeId)
                 .flatMap(tenantId -> evidenceUseCase.requestEvidence(
                         DisputeRestMapper.toCommand(request, disputeId, tenantId, actorId)))
@@ -132,8 +133,8 @@ public class EvidenceController {
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String disputeId,
             @PathVariable String evidenceId,
-            @RequestBody DisputeRequests.VerifyEvidenceRequest request) {
-        String mediatorId = currentUser.actorId() != null ? currentUser.actorId().toString() : request.mediatorId();
+            @Valid @RequestBody DisputeRequests.VerifyEvidenceRequest request) {
+        String mediatorId = currentUser.userId() != null ? currentUser.userId().toString() : request.mediatorId();
         return DisputeTenantScope.commandTenant(currentUser, queryUseCase, disputeId)
                 .flatMap(tenantId -> evidenceUseCase.verifyEvidence(DisputeId.of(disputeId), evidenceId, mediatorId, tenantId))
                 .map(DisputeRestMapper::toEvidenceResponse);

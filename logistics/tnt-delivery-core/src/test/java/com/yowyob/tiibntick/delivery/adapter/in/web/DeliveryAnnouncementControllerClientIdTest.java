@@ -45,10 +45,17 @@ class DeliveryAnnouncementControllerClientIdTest {
     }
 
     @Test
-    @DisplayName("a UUID in X-Client-Id keeps working for the callers that already send it")
-    void uuidHeaderIsHonoured() {
+    @DisplayName("audit F1: a UUID in X-Client-Id never lets an authenticated user act as another client")
+    void uuidHeaderCannotOverrideTheAuthenticatedUser() {
+        UUID me = UUID.randomUUID();
+        assertThat(resolve(UUID.randomUUID().toString(), user(me))).isEqualTo(me);
+    }
+
+    @Test
+    @DisplayName("a platform backend that carries no user still names the client with a UUID in X-Client-Id")
+    void uuidHeaderIsHonouredWithoutAUser() {
         UUID header = UUID.randomUUID();
-        assertThat(resolve(header.toString(), user(UUID.randomUUID()))).isEqualTo(header);
+        assertThat(resolve(header.toString(), null)).isEqualTo(header);
     }
 
     @Test

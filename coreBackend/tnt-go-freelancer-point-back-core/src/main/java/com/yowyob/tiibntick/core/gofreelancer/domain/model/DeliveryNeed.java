@@ -92,11 +92,48 @@ public class DeliveryNeed implements Persistable<UUID>, TntPersistableEntity {
     @Column("recipient_last_name") // lot C-56 — persisted (was @Transient: typed by the sender, then lost)
     private String recipientLastName;
 
-    @Transient
+    /**
+     * E-mail typed for the recipient (LA-1ter, D-310): how a recipient who has an account finds their parcels and takes
+     * part in the parcel chat. Kept as typed (stripped); compared without case. Never returned by the need views.
+     */
+    @Column("recipient_email")
     private String recipientEmail;
 
     @Column("recipient_phone") // lot C-56 — persisted (was @Transient: typed by the sender, then lost)
     private String recipientPhone;
+
+    /** D-314: how the recipient is designated; {@code null} for a need created before the modes (read through {@link #mode()}). */
+    @Column("recipient_mode")
+    private RecipientMode recipientMode;
+
+    /** D-314: the chosen account, for {@link RecipientMode#ACCOUNT}. */
+    @Column("recipient_user_id")
+    private UUID recipientUserId;
+
+    /** D-314: surprise only — the date from which the recipient may be told; {@code null} = on the courier's arrival. */
+    @Column("reveal_at")
+    private Instant revealAt;
+
+    /** D-314: surprise only — the gift message the recipient reads when told. */
+    @Column("gift_message")
+    private String giftMessage;
+
+    /** D-314: the language ({@code fr}/{@code en}) the sender wants the messages to the recipient written in; {@code null} = default. */
+    @Column("recipient_language")
+    private String recipientLanguage;
+
+    /** D-314: when the recipient was first told about the parcel (once, never again by the same step). */
+    @Column("recipient_informed_at")
+    private Instant recipientInformedAt;
+
+    /** D-314: surprise only — when the "courier is arriving" message went out. */
+    @Column("arrival_notified_at")
+    private Instant arrivalNotifiedAt;
+
+    /** The mode in force: the stored one, else the one read from the typed contacts. */
+    public RecipientMode mode() {
+        return recipientMode != null ? recipientMode : RecipientMode.derived(recipientEmail, recipientPhone);
+    }
 
     @NotNull
     @Column("pickup_address_id")

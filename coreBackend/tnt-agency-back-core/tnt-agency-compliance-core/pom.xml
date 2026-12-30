@@ -33,6 +33,12 @@
             <groupId>com.yowyob.tiibntick.core</groupId>
             <artifactId>tnt-roles-core</artifactId>
         </dependency>
+        <!-- D-363: AgencyAccessGuard (who belongs to which agency) -->
+        <dependency>
+            <groupId>com.yowyob.tiibntick.core</groupId>
+            <artifactId>tnt-agency-org-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- yow-event-kernel: transactional outbox (PublishEventUseCase) — Chantier C · Audit n°3 · P5.
              Replaces the direct tnt-agency-eventing-core dependency, which existed solely to reuse
              its shared agencyEventKafkaTemplate KafkaTemplate bean (now unused here). -->

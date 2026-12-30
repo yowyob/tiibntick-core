@@ -1,34 +1,28 @@
 package com.yowyob.tiibntick.core.gofreelancer.application.service;
 
 import com.yowyob.tiibntick.core.gofreelancer.application.port.in.AdminDirectoryUseCase;
+import com.yowyob.tiibntick.core.gofreelancer.application.port.out.AdminDirectoryQueryPort;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpClientRepository;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpFreelancerRepository;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpRelayPointRepository;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpClient;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpFreelancer;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpRelayPoint;
-import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpUser;
-import com.yowyob.tiibntick.core.gofreelancer.adapter.out.persistence.repository.GofpUserR2dbcRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-import java.util.Comparator;
 import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Function;
-import java.util.function.Predicate;
-import java.util.stream.Collectors;
 
 /**
- * Read side of the Go-Freelancer administration. Lists are cut in memory after the repository read: the
- * population an administrator pages through is small, and the repositories have no paged query yet.
+ * Read side of the Go-Freelancer administration. Filters, search, order and page are done in SQL
+ * ({@link AdminDirectoryQueryPort}); only the rows of the served page are then loaded, so the cost follows the page
+ * and not the table (audit 2026-12-25, REA-017).
  */
 @Service
 public class AdminDirectoryService implements AdminDirectoryUseCase {
@@ -38,25 +32,20 @@ public class AdminDirectoryService implements AdminDirectoryUseCase {
     private final GofpFreelancerRepository freelancers;
     private final GofpClientRepository clients;
     private final GofpRelayPointRepository relayPoints;
-    private final GofpUserR2dbcRepository users;
+    private final AdminDirectoryQueryPort query;
 
     public AdminDirectoryService(GofpFreelancerRepository freelancers, GofpClientRepository clients,
-                                 GofpRelayPointRepository relayPoints, GofpUserR2dbcRepository users) {
+                                 GofpRelayPointRepository relayPoints, AdminDirectoryQueryPort query) {
         this.freelancers = freelancers;
         this.clients = clients;
         this.relayPoints = relayPoints;
-        this.users = users;
+        this.query = query;
     }
 
     @Override
     public Mono<Map<String, Object>> stats() {
-        return Mono.zip(
-                        freelancers.findAll().collect(Collectors.groupingBy(f -> name(f.getStatus()), TreeMap::new,
-                                Collectors.counting())),
-                        clients.findAll().collect(Collectors.groupingBy(c -> name(c.getStatus()), TreeMap::new,
-                                Collectors.counting())),
-                        relayPoints.findAll().collect(Collectors.groupingBy(r -> name(r.getStatus()), TreeMap::new,
-                                Collectors.counting())))
+        return Mono.zip(query.freelancerCountsByStatus(), query.clientCountsByStatus(),
+                        query.relayPointCountsByStatus())
                 .map(t -> {
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("freelancersByStatus", t.getT1());
@@ -71,9 +60,8 @@ public class AdminDirectoryService implements AdminDirectoryUseCase {
 
     @Override
     public Mono<Page> freelancers(String status, String q, int page, int size) {
-        return usersByCoreId(q).flatMap(byUser -> page(freelancers.findAll(), f -> name(f.getStatus()),
-                GofpFreelancer::getCreatedAt, status, matcher(q, f -> texts(f.getCommercialName(),
-                        byUser.get(f.getCoreUserId()))), page, size, AdminDirectoryService::row));
+        return load(query.freelancerIds(status, q, page, clamp(size)), freelancers::findById,
+                AdminDirectoryService::row);
     }
 
     @Override
@@ -83,9 +71,7 @@ public class AdminDirectoryService implements AdminDirectoryUseCase {
 
     @Override
     public Mono<Page> clients(String status, String q, int page, int size) {
-        return usersByCoreId(q).flatMap(byUser -> page(clients.findAll(), c -> name(c.getStatus()),
-                GofpClient::getCreatedAt, status, matcher(q, c -> texts(null, byUser.get(c.getCoreUserId()))), page,
-                size, AdminDirectoryService::row));
+        return load(query.clientIds(status, q, page, clamp(size)), clients::findById, AdminDirectoryService::row);
     }
 
     @Override
@@ -95,9 +81,8 @@ public class AdminDirectoryService implements AdminDirectoryUseCase {
 
     @Override
     public Mono<Page> relayPoints(String status, String q, int page, int size) {
-        return page(relayPoints.findAll(), r -> name(r.getStatus()), GofpRelayPoint::getCreatedAt, status,
-                matcher(q, r -> List.of(nz(r.getName()), nz(r.getOwnerFirstName()), nz(r.getOwnerLastName()),
-                        nz(r.getOwnerEmail()), nz(r.getOwnerPhone()))), page, size, AdminDirectoryService::row);
+        return load(query.relayPointIds(status, q, page, clamp(size)), relayPoints::findById,
+                AdminDirectoryService::row);
     }
 
     @Override
@@ -158,44 +143,15 @@ public class AdminDirectoryService implements AdminDirectoryUseCase {
 
     // ── helpers ──
 
-    /** The users behind the rows, read once when a search text is given (the person's name, e-mail and phone). */
-    private Mono<Map<UUID, GofpUser>> usersByCoreId(String q) {
-        if (q == null || q.isBlank()) {
-            return Mono.just(Map.of());
-        }
-        return users.findAll().filter(u -> u.getCoreUserId() != null)
-                .collectMap(GofpUser::getCoreUserId, u -> u, LinkedHashMap::new);
+    private static int clamp(int size) {
+        return Math.max(1, Math.min(size, MAX_PAGE_SIZE));
     }
 
-    private static List<String> texts(String commercialName, GofpUser u) {
-        return u == null ? List.of(nz(commercialName)) : List.of(nz(commercialName), nz(u.getFirstName()),
-                nz(u.getLastName()), nz(u.getEmail()), nz(u.getPhone()));
-    }
-
-    private static String nz(String s) {
-        return s == null ? "" : s.toLowerCase(Locale.ROOT);
-    }
-
-    /** Case-insensitive substring match of the trimmed text on any of the candidate texts; no text matches all. */
-    private static <T> Predicate<T> matcher(String q, Function<T, List<String>> candidates) {
-        if (q == null || q.isBlank()) {
-            return x -> true;
-        }
-        String needle = q.trim().toLowerCase(Locale.ROOT);
-        return x -> candidates.apply(x).stream().anyMatch(t -> t.contains(needle));
-    }
-
-    private static <T> Mono<Page> page(Flux<T> source, Function<T, String> status,
-                                       Function<T, java.time.Instant> createdAt, String wanted, Predicate<T> search,
-                                       int page, int size, Function<T, Map<String, Object>> row) {
-        String filter = wanted == null || wanted.isBlank() ? null : wanted.trim().toUpperCase(Locale.ROOT);
-        int n = Math.max(1, Math.min(size, MAX_PAGE_SIZE));
-        long skip = (long) Math.max(0, page) * n;
-        Comparator<T> newestFirst = Comparator.comparing(createdAt,
-                Comparator.nullsLast(Comparator.<java.time.Instant>reverseOrder()));
-        return source.filter(x -> filter == null || filter.equals(status.apply(x))).filter(search)
-                .sort(newestFirst).collectList()
-                .map(all -> new Page(all.stream().skip(skip).limit(n).map(row).toList(), all.size()));
+    /** Loads the rows of one page of identifiers, in the order of the page. */
+    private static <T> Mono<Page> load(Mono<AdminDirectoryQueryPort.IdPage> ids, Function<UUID, Mono<T>> byId,
+                                       Function<T, Map<String, Object>> row) {
+        return ids.flatMap(p -> Flux.fromIterable(p.ids()).concatMap(byId).map(row).collectList()
+                .map(rows -> new Page(rows, p.total())));
     }
 
     private static String name(Enum<?> e) {

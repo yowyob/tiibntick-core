@@ -287,7 +287,7 @@ public class DeliveryAnnouncementPortAdapter implements IDeliveryAnnouncementPor
         };
     }
 
-    private static DeliveryAddress toDeliveryAddress(Address a, String fallbackLandmark) {
+    public static DeliveryAddress toDeliveryAddress(Address a, String fallbackLandmark) {
         if (a == null) {
             return new DeliveryAddress(null, fallbackLandmark, "Unknown", "Yaoundé", "CM", null);
         }

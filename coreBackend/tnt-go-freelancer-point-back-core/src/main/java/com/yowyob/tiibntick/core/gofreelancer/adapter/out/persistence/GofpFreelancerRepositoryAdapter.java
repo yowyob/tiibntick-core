@@ -44,7 +44,7 @@ public class GofpFreelancerRepositoryAdapter implements GofpFreelancerRepository
     @Override public Mono<GofpFreelancer> findByCoreFreelancerId(UUID id) { return r2dbcRepository.findByCoreFreelancerId(id).flatMap(this::fromCore); }
     @Override public Mono<GofpFreelancer> findByCoreUserId(UUID id) { return r2dbcRepository.findByCoreUserId(id).flatMap(this::fromCore); }
     @Override public Flux<GofpFreelancer> findAllByIsActive(Boolean a) { return r2dbcRepository.findAllByIsActive(a).concatMap(this::fromCore); }
-    @Override public Flux<GofpFreelancer> findAll() { return r2dbcRepository.findAll().concatMap(this::fromCore); }
+    @Override public Flux<GofpFreelancer> findAll() { return r2dbcRepository.findAllOrdered().concatMap(this::fromCore); }
     @Override public Mono<Void> deleteById(UUID id) { return r2dbcRepository.deleteById(id); }
 
     @Override

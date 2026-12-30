@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.billing.dsl.infrastructure.adapter.in.web;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.billing.dsl.domain.model.DeliveryPriority;
 import com.yowyob.tiibntick.core.billing.dsl.domain.model.PackageType;
 import com.yowyob.tiibntick.core.billing.dsl.domain.model.RoadType;
@@ -41,7 +43,7 @@ public record EvaluateRequest(
 
         @NotNull UUID tenantId,
         UUID agencyId,
-        String missionId,
+        @Size(max = TntInputLimits.SHORT_TEXT) String missionId,
 
         // FreelancerOrg context ─────────────────────────────────
         /** Vehicle type code: MOTO, VELO, VOITURE, CAMIONNETTE … */
@@ -51,7 +53,7 @@ public record EvaluateRequest(
         Set<String> activeEquipmentTypeCodes,
 
         /** Freelancer specialization code. */
-        String activatedSpecialization,
+        @Size(max = TntInputLimits.MEDIUM_TEXT) String activatedSpecialization,
 
         /** Whether mission is delegated to a sub-deliverer. */
         Boolean isSubDelivererAssigned,
@@ -69,14 +71,14 @@ public record EvaluateRequest(
         String deliveryZoneType,
 
         /** Zone access difficulty: LOW, MEDIUM, HIGH, VERY_HIGH */
-        String zoneAccessDifficulty,
+        @Size(max = TntInputLimits.MEDIUM_TEXT) String zoneAccessDifficulty,
 
         // Client context ─────────────────────────────────────────
         /** Payment method: MTN_MOMO, ORANGE_MONEY, CASH, STRIPE, WALLET */
         String paymentMethod,
 
         /** Client segment: INDIVIDUAL, BUSINESS, PREMIUM, SME */
-        String clientSegment,
+        @Size(max = TntInputLimits.MEDIUM_TEXT) String clientSegment,
 
         Boolean isRecurringClient,
 
@@ -87,7 +89,7 @@ public record EvaluateRequest(
         // Policy owner context ───────────────────────────────────
         /** Policy owner type: AGENCY, FREELANCER_ORG, POINT, LINK, ADMIN */
         String policyOwnerType,
-        String ownerActorId,
+        @Size(max = TntInputLimits.SHORT_TEXT) String ownerActorId,
 
         // Hub Point context ──────────────────────────────────────
         @PositiveOrZero Integer storageHours,

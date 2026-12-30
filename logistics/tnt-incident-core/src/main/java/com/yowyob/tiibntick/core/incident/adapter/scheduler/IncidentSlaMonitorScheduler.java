@@ -11,7 +11,11 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import java.time.Instant;
+import java.time.Duration;
 import java.util.List;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import com.yowyob.tiibntick.common.kafka.ReactiveListenerSupport;
 import java.util.UUID;
 /**
  * Scheduled task (every 5 minutes) that auto-escalates incidents where the SLA has been breached.
@@ -40,7 +44,7 @@ public class IncidentSlaMonitorScheduler {
     public void monitorSlaBreaches() {
         LockAssert.assertLocked();
         log.debug("SLA breach monitor running at {}", Instant.now());
-        incidentRepository.findByStatusIn(
+        Flux<?> work = incidentRepository.findByStatusIn(
                 List.of(IncidentStatus.AUTO_RESOLVING, IncidentStatus.REASSIGNING_DRIVER,
                         IncidentStatus.AWAITING_HANDOVER, IncidentStatus.AGENCY_HANDLING),
                 null
@@ -53,10 +57,17 @@ public class IncidentSlaMonitorScheduler {
                 .targetRole(ActorRole.AGENCY_MANAGER)
                 .reason("SLA auto-escalation: breach of " + incident.getSlaImpact().getBreachMinutes() + " min")
                 .triggerDispute(false)
-                .build()))
-        .subscribe(
-                inc -> log.info("Auto-escalated SLA breach for incident {}", inc.getReferenceCode()),
-                err -> log.error("SLA monitor error: {}", err.getMessage())
-        );
+                .build())
+                .doOnNext(inc -> log.info("Auto-escalated SLA breach for incident {}", inc.getReferenceCode()))
+                // one failing incident must not stop the others (audit 2026-12-25, REA-016)
+                .onErrorResume(err -> {
+                    log.error("SLA escalation of incident {} failed: {}", incident.getId(), err.toString());
+                    return Mono.empty();
+                }), 8);
+        try {
+            ReactiveListenerSupport.awaitBounded(work.then(), Duration.ofMinutes(4));
+        } catch (RuntimeException e) {
+            log.error("SLA monitor run failed: {}", e.toString());
+        }
     }
 }

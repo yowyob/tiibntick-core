@@ -2,8 +2,6 @@ package com.yowyob.tiibntick.core.accounting.adapter.in.web;
 
 import com.yowyob.tiibntick.core.accounting.adapter.in.web.dto.request.PostJournalEntryRequest;
 import com.yowyob.tiibntick.core.accounting.adapter.in.web.dto.response.JournalEntryResponse;
-import com.yowyob.tiibntick.core.accounting.application.port.in.JournalEntryLineCommand;
-import com.yowyob.tiibntick.core.accounting.application.port.in.PostJournalEntryCommand;
 import com.yowyob.tiibntick.core.accounting.application.service.AccountingApplicationService;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
@@ -63,6 +61,9 @@ public class JournalEntryController {
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @RequestHeader("X-Organization-Id") UUID organizationId,
             @RequestParam(required = false) String period) {
+        if (!currentUser.mayActOnOrganization(organizationId)) {
+            return Mono.error(com.yowyob.tiibntick.core.roles.domain.exception.TntRoleException.forbidden("accounting", "read"));
+        }
         YearMonth ym = period != null ? YearMonth.parse(period) : YearMonth.now();
         return service.listJournalEntries(currentUser.tenantId(), organizationId, ym)
                 .map(JournalEntryResponse::from)

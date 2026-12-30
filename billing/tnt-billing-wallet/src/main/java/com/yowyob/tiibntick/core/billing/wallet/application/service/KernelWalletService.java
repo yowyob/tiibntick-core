@@ -78,27 +78,27 @@ public class KernelWalletService implements IKernelWalletUseCase {
 
     @Override
     public Mono<KernelChallengeDto> transferChallenge(String recipientCode, BigDecimal amount, String reference) {
-        return myWalletForSpending(amount)
+        return myWalletForSpending()
                 .flatMap(w -> kernel.transferChallenge(w.id(), recipientCode, amount, reference));
     }
 
     @Override
     public Mono<JsonNode> transfer(String recipientCode, BigDecimal amount, String reference,
                                    String challengeToken, String code) {
-        return myWalletForSpending(amount)
+        return myWalletForSpending()
                 .flatMap(w -> kernel.transfer(w.id(), recipientCode, amount, reference, challengeToken, code));
     }
 
     @Override
     public Mono<KernelChallengeDto> withdrawalChallenge(BigDecimal amount, String phoneNumber) {
-        return myWalletForSpending(amount)
+        return myWalletForSpending()
                 .flatMap(w -> kernel.withdrawalChallenge(w.id(), amount, phoneNumber));
     }
 
     @Override
     public Mono<JsonNode> withdraw(BigDecimal amount, String currency, String phoneNumber, String method,
                                    String recipientName, String challengeToken, String code) {
-        return myWalletForSpending(amount)
+        return myWalletForSpending()
                 .flatMap(w -> kernel.withdraw(w.id(), amount, currency, phoneNumber, method,
                         recipientName, challengeToken, code));
     }
@@ -116,7 +116,7 @@ public class KernelWalletService implements IKernelWalletUseCase {
     }
 
     /** Resolves the caller's wallet for an outgoing operation (the Kernel checks the balance). */
-    private Mono<KernelWalletDto> myWalletForSpending(BigDecimal amount) {
+    private Mono<KernelWalletDto> myWalletForSpending() {
         return kernel.getMyWallet()
                 .switchIfEmpty(Mono.error(new WalletNotFoundException(
                         "No Kernel wallet for the authenticated user — create it first (POST /billing/kernel-wallet/me)")));

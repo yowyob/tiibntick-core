@@ -3,6 +3,8 @@ package com.yowyob.tiibntick.core.agency.commission.adapter.in.web;
 import com.yowyob.tiibntick.common.api.ApiResponse;
 import com.yowyob.tiibntick.core.agency.commission.adapter.in.web.dto.CommissionResponse;
 import com.yowyob.tiibntick.core.agency.commission.application.service.CommissionService;
+import com.yowyob.tiibntick.core.agency.org.application.service.AgencyAccessGuard;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -28,8 +30,10 @@ import org.springframework.security.access.prepost.PreAuthorize;
 public class CommissionController {
 
     private final CommissionService commissionService;
+    private final AgencyAccessGuard agencyAccess;
 
     @GetMapping("/api/v1/tenants/{tenantId}/agency-registry/agencies/{agencyId}/commissions")
+    @RequirePermission(resource = "billing", action = "read")
     @Operation(summary = "List commission records for an agency")
     public Mono<ApiResponse<List<CommissionResponse>>> listByAgency(
             @PathVariable UUID tenantId, @PathVariable UUID agencyId) {
@@ -37,6 +41,7 @@ public class CommissionController {
     }
 
     @GetMapping("/api/v1/tenants/{tenantId}/agency-registry/deliverers/{delivererId}/commissions")
+    @RequirePermission(resource = "billing", action = "read")
     @Operation(summary = "List commission records for a deliverer")
     public Mono<ApiResponse<List<CommissionResponse>>> listByDeliverer(
             @PathVariable UUID tenantId, @PathVariable UUID delivererId) {
@@ -44,25 +49,31 @@ public class CommissionController {
     }
 
     @GetMapping("/api/v1/tenants/{tenantId}/agency-registry/commissions/{commissionId}")
+    @RequirePermission(resource = "billing", action = "read")
     public Mono<ApiResponse<CommissionResponse>> getById(
             @PathVariable UUID tenantId, @PathVariable UUID commissionId) {
         return commissionService.getById(tenantId, commissionId).map(ApiResponse::success);
     }
 
     @PostMapping("/api/v1/tenants/{tenantId}/agency-registry/commissions")
+    @RequirePermission(resource = "billing", action = "write")
     @PreAuthorize("isAuthenticated()")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create a commission record")
     public Mono<ApiResponse<CommissionResponse>> create(
             @PathVariable UUID tenantId,
             @RequestBody CreateCommissionRequest body) {
-        return commissionService.create(new CommissionService.CreateInput(
-                tenantId, body.agencyId(), body.delivererId(), body.missionId(),
-                body.amount(), body.currency()
-        )).map(ApiResponse::success);
+        // the service is also the system's way to record the commission of a delivered mission: the caller of this route
+        // must belong to the agency it books the commission on (D-363)
+        return agencyAccess.requireMember(tenantId, body.agencyId())
+                .then(Mono.defer(() -> commissionService.create(new CommissionService.CreateInput(
+                        tenantId, body.agencyId(), body.delivererId(), body.missionId(),
+                        body.amount(), body.currency()))))
+                .map(ApiResponse::success);
     }
 
     @PatchMapping("/api/v1/tenants/{tenantId}/agency-registry/commissions/{commissionId}/validate")
+    @RequirePermission(resource = "billing", action = "write")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Validate a commission (CALCULATED → VALIDATED)")
     public Mono<ApiResponse<CommissionResponse>> validate(
@@ -71,6 +82,7 @@ public class CommissionController {
     }
 
     @PatchMapping("/api/v1/tenants/{tenantId}/agency-registry/commissions/{commissionId}/pay")
+    @RequirePermission(resource = "billing", action = "write")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Mark commission as paid and trigger wallet payout")
     public Mono<ApiResponse<CommissionResponse>> pay(
@@ -79,6 +91,7 @@ public class CommissionController {
     }
 
     @PostMapping("/api/v1/tenants/{tenantId}/agency-registry/commissions/{commissionId}/dispute")
+    @RequirePermission(resource = "billing", action = "write")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Dispute a commission")
     public Mono<ApiResponse<CommissionResponse>> dispute(

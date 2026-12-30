@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.billing.templates.adapter.inbound.web.request;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.billing.templates.domain.model.PolicyOwnerType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
@@ -22,6 +24,7 @@ public class PreviewPriceRequest {
 
     @NotBlank
     @Schema(description = "Catalog template code", example = "TPL-FRAGILE")
+    @Size(max = TntInputLimits.SHORT_TEXT)
     private String templateCode;
 
     @NotNull
@@ -45,10 +48,12 @@ public class PreviewPriceRequest {
     @Schema(description = "Package type", example = "FRAGILE",
             allowableValues = {"STANDARD", "FRAGILE", "PERISHABLE", "REFRIGERATED", "PHARMACEUTICAL",
                                "OVERSIZED", "LUXURY", "DOCUMENTS", "LIVE_ANIMALS", "HAZARDOUS_DECLARED"})
+    @Size(max = TntInputLimits.SHORT_TEXT)
     private String packageType = "STANDARD";
 
     @Schema(description = "Delivery priority", example = "STANDARD",
             allowableValues = {"STANDARD", "EXPRESS", "URGENT", "PRIORITY"})
+    @Size(max = TntInputLimits.SHORT_TEXT)
     private String priority = "STANDARD";
 
     @Schema(description = "Client's transaction count (last 30 days) for loyalty rules", example = "5")
@@ -56,18 +61,22 @@ public class PreviewPriceRequest {
 
     @Schema(description = "Delivery zone type", example = "URBAN",
             allowableValues = {"URBAN", "PERI_URBAN", "RURAL", "DIPLOMATIC", "PORT_ZONE"})
+    @Size(max = TntInputLimits.SHORT_TEXT)
     private String deliveryZoneType = "URBAN";
 
     @Schema(description = "Zone access difficulty", example = "LOW",
             allowableValues = {"LOW", "MEDIUM", "HIGH", "VERY_HIGH"})
+    @Size(max = TntInputLimits.MEDIUM_TEXT)
     private String zoneAccessDifficulty = "LOW";
 
     @Schema(description = "Weather condition", example = "CLEAR",
             allowableValues = {"CLEAR", "RAIN_LIGHT", "RAIN_HEAVY", "FLOOD", "STORM", "HEAT_EXTREME"})
+    @Size(max = TntInputLimits.MEDIUM_TEXT)
     private String weatherCondition = "CLEAR";
 
     @Schema(description = "Payment method", example = "PREPAID",
             allowableValues = {"PREPAID", "CASH_ON_DELIVERY", "WALLET", "MOBILE_MONEY"})
+    @Size(max = TntInputLimits.SHORT_TEXT)
     private String paymentMethod = "PREPAID";
 
     @Schema(description = "Whether active refrigeration is required", example = "false")
@@ -80,10 +89,12 @@ public class PreviewPriceRequest {
     private boolean requiresIDCheck = false;
 
     @Schema(description = "Time of day in HH:mm format", example = "10:00")
+    @Size(max = TntInputLimits.MEDIUM_TEXT)
     private String timeOfDay = "10:00";
 
     @Schema(description = "Day of week", example = "TUESDAY",
             allowableValues = {"MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY","SUNDAY"})
+    @Size(max = TntInputLimits.MEDIUM_TEXT)
     private String dayOfWeek = "TUESDAY";
 
     @Schema(description = "Whether today is a public holiday", example = "false")

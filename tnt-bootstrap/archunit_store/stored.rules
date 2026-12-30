@@ -1,5 +1,9 @@
 #
-#Thu Nov 26 07:43:04 WAT 2026
+#Fri Dec 25 16:36:34 WAT 2026
 classes\ should\ not\ have\ a\ Kafka\ listener\ that\ calls\ subscribe()\ or\ swallows\ its\ processing\ error\ (onErrorResume(e\ ->\ Mono.empty()),\ onErrorComplete()),\ directly\ or\ through\ a\ method\ or\ lambda\ of\ the\ same\ class,\ because\ a\ listener\ failure\ must\ reach\ the\ container\:\ retries,\ then\ tnt.dlq\ (decision\ G.8)=03b0f146-a29f-490e-aa3b-66086ebab97b
+no\ classes\ should\ call\ method\ Thread.sleep(long)\ or\ should\ call\ method\ Mono.block()\ or\ should\ call\ method\ Flux.blockFirst()\ or\ should\ call\ method\ Flux.blockLast(),\ because\ blocking\ a\ reactive\ thread\ stalls\ every\ request\ served\ by\ it=4d71197e-592c-4bf0-b91d-f2d6beb36d03
 no\ classes\ that\ reside\ in\ a\ package\ '..adapter.in..'\ should\ depend\ on\ classes\ that\ reside\ in\ a\ package\ '..adapter.out..',\ because\ inbound\ adapters\ (web\ controllers,\ Kafka/messaging\ consumers)\ must\ go\ through\ application\ ports,\ never\ call\ outbound\ adapters\ directly=6c0488e3-9ef5-4bac-b898-371999f148df
 no\ classes\ that\ reside\ in\ a\ package\ '..application..'\ should\ depend\ on\ classes\ that\ reside\ in\ a\ package\ '..adapter.in.web..',\ because\ the\ application\ layer\ must\ not\ know\ about\ web-facing\ request/response\ DTOs\ (Audit\ n1\ A6)\ \u2014\ controllers\ map\ to/from\ web\ DTOs,\ application\ services\ expose\ domain/entity\ types\ only=209b387f-7fd1-4d8c-8c49-830d9989e5c7
+no\ classes\ that\ reside\ in\ a\ package\ '..application..'\ should\ depend\ on\ classes\ that\ reside\ in\ a\ package\ '..adapter.out..',\ because\ the\ application\ layer\ goes\ through\ outbound\ ports,\ never\ through\ an\ adapter=dba35af0-8606-4f06-abed-65ddfabdb36f
+no\ classes\ that\ reside\ in\ a\ package\ '..domain..'\ should\ depend\ on\ classes\ that\ reside\ in\ any\ package\ ['..adapter..',\ '..application.service..'],\ because\ the\ domain\ is\ the\ centre\ of\ the\ hexagon\:\ it\ depends\ on\ nothing\ around\ it=01263b3b-dc18-4eec-bcd0-9084508246f5
+slices\ matching\ 'com.yowyob.tiibntick.core.(*)..'\ should\ be\ free\ of\ cycles=f52f8eff-105a-4e34-bc03-64c8b96f5ffe

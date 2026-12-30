@@ -34,6 +34,8 @@ public interface IMarketListingRepository {
     Flux<MarketListing> findNearby(double lat, double lng, double radiusKm,
                                     ServiceType serviceType, String tenantId);
 
+    /** Atomically adds one view; emits {@code false} when the listing is not one of this tenant. */
+    Mono<Boolean> incrementViews(MarketListingId id, String tenantId);
     Mono<Void> updateRating(MarketListingId id, String tenantId, double avg, long count);
 
     /** Returns the total count of listings for a given tenant (used by stats). */

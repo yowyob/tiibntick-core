@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.roles.adapter.in.web.admin;
 
+import jakarta.validation.Valid;
 import com.yowyob.tiibntick.common.api.ApiResponse;
 import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.roles.adapter.in.web.admin.dto.AssignTntRoleRequest;
@@ -30,9 +31,9 @@ import java.util.UUID;
  * {@code platform:clients} gate.
  *
  * <p>Any caller already holding {@code TNT_ADMIN} may use this endpoint, whether they
- * obtained it by owning TiiBnTick's platform tenant in the Kernel (see
- * {@code TntSecurityConfig#tntJwtAuthenticationConverter}) or via a prior assignment
- * made through this same endpoint — there is no additional restriction on who may grant
+ * obtained it by being registered as a platform administrator (first administrators from the environment, then
+ * the registry, see {@code PlatformAdminService}; D-159/D-215: there is one tenant, no separate "platform tenant")
+ * or via a prior assignment made through this same endpoint — there is no additional restriction on who may grant
  * {@code TNT_ADMIN} to someone else.
  *
  * @author MANFOUO Braun
@@ -54,7 +55,7 @@ public class TntRoleAssignmentAdminController {
     @PostMapping("/assignments")
     @Operation(summary = "Assign a TiiBnTick canonical role (e.g. TNT_ADMIN) to a Kernel user")
     public Mono<ResponseEntity<ApiResponse<TntRoleAssignmentResponse>>> assign(
-            @RequestBody AssignTntRoleRequest request) {
+            @Valid @RequestBody AssignTntRoleRequest request) {
         return assignUseCase.assignRole(request.tenantId(), request.targetUserId(), request.roleCode(), request.scopeId())
                 .map(TntRoleAssignmentResponse::from)
                 .map(response -> ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response)));

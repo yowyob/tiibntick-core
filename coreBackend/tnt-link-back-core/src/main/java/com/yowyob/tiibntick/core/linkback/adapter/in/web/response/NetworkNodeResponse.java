@@ -22,6 +22,7 @@ public record NetworkNodeResponse(
         Integer declaredCapacityParcels,
         List<String> badges,
         int zoneTransitionCount,
+        int deliveredCount,
         boolean polVerified,
         int polPeerCount,
         Instant polVerifiedAt,
@@ -32,6 +33,11 @@ public record NetworkNodeResponse(
         String beaconMessage,
         Instant beaconExpiresAt,
         Double beaconRadiusKm,
+        String displayName,
+        boolean projected,
+        String locationSharing,
+        boolean hiddenByAdmin,
+        Instant lastSeenAt,
         Instant createdAt,
         Instant updatedAt
 ) {

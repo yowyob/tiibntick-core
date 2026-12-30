@@ -66,6 +66,17 @@ class SettlementEventPublicationTest {
     }
 
     @Test
+    @DisplayName("BIL-005: an exact platform share is recorded as is, not recomputed from a rounded rate")
+    void exactShareIsKeptWhateverTheRate() {
+        // 1 500 XAF with a platform share of 50: 50 / 1 500 = 0.0333 (rounded), and 1 500 x 0.0333 = 49.95
+        var exact = new RecordSettlementCommand(tenant, "DELIVERY", delivery, UUID.randomUUID(), UUID.randomUUID(),
+                new BigDecimal("1500"), "XAF", SettlementMethod.ESCROW, SettlementStatus.PAID, "tx-1",
+                new BigDecimal("0.0333"), new BigDecimal("50"));
+        service.record(exact).block();
+        assertThat(recorder.events).containsExactly("payment.confirmed:1500", "commission.calculated:50.00");
+    }
+
+    @Test
     @DisplayName("UNPAID publishes nothing; the later PAID transition publishes both")
     void unpaidThenPaid() {
         service.record(cmd(SettlementMethod.WALLET_TRANSFER, SettlementStatus.UNPAID, "5000", "0.05")).block();

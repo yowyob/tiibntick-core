@@ -27,4 +27,6 @@ public interface R2dbcQuoteRequestRepository extends ReactiveCrudRepository<Quot
     Flux<QuoteRequestEntity> findByListingId(UUID listingId);
 
     Flux<QuoteRequestEntity> findByStatusAndExpiresAtBefore(String status, LocalDateTime now);
+
+    Flux<QuoteRequestEntity> findByStatusInAndExpiresAtBefore(java.util.Collection<String> statuses, LocalDateTime now);
 }

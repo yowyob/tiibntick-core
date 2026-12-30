@@ -80,6 +80,7 @@ public class TntKafkaTopicsConfig {
     @Bean public NewTopic tntMarketOrderCompleted() { return topic(TntTopics.MARKET_ORDER_COMPLETED); }
     @Bean public NewTopic tntMarketOrderCreated() { return topic(TntTopics.MARKET_ORDER_CREATED); }
     @Bean public NewTopic tntMarketOrderPaid() { return topic(TntTopics.MARKET_ORDER_PAID); }
+    @Bean public NewTopic tntMarketOrderRefunded() { return topic(TntTopics.MARKET_ORDER_REFUNDED); }
     @Bean public NewTopic tntMarketProviderReviewPublished() { return topic(TntTopics.MARKET_PROVIDER_REVIEW_PUBLISHED); }
     @Bean public NewTopic tntMarketQuoteRequestCreated() { return topic(TntTopics.MARKET_QUOTE_REQUEST_CREATED); }
     @Bean public NewTopic tntMarketQuoteResponseSubmitted() { return topic(TntTopics.MARKET_QUOTE_RESPONSE_SUBMITTED); }
@@ -222,11 +223,16 @@ public class TntKafkaTopicsConfig {
                 .build();
     }
 
+    /** Parcel pooling suggestions and their progress (Link, C5). */
+    @Bean public NewTopic tntLinkPoolingEvents() { return topic(TntTopics.LINK_POOLING_EVENTS); }
+
     // ── Sync Topics ───────────────────────────────────────────────────────────
     @Bean public NewTopic tntSyncConflictDetected()  { return topic(TntTopics.SYNC_CONFLICT_DETECTED); }
 
     // ── Actor / Identity Topics ───────────────────────────────────────────────
     @Bean public NewTopic tntActorProfileUpdated()    { return topic(TntTopics.ACTOR_PROFILE_UPDATED); }
+    @Bean public NewTopic tntUserStandingChanged()    { return topic(TntTopics.USER_STANDING_CHANGED); }
+    @Bean public NewTopic tntUserIdentityChanged()    { return topic(TntTopics.USER_IDENTITY_CHANGED); }
 
     // ── Roles Topics ──────────────────────────────────────────────────────────
     @Bean public NewTopic tntRolesPermissionChanged() { return topic(TntTopics.ROLES_PERMISSION_CHANGED); }

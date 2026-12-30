@@ -51,3 +51,6 @@ databaseChangeLog:
   - include:
       file: db/changelog/gdd-l4-geo.yaml
       relativeToChangelogFile: false
+  - include:
+      file: db/changelog/v4c-geo.yaml
+      relativeToChangelogFile: false

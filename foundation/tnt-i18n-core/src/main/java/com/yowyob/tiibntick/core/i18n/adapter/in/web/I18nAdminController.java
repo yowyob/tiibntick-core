@@ -1,5 +1,8 @@
 package com.yowyob.tiibntick.core.i18n.adapter.in.web;
 
+import jakarta.validation.Valid;
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.kernel.i18n.application.service.MessageCatalog;
 import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.kernel.i18n.application.service.MessageCatalogAdminService;
@@ -39,10 +42,10 @@ public class I18nAdminController {
     }
 
     /** @param publish false stores the text as a draft (default true) */
-    public record SaveMessageRequest(String namespace, String key, String language, String variant, String text,
+    public record SaveMessageRequest(@Size(max = TntInputLimits.MEDIUM_TEXT) String namespace, @Size(max = TntInputLimits.MEDIUM_TEXT) String key, @Size(max = TntInputLimits.SHORT_TEXT) String language, @Size(max = TntInputLimits.MEDIUM_TEXT) String variant, @Size(max = TntInputLimits.LONG_TEXT) String text,
                                      Boolean publish) {}
 
-    public record PublishRequest(String namespace, String key, String language, String variant) {}
+    public record PublishRequest(@Size(max = TntInputLimits.MEDIUM_TEXT) String namespace, @Size(max = TntInputLimits.MEDIUM_TEXT) String key, @Size(max = TntInputLimits.SHORT_TEXT) String language, @Size(max = TntInputLimits.MEDIUM_TEXT) String variant) {}
 
     private final MessageCatalogAdminService admin;
     private final MessageCatalog catalog;
@@ -66,7 +69,7 @@ public class I18nAdminController {
 
     @PutMapping("/messages")
     @Operation(summary = "Create or edit a message (publish=false keeps it as a draft)")
-    public Mono<MessageView> save(@RequestBody SaveMessageRequest r, @CurrentUser TntSecurityContext admin) {
+    public Mono<MessageView> save(@Valid @RequestBody SaveMessageRequest r, @CurrentUser TntSecurityContext admin) {
         return this.admin.save(r.namespace(), r.key(), r.language(), r.variant(), r.text(),
                         !Boolean.FALSE.equals(r.publish()), actor(admin))
                 .map(MessageView::of);
@@ -74,7 +77,7 @@ public class I18nAdminController {
 
     @PostMapping("/messages/publish")
     @Operation(summary = "Publish the pending draft of a message")
-    public Mono<MessageView> publish(@RequestBody PublishRequest r, @CurrentUser TntSecurityContext admin) {
+    public Mono<MessageView> publish(@Valid @RequestBody PublishRequest r, @CurrentUser TntSecurityContext admin) {
         return this.admin.publishDraft(r.namespace(), r.key(), r.language(), r.variant(), actor(admin))
                 .map(MessageView::of);
     }

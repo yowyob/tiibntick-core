@@ -58,7 +58,9 @@ public class FreelancerR2dbcRepositoryAdapter implements IFreelancerRepository {
 
     @Override
     public Mono<FreelancerProfile> findById(UUID tenantId, UUID id) {
-        return language.enrich(repository.findById(id).map(this::toDomain));
+        return language.enrich(repository.findById(id)
+                .filter(e -> tenantId == null || tenantId.equals(e.tenantId())) // audit 2026-12-25, IDF-011
+                .map(this::toDomain));
     }
 
     @Override
@@ -118,6 +120,13 @@ public class FreelancerR2dbcRepositoryAdapter implements IFreelancerRepository {
     @Override
     public Mono<Void> updateOrgVerificationStatusForOrg(UUID orgId, boolean verified) {
         return repository.updateOrgVerificationStatusForOrg(orgId, verified);
+    }
+
+    @Override
+    public Mono<Boolean> updateLocation(UUID tenantId, UUID actorId,
+                                        com.yowyob.tiibntick.core.actor.domain.model.ActorLocation l) {
+        return repository.updateLocation(tenantId, actorId, l.latitude(), l.longitude(), l.accuracy(),
+                l.timestamp(), l.source().name());
     }
 
     // ── Mapping helpers ────────────────────────────────────────────────────────

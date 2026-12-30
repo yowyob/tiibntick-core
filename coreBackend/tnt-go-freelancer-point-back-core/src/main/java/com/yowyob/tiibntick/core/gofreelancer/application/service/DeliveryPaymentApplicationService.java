@@ -145,7 +145,7 @@ public class DeliveryPaymentApplicationService implements DeliveryPaymentUseCase
                             delivery.getId().toString(), null, payerUserId.toString(),
                             List.of(line), List.of(), CURRENCY, LocalDateTime.now(),
                             "FREELANCER_ORG", driverUserId != null ? driverUserId.toString() : null,
-                            tradeName, false, List.of(), false, null);
+                            tradeName, false, List.of(), false, null, true);
                     return invoicing.issuePaidInvoiceAsSystem(command, paymentRef);
                 })
                 .doOnNext(inv -> log.info("Invoice {} issued for delivery {}", inv.getNumber(), delivery.getId()))

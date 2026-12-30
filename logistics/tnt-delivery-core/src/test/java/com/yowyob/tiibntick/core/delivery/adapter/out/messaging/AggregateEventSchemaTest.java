@@ -94,7 +94,7 @@ class AggregateEventSchemaTest {
                 withDetails.add(event.eventType());
             }
             assertThat(json).as(event.eventType())
-                    .doesNotContain("Marché Mokolo", "Carrefour Bastos", "+23769", "Dupont", "3.8712", "11.5163");
+                    .doesNotContain("Rue Secrète", "Marché Mokolo", "Carrefour Bastos", "+23769", "Dupont", "3.8712", "11.5163");
             assertThat(event.tenantId()).as("%s has a tenant (D-150)", event.eventType()).isNotNull();
             types.add(event.eventType());
         }
@@ -103,15 +103,15 @@ class AggregateEventSchemaTest {
                 "DeliveryAtRelayHub", "DeliveryOutForDelivery", "DeliveryAttemptFailed", "DeliveryDelivered",
                 "DeliveryFailed", "DeliveryCancelled", "DeliveryIncidentReported", "DeliveryPausedByIncident",
                 "DeliveryIncidentHandover", "DeliveryAlertRaised", "DeliveryAlertCleared", "DeliveryEtaUpdated",
-                "ParcelCreated", "ParcelAssigned", "ParcelPickedUp", "ParcelInTransit", "ParcelAtRelayHub",
+                "DeliveryRedirected", "ParcelCreated", "ParcelAssigned", "ParcelPickedUp", "ParcelInTransit", "ParcelAtRelayHub",
                 "ParcelOutForDelivery", "ParcelDelivered", "ParcelDeliveryFailed", "ParcelReturnRequested",
                 "ParcelUnderDispute", "ParcelLost", "ParcelCustodyChanged", "ParcelReturnDeliveryCancelled",
                 "AnnouncementDraft", "AnnouncementPublished", "AnnouncementInNegotiation",
                 "AnnouncementResponseReceived", "AnnouncementResponseWithdrawn", "AnnouncementAssigned",
                 "AnnouncementCompleted");
         assertThat(withDetails).contains("DeliveryAttemptFailed", "DeliveryFailed", "DeliveryCancelled",
-                "DeliveryAlertRaised", "DeliveryAlertCleared", "DeliveryEtaUpdated", "ParcelReturnRequested",
-                "ParcelCustodyChanged",
+                "DeliveryAlertRaised", "DeliveryAlertCleared", "DeliveryEtaUpdated", "DeliveryRedirected",
+                "ParcelReturnRequested", "ParcelCustodyChanged",
                 "ParcelLost", "ParcelReturnDeliveryCancelled", "AnnouncementResponseReceived",
                 "AnnouncementResponseWithdrawn");
     }
@@ -154,6 +154,8 @@ class AggregateEventSchemaTest {
         d.depositAtRelayHub(new RelayDeposit(UUID.randomUUID(), UUID.randomUUID(), now, true, 5, 3,
                 now.plusSeconds(3 * 86_400), now.plusSeconds(2 * 86_400)));
         d.raiseStorageReminder(now.plusSeconds(2 * 86_400));
+        d.redirectTo(new com.yowyob.tiibntick.core.delivery.domain.model.valueobject.DeliveryAddress(
+                "Rue Secrète 12", null, "Bastos", "Douala", "CM", null));
         d.expireRelayStorage();
         return all(d, parcel);
     }

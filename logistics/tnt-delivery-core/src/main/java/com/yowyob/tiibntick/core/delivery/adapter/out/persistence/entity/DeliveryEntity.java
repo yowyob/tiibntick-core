@@ -228,6 +228,12 @@ public class DeliveryEntity implements Persistable<UUID> {
     private Instant storageReminderAt;
     @Column("storage_reminder_sent_at")
     private Instant storageReminderSentAt;
+    @Column("storage_early_reminders")
+    private Integer storageEarlyReminders;
+    @Column("early_reminder_1_at")
+    private Instant firstEarlyReminderAt;
+    @Column("early_reminder_2_at")
+    private Instant secondEarlyReminderAt;
     @Column("late")
     private Boolean late;
     @Column("late_since")

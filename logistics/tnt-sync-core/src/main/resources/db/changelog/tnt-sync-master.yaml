@@ -23,3 +23,19 @@ databaseChangeLog:
             path: changes/003_allow_market_command_offline_op.sql
             relativeToChangelogFile: true
             splitStatements: true
+  - changeSet:
+      id: tnt-sync-004-entity-version-scope-keys
+      author: TiiBnTick
+      changes:
+        - sqlFile:
+            path: changes/004_entity_version_scope_keys.sql
+            relativeToChangelogFile: true
+            splitStatements: true
+  - changeSet:
+      id: tnt-sync-005-entity-version-keep-date-on-scope-update
+      author: TiiBnTick
+      changes:
+        - sqlFile:
+            path: changes/005_entity_version_keep_date_on_scope_update.sql
+            relativeToChangelogFile: true
+            splitStatements: false

@@ -56,18 +56,43 @@ public class TntWebFluxConfig implements WebFluxConfigurer {
     }
 
 
+    /** A request id sent by a client is kept only when it is a short plain token (no line breaks, no spaces). */
+    static final java.util.regex.Pattern SAFE_REQUEST_ID = java.util.regex.Pattern.compile("[A-Za-z0-9._-]{1,64}");
+
+    static String requestIdFrom(String header) {
+        return header != null && SAFE_REQUEST_ID.matcher(header).matches() ? header : UUID.randomUUID().toString();
+    }
+
+    /**
+     * Gives every request an id (the client's when it is a safe token, else a new one), returns it in the response
+     * and puts it in the Reactor context, from where it reaches the log lines (audit 2026-12-25, BOOT-015).
+     */
     @Bean
     public WebFilter requestIdFilter() {
         return (exchange, chain) -> {
-            String requestId = exchange.getRequest().getHeaders()
-                    .getFirst("X-Request-Id");
-            if (requestId == null) {
-                requestId = UUID.randomUUID().toString();
-            }
-            String finalRequestId = requestId;
+            String finalRequestId = requestIdFrom(exchange.getRequest().getHeaders().getFirst("X-Request-Id"));
+            exchange.getResponse().getHeaders().set("X-Request-Id", finalRequestId);
             return chain.filter(exchange)
                     .contextWrite(ctx -> ctx.put("requestId", finalRequestId));
         };
+    }
+
+    /** Runs after Spring Security: the tenant of the authenticated caller goes into the context, hence the logs. */
+    @Bean
+    public WebFilter tenantLogContextFilter() {
+        return (exchange, chain) -> org.springframework.security.core.context.ReactiveSecurityContextHolder.getContext()
+                .map(c -> c.getAuthentication() == null ? "" : tenantOf(c.getAuthentication()))
+                .defaultIfEmpty("")
+                .flatMap(tenant -> tenant.isEmpty() ? chain.filter(exchange)
+                        : chain.filter(exchange).contextWrite(ctx -> ctx.put("tenantId", tenant)));
+    }
+
+    static String tenantOf(org.springframework.security.core.Authentication auth) {
+        return auth.getAuthorities().stream()
+                .map(org.springframework.security.core.GrantedAuthority::getAuthority)
+                .filter(a -> a != null && a.startsWith("TENANT_"))
+                .map(a -> a.substring("TENANT_".length()))
+                .findFirst().orElse("");
     }
 
     /**
@@ -75,6 +100,11 @@ public class TntWebFluxConfig implements WebFluxConfigurer {
      * Must be called once at startup.
      */
     static {
+        // the two log keys cross from the Reactor context to the MDC around each operator (BOOT-015)
+        for (String key : new String[]{"requestId", "tenantId"}) {
+            io.micrometer.context.ContextRegistry.getInstance().registerThreadLocalAccessor(key,
+                    () -> org.slf4j.MDC.get(key), v -> org.slf4j.MDC.put(key, v), () -> org.slf4j.MDC.remove(key));
+        }
         Hooks.enableAutomaticContextPropagation();
     }
 }

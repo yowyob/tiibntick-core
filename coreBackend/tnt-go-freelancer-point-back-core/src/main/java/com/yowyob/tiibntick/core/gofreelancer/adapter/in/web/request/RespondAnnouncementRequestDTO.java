@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.request;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -17,8 +19,10 @@ import java.util.UUID;
 public class RespondAnnouncementRequestDTO {
     private UUID freelancerId;
     private Instant estimatedArrivalTime;
+    @Size(max = TntInputLimits.LONG_TEXT)
     private String note;
     /** Required when announcement pricingMode is QUOTE_REQUEST. */
     private BigDecimal proposedPrice;
+    @Size(max = TntInputLimits.SHORT_TEXT)
     private String proposedCurrency;
 }

@@ -135,6 +135,11 @@ public final class TntTopics {
      *  tnt-actor-core (Audit n5 P-01, documented debt); the mutations existed and were already
      *  persisted, they just never announced themselves on this topic. */
     public static final String ACTOR_PROFILE_UPDATED = "tnt.actor.profile.updated";
+    /** A person's standing changed (restricted, suspended, banned, reinstated) — aggregate {@code user}, key = the
+     *  person's account id. Published by tnt-actor-core through the outbox (D-257, D-260). */
+    public static final String USER_STANDING_CHANGED = "tnt.user.standing.changed";
+    /** A person's identity verification changed (verified, rejected, withdrawn) — aggregate {@code user}. */
+    public static final String USER_IDENTITY_CHANGED = "tnt.user.identity.changed";
     /** Published by tnt-organization-core's FreelancerOrgEventPublisherAdapter via the outbox
      *  (Chantier C P5, fixed 2026-07-23 — it was previously publishing through a dead
      *  ApplicationEventPublisher with no listener, silently losing every event; see the P5
@@ -242,6 +247,8 @@ public final class TntTopics {
     public static final String MARKET_ORDER_CREATED = "tnt.market.order.created";
     public static final String MARKET_ORDER_COMPLETED = "tnt.market.order.completed";
     public static final String MARKET_ORDER_PAID = "tnt.market.order.paid";
+    /** The price of a Market order went back to the client (D-372). */
+    public static final String MARKET_ORDER_REFUNDED = "tnt.market.order.refunded";
     public static final String MARKET_PROVIDER_REVIEW_PUBLISHED = "tnt.market.provider.review.published";
     public static final String MARKET_QUOTE_REQUEST_CREATED = "tnt.market.quote.request.created";
     public static final String MARKET_QUOTE_RESPONSE_SUBMITTED = "tnt.market.quote.response.submitted";
@@ -256,6 +263,10 @@ public final class TntTopics {
      *  (read model, not this topic itself — see {@code LinkPositionRedisRepository}); published
      *  by {@code NetworkNodeApplicationService.updateLocation} via the shared outbox. */
     public static final String LINK_TRACKING_POSITION_LATEST = "tnt.link.tracking.position.latest";
+
+    /** Parcel pooling (C5): a suggestion to hand a parcel over between two couriers at a relay point, its answers and
+     *  its progress. Key = suggestion id. Published by tnt-link-back-core; Go and the relay-point platform react. */
+    public static final String LINK_POOLING_EVENTS = "tnt.link.pooling.events";
 
     // ── Go-Freelancer-Point (tnt-go-freelancer-point-back-core, coreBackend) ────
     // Deliberately out of the "tnt.*" convention — flagged in Audit n5 P-12, kept as-is pending a decision on

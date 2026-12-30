@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.dispute.infrastructure.adapter.in.rest;
 
+import jakarta.validation.Valid;
 import com.yowyob.tiibntick.core.dispute.domain.enums.ClaimantType;
 import com.yowyob.tiibntick.core.dispute.application.command.OpenDisputeCommand;
 import com.yowyob.tiibntick.core.dispute.application.port.outbound.IDisputeParcelPort;
@@ -65,8 +66,11 @@ public class DisputeController {
     private final IDisputeCommandUseCase commandUseCase;
     private final IDisputeQueryUseCase queryUseCase;
 
-    /** Accepts everyone until a layer that knows the deliveries provides the real check. */
-    private IDisputeParticipationPort participation = (tenant, mission, actor, org) -> Mono.just(true);
+    /**
+     * Refuses until a layer that knows the deliveries provides the real check: a missing wiring must close the door,
+     * not open it to every account (audit 2026-12-25, LOG-019). Privileged callers never go through this port.
+     */
+    private IDisputeParticipationPort participation = (tenant, mission, actor, org) -> Mono.just(false);
 
     /** Parties of a core parcel (lot L4, [E]); absent → the mission-based participation check only. */
     private IDisputeParcelPort parcels;
@@ -96,7 +100,7 @@ public class DisputeController {
         }
         String org = currentUser.organizationId() != null ? currentUser.organizationId().toString() : null;
         return participation.isParticipant(tenant, missionId,
-                        currentUser.actorId().toString(), org)
+                        currentUser.userId().toString(), org)
                 .flatMap(ok -> ok ? action.get() : Mono.error(TntRoleException.forbidden("dispute", "create")));
     }
 
@@ -124,7 +128,7 @@ public class DisputeController {
         if (parcels == null || claimantType == ClaimantType.AGENCY_MANAGER) {
             return ifParticipant(currentUser, tenant, missionId, action);
         }
-        String actor = currentUser.actorId() != null ? currentUser.actorId().toString() : null;
+        String actor = currentUser.userId() != null ? currentUser.userId().toString() : null;
         String org = currentUser.organizationId() != null ? currentUser.organizationId().toString() : null;
         return parcels.resolveParcel(tenant, packageId, missionId)
                 .flatMap(parcelId -> parcels.parties(tenant, parcelId))
@@ -182,7 +186,7 @@ public class DisputeController {
 
     /** Non-privileged callers may only act as themselves — reject impersonation attempts. */
     private void assertActingAsSelf(TntUserIdentity currentUser, String actorIdInPayload) {
-        String self = currentUser.actorId() != null ? currentUser.actorId().toString() : null;
+        String self = currentUser.userId() != null ? currentUser.userId().toString() : null;
         if (!isPrivileged(currentUser) && (actorIdInPayload == null || !actorIdInPayload.equals(self))) {
             throw TntRoleException.forbidden("dispute", "create");
         }
@@ -207,7 +211,7 @@ public class DisputeController {
             description = "Opens a dispute for a logistic incident. Validates no duplicate exists for the same package.")
     public Mono<DisputeResponses.DisputeOpenedResponse> openDispute(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
-            @RequestBody DisputeRequests.OpenDisputeRequest request) {
+            @Valid @RequestBody DisputeRequests.OpenDisputeRequest request) {
         assertActingAsSelf(currentUser, request.claimantId());
         return openTenant(currentUser, request.missionId())
                 .flatMap(tenantId -> {
@@ -228,7 +232,7 @@ public class DisputeController {
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String id) {
         String tenantId = readScope(currentUser);
-        String requesterId = currentUser.actorId() != null ? currentUser.actorId().toString() : null;
+        String requesterId = currentUser.userId() != null ? currentUser.userId().toString() : null;
         boolean privileged = isPrivileged(currentUser);
         return queryUseCase.getDispute(new GetDisputeQuery(DisputeId.of(id), tenantId, requesterId, privileged))
                 .map(d -> DisputeRestMapper.toDetailResponse(d, privileged));
@@ -245,7 +249,7 @@ public class DisputeController {
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String reference) {
         String tenantId = readScope(currentUser);
-        String requesterId = currentUser.actorId() != null ? currentUser.actorId().toString() : null;
+        String requesterId = currentUser.userId() != null ? currentUser.userId().toString() : null;
         boolean privileged = isPrivileged(currentUser);
         return queryUseCase.getByReference(reference, tenantId, requesterId, privileged)
                 .map(d -> DisputeRestMapper.toDetailResponse(d, privileged));
@@ -271,19 +275,19 @@ public class DisputeController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         String tenantId = readScope(currentUser);
-        String requesterId = currentUser.actorId() != null ? currentUser.actorId().toString() : null;
+        String requesterId = currentUser.userId() != null ? currentUser.userId().toString() : null;
 
         ListDisputesQuery query = new ListDisputesQuery(
                 tenantId,
                 requesterId,
-                status != null ? DisputeStatus.valueOf(status) : null,
-                priority != null ? DisputePriority.valueOf(priority) : null,
-                category != null ? DisputeCategory.valueOf(category) : null,
+                parseEnum(DisputeStatus.class, status, "status"),
+                parseEnum(DisputePriority.class, priority, "priority"),
+                parseEnum(DisputeCategory.class, category, "category"),
                 claimantId,
                 respondentId,
                 missionId,
-                from != null ? LocalDateTime.parse(from) : null,
-                to != null ? LocalDateTime.parse(to) : null,
+                parseDate(from, "from"),
+                parseDate(to, "to"),
                 page,
                 size,
                 isPrivileged(currentUser),
@@ -310,7 +314,7 @@ public class DisputeController {
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String claimantId) {
         String tenantId = readScope(currentUser);
-        String requesterId = currentUser.actorId() != null ? currentUser.actorId().toString() : null;
+        String requesterId = currentUser.userId() != null ? currentUser.userId().toString() : null;
         return queryUseCase.getDisputesByClaimant(claimantId, tenantId, requesterId, isPrivileged(currentUser))
                 .map(DisputeRestMapper::toSummaryResponse);
     }
@@ -324,7 +328,7 @@ public class DisputeController {
     public Mono<DisputeResponses.DisputeDetailResponse> assignMediator(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String id,
-            @RequestBody DisputeRequests.AssignMediatorRequest request) {
+            @Valid @RequestBody DisputeRequests.AssignMediatorRequest request) {
         return commandTenant(currentUser, id)
                 .flatMap(tenantId -> commandUseCase.assignMediator(DisputeRestMapper.toCommand(request, id, tenantId)))
                 .map(d -> DisputeRestMapper.toDetailResponse(d, true));
@@ -340,7 +344,7 @@ public class DisputeController {
     public Mono<DisputeResponses.DisputeDetailResponse> addComment(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String id,
-            @RequestBody DisputeRequests.AddCommentRequest request) {
+            @Valid @RequestBody DisputeRequests.AddCommentRequest request) {
         assertActingAsSelf(currentUser, request.authorId());
         boolean privileged = isPrivileged(currentUser);
         // A party may only write on a dispute it can see, as its own side, never as an internal note.
@@ -367,7 +371,7 @@ public class DisputeController {
     public Mono<DisputeResponses.DisputeDetailResponse> withdraw(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String id,
-            @RequestBody DisputeRequests.WithdrawDisputeRequest request) {
+            @Valid @RequestBody DisputeRequests.WithdrawDisputeRequest request) {
         assertActingAsSelf(currentUser, request.claimantId());
         return commandTenant(currentUser, id)
                 .flatMap(tenantId -> commandUseCase.withdrawDispute(DisputeRestMapper.toCommand(request, id, tenantId)))
@@ -383,9 +387,9 @@ public class DisputeController {
     public Mono<DisputeResponses.DisputeDetailResponse> closeDispute(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String id,
-            @RequestBody DisputeRequests.CloseDisputeRequest request) {
+            @Valid @RequestBody DisputeRequests.CloseDisputeRequest request) {
         // the closure is attributed to the authenticated mediator, never to a name taken from the payload
-        String closedBy = currentUser.actorId() != null ? currentUser.actorId().toString() : request.closedBy();
+        String closedBy = currentUser.userId() != null ? currentUser.userId().toString() : request.closedBy();
         DisputeRequests.CloseDisputeRequest attributed =
                 new DisputeRequests.CloseDisputeRequest(request.closureType(), request.summary(), closedBy);
         return commandTenant(currentUser, id)
@@ -402,7 +406,7 @@ public class DisputeController {
     public Mono<DisputeResponses.DisputeDetailResponse> processCompensation(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String id,
-            @RequestBody DisputeRequests.ProcessCompensationRequest request) {
+            @Valid @RequestBody DisputeRequests.ProcessCompensationRequest request) {
         return commandTenant(currentUser, id)
                 .flatMap(tenantId -> commandUseCase.processCompensation(
                         DisputeRestMapper.toCommand(request, id, tenantId)))
@@ -441,7 +445,7 @@ public class DisputeController {
                     + "Optionally tracks the sub-deliverer who executed the disputed delivery.")
     public Mono<DisputeResponses.DisputeDetailResponse> openDisputeAgainstFreelancerOrg(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
-            @RequestBody OpenDisputeAgainstFreelancerOrgCommand cmd) {
+            @Valid @RequestBody OpenDisputeAgainstFreelancerOrgCommand cmd) {
         assertActingAsSelf(currentUser, cmd.claimantId());
         return openTenant(currentUser, cmd.missionId())
                 .flatMap(tenantId -> {
@@ -486,4 +490,30 @@ public class DisputeController {
                 .map(DisputeRestMapper::toStatsResponse);
     }
 
+
+    /** A filter value that is not one of the enum values is a client error (400), not a server error (LOG-036). */
+    private static <E extends Enum<E>> E parseEnum(Class<E> type, String value, String name) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return Enum.valueOf(type, value.trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Unknown value for '" + name + "'");
+        }
+    }
+
+    private static LocalDateTime parseDate(String value, String name) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDateTime.parse(value.trim());
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "'" + name + "' must be an ISO local date-time such as 2026-12-25T10:00:00");
+        }
+    }
 }

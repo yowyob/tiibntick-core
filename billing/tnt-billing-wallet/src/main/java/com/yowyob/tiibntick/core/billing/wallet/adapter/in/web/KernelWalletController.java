@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.billing.wallet.adapter.in.web;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.yowyob.tiibntick.core.billing.wallet.application.port.out.kernel.KernelChallengeDto;
 import com.yowyob.tiibntick.core.billing.wallet.application.port.out.kernel.KernelReceiveCodeDto;
@@ -51,7 +53,7 @@ public class KernelWalletController {
     @PostMapping("/me")
     @ResponseStatus(HttpStatus.CREATED)
     @RequirePermission(resource = "wallet", action = "write")
-    public Mono<KernelWalletDto> createMyWallet(@RequestBody(required = false) CreateWalletBody body) {
+    public Mono<KernelWalletDto> createMyWallet(@Valid @RequestBody(required = false) CreateWalletBody body) {
         return useCase.getOrCreateMyWallet(body != null ? body.label() : null);
     }
 
@@ -120,36 +122,73 @@ public class KernelWalletController {
 
     @PostMapping("/me/withdrawals/challenge")
     @RequirePermission(resource = "payment", action = "process")
-    public Mono<KernelChallengeDto> withdrawalChallenge(@Valid @RequestBody WithdrawalChallengeBody body) {
-        return useCase.withdrawalChallenge(body.amount(), body.phoneNumber());
+    public Mono<KernelChallengeDto> withdrawalChallenge(@Valid @RequestBody WithdrawalChallengeBody body,
+            @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false)
+            com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
+        return requireIdentity(ctx)
+                .then(Mono.defer(() -> useCase.withdrawalChallenge(body.amount(), body.phoneNumber())));
     }
 
     @PostMapping("/me/withdrawals")
     @RequirePermission(resource = "payment", action = "process")
-    public Mono<JsonNode> withdraw(@Valid @RequestBody WithdrawalBody body) {
-        return useCase.withdraw(body.amount(), body.currency(), body.phoneNumber(), body.method(),
-                body.recipientName(), body.challengeToken(), body.code());
+    public Mono<JsonNode> withdraw(@Valid @RequestBody WithdrawalBody body,
+            @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false)
+            com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
+        return requireIdentity(ctx)
+                .then(Mono.defer(() -> useCase.withdraw(body.amount(), body.currency(), body.phoneNumber(), body.method(),
+                        body.recipientName(), body.challengeToken(), body.code())))
+                .flatMap(result -> tellWithdrawal(ctx, body).thenReturn(result));
+    }
+
+    private com.yowyob.tiibntick.core.billing.wallet.application.port.out.IWalletNotificationPort notifications;
+
+    /** Optional: when present, the person is told that their cash-out was requested (inbox, live, push). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setNotifications(com.yowyob.tiibntick.core.billing.wallet.application.port.out.IWalletNotificationPort notifications) {
+        this.notifications = notifications;
+    }
+
+    /** Best effort: a failed message never turns a withdrawal that the Kernel accepted into an error. */
+    private Mono<Void> tellWithdrawal(com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx, WithdrawalBody body) {
+        if (notifications == null || ctx == null || ctx.userId() == null) {
+            return Mono.empty();
+        }
+        return notifications.withdrawalRequested(ctx.tenantId(), ctx.userId(), body.amount(), body.currency(), body.phoneNumber())
+                .onErrorResume(e -> Mono.empty());
+    }
+
+    private com.yowyob.tiibntick.core.auth.application.port.in.IAccountEligibility eligibility;
+
+    /** Optional: when present, withdrawing money asks for a verified identity (administrator switch, on by default). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEligibility(com.yowyob.tiibntick.core.auth.application.port.in.IAccountEligibility eligibility) {
+        this.eligibility = eligibility;
+    }
+
+    private Mono<Void> requireIdentity(com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
+        return com.yowyob.tiibntick.core.auth.application.port.in.IdentityGuard.require(eligibility, ctx,
+                com.yowyob.tiibntick.core.auth.domain.model.IdentityScope.WITHDRAWAL);
     }
 
     // ── request / response bodies ──────────────────────────────────────────
 
-    public record CreateWalletBody(String label) { }
+    public record CreateWalletBody(@Size(max = TntInputLimits.MEDIUM_TEXT) String label) { }
 
-    public record RechargeBody(@NotNull @Positive BigDecimal amount, @NotBlank String currency,
-                               @NotBlank String provider, @NotBlank String method,
-                               String payerReference, @NotBlank String idempotencyKey) { }
+    public record RechargeBody(@NotNull @Positive BigDecimal amount, @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String currency,
+                               @Size(max = TntInputLimits.MEDIUM_TEXT) @NotBlank String provider, @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String method,
+                               @Size(max = TntInputLimits.MEDIUM_TEXT) String payerReference, @Size(max = TntInputLimits.MEDIUM_TEXT) @NotBlank String idempotencyKey) { }
 
-    public record TransferChallengeBody(@NotBlank String recipientCode, @NotNull @Positive BigDecimal amount,
-                                        String reference) { }
+    public record TransferChallengeBody(@Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String recipientCode, @NotNull @Positive BigDecimal amount,
+                                        @Size(max = TntInputLimits.MEDIUM_TEXT) String reference) { }
 
-    public record TransferBody(@NotBlank String recipientCode, @NotNull @Positive BigDecimal amount,
-                               String reference, @NotBlank String challengeToken, @NotBlank String code) { }
+    public record TransferBody(@Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String recipientCode, @NotNull @Positive BigDecimal amount,
+                               @Size(max = TntInputLimits.MEDIUM_TEXT) String reference, @Size(max = TntInputLimits.LONG_TEXT) @NotBlank String challengeToken, @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String code) { }
 
-    public record WithdrawalChallengeBody(@NotNull @Positive BigDecimal amount, @NotBlank String phoneNumber) { }
+    public record WithdrawalChallengeBody(@NotNull @Positive BigDecimal amount, @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String phoneNumber) { }
 
-    public record WithdrawalBody(@NotNull @Positive BigDecimal amount, @NotBlank String currency,
-                                 @NotBlank String phoneNumber, @NotBlank String method, String recipientName,
-                                 @NotBlank String challengeToken, @NotBlank String code) { }
+    public record WithdrawalBody(@NotNull @Positive BigDecimal amount, @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String currency,
+                                 @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String phoneNumber, @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String method, @Size(max = TntInputLimits.SHORT_TEXT) String recipientName,
+                                 @Size(max = TntInputLimits.LONG_TEXT) @NotBlank String challengeToken, @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String code) { }
 
     public record AvailabilityBody(boolean available) { }
 }

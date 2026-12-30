@@ -20,4 +20,9 @@ public interface ParcelUseCase {
 
     /** The parcel with this id, or empty. */
     Mono<Parcel> findParcelById(UUID parcelId);
+
+    /** The parcel under this dispute (its outcome not applied yet), or empty. */
+    default Mono<Parcel> findParcelByOpenDispute(UUID disputeId) {
+        return Mono.empty();
+    }
 }

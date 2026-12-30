@@ -19,6 +19,8 @@ public class NotifyProperties {
 
     private Kernel kernel = new Kernel();
 
+    private Engine engine = new Engine();
+
     /**
      * Channels per kind of message ({@code INFO, IMPORTANT, CRITICAL, SECRET}), overriding the defaults of
      * {@code ChannelPlan}: {@code tnt.notify.channels.SECRET=IN_APP,WEBSOCKET,EMAIL}. Kernel channel names.
@@ -47,6 +49,14 @@ public class NotifyProperties {
         this.channels = v;
     }
 
+    public Engine getEngine() {
+        return engine;
+    }
+
+    public void setEngine(Engine v) {
+        this.engine = v;
+    }
+
     public Kernel getKernel() {
         return kernel;
     }
@@ -69,6 +79,32 @@ public class NotifyProperties {
 
     public void setKafkaTopicFailed(String v) {
         this.kafkaTopicFailed = v;
+    }
+
+    /** The automatic sending system (outbox, rules, sobriety, retries); {@code tnt.notify.engine.*}. */
+    public static class Engine {
+
+        /** Turns the whole automatic sending system off: messages then go straight to the channels, as before. */
+        private boolean enabled = true;
+
+        /** Seconds between two passes of the worker that retries, releases, schedules and follows up. */
+        private int pollSeconds = 10;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean v) {
+            this.enabled = v;
+        }
+
+        public int getPollSeconds() {
+            return pollSeconds;
+        }
+
+        public void setPollSeconds(int v) {
+            this.pollSeconds = v;
+        }
     }
 
     /** Kernel notification engine context. */

@@ -15,4 +15,9 @@ public interface ParcelRepository {
 
     /** D-136: a parcel by its tracking code. */
     Mono<Parcel> findByTrackingCode(String trackingCode);
+
+    /** The parcel put under this dispute and not yet released from it, or empty (D-368: its declared value caps the indemnity). */
+    default Mono<Parcel> findByOpenDisputeId(UUID disputeId) {
+        return Mono.empty();
+    }
 }

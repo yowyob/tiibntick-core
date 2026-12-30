@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.gofreelancer.application.service;
 
+import com.yowyob.tiibntick.common.logging.LogMasking;
 import com.yowyob.tiibntick.core.realtime.application.port.in.IBroadcastEtaUseCase;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpNotificationTemplates;
 import com.yowyob.tiibntick.core.realtime.domain.model.ReroutingAlert;
@@ -64,7 +65,7 @@ public class FreelancerReroutingService {
                     UUID freelancerId = coreDelivery.getDeliveryPersonId();
                     
                     log.info("Rerouting delivery {} (freelancer={}) — reason: {}",
-                            deliveryId, freelancerId, reason);
+                            deliveryId, freelancerId, LogMasking.freeText(reason));
 
                     String missionId = deliveryId.toString();
 

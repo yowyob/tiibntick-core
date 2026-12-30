@@ -163,6 +163,17 @@ public class PaymentMirrorRepositoryAdapter implements IPaymentMirrorRepository 
     }
 
     @Override
+    public Flux<CashCollectionMirror> listCashCollections(CashCollectionMirror.Status status, int limit, long offset) {
+        String sql = "SELECT * FROM billing.wallet_cash_collections" + (status == null ? "" : " WHERE status = :status")
+                + " ORDER BY updated_at, id LIMIT " + Math.max(1, limit) + " OFFSET " + Math.max(0, offset);
+        DatabaseClient.GenericExecuteSpec spec = db.sql(sql);
+        if (status != null) {
+            spec = spec.bind("status", status.name());
+        }
+        return spec.map(PaymentMirrorRepositoryAdapter::cash).all();
+    }
+
+    @Override
     public Flux<CashCollectionMirror> outstandingCashCollections(UUID courierActorId) {
         return db.sql("SELECT * FROM billing.wallet_cash_collections WHERE courier_actor_id = :c"
                         + " AND status IN ('OPEN', 'COLLECTED') ORDER BY created_at")

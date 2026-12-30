@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.billing.pricing.infrastructure.adapter.in.web;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.billing.pricing.domain.model.enums.PolicyOwnerType;
 import com.yowyob.tiibntick.core.billing.dsl.domain.model.DslAccessLevel;
 import jakarta.validation.Valid;
@@ -25,8 +27,8 @@ import java.util.UUID;
  */
 public record CreateBillingPolicyRequest(
 
-        @NotBlank String name,
-        String description,
+        @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String name,
+        @Size(max = TntInputLimits.LONG_TEXT) String description,
 
         @NotNull UUID tenantId,
         UUID agencyId,
@@ -47,7 +49,7 @@ public record CreateBillingPolicyRequest(
          * UUID string of the policy owner actor.
          * Null for agency-owned policies (agencyId is used instead).
          */
-        String ownerActorId,
+        @Size(max = TntInputLimits.SHORT_TEXT) String ownerActorId,
 
         /**
          * Explicit DSL access level override.

@@ -129,12 +129,7 @@ public class LinkPlatformKeyWebFilter implements WebFilter {
         }
 
         private static String resolveIp(ServerWebExchange exchange) {
-            String forwarded = exchange.getRequest().getHeaders().getFirst("X-Forwarded-For");
-            if (forwarded != null && !forwarded.isBlank()) {
-                return forwarded.split(",")[0].trim();
-            }
-            InetSocketAddress remote = exchange.getRequest().getRemoteAddress();
-            return remote != null && remote.getAddress() != null ? remote.getAddress().getHostAddress() : null;
+            return com.yowyob.tiibntick.common.net.ClientAddress.resolve(exchange.getRequest());
         }
     }
 }

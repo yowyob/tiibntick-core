@@ -255,6 +255,71 @@ class DeliveryAggregateTransitionsTest {
         assertThat(d.getParcel().getReturnCause()).hasToString("NOT_COLLECTED_AT_RELAY");
     }
 
+    @Test
+    @DisplayName("Early storage reminders: planned at the deposit from the chosen days, each once, in order (D-341)")
+    void earlyStorageReminders() {
+        Delivery d = deliveryIn(IN_TRANSIT, null);
+        Instant now = Instant.now();
+        d.depositAtRelayHub(new com.yowyob.tiibntick.core.delivery.domain.model.valueobject.RelayDeposit(
+                UUID.randomUUID(), null, now.minus(java.time.Duration.ofDays(2)), true, null, 7,
+                now.plus(java.time.Duration.ofDays(5)), now.plus(java.time.Duration.ofDays(4)))
+                .withEarlyReminders(1, 4));
+        d.clearDomainEvents();
+
+        assertThat(d.raiseEarlyStorageReminder(now)).as("day 1 has come").isTrue();
+        assertThat(d.getStorageEarlyReminders()).isEqualTo(1);
+        assertThat(d.raiseEarlyStorageReminder(now)).as("day 4 has not").isFalse();
+        assertThat(d.raiseEarlyStorageReminder(now.plus(java.time.Duration.ofDays(3)))).as("day 4 has come").isTrue();
+        assertThat(d.raiseEarlyStorageReminder(now.plus(java.time.Duration.ofDays(3)))).as("two at most").isFalse();
+        assertThat(d.getAggregateEvents()).extracting(AggregateEvent::eventType)
+                .containsExactly("DeliveryAlertRaised", "DeliveryAlertRaised");
+        assertThat(d.raiseStorageReminder(now)).as("the final reminder is independent").isTrue();
+    }
+
+    @Test
+    @DisplayName("Early reminders: the days are the administrator's; 0 = none; never overlapping the final one, nor elsewhere than at the destination relay")
+    void earlyStorageRemindersLimits() {
+        Instant at = Instant.parse("2026-12-01T08:00:00Z");
+        var base = new com.yowyob.tiibntick.core.delivery.domain.model.valueobject.RelayDeposit(UUID.randomUUID(), null, at,
+                true, null, 3, at.plus(java.time.Duration.ofDays(3)), at.plus(java.time.Duration.ofDays(2)));
+        // day 4 is after the end of storage: dropped; day 1 is before the final reminder (day 2): kept
+        var both = base.withEarlyReminders(1, 4);
+        assertThat(both.firstEarlyReminderAt()).isEqualTo(at.plus(java.time.Duration.ofDays(1)));
+        assertThat(both.secondEarlyReminderAt()).isNull();
+        // the first reminder switched off: the second becomes the only one
+        var onlySecond = base.withEarlyReminders(0, 1);
+        assertThat(onlySecond.firstEarlyReminderAt()).isEqualTo(at.plus(java.time.Duration.ofDays(1)));
+        assertThat(onlySecond.secondEarlyReminderAt()).isNull();
+        // a day equal to the final reminder's would overlap it
+        assertThat(base.withEarlyReminders(2, 0).firstEarlyReminderAt()).isNull();
+        // both off
+        var none = base.withEarlyReminders(0, 0);
+        assertThat(none.firstEarlyReminderAt()).isNull();
+
+        Delivery tight = deliveryIn(IN_TRANSIT, null);
+        tight.depositAtRelayHub(base.withEarlyReminders(2, 0));
+        assertThat(tight.raiseEarlyStorageReminder(at.plus(java.time.Duration.ofDays(9)))).isFalse();
+
+        Delivery elsewhere = deliveryIn(IN_TRANSIT, null);
+        elsewhere.setDestinationHub(UUID.randomUUID());
+        elsewhere.depositAtRelayHub(new com.yowyob.tiibntick.core.delivery.domain.model.valueobject.RelayDeposit(
+                UUID.randomUUID(), null, at, false, null, null, null, null).withEarlyReminders(1, 4));
+        assertThat(elsewhere.raiseEarlyStorageReminder(at.plus(java.time.Duration.ofDays(9)))).isFalse();
+    }
+
+    @Test
+    @DisplayName("Redirect (D-342): the address moves, no transition, one DeliveryRedirected; refused once the delivery is over")
+    void redirect() {
+        Delivery d = deliveryIn(IN_TRANSIT, null);
+        var elsewhere = new com.yowyob.tiibntick.core.delivery.domain.model.valueobject.DeliveryAddress(
+                "Rue 2", null, "Akwa", "Douala", "CM", null);
+        d.redirectTo(elsewhere);
+        assertThat(d.getDeliveryAddress()).isEqualTo(elsewhere);
+        assertThat(d.getStatus()).isEqualTo(IN_TRANSIT);
+        assertThat(d.getAggregateEvents()).extracting(AggregateEvent::eventType).containsExactly("DeliveryRedirected");
+        assertThatThrownBy(() -> deliveryIn(DELIVERED, null).redirectTo(elsewhere)).isInstanceOf(DeliveryDomainException.class);
+    }
+
     // ── fixtures ──────────────────────────────────────────────────────────────────────────────────
 
     /** A persisted-like delivery in {@code state}, its parcel consistent; {@code memorised} for incident states. */

@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.roles.adapter.in.web.admin;
 
+import jakarta.validation.Valid;
 import com.yowyob.tiibntick.common.api.ApiResponse;
 import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.roles.adapter.in.web.admin.dto.CreateTntRoleRequest;
@@ -46,7 +47,7 @@ public class TntRoleAdminController {
 
     @PostMapping
     @Operation(summary = "Create a tenant-defined custom role")
-    public Mono<ResponseEntity<ApiResponse<TntRoleResponse>>> create(@RequestBody CreateTntRoleRequest request) {
+    public Mono<ResponseEntity<ApiResponse<TntRoleResponse>>> create(@Valid @RequestBody CreateTntRoleRequest request) {
         return useCase.createRole(request.tenantId(), request.code(), request.name(), request.scopeType(), request.permissions())
                 .map(TntRoleResponse::from)
                 .map(response -> ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(response)));
@@ -55,7 +56,7 @@ public class TntRoleAdminController {
     @PatchMapping("/{roleId}")
     @Operation(summary = "Update a tenant-defined custom role's name/permissions (local-only, no Kernel sync)")
     public Mono<ResponseEntity<ApiResponse<TntRoleResponse>>> update(
-            @PathVariable UUID roleId, @RequestBody UpdateTntRoleRequest request) {
+            @PathVariable UUID roleId, @Valid @RequestBody UpdateTntRoleRequest request) {
         return useCase.updateRole(request.tenantId(), roleId, request.name(), request.permissions())
                 .map(TntRoleResponse::from)
                 .map(response -> ResponseEntity.ok(ApiResponse.success(response)));

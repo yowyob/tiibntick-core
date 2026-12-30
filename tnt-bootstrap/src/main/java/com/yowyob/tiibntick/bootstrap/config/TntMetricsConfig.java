@@ -1,8 +1,6 @@
 package com.yowyob.tiibntick.bootstrap.config;
 
-import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Timer;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.micrometer.metrics.autoconfigure.MeterRegistryCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -29,70 +27,8 @@ public class TntMetricsConfig {
                 .commonTags("application", "tiibntick-core", "solution", "TNT");
     }
 
-    // ── Delivery & Route metrics ────────────────────────────────────────────
-
-    @Bean
-    public Counter tntMissionsCounter(MeterRegistry registry) {
-        return Counter.builder("tnt.missions.total")
-                .description("Total number of delivery missions created")
-                .tag("module", "tnt-delivery-core")
-                .register(registry);
-    }
-
-    @Bean
-    public Timer tntRouteOptDurationTimer(MeterRegistry registry) {
-        return Timer.builder("tnt.route.optimization.duration")
-                .description("Time taken by the VRP/A* route optimization (OR-Tools)")
-                .tag("module", "tnt-route-core")
-                .publishPercentiles(0.5, 0.75, 0.95, 0.99)
-                .register(registry);
-    }
-
-    @Bean
-    public Timer tntKalmanUpdateTimer(MeterRegistry registry) {
-        return Timer.builder("tnt.kalman.eta.update.duration")
-                .description("Time taken to compute Kalman filter ETA update")
-                .tag("module", "tnt-route-core")
-                .register(registry);
-    }
-
-    // ── Billing metrics ────────────────────────────────────────────────────
-
-    @Bean
-    public Timer tntBillingEvaluationTimer(MeterRegistry registry) {
-        return Timer.builder("tnt.billing.evaluation.duration")
-                .description("Time taken to evaluate a billing DSL expression")
-                .tag("module", "tnt-billing-dsl")
-                .publishPercentiles(0.5, 0.95)
-                .register(registry);
-    }
-
-    // ── Kernel interaction metrics ─────────────────────────────────────────
-
-    @Bean
-    public Counter tntKernelCallsCounter(MeterRegistry registry) {
-        return Counter.builder("tnt.kernel.calls.total")
-                .description("Total number of calls made to the Yowyob Kernel bridge")
-                .tag("module", "tnt-bootstrap")
-                .register(registry);
-    }
-
-    // ── Dispute metrics (v2.1 — tnt-dispute-core) ──────────────────────────
-
-    @Bean
-    public Counter tntDisputesOpenedCounter(MeterRegistry registry) {
-        return Counter.builder("tnt.disputes.opened.total")
-                .description("Total number of delivery disputes opened")
-                .tag("module", "tnt-dispute-core")
-                .register(registry);
-    }
-
-    @Bean
-    public Timer tntDisputeResolutionTimer(MeterRegistry registry) {
-        return Timer.builder("tnt.disputes.resolution.duration")
-                .description("Median duration to resolve a delivery dispute")
-                .tag("module", "tnt-dispute-core")
-                .publishPercentiles(0.5, 0.75, 0.95)
-                .register(registry);
-    }
+    // The seven counters and timers that used to be declared here (missions, route optimisation, Kalman ETA,
+    // DSL evaluation, Kernel calls, disputes) were never incremented and published flat zeros (BOOT-016). A meter
+    // now lives in the code path it measures: tnt.disputes.opened.total (dispute-core) and
+    // tnt.wallet.exceptions.total (billing-wallet); the outbox, DLQ and breaker meters come from their own modules.
 }

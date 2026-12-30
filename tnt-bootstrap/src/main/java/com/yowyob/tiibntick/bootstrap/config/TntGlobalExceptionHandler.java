@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.bootstrap.config;
 
+import com.yowyob.tiibntick.common.logging.LogMasking;
 import com.yowyob.tiibntick.common.exception.TntConflictException;
 import com.yowyob.tiibntick.common.exception.TntException;
 import com.yowyob.tiibntick.common.exception.TntNotFoundException;
@@ -103,7 +104,7 @@ public class TntGlobalExceptionHandler {
             body = body.substring(0, MAX_UPSTREAM_BODY) + "…";
         }
         log.warn("Kernel answered HTTP {} to {}: {}", ex.getStatusCode().value(), ex.getRequest() != null
-                ? ex.getRequest().getURI().getPath() : "?", body);
+                ? ex.getRequest().getURI().getPath() : "?", LogMasking.scrubEmails(body));
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY,
                 "The Kernel answered HTTP " + ex.getStatusCode().value() + (body.isBlank() ? "" : ": " + body));
         pd.setType(URI.create("urn:tiibntick:upstream:kernel-error"));

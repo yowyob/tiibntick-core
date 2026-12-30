@@ -61,6 +61,18 @@ class RelayRetrieveErrorContractWebTest {
     }
 
     @Test
+    void theCodeInTheBodyIsUsedAndPreferredOverTheDeprecatedQueryParameter() {
+        RelayDeposit retrieved = new RelayDeposit();
+        retrieved.setId(depositId);
+        when(deposits.markAsRetrieved(depositId, "654321")).thenReturn(Mono.just(retrieved));
+        client().patch().uri("/api/relay-deposits/" + depositId + "/retrieve?otpCode=111111")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .bodyValue("{\"otpCode\":\"654321\"}").exchange().expectStatus().isOk();
+        org.mockito.Mockito.verify(deposits).markAsRetrieved(depositId, "654321");
+        org.mockito.Mockito.verify(deposits, org.mockito.Mockito.never()).markAsRetrieved(depositId, "111111");
+    }
+
+    @Test
     void wrongCode_422_PICKUP_CODE_INVALID() {
         when(deposits.markAsRetrieved(depositId, "000000")).thenReturn(Mono.error(
                 RelayRetrievalException.invalidCode("Code OTP incorrect pour le retrait.")));

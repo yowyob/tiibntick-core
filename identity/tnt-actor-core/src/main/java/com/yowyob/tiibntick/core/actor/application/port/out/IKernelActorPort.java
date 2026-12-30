@@ -30,7 +30,8 @@ public interface IKernelActorPort {
      * @param actorId the Kernel actor UUID
      * @return the actor data, or {@link Mono#empty()} if not found or the Kernel is unreachable
      */
-    Mono<KernelActorDto> findById(UUID actorId);
+    /** @param personId the account id (the JWT {@code sub}); translated to the Kernel actor id by the adapter (D-259). */
+    Mono<KernelActorDto> findById(UUID personId);
 
     /**
      * Checks whether an actor exists in the Kernel. Fail-open — returns {@code false} on
@@ -39,7 +40,8 @@ public interface IKernelActorPort {
      * @param actorId the Kernel actor UUID
      * @return {@code true} if the actor was found
      */
-    Mono<Boolean> exists(UUID actorId);
+    /** @param personId the account id; true when the person is known to the registry or to the Kernel. */
+    Mono<Boolean> exists(UUID personId);
 
     /**
      * Fetches the <b>authenticated caller's</b> own Kernel actor ({@code GET /api/actors/me}),

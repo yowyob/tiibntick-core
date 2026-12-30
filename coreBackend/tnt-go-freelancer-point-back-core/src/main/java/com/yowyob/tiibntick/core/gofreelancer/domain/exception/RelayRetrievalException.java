@@ -20,6 +20,8 @@ public class RelayRetrievalException extends CodedStatusException {
     public static final String ALREADY_RETRIEVED = "ALREADY_RETRIEVED";
     public static final String DELIVERY_NOT_AT_RELAY = "DELIVERY_NOT_AT_RELAY";
     public static final String RELAY_RETRIEVAL_FAILED = "RELAY_RETRIEVAL_FAILED";
+    /** 409 — the relay point is on the way, not the destination: the recipient's code is not accepted there (D-269). */
+    public static final String NOT_DESTINATION_RELAY = "NOT_DESTINATION_RELAY";
 
     private RelayRetrievalException(HttpStatus status, String code, String reason, Throwable cause) {
         super(status, code, reason, cause);

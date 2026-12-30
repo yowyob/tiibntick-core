@@ -59,6 +59,10 @@ public class ParcelEntity implements Persistable<UUID> {
     @Column("photo_url")
     private String photoUrl;
 
+    /** D-368: declared value of the goods (optional). */
+    @Column("declared_value")
+    private java.math.BigDecimal declaredValue;
+
     // ── lot evt-l2: state, custody, tracking code (spec §1.2, D-136) ──────────────────────────
     @Column("tracking_code")
     private String trackingCode;

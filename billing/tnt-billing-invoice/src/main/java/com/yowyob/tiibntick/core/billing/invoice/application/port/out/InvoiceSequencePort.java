@@ -20,4 +20,7 @@ public interface InvoiceSequencePort {
      * @return the next sequence number (1-based)
      */
     Mono<Long> nextSequence(UUID tenantId, int year);
+
+    /** Same, for the credit notes of the tenant: their own gap-free series (audit 2026-12-25, BIL-007). */
+    Mono<Long> nextCreditNoteSequence(UUID tenantId, int year);
 }

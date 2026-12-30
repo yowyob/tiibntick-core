@@ -26,7 +26,6 @@ import java.util.UUID;
 public class InvoiceEventReportConsumer {
 
     private static final Logger log = LoggerFactory.getLogger(InvoiceEventReportConsumer.class);
-    private static final double DEFAULT_PLATFORM_FEE_RATE = 2.5;
     /**
      * Projections are applied synchronously on the listener thread: a PAID event must not overtake the
      * ISSUED insert it updates (a fire-and-forget subscribe let the two race and lose the status change).
@@ -54,8 +53,7 @@ public class InvoiceEventReportConsumer {
             @SuppressWarnings("unchecked")
             Map<String, Object> payload = (Map<String, Object>) objectMapper.readValue(record.value(), Map.class);
 
-            String eventType = record.headers().lastHeader("eventType") != null
-                    ? new String(record.headers().lastHeader("eventType").value()) : "UNKNOWN";
+            String eventType = eventTypeOf(record);
 
             UUID invoiceId = UUID.fromString((String) payload.get("invoiceId"));
             UUID tenantId  = payload.get("tenantId") != null
@@ -74,15 +72,19 @@ public class InvoiceEventReportConsumer {
                     ? new BigDecimal(amountMap.get("amount").toString()) : BigDecimal.ZERO;
             String cur           = amountMap != null ? (String) amountMap.get("currency") : currency;
 
-            Money netMoney       = Money.of(net, cur);
-            Money taxMoney       = netMoney.percentage(BigDecimal.valueOf(19.25));
-            Money grossMoney     = netMoney.add(taxMoney);
-            Money platformFee    = netMoney.percentage(DEFAULT_PLATFORM_FEE_RATE);
+            // audit 2026-12-25 (BIL-004): the amount of the event is what the client owes, VAT included; the VAT is the
+            // one the invoice carries (derived from the country only for events written before it was carried), and the
+            // platform's share is not guessed from a fixed rate: it comes with the settlement, not with the invoice
+            Money grossMoney     = Money.of(net, cur);
+            Money taxMoney       = taxOf(payload, grossMoney, countryCode);
+            Money netMoney       = grossMoney.subtract(taxMoney);
+            Money platformFee    = Money.of(BigDecimal.ZERO, cur);
 
             InvoiceStatus status = switch (eventType) {
                 case "InvoiceGenerated"  -> InvoiceStatus.ISSUED;
                 case "InvoicePaid"       -> InvoiceStatus.PAID;
                 case "InvoiceCancelled"  -> InvoiceStatus.CANCELLED;
+                case "InvoiceCredited"   -> InvoiceStatus.CREDITED;
                 default                  -> InvoiceStatus.ISSUED;
             };
 
@@ -113,9 +115,42 @@ public class InvoiceEventReportConsumer {
                     .doOnError(e -> log.error("Projection failed for invoice {}: {}", invoiceId, e.getMessage()))
                     .block(PROJECTION_TIMEOUT);
 
-        } catch (Exception e) {
+        } catch (RuntimeException | java.io.IOException e) {
+            // the exception goes up to the container's error handler (retry, then dead letter): an event that cannot
+            // be projected must not vanish with a log line (audit 2026-12-25, BIL-004)
             log.error("Failed processing invoice event at offset={}: {}", record.offset(), e.getMessage(), e);
+            throw e instanceof RuntimeException re ? re : new IllegalStateException(e);
         }
+    }
+
+    /** The event type travels in {@code X-Yow-Event-Type} (simple or qualified name); the old header is still read. */
+    static String eventTypeOf(ConsumerRecord<String, String> record) {
+        var header = record.headers().lastHeader("X-Yow-Event-Type");
+        if (header == null) {
+            header = record.headers().lastHeader("eventType");
+        }
+        if (header == null) {
+            return "UNKNOWN";
+        }
+        String type = new String(header.value(), java.nio.charset.StandardCharsets.UTF_8);
+        return type.substring(type.lastIndexOf('.') + 1);
+    }
+
+    /** The VAT contained in a VAT-inclusive amount: the invoice's own, else derived from the country's rate. */
+    static Money taxOf(Map<String, Object> payload, Money gross, String countryCode) {
+        Object carried = payload.get("totalTax");
+        if (carried instanceof Map<?, ?> m && m.get("amount") != null) {
+            return Money.of(new BigDecimal(m.get("amount").toString()), gross.currency());
+        }
+        BigDecimal rate = switch (countryCode == null ? "CM" : countryCode) {
+            case "CM" -> new BigDecimal("19.25");
+            case "NG" -> new BigDecimal("7.5");
+            case "KE" -> new BigDecimal("16");
+            default -> BigDecimal.ZERO;
+        };
+        // tax = gross x rate / (100 + rate)
+        return Money.of(gross.amount().multiply(rate)
+                .divide(rate.add(BigDecimal.valueOf(100)), 2, java.math.RoundingMode.HALF_UP), gross.currency());
     }
 
     private static String blankToNull(String v) {

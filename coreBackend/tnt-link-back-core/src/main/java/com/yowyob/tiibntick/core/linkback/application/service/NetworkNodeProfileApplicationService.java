@@ -51,7 +51,8 @@ public class NetworkNodeProfileApplicationService implements GetNetworkNodeProfi
     private final QueryTrustLinksUseCase queryTrustLinksUseCase;
 
     @Override
-    public Mono<NetworkNodeProfileResult> getProfile(UUID tenantId, UUID nodeId) {
+    public Mono<NetworkNodeProfileResult> getProfile(UUID tenantId, UUID nodeId,
+            com.yowyob.tiibntick.core.linkback.domain.model.NodeViewer viewer) {
         return networkNodeRepository.findById(tenantId, nodeId)
                 .switchIfEmpty(Mono.error(new NetworkNodeDomainException("Network node not found: " + nodeId)))
                 .flatMap(node -> Mono.zip(
@@ -71,7 +72,10 @@ public class NetworkNodeProfileApplicationService implements GetNetworkNodeProfi
                         tuple.getT3().activeFlows(),
                         tuple.getT4(),
                         tuple.getT5()
-                )));
+                ))
+                // Not visible = not found: the answer must not tell a hidden node from one that does not exist.
+                .flatMap(result -> Mono.justOrEmpty(result.forViewer(viewer))))
+                .switchIfEmpty(Mono.error(new NetworkNodeDomainException("Network node not found: " + nodeId)));
     }
 
     private Mono<ActorIdentitySummary> resolveIdentity(NetworkNode node) {

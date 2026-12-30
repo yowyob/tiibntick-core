@@ -75,10 +75,9 @@ public class MerchantContractApplicationService implements IManageMerchantContra
 
     @Override
     @MarketPermission(resource = "market-contract", action = "sign")
-    @Transactional
+    @Transactional(transactionManager = "marketTransactionManager")
     public Mono<MerchantContractResponse> signByMerchant(UUID contractId, UUID merchantId, String tenantId) {
-        return contractRepository.findById(ContractId.of(contractId))
-                .switchIfEmpty(Mono.error(new MarketDomainException("Contract not found: " + contractId)))
+        return inTenant(contractId, tenantId)
                 .flatMap(c -> ownership.requireActor(c.getMerchantId(), tenantId).thenReturn(c))
                 .flatMap(contract -> {
                     contract.signByMerchant(merchantId);
@@ -90,10 +89,9 @@ public class MerchantContractApplicationService implements IManageMerchantContra
 
     @Override
     @MarketPermission(resource = "market-contract", action = "write")
-    @Transactional
+    @Transactional(transactionManager = "marketTransactionManager")
     public Mono<MerchantContractResponse> countersignByProvider(UUID contractId, UUID providerId, String tenantId) {
-        return contractRepository.findById(ContractId.of(contractId))
-                .switchIfEmpty(Mono.error(new MarketDomainException("Contract not found: " + contractId)))
+        return inTenant(contractId, tenantId)
                 .flatMap(c -> ownership.requireActor(c.getProviderId(), tenantId).thenReturn(c))
                 .flatMap(contract -> {
                     contract.countersignByProvider(providerId);
@@ -106,8 +104,7 @@ public class MerchantContractApplicationService implements IManageMerchantContra
     @Override
     @MarketPermission(resource = "market-contract", action = "write")
     public Mono<MerchantContractResponse> terminateContract(UUID contractId, String reason, String tenantId) {
-        return contractRepository.findById(ContractId.of(contractId))
-                .switchIfEmpty(Mono.error(new MarketDomainException("Contract not found: " + contractId)))
+        return inTenant(contractId, tenantId)
                 .flatMap(c -> ownership.requireAny(MarketOwnership.CONTRACT, contractId, tenantId, c.getMerchantId(), c.getProviderId()).thenReturn(c))
                 .flatMap(contract -> {
                     contract.terminate(reason);
@@ -119,8 +116,7 @@ public class MerchantContractApplicationService implements IManageMerchantContra
     @Override
     @MarketPermission(resource = "market-contract", action = "write")
     public Mono<MerchantContractResponse> renewContract(UUID contractId, RenewContractCommand command, String tenantId) {
-        return contractRepository.findById(ContractId.of(contractId))
-                .switchIfEmpty(Mono.error(new MarketDomainException("Contract not found: " + contractId)))
+        return inTenant(contractId, tenantId)
                 .flatMap(c -> ownership.requireAny(MarketOwnership.CONTRACT, contractId, tenantId, c.getMerchantId(), c.getProviderId()).thenReturn(c))
                 .flatMap(contract -> {
                     contract.renew(command.newEndDate());
@@ -131,19 +127,29 @@ public class MerchantContractApplicationService implements IManageMerchantContra
 
     @Override
     public Mono<MerchantContractResponse> getContract(UUID contractId, String tenantId) {
-        return contractRepository.findById(ContractId.of(contractId))
-                .switchIfEmpty(Mono.error(new MarketDomainException("Contract not found: " + contractId)))
+        // audit 2026-12-25 (LMA-003): a contract is read by its two parties or an administrator
+        return inTenant(contractId, tenantId)
+                .flatMap(c -> ownership.requireAny(MarketOwnership.CONTRACT, contractId, tenantId, c.getMerchantId(), c.getProviderId()).thenReturn(c))
                 .map(this::toResponse);
     }
 
     @Override
     public Flux<MerchantContractResponse> getMerchantContracts(UUID merchantId, String tenantId) {
-        return contractRepository.findByMerchantId(merchantId, tenantId).map(this::toResponse);
+        return ownership.requireActor(merchantId, tenantId)
+                .thenMany(Flux.defer(() -> contractRepository.findByMerchantId(merchantId, tenantId))).map(this::toResponse);
     }
 
     @Override
     public Flux<MerchantContractResponse> getProviderContracts(UUID providerId, String tenantId) {
-        return contractRepository.findByProviderId(providerId, tenantId).map(this::toResponse);
+        return ownership.requireActor(providerId, tenantId)
+                .thenMany(Flux.defer(() -> contractRepository.findByProviderId(providerId, tenantId))).map(this::toResponse);
+    }
+
+    /** The contract of this tenant; one of another tenant is as good as unknown (LMA-002). */
+    private Mono<MerchantContract> inTenant(UUID contractId, String tenantId) {
+        return contractRepository.findById(ContractId.of(contractId))
+                .filter(c -> tenantId == null || tenantId.equals(c.getTenantId()))
+                .switchIfEmpty(Mono.error(new MarketDomainException("Contract not found: " + contractId)));
     }
 
     private MerchantContractResponse toResponse(MerchantContract contract) {

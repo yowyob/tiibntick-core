@@ -32,4 +32,9 @@ public class ParcelRepositoryAdapter implements ParcelRepository {
     public Mono<Parcel> findById(UUID parcelId) {
         return parcelRepo.findById(parcelId).map(ParcelPersistenceMapper::toDomain);
     }
+
+    @Override
+    public Mono<Parcel> findByOpenDisputeId(UUID disputeId) {
+        return parcelRepo.findByOpenDisputeId(disputeId).map(ParcelPersistenceMapper::toDomain);
+    }
 }

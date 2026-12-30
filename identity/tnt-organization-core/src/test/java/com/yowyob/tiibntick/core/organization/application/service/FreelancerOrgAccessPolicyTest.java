@@ -38,15 +38,17 @@ class FreelancerOrgAccessPolicyTest {
 
     private void caller(UUID userId, UUID actorId) {
         lenient().when(currentUser.resolveCurrentContext()).thenReturn(Mono.just(
-                TntSecurityContext.builder().userId(userId).actorId(actorId).authenticated(true).build()));
+                TntSecurityContext.builder().userId(userId).kernelActorId(actorId).authenticated(true).build()));
     }
 
     @Test
-    @DisplayName("the owner, recognised by its actor id, passes")
-    void ownerByActorId() {
+    @DisplayName("the Kernel actor id does not identify the person any more: only the account id does (D-259)")
+    void theKernelActorIdIsNotTheOwner() {
         UUID owner = UUID.randomUUID();
         caller(UUID.randomUUID(), owner);
-        StepVerifier.create(policy.requireActor(owner)).verifyComplete();
+        StepVerifier.create(policy.requireActor(owner))
+                .expectErrorMatches(e -> e instanceof ResponseStatusException r && r.getStatusCode().value() == 403)
+                .verify();
     }
 
     @Test

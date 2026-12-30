@@ -1,5 +1,8 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
+import jakarta.validation.Valid;
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.chat.application.port.in.ChatUseCase;
@@ -48,7 +51,7 @@ public class NegotiationChatController {
     public record Sender(UUID id, String firstName, String lastName, String userType) {}
 
     /** Only the text is read from the body: the author and role come from the token. */
-    public record PostMessageRequest(String content) {}
+    public record PostMessageRequest(@Size(max = TntInputLimits.LONG_TEXT) String content) {}
 
     public record ThreadResponse(UUID deliveryPersonId, MessageResponse lastMessage, long unread) {}
 
@@ -91,7 +94,7 @@ public class NegotiationChatController {
     @ResponseStatus(HttpStatus.CREATED)
     public Mono<MessageResponse> post(@PathVariable UUID announcementId,
                                       @RequestParam(required = false) UUID deliveryPersonId,
-                                      @RequestBody PostMessageRequest request,
+                                      @Valid @RequestBody PostMessageRequest request,
                                       @CurrentUser(required = false) TntSecurityContext ctx) {
         return Mono.defer(() -> chat.post(TYPE, announcementId, caller(ctx), deliveryPersonId, request.content()))
                 .map(NegotiationChatController::toResponse);

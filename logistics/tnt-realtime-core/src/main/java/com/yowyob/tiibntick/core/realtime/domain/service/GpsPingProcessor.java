@@ -102,8 +102,9 @@ public class GpsPingProcessor {
      */
     public Mono<Void> process(GPSStreamEntry entry) {
         if (!entry.isValid()) {
-            log.warn("Discarding invalid GPS entry from deliverer {} (tenant {}): {}",
-                    entry.delivererId(), entry.tenantId(), entry);
+            // never the position itself: a courier's coordinates are personal data (LOG-034)
+            log.warn("Discarding invalid GPS entry from deliverer {} (tenant {}, mission {})",
+                    entry.delivererId(), entry.tenantId(), entry.missionId());
             return Mono.empty();
         }
 

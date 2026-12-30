@@ -86,14 +86,4 @@ public class TntCoreConfig {
                 .build();
         return WebClient.builder().exchangeStrategies(strategies);
     }
-
-    @Bean
-    public SolutionContext tntSolutionContext(ApplicationProfile profile) {
-        return SolutionContext.builder()
-                .solutionCode(SolutionContext.TNT_CODE)
-                .solutionName(SolutionContext.TNT_NAME)
-                .version("0.0.1")
-                .activeProfile(profile)
-                .build();
-    }
 }

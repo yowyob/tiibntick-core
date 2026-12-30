@@ -7,7 +7,16 @@ public final class LinkNotificationResponseMapper {
     private LinkNotificationResponseMapper() {
     }
 
+    public static LinkNotificationResponse toResponse(
+            com.yowyob.tiibntick.core.linkback.application.port.in.ManageNotificationReceiptsUseCase.Receipt receipt) {
+        return toResponse(receipt.notification(), receipt.readAt());
+    }
+
     public static LinkNotificationResponse toResponse(Notification notification) {
+        return toResponse(notification, null);
+    }
+
+    private static LinkNotificationResponse toResponse(Notification notification, java.time.Instant readAt) {
         return new LinkNotificationResponse(
                 notification.getId().value(),
                 notification.getChannel().name(),
@@ -15,7 +24,9 @@ public final class LinkNotificationResponseMapper {
                 notification.getContent(),
                 notification.getStatus().name(),
                 notification.getCreatedAt(),
-                notification.getSentAt()
+                notification.getSentAt(),
+                readAt != null,
+                readAt
         );
     }
 }

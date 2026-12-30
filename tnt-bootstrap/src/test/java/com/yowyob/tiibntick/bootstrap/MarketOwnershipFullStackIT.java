@@ -127,11 +127,17 @@ class MarketOwnershipFullStackIT extends MarketPlatformITBase {
     @Test
     @DisplayName("creating a listing records its creator, grants MARKET_PROVIDER, and the creator can then act on it")
     void creationRecordsTheOwner() {
-        UUID gina = UUID.randomUUID(), provider = UUID.randomUUID();
+        UUID gina = UUID.randomUUID(), provider = gina;   // the provider id is the account of the caller (D-233)
         when(actorPort.exists(any())).thenReturn(Mono.just(true));
         when(actorPort.findCurrent()).thenReturn(Mono.empty());
         var auth = new TestingAuthenticationToken(gina.toString(), "n/a", "TENANT_" + TENANT);
         auth.setAuthenticated(true);
+        // audit 2026-12-25 (LMA-012): a listing cannot be created in the name of another provider
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> listings.createListing(new CreateMarketListingCommand(
+                        TENANT.toString(), UUID.randomUUID(), ProviderType.RELAY_POINT, null, "Not mine", "tag", "desc",
+                        "x@example.org", "+237600000001", null, null, null, null, null, null, null, null))
+                .contextWrite(ReactiveSecurityContextHolder.withAuthentication(auth)).block(WAIT))
+                .hasMessageContaining("belongs to someone else");
         var created = listings.createListing(new CreateMarketListingCommand(TENANT.toString(), provider,
                         ProviderType.RELAY_POINT, null, "Gina relay", "tag", "A relay point", "g@example.org", "+237600000000",
                         null, null, null, null, null, null, null, null))

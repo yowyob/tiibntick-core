@@ -9,5 +9,14 @@ databaseChangeLog:
       file: db/changelog/changes/003-add-tenant-context.sql
       relativeToChangelogFile: false
   - include:
+      file: db/changelog/changes/004-notify-engine.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/changes/005-consumed-events.sql
+      relativeToChangelogFile: false
+  - include:
       file: db/changelog/gdd-l4-notify.yaml
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/changes/006-seed-matrix-rules.sql
       relativeToChangelogFile: false

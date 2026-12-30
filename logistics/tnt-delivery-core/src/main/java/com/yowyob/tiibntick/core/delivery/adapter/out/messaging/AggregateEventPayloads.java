@@ -196,7 +196,7 @@ public final class AggregateEventPayloads {
         m.put("dimensionsCm", dims);
         m.put("category", spec.designation());
         m.put("fragile", spec.fragile());
-        m.put("declaredValue", null);
+        m.put("declaredValue", spec.declaredValue());
         return m;
     }
 

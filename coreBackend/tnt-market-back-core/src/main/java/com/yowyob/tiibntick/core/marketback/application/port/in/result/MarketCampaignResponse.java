@@ -23,5 +23,9 @@ public record MarketCampaignResponse(
         int maxUsage,
         LocalDateTime startDate,
         LocalDateTime endDate,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        /** The provider whose offers the campaign covers; {@code null} for a platform campaign (D-360). */
+        UUID providerId,
+        /** Who bears the discount: {@code PLATFORM} or {@code PROVIDER}. */
+        String fundedBy
 ) {}

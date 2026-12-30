@@ -6,5 +6,6 @@ import reactor.core.publisher.Mono;
 import java.util.UUID;
 
 public interface ConfirmNetworkAlertUseCase {
-    Mono<NetworkAlert> confirm(UUID tenantId, UUID alertId);
+    /** One confirmation per person, never on one's own report. */
+    Mono<NetworkAlert> confirm(UUID tenantId, UUID actorId, UUID alertId);
 }

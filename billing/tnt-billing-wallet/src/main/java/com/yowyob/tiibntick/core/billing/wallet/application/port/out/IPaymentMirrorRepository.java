@@ -28,6 +28,11 @@ public interface IPaymentMirrorRepository {
 
     Mono<CashCollectionMirror> saveCashCollection(CashCollectionMirror collection, boolean isNew);
 
+    /** Cash collections of every tenant in one status ({@code null}: all), oldest update first (reconciliation). */
+    default Flux<CashCollectionMirror> listCashCollections(CashCollectionMirror.Status status, int limit, long offset) {
+        return Flux.empty();
+    }
+
     /** Collections of a courier not yet remitted (OPEN or COLLECTED), oldest first. */
     Flux<CashCollectionMirror> outstandingCashCollections(UUID courierActorId);
 }

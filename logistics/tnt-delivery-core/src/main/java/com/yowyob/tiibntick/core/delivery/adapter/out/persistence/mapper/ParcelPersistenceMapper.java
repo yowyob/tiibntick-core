@@ -63,6 +63,7 @@ public final class ParcelPersistenceMapper {
                 .description(spec.description())
                 .designation(spec.designation())
                 .thicknessCm(spec.thicknessCm())
+                .declaredValue(spec.declaredValue())
                 .photoUrl(p.getPhotoUrl())
                 .trackingCode(p.getTrackingCode())
                 .status(name(p.getStatus()))
@@ -91,7 +92,7 @@ public final class ParcelPersistenceMapper {
         PackageSpecification spec = new PackageSpecification(
                 e.getWeightKg(), e.getWidthCm(), e.getHeightCm(), e.getLengthCm(),
                 Boolean.TRUE.equals(e.getFragile()), Boolean.TRUE.equals(e.getPerishable()),
-                e.getDescription(), e.getDesignation(), e.getThicknessCm());
+                e.getDescription(), e.getDesignation(), e.getThicknessCm(), e.getDeclaredValue());
         return Parcel.builder()
                 .id(e.getId())
                 .specification(spec)

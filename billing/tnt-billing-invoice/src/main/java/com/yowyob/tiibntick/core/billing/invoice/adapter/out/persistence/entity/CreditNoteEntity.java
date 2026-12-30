@@ -31,6 +31,8 @@ public class CreditNoteEntity implements Persistable<UUID> {
     @Column("status")              private String status;
     @Column("issued_at")           private OffsetDateTime issuedAt;
     @Column("applied_at")          private OffsetDateTime appliedAt;
+    @Column("number")              private String number;
+    @Column("issued_by")           private UUID issuedBy;
 
     public CreditNoteEntity() {}
 
@@ -52,6 +54,10 @@ public class CreditNoteEntity implements Persistable<UUID> {
     public void setStatus(String status) { this.status = status; }
     public OffsetDateTime getIssuedAt() { return issuedAt; }
     public void setIssuedAt(OffsetDateTime issuedAt) { this.issuedAt = issuedAt; }
+    public String getNumber() { return number; }
+    public void setNumber(String number) { this.number = number; }
+    public UUID getIssuedBy() { return issuedBy; }
+    public void setIssuedBy(UUID issuedBy) { this.issuedBy = issuedBy; }
     public OffsetDateTime getAppliedAt() { return appliedAt; }
     public void setAppliedAt(OffsetDateTime appliedAt) { this.appliedAt = appliedAt; }
 }

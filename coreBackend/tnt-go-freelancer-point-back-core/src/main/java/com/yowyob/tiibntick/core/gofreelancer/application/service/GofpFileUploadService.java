@@ -41,6 +41,15 @@ public class GofpFileUploadService {
     private final FreelancerVehicleRepository  vehicleRepository;
     private final RelayPointVisualsRepository  relayPointVisualRepository;
     private final PacketProofRepository        packetProofRepository;
+    private final com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpFreelancerRepository freelancers;
+
+    /** The account that owns an identity document, by the generated name of the file; empty when no row names it. */
+    public Mono<UUID> ownerOfPrivateFile(String filename) {
+        return onboardingDocsRepository.findByStoredFile("%/" + filename)
+                .flatMap(d -> freelancers.findById(d.getFreelancerId())
+                        .switchIfEmpty(Mono.defer(() -> freelancers.findByCoreFreelancerId(d.getFreelancerId()))))
+                .map(f -> f.getCoreUserId());
+    }
 
     // ── GofpUser: profile photo ───────────────────────────────────────────────
 

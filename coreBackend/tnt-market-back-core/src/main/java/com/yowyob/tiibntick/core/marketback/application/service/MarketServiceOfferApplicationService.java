@@ -189,18 +189,21 @@ public class MarketServiceOfferApplicationService implements IManageServiceOffer
     public Mono<ServiceOfferResponse> getOffer(UUID offerId, String tenantId) {
         return offerRepository.findById(new ServiceOfferId(offerId))
                 .switchIfEmpty(Mono.error(new ServiceOfferNotFoundException(offerId.toString())))
+                .flatMap(o -> inTenant(o, tenantId))
                 .map(this::toResponse);
     }
 
     @Override
     public Flux<ServiceOfferResponse> getOffersByListing(UUID listingId, String tenantId) {
-        return offerRepository.findByListingId(new MarketListingId(listingId))
+        return listingInTenant(listingId, tenantId)
+                .thenMany(offerRepository.findByListingId(new MarketListingId(listingId)))
                 .map(this::toResponse);
     }
 
     @Override
     public Flux<ServiceOfferResponse> getActiveOffersByListing(UUID listingId, String tenantId) {
-        return offerRepository.findActiveByListingId(new MarketListingId(listingId))
+        return listingInTenant(listingId, tenantId)
+                .thenMany(offerRepository.findActiveByListingId(new MarketListingId(listingId)))
                 .map(this::toResponse);
     }
 
@@ -208,6 +211,7 @@ public class MarketServiceOfferApplicationService implements IManageServiceOffer
     public Mono<PriceSimulationResponse> simulatePrice(UUID offerId, SimulatePriceCommand cmd, String tenantId) {
         return offerRepository.findById(new ServiceOfferId(offerId))
                 .switchIfEmpty(Mono.error(new ServiceOfferNotFoundException(offerId.toString())))
+                .flatMap(o -> inTenant(o, tenantId))
                 .flatMap(offer -> {
                     ParcelSpec parcel = new ParcelSpec(null, cmd.weightKg(), cmd.lengthCm(), cmd.widthCm(),
                             cmd.heightCm(), cmd.valueXaf(), cmd.fragile(), cmd.perishable(), false, 1);
@@ -320,29 +324,28 @@ public class MarketServiceOfferApplicationService implements IManageServiceOffer
     }
 
     private ServiceOfferResponse toResponse(ServiceOffer o) {
-        PricingRules pricing = o.getPricingRules();
-        ServiceConstraints constraints = o.getServiceConstraints();
-        OfferAvailability availability = o.getAvailability();
-        return new ServiceOfferResponse(
-                o.getId().value(), o.getListingId().value(), o.getProviderId(),
-                o.getName(), o.getDescription(), o.getServiceType(), o.getStatus(),
-                pricing != null && pricing.basePrice() != null ? pricing.basePrice().amount() : 0L,
-                pricing != null && pricing.perKmRate() != null ? pricing.perKmRate().amount() : 0L,
-                pricing != null && pricing.perKgRate() != null ? pricing.perKgRate().amount() : 0L,
-                pricing != null && pricing.minimumPrice() != null ? pricing.minimumPrice().amount() : 0L,
-                constraints != null ? constraints.maxWeightKg() : 0,
-                constraints != null ? constraints.maxDistanceKm() : 0,
-                constraints != null && constraints.acceptsFragile(),
-                constraints != null && constraints.acceptsPerishable(),
-                availability != null && availability.expressAvailable(),
-                availability != null && availability.sameDayAvailable(),
-                o.getCreatedAt(), o.getUpdatedAt());
+        return ServiceOfferResponses.of(o);
     }
 
     /** An offer belongs to the owner of its listing (D-233). */
     private Mono<ServiceOffer> requireOfferOwner(ServiceOffer offer, String tenantId) {
+        // audit 2026-12-25 (LMA-005): a listing missing from the caller's tenant is a refusal, never a skipped check
         return listingRepository.findById(offer.getListingId(), tenantId)
+                .switchIfEmpty(Mono.error(new ServiceOfferNotFoundException(offer.getId().value().toString())))
                 .flatMap(l -> ownership.requireOwner(MarketOwnership.LISTING, l.getId().value(), l.getProviderId()))
+                .thenReturn(offer);
+    }
+
+    private Mono<Void> listingInTenant(UUID listingId, String tenantId) {
+        return listingRepository.findById(new MarketListingId(listingId), tenantId)
+                .switchIfEmpty(Mono.error(new ServiceOfferNotFoundException("listing " + listingId)))
+                .then();
+    }
+
+    /** An offer is visible through the tenant of its listing only (404 otherwise). */
+    private Mono<ServiceOffer> inTenant(ServiceOffer offer, String tenantId) {
+        return listingRepository.findById(offer.getListingId(), tenantId)
+                .switchIfEmpty(Mono.error(new ServiceOfferNotFoundException(offer.getId().value().toString())))
                 .thenReturn(offer);
     }
 }

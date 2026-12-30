@@ -45,8 +45,11 @@ public class ProviderReviewController {
     @PostMapping
     @PreAuthorize("isAuthenticated()")
     @ResponseStatus(HttpStatus.CREATED)
-    public Mono<ProviderReviewResponse> submit(@Valid @RequestBody SubmitReviewCommand command) {
-        return reviewUseCase.submitReview(command);
+    public Mono<ProviderReviewResponse> submit(
+            @Valid @RequestBody SubmitReviewCommand command,
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
+        // audit 2026-12-25 (LMA-002): the tenant is the caller's, never the body's
+        return reviewUseCase.submitReview(command.withTenantId(currentUser.tenantId().toString()));
     }
 
     @Operation(summary = "Approve (publish) a pending review")

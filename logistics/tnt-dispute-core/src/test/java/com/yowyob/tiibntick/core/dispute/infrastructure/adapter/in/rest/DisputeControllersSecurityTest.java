@@ -43,12 +43,12 @@ class DisputeControllersSecurityTest {
     private static final UUID TENANT_ID = UUID.randomUUID();
 
     private static TntUserIdentity nonPrivilegedIdentity() {
-        return new TntUserIdentity(UUID.randomUUID(), TENANT_ID, SELF_ACTOR_ID, null, null,
+        return new TntUserIdentity(SELF_ACTOR_ID, TENANT_ID, null, null, null,
                 Set.of("dispute:create"), true);
     }
 
     private static TntUserIdentity privilegedIdentity() {
-        return new TntUserIdentity(UUID.randomUUID(), TENANT_ID, SELF_ACTOR_ID, null, null,
+        return new TntUserIdentity(SELF_ACTOR_ID, TENANT_ID, null, null, null,
                 Set.of("dispute:resolve"), false);
     }
 
@@ -72,11 +72,28 @@ class DisputeControllersSecurityTest {
     }
 
     @Test
+    @DisplayName("LOG-019: without a participation check wired, a non-privileged caller is refused (closed by default)")
+    void openDispute_withoutParticipationPort_isRefused() {
+        IDisputeCommandUseCase commandUseCase = mock(IDisputeCommandUseCase.class);
+        DisputeController controller = new DisputeController(commandUseCase, mock(IDisputeQueryUseCase.class));
+        DisputeRequests.OpenDisputeRequest request = new DisputeRequests.OpenDisputeRequest(
+                "PACKAGE_DAMAGED", "MISSION_GO", "NORMAL", SELF_ACTOR_ID.toString(), "FREELANCER",
+                "respondent-1", "AGENCY", "mission-1", "pkg-1", "TRK-1",
+                "description", null, null, null);
+
+        StepVerifier.create(controller.openDispute(nonPrivilegedIdentity(), request))
+                .expectError(TntRoleException.class)
+                .verify();
+        verifyNoInteractions(commandUseCase);
+    }
+
+    @Test
     @DisplayName("openDispute() - non-privileged caller acting as themselves is allowed through")
     void openDispute_actingAsSelf_isAllowed() {
         IDisputeCommandUseCase commandUseCase = mock(IDisputeCommandUseCase.class);
         IDisputeQueryUseCase queryUseCase = mock(IDisputeQueryUseCase.class);
         DisputeController controller = new DisputeController(commandUseCase, queryUseCase);
+        controller.setParticipation((tenant, mission, actor, org) -> Mono.just(true));
 
         Dispute dispute = mock(Dispute.class);
         when(commandUseCase.openDispute(any())).thenReturn(Mono.just(dispute));

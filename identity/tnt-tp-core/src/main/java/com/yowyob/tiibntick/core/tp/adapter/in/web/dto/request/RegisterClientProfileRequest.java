@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.tp.adapter.in.web.dto.request;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.tp.domain.model.enums.TntThirdPartyRole;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -15,6 +17,6 @@ import java.util.UUID;
 public record RegisterClientProfileRequest(
         @NotNull UUID thirdPartyId,
         @NotEmpty Set<TntThirdPartyRole> roles,
-        String preferredLocale,
-        String preferredCurrency
+        @Size(max = TntInputLimits.SHORT_TEXT) String preferredLocale,
+        @Size(max = TntInputLimits.SHORT_TEXT) String preferredCurrency
 ) {}

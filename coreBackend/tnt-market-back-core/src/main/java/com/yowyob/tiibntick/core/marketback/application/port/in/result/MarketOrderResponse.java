@@ -28,5 +28,6 @@ public record MarketOrderResponse(
         UUID missionId,
         UUID invoiceId,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        OrderMoneyView money
 ) {}

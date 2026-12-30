@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.request;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.Min;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -43,11 +45,13 @@ public class FreelancerPricingDTO {
     private Double waitingFeePerMinute;
 
     @Builder.Default
+    @Size(max = TntInputLimits.SHORT_TEXT)
     private String currency = "FCFA";
 
     /** Read-only: the billing policy that carries this grid. Ignored on write. */
     private UUID policyId;
 
     /** Read-only: {@code POLICY}, {@code TEMPLATE:<code>} or {@code LEGACY}. Ignored on write. */
+    @Size(max = TntInputLimits.MEDIUM_TEXT)
     private String source;
 }

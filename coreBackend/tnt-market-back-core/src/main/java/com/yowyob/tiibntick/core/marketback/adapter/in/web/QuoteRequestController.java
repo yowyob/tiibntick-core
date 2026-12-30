@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.marketback.adapter.in.web;
 
+import jakarta.validation.Valid;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
 import com.yowyob.tiibntick.core.marketback.application.port.in.IManageQuoteRequestUseCase;
@@ -56,9 +57,9 @@ public class QuoteRequestController {
     @PreAuthorize("isAuthenticated()")
     @ResponseStatus(HttpStatus.CREATED)
     public Mono<QuoteRequestResponse> create(
-            @RequestBody CreateQuoteRequestCommand request,
+            @Valid @RequestBody CreateQuoteRequestCommand request,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
-        UUID clientId = currentUser.actorId() != null ? currentUser.actorId() : currentUser.userId();
+        UUID clientId = currentUser.userId();
         CreateQuoteRequestCommand command = new CreateQuoteRequestCommand(
                 currentUser.tenantId().toString(), clientId, request.listingId(), request.providerId(),
                 request.pickupStreet(), request.pickupDistrict(), request.pickupCity(),
@@ -79,7 +80,7 @@ public class QuoteRequestController {
     @ResponseStatus(HttpStatus.CREATED)
     public Mono<QuoteRequestResponse> respond(
             @PathVariable UUID id,
-            @RequestBody SubmitQuoteResponseCommand command,
+            @Valid @RequestBody SubmitQuoteResponseCommand command,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
         return quoteUseCase.submitQuoteResponse(id, command, currentUser.tenantId().toString());
     }
@@ -91,7 +92,7 @@ public class QuoteRequestController {
             @PathVariable UUID id,
             @PathVariable UUID responseId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
-        UUID clientId = currentUser.actorId() != null ? currentUser.actorId() : currentUser.userId();
+        UUID clientId = currentUser.userId();
         return quoteUseCase.selectQuoteResponse(id, responseId, clientId, currentUser.tenantId().toString());
     }
 
@@ -102,7 +103,7 @@ public class QuoteRequestController {
             @PathVariable UUID id,
             @PathVariable UUID responseId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
-        UUID clientId = currentUser.actorId() != null ? currentUser.actorId() : currentUser.userId();
+        UUID clientId = currentUser.userId();
         return quoteUseCase.rejectQuoteResponse(id, responseId, clientId, currentUser.tenantId().toString());
     }
 
@@ -113,7 +114,7 @@ public class QuoteRequestController {
             @PathVariable UUID id,
             @RequestParam(required = false) String reason,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
-        UUID clientId = currentUser.actorId() != null ? currentUser.actorId() : currentUser.userId();
+        UUID clientId = currentUser.userId();
         return quoteUseCase.cancelQuoteRequest(id, reason, clientId, currentUser.tenantId().toString());
     }
 

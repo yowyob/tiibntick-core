@@ -91,7 +91,7 @@ class GpsPingRestControllerTest {
     @Test
     void ping_delivererIdEqualsJwtSub_acceptedAndEntryCarriesSub() {
         GpsPingRestController.GpsPingRestRequest body =
-                new GpsPingRestController.GpsPingRestRequest(sub.toString(), "mission-1", 3.8, 11.5, 5.0, 30.0, 90.0);
+                new GpsPingRestController.GpsPingRestRequest(sub.toString(), null, 3.8, 11.5, 5.0, 30.0, 90.0);
 
         StepVerifier.create(controller.ping(user(sub, tenantId), body))
                 .expectNextMatches(r -> r.getStatusCode() == HttpStatus.NO_CONTENT)
@@ -100,6 +100,18 @@ class GpsPingRestControllerTest {
         ArgumentCaptor<GPSStreamEntry> captor = ArgumentCaptor.forClass(GPSStreamEntry.class);
         verify(processGpsPing).processGpsPing(captor.capture());
         assertThat(captor.getValue().delivererId()).isEqualTo(sub.toString());
+    }
+
+    @Test
+    void ping_withAMissionButNoOwnerOfDeliveries_failsClosed() {
+        GpsPingRestController.GpsPingRestRequest body =
+                new GpsPingRestController.GpsPingRestRequest(sub.toString(), "mission-1", 3.8, 11.5, 5.0, 30.0, 90.0);
+
+        StepVerifier.create(controller.ping(user(sub, tenantId), body))
+                .expectErrorSatisfies(e -> assertThat(((org.springframework.web.server.ResponseStatusException) e)
+                        .getStatusCode().value()).isEqualTo(503))
+                .verify();
+        verify(processGpsPing, org.mockito.Mockito.never()).processGpsPing(any());
     }
 
     // ══════════════════════════════════════════════════════════════════════

@@ -164,12 +164,22 @@ public class RelayPointDirectoryService {
                 .defaultIfEmpty(expected(need, null));
     }
 
+    /** How the recipient can be reached, without the contact: an account, a given contact, or nobody. */
+    static String contactStatus(DeliveryNeed n) {
+        if (n.getRecipientUserId() != null) {
+            return RelayExpectedParcelView.CONTACT_ACCOUNT;
+        }
+        boolean given = (n.getRecipientEmail() != null && !n.getRecipientEmail().isBlank())
+                || (n.getRecipientPhone() != null && !n.getRecipientPhone().isBlank());
+        return given ? RelayExpectedParcelView.CONTACT_GIVEN : RelayExpectedParcelView.CONTACT_NONE;
+    }
+
     private static RelayExpectedParcelView expected(DeliveryNeed n, Announcement a) {
         return new RelayExpectedParcelView(n.getId(), n.getDeliveryId(), n.getTitle(),
                 n.getStatus() != null ? n.getStatus().name() : null,
                 a != null ? a.getRecipientFirstName() : null,
                 a != null ? a.getRecipientLastName() : null,
-                n.getCreatedAt());
+                n.getCreatedAt(), n.mode().name(), contactStatus(n));
     }
 
     private static RelayPointPublicView view(GofpRelayPoint rp, AddressEntity a) {

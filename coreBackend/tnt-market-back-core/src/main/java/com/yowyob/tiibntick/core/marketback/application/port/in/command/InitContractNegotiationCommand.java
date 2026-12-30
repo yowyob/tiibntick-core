@@ -25,4 +25,8 @@ public record InitContractNegotiationCommand(
         List<VolumeTierDto> volumeTiers
 ) {
     public record VolumeTierDto(int minOrders, int maxOrders, double discountPct, long flatRateXaf) {}
+    /** The same command for the tenant of the authenticated caller (audit 2026-12-25, LMA-002): the body's tenant is never trusted. */
+    public InitContractNegotiationCommand withTenantId(String tenantId) {
+        return new InitContractNegotiationCommand(tenantId, merchantId, providerId, listingId, baseDiscountPct, minMonthlyOrders, maxMonthlyOrders, paymentTermDays, specialConditions, startDate, endDate, renewalOption, volumeTiers);
+    }
 }

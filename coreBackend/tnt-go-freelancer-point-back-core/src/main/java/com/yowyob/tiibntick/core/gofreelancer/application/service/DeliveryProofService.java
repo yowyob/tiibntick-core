@@ -64,9 +64,30 @@ public class DeliveryProofService {
     }
 
     public Flux<ProofView> list(UUID deliveryId, UUID callerActorId) {
-        return deliveryStatus.assertCallerCanCancelDelivery(deliveryId, callerActorId)
+        return list(deliveryId, callerActorId, false);
+    }
+
+    /**
+     * D-371 — the courier, the sender, the recipient (the account chosen on the delivery need) and the dispute /
+     * support staff ({@code staff}) read the proofs; anyone else is refused.
+     */
+    public Flux<ProofView> list(UUID deliveryId, UUID callerActorId, boolean staff) {
+        Mono<Void> allowed = staff ? Mono.<Void>empty()
+                : recipients == null ? deliveryStatus.assertCallerCanCancelDelivery(deliveryId, callerActorId)
+                : recipients.isRecipient(deliveryId, callerActorId).onErrorReturn(false)
+                        .flatMap(isRecipient -> isRecipient ? Mono.<Void>empty()
+                                : deliveryStatus.assertCallerCanCancelDelivery(deliveryId, callerActorId));
+        return allowed
                 .thenMany(Flux.defer(() -> repository.findByDeliveryIdOrderByCapturedAtAsc(deliveryId)))
                 .map(ProofView::of);
+    }
+
+    private com.yowyob.tiibntick.core.gofreelancer.adapter.out.delivery.GofpDeliveryRecipientAdapter recipients;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setRecipients(
+            com.yowyob.tiibntick.core.gofreelancer.adapter.out.delivery.GofpDeliveryRecipientAdapter recipients) {
+        this.recipients = recipients;
     }
 
     private Mono<ProofView> store(UUID deliveryId, UUID caller, NewProof p) {

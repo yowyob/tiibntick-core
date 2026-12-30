@@ -62,6 +62,37 @@ public class PaymentLifecycleService {
         this(escrows, cash, compensations, debts, null);
     }
 
+    private WalletExceptionService exceptions;
+    private CodService cod;
+    private com.yowyob.tiibntick.core.auth.application.port.out.IMoneyRulesPolicy moneyRules;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setExceptions(WalletExceptionService exceptions) {
+        this.exceptions = exceptions;
+    }
+
+    /** Optional (D-373): the cash on delivery is collected at the delivery, cancelled with it. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCod(CodService cod) {
+        this.cod = cod;
+    }
+
+    /**
+     * Optional (D-373): with the money rules wired, a cancellation by the sender after the pickup refunds the escrow and
+     * charges the sender the cancellation fee; without them it keeps the former rule (the courier is paid in full).
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setMoneyRules(com.yowyob.tiibntick.core.auth.application.port.out.IMoneyRulesPolicy moneyRules) {
+        this.moneyRules = moneyRules;
+    }
+
+    /** A durable trace for the administrator (audit 2026-12-25, MET-006); never fails the flow it reports on. */
+    private Mono<Void> reportException(java.util.UUID tenantId, String type, String reference, java.util.UUID delivery,
+                                       java.math.BigDecimal amount, String currency, String detail) {
+        return exceptions == null ? Mono.empty()
+                : exceptions.report(tenantId, type, reference, delivery, amount, currency, detail);
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     public PaymentLifecycleService(IEscrowUseCase escrows, ICashCollectionUseCase cash,
                                    ICompensationUseCase compensations, IDebtUseCase debts,
@@ -77,6 +108,7 @@ public class PaymentLifecycleService {
     public Mono<Void> delivered(UUID deliveryId, BigDecimal agreedAmount) {
         return escrow(deliveryId, EscrowOutcomePolicy.onDeliveryEnd(DeliveryEnd.DELIVERED, null), "DELIVERED")
                 .then(cash.collected(deliveryId, agreedAmount).then())
+                .then(cod == null ? Mono.<Void>empty() : cod.collected(deliveryId).then())
                 .then(fundedReturnDelivered(deliveryId))
                 .then(replacementCouriersPaid(deliveryId));
     }
@@ -123,7 +155,9 @@ public class PaymentLifecycleService {
                                 log.warn("REPLACEMENT_PRORATA_UNDECIDED delivery={} reason={} courierPart={} {} — the"
                                                 + " administrator splits it (admin spec §5.2)", deliveryId,
                                         outcome.undecidedReason(), i.shares().courier(), i.currency());
-                                return Mono.empty();
+                                return reportException(i.tenantId(), "REPLACEMENT_PRORATA_UNDECIDED",
+                                        deliveryId.toString(), deliveryId, i.shares().courier(), i.currency(),
+                                        "the administrator splits the courier part: " + outcome.undecidedReason());
                             }
                             return reactor.core.publisher.Flux.fromIterable(outcome.payments())
                                     .concatMap(p -> replacementPaid(i, p))
@@ -147,7 +181,8 @@ public class PaymentLifecycleService {
                     log.error("REPLACEMENT_FUND_PAYMENT_FAILED delivery={} courier={} amount={} {} reference={}: {} —"
                                     + " the administrator pays it (admin spec §5.2)", i.deliveryId(),
                             p.courierActorId(), p.amount(), i.currency(), reference, e.toString());
-                    return Mono.empty();
+                    return reportException(i.tenantId(), "REPLACEMENT_FUND_PAYMENT_FAILED", reference, i.deliveryId(),
+                            p.amount(), i.currency(), "courier " + p.courierActorId() + ": " + e);
                 });
     }
 
@@ -164,9 +199,57 @@ public class PaymentLifecycleService {
         };
         Action action = EscrowOutcomePolicy.onDeliveryEnd(beforePickup ? DeliveryEnd.CANCELLED_BEFORE_PICKUP
                 : DeliveryEnd.CANCELLED_AFTER_PICKUP, party);
-        return escrow(deliveryId, action, "CANCELLED" + (party != null ? " by " + party : ""))
+        String reason = "CANCELLED" + (party != null ? " by " + party : "");
+        Mono<Void> escrowStep = !beforePickup && "SENDER".equals(party) && moneyRules != null
+                ? cancelledBySenderAfterPickup(deliveryId, action, reason) : escrow(deliveryId, action, reason);
+        return escrowStep
                 .then(cash.cancel(deliveryId).then())
+                .then(cod == null ? Mono.<Void>empty() : cod.cancelled(deliveryId))
                 .then(fundedReturnAbandoned(deliveryId, "RETURN_CANCELLED"));
+    }
+
+    /**
+     * D-373: the sender cancels after the pickup. The Kernel releases or refunds a whole escrow (its shares cannot be
+     * cut), so the escrow of a paid delivery is refunded and the sender is charged the cancellation fee instead —
+     * {@code cancellationFeePercent} % of the price, never more than the courier's part — as a debt towards the fund,
+     * with a money case to pay the courier once it is repaid. Another payment mode keeps the former rule.
+     */
+    private Mono<Void> cancelledBySenderAfterPickup(UUID deliveryId, Action former, String reason) {
+        return escrows.intentOfDelivery(deliveryId)
+                .filter(i -> i.mode() == PaymentIntent.Mode.ESCROW)
+                .map(java.util.Optional::of).defaultIfEmpty(java.util.Optional.empty())
+                .flatMap(found -> found.isEmpty() ? escrow(deliveryId, former, reason)
+                        : moneyRules.rulesOf(found.get().tenantId())
+                        .defaultIfEmpty(com.yowyob.tiibntick.core.auth.domain.model.MoneyRules.defaults())
+                        .onErrorReturn(com.yowyob.tiibntick.core.auth.domain.model.MoneyRules.defaults())
+                        .flatMap(r -> escrow(deliveryId, Action.REFUND, reason + " after pickup (fee "
+                                + r.cancellationFeePercent() + " %)")
+                                .then(Mono.defer(() -> chargeCancellationFee(found.get(), r)))));
+    }
+
+    private Mono<Void> chargeCancellationFee(PaymentIntent intent,
+                                             com.yowyob.tiibntick.core.auth.domain.model.MoneyRules rules) {
+        BigDecimal fee = com.yowyob.tiibntick.core.billing.wallet.domain.policy.CancellationFeePolicy.fee(
+                intent.amount(), intent.shares() == null ? null : intent.shares().courier(),
+                rules.cancellationFeePercent());
+        if (fee.signum() <= 0) {
+            return Mono.empty();
+        }
+        Mono<String> debt = debts == null ? Mono.just("no debt (debts not wired)")
+                : debts.record(new IDebtUseCase.NewDebt(intent.tenantId(), WalletDebt.DebtorType.SENDER,
+                                intent.payerActorId(), WalletDebt.Reason.CANCELLATION_FEE,
+                                WalletDebt.cancellationFeeReference(intent.deliveryId()), intent.deliveryId(), fee,
+                                intent.currency()))
+                .map(d -> "debt " + d.id() + " of the sender")
+                .onErrorResume(e -> {
+                    log.error("CANCELLATION_FEE_DEBT_NOT_RECORDED delivery={} sender={} fee={} {}: {}",
+                            intent.deliveryId(), intent.payerActorId(), fee, intent.currency(), e.toString());
+                    return Mono.just("debt NOT recorded: " + e);
+                });
+        return debt.flatMap(d -> reportException(intent.tenantId(), "CANCELLATION_FEE_PAYOUT",
+                intent.deliveryId().toString(), intent.deliveryId(), fee, intent.currency(),
+                "the sender cancelled after the pickup: courier " + intent.courierActorId() + " is owed " + fee
+                        + " (" + d + "); pay him once the sender repaid"));
     }
 
     /** D10, D12, D20, D21. */
@@ -177,6 +260,7 @@ public class PaymentLifecycleService {
         return escrow(deliveryId, action, "FAILED " + reason + (responsibleParty != null ? " (" + responsibleParty
                 + ")" : ""))
                 .then(cash.cancel(deliveryId).then())
+                .then(cod == null ? Mono.<Void>empty() : cod.cancelled(deliveryId))
                 .then(fundedReturnAbandoned(deliveryId, "RETURN_FAILED"));
     }
 
@@ -234,7 +318,9 @@ public class PaymentLifecycleService {
                             log.error("RETURN_FUND_PAYMENT_FAILED delivery={} courier={} amount={} {}: {} — the"
                                             + " administrator pays it (admin spec §5.2)", deliveryId,
                                     i.courierActorId(), i.shares().courier(), i.currency(), e.toString());
-                            return Mono.empty();
+                            return reportException(i.tenantId(), "RETURN_FUND_PAYMENT_FAILED", deliveryId.toString(),
+                                    deliveryId, i.shares().courier(), i.currency(), "courier " + i.courierActorId() + ": " + e)
+                                    .then(Mono.empty());
                         }))
                 .then();
     }
@@ -256,6 +342,9 @@ public class PaymentLifecycleService {
                     .doOnNext(e -> log.warn("ESCROW_OUTCOME_UNDECIDED delivery={} escrow={} reason={} — the party at "
                             + "fault is not ruled (QO-24): left HELD for support", deliveryId, e.kernelEscrowId(),
                             reason))
+                    .flatMap(e -> reportException(e.tenantId(), "ESCROW_OUTCOME_UNDECIDED", deliveryId.toString(),
+                            deliveryId, e.amount(), e.currency(),
+                            "left HELD, the party at fault is not ruled: " + reason))
                     .then();
         }
         return escrows.apply(deliveryId, action, reason)

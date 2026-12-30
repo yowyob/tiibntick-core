@@ -30,7 +30,7 @@ class NotificationScenarioCoverageTest {
     private static Set<String> seeded() throws IOException {
         Set<String> rows = new HashSet<>();
         for (String file : List.of("i18n-002-seed-existing-messages.sql", "i18n-003-seed-notification-scenarios.sql", "i18n-004-seed-profile-welcome.sql",
-                "i18n-006-rename-delivery-vocabulary-keys.sql")) {
+                "i18n-006-rename-delivery-vocabulary-keys.sql", "i18n-016-seed-notify-matrix.sql", "i18n-017-seed-user-standing.sql")) {
             try (InputStream in = NotificationScenarioCoverageTest.class.getClassLoader()
                     .getResourceAsStream("db/changelog/changes/" + file)) {
                 assertThat(in).as(file).isNotNull();
@@ -104,6 +104,18 @@ class NotificationScenarioCoverageTest {
             }
         }
         assertThat(missing).isEmpty();
+    }
+
+    @Test
+    void matrixScenariosOwnedByNotifyCoreAreSeededInBothLanguages() throws Exception {
+        // account / person / sanction messages: the keys the adapters really send (constants), not a copy of them
+        assertBothLanguages(seeded(), List.of(
+                com.yowyob.tiibntick.core.notify.infrastructure.adapter.account.AccountWelcomeNotificationAdapter.TEMPLATE,
+                "notify.user.standing.restricted", "notify.user.standing.restricted_until", "notify.user.standing.suspended",
+                "notify.user.standing.suspended_until", "notify.user.standing.banned", "notify.user.standing.lifted",
+                "notify.user.standing.suspension_ended", "notify.user.identity.verified", "notify.user.identity.rejected",
+                "notify.user.identity.reset",
+                "notify.wallet.withdrawal.done"));
     }
 
     @Test

@@ -218,17 +218,17 @@ public class GofpRelayPointService implements GofpRelayPointUseCase {
 
     @Override
     public Flux<GofpRelayPoint> findAll() {
-        return relayPointRepository.findAll().flatMap(this::hydrate);
+        return relayPointRepository.findAll().concatMap(this::hydrate);
     }
 
     @Override
     public Flux<GofpRelayPoint> findActiveApproved() {
-        return proposable(relayPointRepository.findAllActiveApproved()).flatMap(this::hydrate);
+        return proposable(relayPointRepository.findAllActiveApproved()).concatMap(this::hydrate);
     }
 
     @Override
     public Flux<GofpRelayPoint> findByStatus(RelayPointStatus status) {
-        return relayPointRepository.findAllByStatus(status).flatMap(this::hydrate);
+        return relayPointRepository.findAllByStatus(status).concatMap(this::hydrate);
     }
 
     @Override

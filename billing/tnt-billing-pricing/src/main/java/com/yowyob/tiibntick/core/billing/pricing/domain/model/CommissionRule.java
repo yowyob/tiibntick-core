@@ -22,17 +22,27 @@ public class CommissionRule {
     BigDecimal delivererBaseCommissionPct;
     List<BonusRule> bonusRules;
 
+    /** A missing percentage means "no commission of this kind"; a percentage outside 0..100 is refused (BIL-022). */
     public Money computeDelivererCommission(Money sellingPrice) {
-        return sellingPrice.percentage(delivererBaseCommissionPct.intValue());
+        return part(sellingPrice, delivererBaseCommissionPct, "delivererBaseCommissionPct");
     }
 
     public Money computePlatformFee(Money sellingPrice) {
-        return sellingPrice.percentage(platformCommissionPct.intValue());
+        return part(sellingPrice, platformCommissionPct, "platformCommissionPct");
     }
 
     public Money computeAgencyCommission(Money sellingPrice) {
-        if (agencyCommissionPct == null) return Money.zeroXAF();
-        return sellingPrice.percentage(agencyCommissionPct.intValue());
+        return part(sellingPrice, agencyCommissionPct, "agencyCommissionPct");
+    }
+
+    private static Money part(Money sellingPrice, BigDecimal pct, String name) {
+        if (pct == null) {
+            return Money.of(BigDecimal.ZERO, sellingPrice.getCurrency().getCurrencyCode());
+        }
+        if (pct.signum() < 0 || pct.compareTo(BigDecimal.valueOf(100)) > 0) {
+            throw new IllegalArgumentException(name + " must be between 0 and 100, got " + pct);
+        }
+        return sellingPrice.percentage(pct);
     }
 
     public boolean appliesTo(CommissionAppliesTo targetType) {

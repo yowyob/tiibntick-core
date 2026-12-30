@@ -28,6 +28,9 @@ public interface IMarketOrderRepository {
     /** Lot L8: the orders dispatched with this core delivery ({@code mission_id}). */
     Flux<MarketOrder> findByDeliveryId(UUID deliveryId, String tenantId);
 
+    /** The order whose refused refund opened this dispute (D-372). */
+    Mono<MarketOrder> findByDisputeId(UUID disputeId, String tenantId);
+
     /** Total order count for the tenant (stats overview). */
     Mono<Long> countByTenantId(String tenantId);
 

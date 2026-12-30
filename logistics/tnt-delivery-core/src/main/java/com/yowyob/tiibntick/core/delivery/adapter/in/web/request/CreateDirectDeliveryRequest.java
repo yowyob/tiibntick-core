@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.delivery.adapter.in.web.request;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.delivery.application.port.in.command.CreateDirectDeliveryCommand;
 import com.yowyob.tiibntick.core.delivery.domain.model.enums.DeliveryUrgency;
 import com.yowyob.tiibntick.core.delivery.domain.model.valueobject.DeliveryAddress;
@@ -27,19 +29,19 @@ public record CreateDirectDeliveryRequest(
         @NotNull UUID senderId,
         UUID agencyId,
 
-        @NotNull String pickupLandmark,
-        String pickupDistrict,
-        @NotNull String pickupCity,
+        @Size(max = TntInputLimits.MEDIUM_TEXT) @NotNull String pickupLandmark,
+        @Size(max = TntInputLimits.MEDIUM_TEXT) String pickupDistrict,
+        @Size(max = TntInputLimits.SHORT_TEXT) @NotNull String pickupCity,
 
-        @NotNull String deliveryLandmark,
-        String deliveryDistrict,
-        @NotNull String deliveryCity,
+        @Size(max = TntInputLimits.MEDIUM_TEXT) @NotNull String deliveryLandmark,
+        @Size(max = TntInputLimits.MEDIUM_TEXT) String deliveryDistrict,
+        @Size(max = TntInputLimits.SHORT_TEXT) @NotNull String deliveryCity,
 
-        @NotNull String recipientName,
-        @NotNull String recipientPhone,
+        @Size(max = TntInputLimits.SHORT_TEXT) @NotNull String recipientName,
+        @Size(max = TntInputLimits.SHORT_TEXT) @NotNull String recipientPhone,
 
         /** {@link DeliveryUrgency} name; defaults to STANDARD if null or unrecognized. */
-        String urgency,
+        @Size(max = TntInputLimits.MEDIUM_TEXT) String urgency,
 
         Double weightKg,
         Double widthCm,
@@ -47,10 +49,12 @@ public record CreateDirectDeliveryRequest(
         Double lengthCm,
         Boolean fragile,
         Boolean perishable,
-        String packageDescription,
+        @Size(max = TntInputLimits.LONG_TEXT) String packageDescription,
 
         Instant scheduledPickupTime,
-        String notes
+        @Size(max = TntInputLimits.LONG_TEXT) String notes,
+        /** D-368: optional declared value of the goods, in the platform currency. */
+        java.math.BigDecimal declaredValue
 ) {
     private static final double DEFAULT_WEIGHT_KG = 1.0;
     private static final double DEFAULT_WIDTH_CM = 30.0;
@@ -73,7 +77,7 @@ public record CreateDirectDeliveryRequest(
                         lengthCm != null ? lengthCm : DEFAULT_LENGTH_CM,
                         fragile != null && fragile,
                         perishable != null && perishable,
-                        packageDescription != null ? packageDescription : "Parcel"),
+                        packageDescription != null ? packageDescription : "Parcel", null, null, declaredValue),
                 scheduledPickupTime,
                 notes);
     }

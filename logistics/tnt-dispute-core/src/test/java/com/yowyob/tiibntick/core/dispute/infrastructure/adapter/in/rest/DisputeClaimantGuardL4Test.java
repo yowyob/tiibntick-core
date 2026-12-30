@@ -47,7 +47,7 @@ class DisputeClaimantGuardL4Test {
     }
 
     private static TntUserIdentity user(UUID actor, UUID org, String... permissions) {
-        return new TntUserIdentity(UUID.randomUUID(), TENANT, actor, org, null, Set.of(permissions), false);
+        return new TntUserIdentity(actor, TENANT, null, org, null, Set.of(permissions), false);
     }
 
     private Mono<String> open(TntUserIdentity user, ClaimantType type) {

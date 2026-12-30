@@ -415,7 +415,7 @@ surveiller et relancer depuis la plateforme d'administration (relance = action j
 | `tnt-market-group` | `tnt.billing.wallet.payment.confirmed`, `tnt.delivery.mission.status_changed` | commande Market non confirmée / non avancée |
 | `tnt-actor-freelancer-org-consumer` | `tnt.freelancer_org.*` | rattachement livreur ↔ organisation freelance non appliqué |
 | `tnt-delivery-vehicle-consumer` | `tnt.vehicle.assigned_to_mission` | véhicule non enregistré sur la livraison |
-| `tnt-notify-core` | `tnt.admin.freelancer_org.*`, `tnt.delivery.freelancer_org.assigned`, `tnt.billing.template.applied` | notification non envoyée (une relance peut renvoyer un canal déjà parti) |
+| `tnt-notify-core` | `tnt.admin.freelancer_org.*`, `tnt.delivery.freelancer_org.assigned`, `tnt.billing.template.applied` | notification non envoyée (la relance repasse par le moteur, qui dédoublonne) |
 | `tnt-go-freelancer-core-subscription-group` | `gofp.subscription.attempts` | inscription d'un livreur à une annonce non enregistrée |
 
 ~~Le planificateur Agency d'expiration des colis en garde (`HubParcelExpiryJob`) attend désormais la fin de son
@@ -1226,6 +1226,10 @@ Preuves : `ChatServiceTest`, `ChatModerationServiceTest`, `ChatHubTest`, `ChatCo
   l'historique du Kernel (`/api/notifications/deliveries`).
 - Les gabarits WhatsApp (`notify.gofp.handover.*`) doivent être approuvés côté Meta par l'équipe Kernel.
 
+**Matrice des notifications (2026-12-24, D-280 à D-287).** Les gabarits ajoutés (`notify.gofp.inbox.*`, `notify.user.*`, `notify.wallet.withdrawal.done`) sont éditables dans le catalogue i18n comme les autres ; la règle `notify.profile.created.*` (genre `INFO`, canaux `IN_APP, WEBSOCKET, EMAIL`) est modifiable et désactivable via `/api/v1/admin/notification-engine` (permission `platform-options:notify-manage`). L'écran doit montrer ces clés. Besoin d'administrateur nouveau : aucune route ni permission ajoutée.
+
+**Émetteurs ramenés dans le moteur (2026-12-25, D-334).** Les messages aux organisations freelance (vérification, refus KYC, suspension, levée, livraison attribuée, modèle tarifaire appliqué) sont écrits à la **personne propriétaire** de l'organisation (profil OWNER, puis registre `tnt_user`), plus à l'identifiant d'organisation : ils apparaissent donc dans la boîte d'envoi (`/api/v1/admin/notification-engine`), obéissent à l'interrupteur global, aux règles par clé (`notify.freelancer_org.*`, `notify.billing.template_applied`) et au dédoublonnage. Les gabarits `fr`/`en` existants sont réutilisés (aucune clé nouvelle). Le refus KYC et la suspension sont `CRITICAL` (passent la nuit), les autres `IMPORTANT`/`INFO` ; une règle peut changer ce genre. Une organisation sans propriétaire connu ne reçoit rien (journal du consommateur). La diffusion d'administration (`/api/v1/admin/gofp/broadcast`) passait déjà par le moteur. Besoin d'administrateur nouveau : aucun.
+
 ### 7.6 Paiement externe yy-pay (`external-payment-integration.md`) — décision D-205
 
 Lu intégralement. **Non intégré pour l'instant** (raisons dans D-205). Le jour où une agence ou un point relais vend un
@@ -1283,6 +1287,8 @@ Chaque route d'administration exige désormais une **permission** (`@RequirePerm
 | Vérifier, activer, mettre sur liste noire une organisation de livreurs | administrateur seulement | fiche organisation de livreurs | `freelancer-org-admin:manage` |
 | Agir pour le compte du propriétaire d'une organisation de livreurs (inscription, zone, invitations) | administrateur seulement | fiche organisation de livreurs | `freelancer-org-admin:manage` contourne le contrôle de propriété |
 
+**Dépôt d'un document KYC : la convention `documentUrl = evidence:<fileId>` (2026-12-25, D-335).** `POST /api/v1/kyc/submit?actorType=…` (`ActorKycController`) exige `{documentUrl, documentType}` (deux textes non vides). Lu dans le code d'aujourd'hui (`ActorKycService.submitKyc`) : **le Core ne lit, ne valide et ne stocke ni `documentUrl` ni `documentType`** ; l'appel fait seulement passer le profil de l'acteur à `UNDER_REVIEW` (refus `KycAlreadyVerifiedException` s'il est déjà vérifié), met la personne en revue d'identité (`PersonIdentityService.onSubmitted`) et publie « KYC_SUBMITTED ». La forme `evidence:<fileId>` (`fileId` = identifiant d'un fichier déposé au Kernel, lisible par `/api/files/{fileId}`) est donc une **convention de l'appelant, non vérifiée par le Core** : le préfixe n'est ni exigé ni analysé et un `fileId` inexistant n'est pas détecté. Conséquence pour l'écran de revue : **aucune route du Core ne rend le document soumis**, l'agent ne voit que le statut ; tant que le Core ne conserve pas la référence (besoin signalé, rien construit), le fichier doit être retrouvé côté Kernel par la personne ou l'application qui l'a déposé.
+
 Un livreur qui agit sur l'organisation d'un autre reçoit 403 : l'appelant doit être le propriétaire nommé par la requête (`FreelancerOrgAccessPolicy`). L'écran d'administration doit donc afficher le propriétaire et signaler qu'une action faite par l'administrateur l'est « pour le compte de ».
 
 ### 7.z Cartographie Yowyob Location & Maps : ce que l'administrateur règle et observe (D-226 — 2026-12-21)
@@ -1330,3 +1336,239 @@ Disponibles pour les administrateurs de la plateforme (permission `gofp-admin:ma
 | Données géographiques | `geo-data/regions/{region}/ingestions`, `.../releases/latest`, `geo-data/jobs/{id}` |
 | Statistiques de mobilité | `analytics/fleet/summary`, `analytics/flows`, `analytics/matrix`, `analytics/zones/{id}/frequency` |
 | Zones, profils de routage, paquets hors-ligne | `geofence/zones` (POST), `routing/profiles` (POST, PUT), `offline/packages` (POST) |
+
+## Link : défis géographiques, covoiturage de colis et réputation (D-246, D-247)
+
+| Besoin d'administration | Où / quoi |
+|---|---|
+| Créer, lister et annuler un défi par zone DAO (cible de livraisons vérifiées, points, fenêtre d'au plus un an) | `POST /api/v1/platform/link/challenges`, `POST .../challenges/{id}/cancel` (permission `gofp-admin:manage`) |
+| Régler le covoiturage de colis par zone : détour maximal (km, %), durée de validité d'une suggestion | règles DAO de type paramètre `POOLING_MAX_DETOUR_KM`, `POOLING_MAX_DETOUR_PERCENT`, `POOLING_VALIDITY_MINUTES` (vote des membres de la zone) |
+| Seuil des colis « de valeur » exclus du covoiturage | `tnt.link-back.pooling.high-value-amount` (configuration ; montant convenu en l'absence de valeur déclarée) |
+| Rayon de validation d'une remise, rayon de surveillance d'un relais | `tnt.link-back.reputation.validation-radius-meters` (500), `tnt.link-back.geofence.hub-radius-meters` (150) |
+| Suivre les livraisons non vérifiées (livreur loin de l'adresse à la confirmation) | table `delivery_reputation_events` (`verified = false`) ; **écran à prévoir** : liste des remises non vérifiées par livreur |
+| Voir qui est présent dans un relais | `GET .../hubs/{hubId}/presence` (permission `delivery:relay-handoff`) |
+
+## Personnes de la plateforme : sanctions, identité vérifiée (D-257 à D-263, **décidé le 2026-12-24 ; registre, sanctions et messages au support construits côté Core le 2026-12-24, écrans à faire**)
+
+Besoins d'administration qui naîtront de la table `tnt_user` si l'étude `docs/architecture/chantiers/tnt-user-architecture-cible.md` est validée (rien n'existe encore) :
+
+- **Liste et recherche des personnes** (statut, identité vérifiée, date de première venue) ; fiche d'une personne avec son historique et la liste de ses profils.
+- **Sanction d'une personne** : restreindre, suspendre (avec date de fin) ou bannir, avec motif obligatoire et confirmation ; levée motivée. Permissions prévues : `user:read`, `user:sanction`.
+- **Revue de l'identité** : file des identités en cours de revue, décision approuver/rejeter avec motif. Permission prévue : `user-kyc:validate`.
+- **Observation** : métrique des refus qui auraient eu lieu en mode « observation » avant l'activation du blocage ; interrupteur `tnt.user.gate.mode` (OFF / OBSERVE / ENFORCE).
+- **Journal** : chaque action est inscrite dans le journal immuable de la plateforme d'administration et dans `tnt_user_history`.
+
+**Routes Core disponibles (2026-12-24)**, toutes réservées à l'administrateur de la plateforme (`user:read` / `user:sanction`, accordées à aucun rôle) :
+- `GET /api/v1/admin/persons?status=&identityStatus=&userId=&limit=&offset=` : liste des personnes.
+- `GET /api/v1/admin/persons/{userId}` : fiche + 100 dernières lignes d'historique (le Core refuse une double action simultanée avec 409 ; la fiche porte `version`).
+- `POST /api/v1/admin/persons/{userId}/sanction` `{status: RESTRICTED|SUSPENDED|BANNED, reason (3–500 car.), until (suspension, obligatoire, futur), immediate}` ; 400 (motif/date/statut), 404 (inconnue), 409 (déjà dans cet état ou modifiée entre-temps).
+- `POST /api/v1/admin/persons/{userId}/lift` `{reason}` ; 409 si la personne n'est pas sanctionnée.
+- `GET /api/v1/admin/persons/support-messages?onlyOpen=true` et `POST .../support-messages/{id}/handled` : boîte des messages des personnes sanctionnées (5 messages/heure/personne maximum).
+- Côté personne : `GET /api/v1/users/me` (200 ; la première fois, si le filtre est à OFF, la personne est inscrite à cet appel ; **404 `PERSON_NOT_REGISTERED` seulement quand le jeton n'a pas de tenant**, ce n'est ni une sanction ni un blocage : l'application ne doit pas bloquer la personne, D-333), `POST /api/v1/users/me/support-message` (jamais bloqué). Refus du blocage : `403 {code: ACCOUNT_BANNED|ACCOUNT_SUSPENDED|ACCOUNT_RESTRICTED, reason, until, support}`.
+- **Identité vérifiée (construit le 2026-12-24)** : `POST /api/v1/admin/persons/{userId}/identity` `{decision: VERIFIED|REJECTED|PENDING, reason}` (permission `user-kyc:validate`, motif obligatoire sauf pour VERIFIED ; PENDING retire une vérification) ; la file de revue se lit avec `GET /api/v1/admin/persons?identityStatus=UNDER_REVIEW`. Les validations de profil existantes (`PUT /api/v1/kyc/{actorId}/validate`) alimentent la même vérification de personne : un profil approuvé vérifie la personne, le rejet d'un autre profil ne retire jamais une vérification acquise.
+- **Interrupteurs d'identité (construits le 2026-12-24)** : `GET|PUT /api/v1/admin/identity-rules` (permission `platform-options:identity-manage`), `{requireIdentityForDelivery (défaut false), deliveryEffectiveAt (optionnel, futur), requireIdentityForWithdrawal (défaut true), requireIdentityForRelayOps (défaut true), reason}` ; `GET /api/v1/admin/identity-rules/preview` donne combien de livreurs et d'opérateurs de relais seraient arrêtés aujourd'hui (à afficher avant d'activer). Chaque changement est inscrit au journal immuable (`PLATFORM_IDENTITY_RULES_CHANGED`) ; les sanctions et décisions d'identité aussi (`USER_SANCTION`, `USER_LIFT`, `USER_IDENTITY_DECISION`). Refus côté personne : `403 {code: IDENTITY_REQUIRED, scope}` sur l'acceptation d'une invitation ou d'une annonce (livrer) et sur les retraits d'argent.
+- **Identité vérifiée exigée — réponse unique (D-332)** : tout refus `IDENTITY_REQUIRED` est un `403` dont le corps porte `code` et `scope` (`DELIVERY`, `WITHDRAWAL`, `RELAY_OPS`) **à la racine**, avec `message`, `path`, `status`, `error`, `timestamp` ; les deux mêmes valeurs restent sous `properties` pour les clients écrits sur l'ancienne forme. Les écrans d'administration qui montrent ce refus (journal, support) lisent la racine.
+- **Interrupteur du mode du filtre de compte (construit le 2026-12-24, D-313 Q2, D-330)** : `GET|PUT /api/v1/admin/account-gate` (permission `platform-options:account-gate-manage`, aucun rôle : administrateur de la plateforme seul). `GET` rend `{mode, deploymentDefault, chosenByAdministrator, updatedAt, updatedBy, wouldBlock, blocked, registryFailures}` : le mode en vigueur (OFF / OBSERVE / ENFORCE), la valeur de déploiement `tnt.user.gate.mode` (défaut OBSERVE, qui s'applique tant qu'aucun choix n'est fait), et les compteurs **de l'instance interrogée** (refus qu'ENFORCE aurait prononcés, refus prononcés, lectures du registre en échec). `PUT {mode, reason}` : motif obligatoire (3 à 500 caractères), `400` sinon ou si le mode manque ou est inconnu ; la demande d'un mode déjà en vigueur ne change rien et n'écrit rien au journal. Chaque vrai changement est inscrit au journal immuable (`PLATFORM_ACCOUNT_GATE_MODE_CHANGED`, objet `PLATFORM_OPTIONS/account-gate`, avant/après, qui, quand, motif). Effet : immédiat sur l'instance qui reçoit le changement, au plus **15 secondes** sur les autres (le filtre lit une valeur en mémoire, jamais la base à chaque requête) ; si la base est illisible, le dernier mode connu reste en vigueur. L'écran doit demander une confirmation avant ENFORCE et avant OFF et rappeler que les refus ne frappent que les personnes restreintes, suspendues ou bannies. Réglage global au déploiement (table `administration.tnt_account_gate_setting`, une seule ligne), pas par organisation.
+- **Messages envoyés aux personnes (construit le 2026-12-24, D-290)** : sanction, levée et décision d'identité préviennent la personne (boîte, live, push) et ses sessions ouvertes (flux temps réel, type `ACCOUNT_STANDING` / `ACCOUNT_IDENTITY`). Réglables dans l'écran « Notifications » existant (règles par gabarit `notify.user.standing.*` et `notify.user.identity.*` : activer, genre, canaux). Besoin ouvert : écrire au courriel d'un banni (lecture de l'adresse par compte de service).
+- **Link (construit les 2026-12-24 et 2026-12-25, D-292, D-320 à D-325)** : une personne suspendue ou bannie disparaît de la carte, des recherches, des classements et des cartes déjà ouvertes (événements de retrait en direct) ; ses annonces du tableau et ses alertes en cours sont masquées (jamais supprimées), on ne lui propose ni annonce ni covoiturage et on ne la propose à personne. La levée remet tout et prévient les cartes ouvertes. Rien à faire côté administrateur. La modération de la carte (`hidden_by_admin`) reste un réglage distinct. **Besoin d'administration (non construit)** : une vue « Retenues dans Link » (table `tnt_link.person_standing_hold` : personne, niveau, depuis quand, nombre d'annonces et d'alertes masquées) pour répondre à « pourquoi ne vois-je plus cette annonce ? » sans lire la base.
+- Une suspension échue est considérée active par le blocage immédiatement ; la tâche `tnt.user.suspension-lifting` (1 min) en inscrit la fin dans l'historique.
+
+**Décidé (D-262, D-263) :**
+- **Interrupteurs d'identité** (écran « Options de la plateforme ») : « identité obligatoire pour livrer » (**désactivé par défaut**, tous les profils livreurs d'un coup), « identité obligatoire pour retirer de l'argent » et « pour opérer un relais ou une organisation » (activés par défaut). Activation de « livrer » : **aperçu du nombre de livreurs concernés**, puis choix **immédiat** ou **date d'effet** ; la désactivation lève l'exigence tout de suite. Permission prévue : `platform-options:identity-manage`.
+- **Sanction** : portée globale à la personne ; champ « **immédiate** » (arrêt des missions en cours, avec réaffectation manuelle signalée) ; par défaut les missions en cours se terminent.
+- **Fraude** : un signalement devient une restriction de personne, levée par l'administrateur après enquête.
+- **Messages au support** des personnes sanctionnées : boîte dédiée dans l'administration.
+- **File de revue d'identité** ouverte à tous les livreurs dès le départ ; le badge « Identité vérifiée » est visible des clients.
+- **Observation** : compteur des refus qui auraient eu lieu avant d'activer le blocage.
+
+## Codes de remise du point relais et limite d'essais (D-269, **construit côté Core le 2026-12-24, écrans à faire**)
+
+- **Réglages** : `GET|PUT /api/v1/admin/handover-code-rules` (permission `platform-options:handover-manage`, aucun rôle) :
+  `{maxAttempts (défaut 5, de 3 à 10), blockMinutes (défaut 15, de 5 à 1440), alertThreshold (défaut 10, de 5 à 100, pas sous les
+  essais), reason}`. Chaque changement est inscrit au journal immuable (`PLATFORM_HANDOVER_RULES_CHANGED`).
+- **Limite d'essais** sur **toutes** les étapes à code : collecte (code de l'expéditeur), livraison directe et retrait au relais de
+  destination (code du destinataire), dépôt et sortie au relais (codes du guichet). Compté par colis et par étape ; `maxAttempts`
+  codes faux de suite bloquent l'étape `blockMinutes` minutes (même le bon code est alors refusé : `429 HANDOVER_CODE_BLOCKED`).
+  Un bon code remet la série à zéro ; le total cumulé reste. Un code absent n'est pas compté.
+- **Alerte d'administration** quand le total cumulé d'une étape atteint `alertThreshold` : une seule fois par étape ; la liste est
+  `GET /api/v1/admin/handover-alerts?limit=` (permission `handover:supervise`, aucun rôle) : `{deliveryId, step, failures,
+  cumulative, blockedUntil, alertedAt, lastFailureAt}` — jamais de code. Un marqueur `HANDOVER_CODE_SUSPICION` est aussi écrit
+  dans les journaux du serveur.
+- **Déblocage manuel** : `POST /api/v1/admin/handover-alerts/{deliveryId}/{step}/unblock` `{reason}` (`step` ∈ `PICKUP`, `DELIVERY`,
+  `RELAY_DEPOSIT`, `RELAY_EXIT`, `RELAY_RETRIEVAL`) ; motif obligatoire de 3 à 500 caractères ; journalisé (`HANDOVER_UNBLOCK`) ;
+  404 si aucun échec n'est enregistré pour cette étape.
+- **Journal détaillé de chaque tentative (D-352, construit côté Core le 2026-12-25, écran à faire)** : une ligne immuable (la base refuse
+  toute modification ou suppression) par vérification d'un code, sur les cinq étapes : `{id, occurredAt, deliveryId, tenantId, step,
+  outcome (OK | WRONG_CODE | BLOCKED), actorUserId}` — **jamais** le code saisi ni le code attendu. Lecture :
+  `GET /api/v1/admin/handover-alerts/journal?deliveryId=&step=&outcome=&actorUserId=&from=&to=&limit=&offset=` (permission
+  `handover:supervise`, aucun rôle ; 200 lignes au plus par appel, les plus récentes d'abord). Écran à faire : fiche « supervision des
+  remises » (filtres colis / étape / résultat / personne / période, lien vers le déblocage). Un code absent n'est pas une tentative.
+  L'historique « code transmis par la plateforme » (D-270) est la trace `CODE_SENT` du chat du colis.
+- **Codes du guichet** : `GET /api/relay-handovers/codes?relayPointId=&packetId=` (permission `delivery:relay-handoff` sur ce point,
+  identité vérifiée si l'interrupteur « opérations de relais » est actif) donne au guichet le code de **dépôt** d'un colis en route
+  vers ce relais (celui que l'expéditeur a choisi) et le code de **sortie** d'un colis tenu ici qui n'est pas à destination.
+  La première lecture **crée** le code (D-351) : le `GET` le déclare (`issuedNow`), `GET …&issue=false` est une lecture pure et
+  `POST /api/relay-handovers/codes` l'émission explicite. Le livreur ne les lit jamais : il se les fait dire et les saisit (`confirmationCode` du changement de statut). Une fois l'étape
+  faite, le code est fermé et illisible. Le code de livraison du destinataire n'est plus accepté à un relais de passage
+  (`409 NOT_DESTINATION_RELAY`).
+- Les codes de dépôt et de sortie sont détenus par le guichet du relais ; un guichet absent laisse le dépôt en attente : file
+  « dépôts en attente de guichet » visible de l'administration du point relais (écran à faire ; la liste des colis attendus
+  existe : `GET /api/relay-points/mine/expected-parcels`).
+
+**Envoi d'un code dans la messagerie du colis (LA-1, construit le 2026-12-24).** Aucune action d'administration nouvelle : l'administrateur ne lit jamais
+un code (les messages « code » sont masqués partout, y compris pour la modération du chat) ; il voit seulement, dans le journal du colis, la trace
+« code transmis par la plateforme » (qui, à qui, quand), et les alertes/déblocages déjà décrits ci-dessus restent sa seule intervention.
+La trace est un message `SYSTEM` **structuré** (D-331) : `systemCode = CODE_SENT`, `systemParams = {kind: PICKUP|DELIVERY|DEPOSIT|EXIT}` ; le texte
+français historique reste dans `content`. Les écrans d'administration (journal du colis, modération du chat) traduisent le code et ne lisent plus la phrase.
+
+## Notifications : sobriété et supervision (D-273, construit le 2026-12-24 — API prête, écran à faire)
+
+Permissions réservées à l'administrateur de la plateforme (aucun rôle ne les porte) : `platform-options:notify-manage` (réglages et règles),
+`notify:supervise` (boîte d'envoi, rejeu, annulation, statistiques). Toute modification exige un **motif** (3 à 500 signes) et est écrite au journal
+d'administration (`NOTIFY_SETTINGS_CHANGED`, `NOTIFY_RULE_CHANGED`, `NOTIFY_RULE_DELETED`, `NOTIFY_REPLAY`, `NOTIFY_CANCEL`, avec l'avant/après).
+Routes sous `/api/v1/admin/notification-engine` :
+
+- **Réglages** (`GET`/`PUT /settings`) : interrupteur global ; canaux coupés (`IN_APP`, `WEBSOCKET`, `PUSH`, `EMAIL`, `SMS`, `WHATSAPP`) ;
+  plages calmes (début, fin, fuseau ; défaut 22 h–6 h, `Africa/Douala`) ; plafond par personne et par heure hors critiques (défaut 20 ; 0 = sans
+  plafond) ; regroupement des rafales (seuil 3 messages du même type dans 300 s ; 0 = sans regroupement) ; fenêtre de dédoublonnage (30 s) ;
+  essais maximum (6) et délai de base entre essais (30 s, doublé à chaque essai, au plus 1 h) ; alerte d'échecs (30 % sur au moins 10 messages
+  en 15 min). Les messages **critiques** et les **secrets** (codes) ne sont jamais retardés, plafonnés ni regroupés.
+- **Règles par événement** (`GET`/`PUT`/`DELETE /rules`) : clé exacte d'un message (`notify.gofp.chat.new_message`) ou préfixe terminé par `*`
+  (`notify.link.*`) ; la plus précise l'emporte. Une règle peut couper l'événement, changer sa gravité (`LIVE`, `INFO`, `IMPORTANT`, `CRITICAL`,
+  `SECRET`), remplacer ses canaux, l'autoriser pendant les plages calmes, ou fixer sa fenêtre de dédoublonnage.
+- **Boîte d'envoi** (`GET /outbox?status=&limit=&offset=`) : chaque message avec son état (en attente, en cours, nouvel essai, retenu, regroupé,
+  programmé, envoyé, abandonné, annulé, coupé par une règle, fusionné), le nombre d'essais, la dernière erreur, les canaux ayant accepté. **Rejeu**
+  (`POST /outbox/{id}/replay`) d'un message abandonné qui a encore son contenu ; **annulation** (`POST /outbox/{id}/cancel`) d'un message pas encore
+  parti. Un secret n'est **jamais stocké** : sa ligne ne porte que l'issue, il ne peut ni être consulté ni rejoué.
+- **Statistiques** (`GET /stats?hours=`) : nombre par état, messages les plus fréquents, taux d'échec, dernière alarme (journal `NOTIFICATION_FAILURE_ALARM`
+  et métrique `tnt.notify.failure.alarm`). Métriques `tnt.notify.outbox{outcome,kind}`.
+- **Suivi des messages critiques** : au bout de 2 minutes, le journal d'envoi du Kernel est relu ; si un canal a échoué après acceptation, le message est
+  renvoyé **une fois** par SMS (jamais pour un secret, qui n'a pas de contenu conservé).
+- Ce qui reste à l'administrateur côté Kernel (hors Core) : abonner l'organisation par défaut au service NOTIFICATION et autoriser l'application
+  (voir `canaux-notification-kernel.md`, section 7).
+
+## Colis : frais de changement de destinataire et suppléments à régler (D-315 Q7, D-340 — **construit côté Core le 2026-12-25, écrans à faire**)
+
+- **Réglage** : `GET|PUT /api/v1/admin/parcel-rules` (permission `platform-options:parcel-rules-manage`, aucun rôle : administrateur de la plateforme seul). `GET` rend `{recipientChangeFee, currency}` (défaut 500 XAF). `PUT {recipientChangeFee, currency, reason}` : frais de 0 à 1 000 000, devise de 3 à 8 lettres, motif obligatoire (3 à 500 caractères), `400` sinon ; journal immuable `PLATFORM_PARCEL_RULES_CHANGED` (avant/après, qui, quand, motif). Effet sous 20 secondes au plus (cache court).
+- **Suppléments à régler** : `GET /api/v1/admin/recipient-change-supplements?limit=&offset=` liste les changements de destinataire faits **après la collecte** dont le frais est encore `DUE` (id, colis, besoin d'envoi, montant, devise, qui, quand, contacts avant/après **masqués**). `POST …/{id}/settle {outcome: PAID | WAIVED, reason}` : décision manuelle sur l'argent, motif obligatoire, une seule fois (`409` ensuite), journal `RECIPIENT_SUPPLEMENT_SETTLED`. Permission `parcel-supplement:manage`, aucun rôle. **Le séquestre du Kernel n'est pas utilisé** : l'écran doit dire « encaissé hors plateforme » (PAID) ou « abandonné » (WAIVED).
+- **À afficher** : l'historique d'un colis (`GET /api/delivery-needs/{id}/recipient-changes`, propriétaire) est une vue du propriétaire ; l'administrateur voit la ligne dans la liste ci-dessus. Aucune vue d'ensemble des changements gratuits (avant collecte) n'est construite.
+- **Tentatives et conservation** : le nombre de tentatives (défaut **2**) et la durée de conservation au relais (défaut **7 jours**, rappel la veille) se règlent déjà dans les seuils de livraison de la plateforme (`/api/v1/admin/delivery-thresholds`) ; seul le défaut a changé.
+- **Rappels au destinataire d'un colis gardé au relais (D-341)** : en plus du rappel de la veille de l'échéance (seuil existant), le cœur envoie un rappel à J+1 puis J+4 après le dépôt. Les deux jours se règlent dans `GET|PUT /api/v1/admin/parcel-rules` (`firstEarlyReminderDay`, `secondEarlyReminderDay` ; défaut 1 et 4 ; 0 = aucun rappel ; 0 à 59, le premier avant le second ; champs absents = inchangés ; motif obligatoire, journal `PLATFORM_PARCEL_RULES_CHANGED`). Réglage **de la plateforme** seulement (pas de surcharge par organisation). Un changement ne déplace pas les rappels déjà planifiés (figés au dépôt). À afficher : deux champs numériques dans l'écran « règles colis ».
+- **Règles du changement de lieu après la collecte (D-342)** : `GET|PUT /api/v1/admin/destination-change-rules` (permission `platform-options:parcel-rules-manage`, administrateur seul). `GET` rend `{referenceSpeedKmh, maxRoadFactor, minimumFee, consentMinutes}` (défaut 30 km/h, 2,0, 200 XAF, 30 min). `PUT` : vitesse 5 à 120, plafond 1 à 5, frais minimum 0 à 1 000 000, délai de réponse du livreur 5 à 1440 minutes, motif obligatoire (3 à 500 caractères), `400` sinon ; journal immuable `PLATFORM_DESTINATION_CHANGE_RULES_CHANGED`. Effet sous 20 secondes. Le frais est calculé par colis (km en plus × grille du livreur × état de la route) ; **la liste des suppléments à régler (ci-dessus) contient aussi ces changements de lieu** (type `ADDRESS` / `RELAY_TARGET`) : même décision manuelle `PAID` / `WAIVED`. À afficher : un écran « changement de lieu » à côté de « règles colis ». Vue d'administration en lecture seule des demandes (construite le 2026-12-25) : `GET /api/v1/admin/destination-changes?status=PENDING|ACCEPTED|REFUSED|EXPIRED|CANCELLED&limit=&offset=` (permission `parcel-supplement:manage`, administrateur seul ; plus récentes d'abord ; `400 STATUS_INVALID`).
+
+## Corrections de l'audit du 2026-12-25 : ce que l'administrateur voit et décide (D-355 à D-357 — **construit côté Core le 2026-12-25, écrans à faire**)
+
+Source : `docs/architecture/chantiers/audit-core-2026-12-25/` (journal des corrections : `journal-corrections.md`).
+
+### Opérations d'administration ajoutées
+| Accepter les conditions d'utilisation (MET-011) | `POST /api/v1/users/me/terms` | connecté | Réservé à la personne : version (1 à 16 caractères sans espace) et date, ligne `TERMS` dans l'historique de la personne ; la même version envoyée deux fois n'écrit rien. L'obligation d'accepter la dernière version avant une action sensible reste à décider. |
+
+| Opération | Route Core | Permission | Remarque |
+|---|---|---|---|
+| Réécrire les règlements que le Kernel a libérés sans que le miroir du Core les enregistre (BIL-006) | `POST /api/v1/admin/escrows/reconcile-settlements` | `escrow-admin:manage` | Renvoie le nombre de règlements réécrits ; l'action est écrite au journal immuable (`SETTLEMENT_RECONCILE`). Une tâche périodique verrouillée (toutes les 30 min) fait la même chose seule ; le message `SETTLEMENT_RECONCILED` / `PAYMENT_UNRECORDED` est dans les journaux. |
+| Voir le dossier KYC soumis par un acteur (type de pièce, référence du fichier, date, décision) (IDF-008) | `GET /api/v1/kyc/{actorId}/submissions` | `kyc:validate` | Avant, rien n'était conservé : le valideur ne voyait aucune pièce. |
+| Décider un dossier KYC | `PUT /api/v1/kyc/{actorId}/validate` | `kyc:validate` | Nouvelles règles : un dossier « en examen » est vérifié ou rejeté ; un profil sans dossier ne peut pas être vérifié ; un valideur ne décide pas son propre dossier. L'écran doit montrer les pièces avant les boutons. |
+| Noter un acteur par arbitrage (IDF-007) | `POST /api/v1/freelancers/{id}/rate`, `POST /api/v1/deliverers/{id}/rate` | `delivery-admin:manage` | Réservé à l'arbitrage ; le noteur est celui du jeton. Les notes des participants passent par les évaluations Go et les avis Market, qui exigent une livraison terminée. |
+| Retrait d'un colis de point relais par le personnel (SEC-008) | `POST /api/v1/inventory/...` | `hub:manage` / `hub:occupancy` / `hub:read` | Le retrait n'est plus possible avec le seul code de suivi : l'acteur est celui du jeton. |
+| Fournir le code de remise à la place du client (F4) | `PUT /api/v1/deliveries/{id}/pickup`, `.../complete` | `delivery-admin:manage` | Le personnel de la plateforme peut passer outre le code de remise ; l'action devrait être journalisée par l'écran. |
+| Voir les cas d'argent à traiter à la main : paiement libéré sans règlement, fonds de remplacement non payé, retour non payé, dette non ouverte, séquestre sans décision, collecte en espèces non enregistrée (MET-006) | `GET /api/v1/admin/wallet-exceptions?status=OPEN` | `escrow-admin:read` | Une ligne durable par cas (type + référence : un rejeu ne la duplique pas), au lieu d'une simple ligne de journal applicatif. Écran « argent à traiter » à construire. |
+| Clore un cas d'argent une fois réglé à la main | `POST /api/v1/admin/wallet-exceptions/{id}/resolve?note=…` | `escrow-admin:manage` | La note est obligatoire ; l'action est écrite au journal immuable (`WALLET_EXCEPTION_RESOLVE`) ; 404 si le cas n'existe pas ou est déjà clos. |
+
+### Réglages et vérifications pour le DevOps (Savio) — exclus de ce chantier (D-355)
+
+Ces points relèvent du déploiement ; le Core est prêt, la valeur se règle à l'installation.
+
+1. **Profil Spring de production** : le document `prod` de `application.yml` n'est actif que si le profil `prod` l'est (BOOT-002, BOOT-004, BOOT-024). Vérifier `SPRING_PROFILES_ACTIVE=prod` (un seul profil) ; sinon les gardes « anonyme » et « secrets » sont muettes.
+2. **Nombre de proxys de confiance** : `TNT_NETWORK_TRUSTED_PROXIES` (défaut 1). L'adresse du client est lue dans `X-Forwarded-For` en comptant depuis la droite ; mettre `0` si l'application n'est derrière aucun proxy (l'en-tête est alors ignoré), `2` derrière deux proxys. Concerne les limites de débit du suivi public, de la carte publique Link et des clés de plateforme (SEC-013, BOOT-005, REA-015).
+3. **Secrets par défaut** : le secret des codes de remise (GOFPM-010, BOOT-021), le mot de passe administrateur Go par défaut (SEC-020), les identifiants par défaut de `application.yml` et le compte de démonstration inséré par migration (BOOT-028) doivent être remplacés ou supprimés avant la production.
+4. **CI** : aucune CI ne lance de test et le Dockerfile affirme le contraire (BOOT-008, BOOT-026) ; hors périmètre du Core, à traiter par le DevOps.
+5. **Réglages à connaître** : `tnt.billing.wallet.reconciliation-interval-ms` (30 min) et `…-initial-delay-ms` (5 min) pour le rapprochement des règlements ; limite de taille des envois média `tnt.media.max-upload-bytes` (10 Mio) ; durée maximale d'un lien de téléchargement média et des PDF de factures : 15 min.
+6. **Index uniques créés seulement si les données le permettent** (BIL-009, REA-010) : les changesets `tnt-billing-invoice:004` et `agency-org:009_unique_hub_parcel_tracking_code` créent l'index unique « une facture vivante par livraison » et « un code de suivi par tenant » seulement s'il n'y a pas de doublon ; sinon ils émettent un avertissement PostgreSQL et laissent l'index absent. Après la mise à jour, vérifier que les deux index existent (`uq_tnt_invoices_delivery`, `uq_hub_parcel_tenant_tracking`) et, sinon, régler les doublons à la main puis les créer.
+
+### Anciennes routes retirées
+
+`/api/clients/**` et `/api/users/**` du backend Go (première génération) répondent désormais `410 Gone` : aucun écran de l'administration ne doit les appeler.
+
+### Risque accepté : clés plateforme portant `*` (D-365)
+
+Une clé de backend créée avec la portée `*` (défaut décidé le 2026-07-09) satisfait tout contrôle de permission des chaînes plateforme (auth, SSO, inscription, plateforme, litiges, ventes), sans utilisateur transmis. Le mainteneur a choisi de ne pas changer ce comportement le 2026-12-25 : l'écran des clients plateforme devra montrer clairement quelles clés portent `*`, pour que l'administrateur puisse les réduire à la main.
+
+## Vague 4 de l'audit : fonctions décidées, ce que l'administrateur voit et règle (D-358 à D-385 — **en cours de construction côté Core, écrans à faire**)
+
+Chaque ligne renvoie à la décision du registre. « Réglage » = une valeur modifiable sans déploiement, avec une ligne au journal d'administration immuable. Les routes exactes sont ajoutées ici quand chaque lot est fusionné.
+
+| Besoin d'administration | Décision | Ce que l'administrateur fait |
+|---|---|---|
+| Émettre l'avoir d'une facture payée | D-358 (**construit**) | `POST /api/v1/billing/invoices/{id}/credit-note?reason=…` : un seul avoir par facture, numéro `AV-<année>-<n>`, motif obligatoire, la facture passe à `CREDITED`, ligne `CREDIT_NOTE_ISSUE` au journal. Le remboursement du client et l'écriture comptable inverse se font à partir de l'événement `InvoiceCredited` et de la liste des cas d'argent. |
+| Durées de conservation, purge, export, effacement | D-359, D-375 | Voir les demandes d'export et d'effacement des personnes, les valider ou les refuser avec motif (obligation de conservation, litige ouvert), suivre le délai de 30 jours (alerte), lancer l'export ; voir ce que la purge automatique a supprimé. |
+| Codes promo : campagnes de plateforme | D-360 | Créer, suspendre et clore les campagnes de plateforme ; voir l'usage par campagne ; les prestataires créent les leurs sur leurs seules offres. |
+| Caisse espèces | D-361 | Régler le seuil d'écart (500 XAF) et le délai de reversement (48 h) ; voir les clôtures, les écarts et les dettes créées ; traiter les alertes de retard. |
+| Synchronisation hors ligne | D-362 | Aucune action ; permission de tirer un delta (voir la liste des permissions quand le lot est fusionné). |
+| Gardes Agency | D-363 | Aucune action ; les accès refusés apparaissent comme 403/404. |
+| Vérification d'identité portée par la personne | D-364 | La file de revue d'identité existante reste la seule ; le valideur doit être une autre personne que le demandeur. |
+| Clés de backend portant `*` | D-365 | Voir quelles clés portent `*` (risque accepté). |
+| Rémunération du relais et de l'agence | D-367 | Régler la part d'agence (défaut 10 %) ; voir les frais de garde et pénalités de retard dus aux relais et les règlements non payés. |
+| Valeur déclarée et plafond d'indemnisation | D-368 | Régler le plafond d'indemnité (50 000 XAF) et le seuil de valeur déclarée exigeant une identité vérifiée (100 000 XAF). |
+| Rapprochement Core ↔ Kernel, relevés | D-369 | Voir les écarts du contrôle quotidien (cas d'argent), télécharger les relevés mensuels par relais/agence/livreur, voir les relances de règlements non payés (7 jours). |
+| Preuves de livraison | D-371 | Interrupteur « preuve obligatoire » (défaut désactivé) ; lire les preuves d'une livraison avec motif (chaque lecture est écrite au journal d'accès) ; les preuves d'un litige ouvert sont gelées. |
+| Market : séquestre, commission, remboursement | D-372 | Régler le taux de commission (10 %) ; arbitrer un remboursement contesté ; voir les séquestres Market en cours. |
+| Contre-remboursement et annulation | D-373 | Régler le plafond de contre-remboursement (200 000 XAF) et le taux de frais d'annulation (20 %). |
+| Horaires des relais, notifications de matching | D-374 | Régler le plafond de livreurs notifiés par offre (10) ; le personnel d'un relais peut passer outre un horaire avec motif. |
+| Droits des personnes, journal d'accès, registre des traitements | D-375, D-376 | File des demandes de droits ; journal immuable des lectures de pièces d'identité, de contacts et de preuves ; registre des traitements dans `docs/`. |
+| Conditions d'utilisation | D-377 | Publier la version courante ; voir combien de personnes l'ont acceptée ; une action sensible sans acceptation répond 403 `TERMS_REQUIRED`. |
+| Journal d'administration indisponible | D-378 | Les actions sensibles échouent en 503 tant que le journal ne peut pas être écrit : surveiller l'état du journal. |
+| Relais plein | D-379 | Voir les relais à plus de 90 % ; le personnel peut forcer un dépôt avec motif. |
+| Profils légaux par pays | D-381 | Créer et modifier le profil d'un pays (intitulé et format de l'identifiant fiscal, taux de TVA, décimales de la devise, mentions de pied de facture, devise par défaut) ; un pays sans profil facture sans TVA et le signale. |
+| Indicateurs et exports comptables | D-384 | Tableau d'indicateurs par période et organisation ; exports CSV des factures, avoirs et règlements. |
+| Version des conditions, jeton Kernel, proxy RH | D-382 | Aucune action ; le contrôle de l'émetteur et de l'audience du jeton est livré désactivé, à activer par le DevOps avec Savio. |
+
+
+### Routes construites et fusionnées le 2026-12-25 (lots des agents, D-366)
+
+Toutes journalisées dans le journal d'administration immuable ; **aucune permission ni aucun rôle nouveau** (les routes réutilisent des permissions existantes). Écrans à faire.
+
+| Écran | Route(s) | Permission | Contenu |
+|---|---|---|---|
+| Règles d'argent | `GET\|PUT /api/v1/admin/money-rules` | `escrow-admin:read\|manage` | Six réglages : seuil d'écart de caisse (500), délai de remise (48 h), part d'agence (10 %), plafond du contre-remboursement (200 000), frais d'annulation (20 %), relance des impayés (7 j). Motif obligatoire ; journal `PLATFORM_MONEY_RULES_CHANGED`. |
+| Caisses des livreurs | `GET /api/v1/admin/cash-closures`, `GET …/expected?courierActorId=`, `POST /api/v1/admin/cash-closures` | `escrow-admin:read\|manage` | Voir l'attendu, compter et clôturer pour un livreur ; écart sous le seuil = noté, au-dessus = dette au nom du livreur + cas `CASH_VARIANCE`, excédent = `CASH_SURPLUS`. |
+| Règlements impayés | `GET /api/v1/admin/settlements/unpaid` (filtres `type`, `olderThanDays`), `POST /api/v1/admin/settlements/{id}/mark-paid?note=` | `escrow-admin:read\|manage` | Note obligatoire ; journal `SETTLEMENT_MARK_PAID`. |
+| Relevés | `GET /api/v1/admin/statements`, `GET /api/v1/admin/statements.csv` (`partyId`, `month=YYYY-MM`) | `wallet:read` | Relevés mensuels par relais, agence ou livreur. |
+| Contrôle Core ↔ Kernel | `POST /api/v1/admin/reconciliation/run` | `escrow-admin:manage` | Lancement manuel du contrôle quotidien (03:30). |
+| Cas d'argent — nouveaux types | écran « cas d'argent » existant | `escrow-admin:read\|manage` | `CASH_VARIANCE`, `CASH_SURPLUS`, `CASH_REMIT_OVERDUE`, `RECONCILIATION_ESCROW\|CASH\|SETTLEMENT`, `UNPAID_SETTLEMENT`, `CANCELLATION_FEE_PAYOUT` (payer le livreur à la main), `COD_NOT_COLLECTED`. La résolution d'un cas demande le journal (503 sinon). |
+| Dettes | `POST /api/v1/billing/debts/{id}/assign`, `POST /api/v1/billing/debts/{id}/write-off` | `wallet:admin` | Motif ≥ 10 caractères ; journal `DEBT_ASSIGN`, `DEBT_WRITE_OFF`. |
+| Règlement manuel de séquestre | routes existantes d'administration du séquestre | `escrow-admin:manage` | Motif ≥ 10 caractères (400 `ADMIN_REASON_TOO_SHORT`) ; 503 `ADMIN_JOURNAL_UNAVAILABLE` sans journal. |
+| Avoir | `POST /api/v1/billing/invoices/{id}/credit-note?reason=` | personnel | D-358 (voir ci-dessus). |
+| Règles d'exploitation livraison | `GET\|PUT /api/v1/admin/delivery-ops-rules` | `platform-options:parcel-rules-manage` | `{proofRequired, matchingMaxNotified (1–200), compensationCap, declaredValueIdentityThreshold, currency, reason}`, motif 3–500 caractères. |
+| Horaires et fermetures des relais (vue administrateur) | `GET\|PUT /api/v1/geo/relays/{relayId}/schedule`, `GET\|POST /api/v1/geo/relay-closures`, `DELETE /api/v1/geo/relay-closures/{id}` | `relay:approve` | Une fermeture sans `relayId` = jour férié de toute la plateforme. |
+| Règles Market | `GET\|PUT /api/v1/admin/market-rules` | `market-commerce-admin:read\|manage` | Taux de commission (0 à 0,5, défaut 0,10), jours d'expiration des devis (1 à 90, défaut 7), motif 3–500 ; journal `PLATFORM_MARKET_RULES_CHANGED`. |
+| Remboursements Market | `GET /api/v1/admin/market/orders/refund-requests`, `POST /api/v1/admin/market/orders/{id}/refund-ruling` (`{grant, reason}`) | `market-commerce-admin:read\|manage` | Arbitrer une demande refusée par le prestataire ou sans décision ; journal `MARKET_REFUND_GRANT\|DENY`. |
+| Conditions d'utilisation | `GET\|PUT /api/v1/admin/terms` | `platform-options:account-gate-manage` | Version courante ; nombre de personnes l'ayant acceptée. |
+
+**À afficher mais sans route de lecture pour l'instant** : le journal des dérogations du personnel d'un relais (table `tnt_relay_overrides`, aucune route), les alertes de capacité Agency (événement `RelayHubCapacityAlert` sur `tnt.agency.events`, à 90 % et 100 %), les doublons de commissions bloquant l'index unique (avertissement au démarrage).
+
+**Actions journalisées nouvelles** (à lister dans l'écran du journal) : `PLATFORM_CLIENT_CREATE\|UPDATE`, `PLATFORM_KEY_ISSUE\|ROTATE\|REVOKE`, `PLATFORM_SCOPES_REPLACE`, `FREELANCER_ORG_VERIFY\|SUSPEND\|BLACKLIST` (l'administrateur est désormais celui du jeton), `DEBT_ASSIGN`, `DEBT_WRITE_OFF`, `SETTLEMENT_MARK_PAID`, `PLATFORM_MONEY_RULES_CHANGED`, `PLATFORM_MARKET_RULES_CHANGED`, `PLATFORM_TERMS_VERSION_CHANGED`, `MARKET_REFUND_GRANT\|DENY`, `CREDIT_NOTE_ISSUE`.
+
+**Réglages d'exploitation hors écran** (DevOps) : `tnt.auth.jwt.enforce-issuer-audience` / `expected-issuer` / `expected-audience` (SEC-012, livré désactivé) ; `tnt.kernel.proxy.max-body-bytes` (1 Mio) et `tnt.kernel.proxy.timeout-ms` (20 000) ; `tnt.sync.scope-backfill-initial-delay` / `scope-backfill-interval` ; `tnt.rate-limit.store` (`auto\|redis\|memory`) ; `tnt.platform-gateway.rate-limit.*` ; `tnt.market.quote-expiry.cron` ; `tnt.delivery.proof.retention-days` ; règles d'alerte `tnt-bootstrap/docker/prometheus/alerts.yml` à brancher sur l'outil d'alerte réel (compteurs `tnt.wallet.exceptions.total{type,stored}`, `tnt.disputes.opened.total{cause}`).
+
+**Encore à construire côté Core (lots suivants)** : D-359 (purges de conservation), D-375 (file des demandes d'export et d'effacement), D-376 (journal d'accès aux lectures sensibles), D-381 (profils légaux par pays), D-384 (indicateurs et exports CSV), D-380 (événements transactionnels).
+
+### Profils légaux par pays (D-381, construit le 2026-12-30)
+
+Écran « Facturation › Profils légaux » : liste des pays (`GET /api/v1/admin/legal-profiles`) avec, pour chacun, l'intitulé de l'identifiant fiscal (NIU, NIF, IFU…), le nom, le code et le taux de TVA, la devise par défaut, le pied de facture et le drapeau **confirmé**. Création ou changement par pays : `PUT /api/v1/admin/legal-profiles/{pays}` (permission `admin:settings`), avec un **motif de 10 caractères au moins** (journalisé). Seul le Cameroun est amorcé « confirmé » ; les autres pays amorcés (Gabon, Congo, Tchad, Centrafrique, Guinée équatoriale, Côte d'Ivoire, Sénégal, Mali, Burkina Faso, Bénin, Togo, Niger, Nigeria, Kenya) sont **à faire confirmer par la comptabilité** du pays avant la production : l'écran doit les montrer comme tels. Un pays sans profil est facturé **sans TVA** et la facture le dit.
+
+### Indicateurs et exports comptables (D-384, construit le 2026-12-30)
+
+- **Tableau d'indicateurs** : `GET /api/v1/admin/indicators?from&to&organizationId` (permission `report:read`, période de 366 jours au plus, 30 derniers jours par défaut). Livraisons (créées, livrées, échouées, annulées, taux d'échec, ponctualité = livrées au plus tard à la fin de fenêtre ou à l'heure estimée), chiffre d'affaires encaissé par devise (factures payées sur la période), dettes ouvertes, règlements impayés (nombre et montant) et cas d'argent ouverts. Les trois derniers sont l'état courant du locataire, pas limité à la période ni à l'organisation (le Core l'écrit dans le champ `note`). Les demandes d'effacement en attente s'ajouteront avec D-375.
+- **Exports CSV** (permission `report:export`) : `GET /api/v1/admin/exports/{invoices|credit-notes|settlements}.csv?from&to`, 10 000 lignes au plus (`X-Has-More: true` si la période en contient davantage : la réduire), cellules protégées contre l'exécution comme formule par un tableur.
+
+### Demandes de droits des personnes : export et effacement (D-375, construit le 2026-12-30)
+
+- **La personne** : `POST /api/v1/users/me/data-requests {kind: EXPORT|ERASURE}` (une demande en attente par type, sinon 409), `GET /api/v1/users/me/data-requests`, `GET /api/v1/users/me/data-requests/{id}/export` (JSON, seulement pour sa propre demande d'export acceptée).
+- **L'administrateur** (file « Droits des personnes ») : `GET /api/v1/admin/data-requests?status=` (permission `user:read`, échéance la plus proche d'abord, drapeau **en retard** après 30 jours), `POST /api/v1/admin/data-requests/{id}/decision {approve, note}` (permission `user:sanction`, **motif de 10 caractères au moins**, obligatoire aussi pour un refus : litige ouvert, obligation de conservation).
+- **Ce que l'export contient** : compte, historique des décisions, messages au support, langue, appareils, fichiers (métadonnées), règlements. **Ce que l'effacement fait dans le Core** : supprime les messages au support, la langue et les appareils ; marque les fichiers pour retrait (leur expiration les fait purger, voir D-359). **Ce qu'il garde** (dit dans le résultat) : le journal des décisions (append-only), les factures, avoirs et règlements (comptabilité), le journal d'administration. **Ce qu'il ne fait pas** : le compte du Kernel (nom, e-mail, téléphone) doit être effacé côté Kernel ; les profils métier Go/Agency/Point relais et les adresses ne sont pas encore parcourus (à brancher par module).
+- Les indicateurs (`/api/v1/admin/indicators`) donnent le nombre de demandes en attente et en retard.
+
+### Journal des lectures sensibles et registre des traitements (D-376, construit le 2026-12-30)
+
+Le personnel qui ouvre une pièce sensible laisse une ligne dans le **journal d'administration immuable** déjà consultable (`GET /api/v1/admin/audit?action=…`, permission `audit-admin:read`) : `READ_KYC_SUBMISSIONS` (pièces d'identité d'une personne), `READ_DELIVERY_PROOF` (preuve d'une livraison lue par le personnel litiges ou support) et `READ_EVIDENCE_LINK` (lien d'un fichier de preuve obtenu par le personnel). L'écran du journal doit proposer ces trois actions comme filtre. Le registre des traitements pour le DPO est dans `docs/registre-des-traitements.md`. Restent à tracer avec leur écran : le téléphone du destinataire dans le détail d'une livraison et les profils métier.
+

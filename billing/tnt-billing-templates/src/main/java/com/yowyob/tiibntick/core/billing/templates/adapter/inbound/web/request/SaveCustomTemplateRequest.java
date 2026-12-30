@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.billing.templates.adapter.inbound.web.request;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.billing.templates.domain.model.PolicyOwnerType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
@@ -21,6 +23,7 @@ public class SaveCustomTemplateRequest {
 
     @NotBlank
     @Schema(description = "Actor UUID", example = "550e8400-e29b-41d4-a716-446655440000")
+    @Size(max = TntInputLimits.SHORT_TEXT)
     private String ownerActorId;
 
     @NotNull
@@ -28,13 +31,16 @@ public class SaveCustomTemplateRequest {
     private PolicyOwnerType ownerType;
 
     @Schema(description = "Ignored: the tenant is always the one carried by the caller's token", deprecated = true)
+    @Size(max = TntInputLimits.SHORT_TEXT)
     private String tenantId;
 
     @NotBlank
     @Schema(description = "Display name for this custom template", example = "Mon tarif Bastos-Nlongkak")
+    @Size(max = TntInputLimits.SHORT_TEXT)
     private String name;
 
     @Schema(description = "Source catalog template code (e.g. TPL-BASE-STD)", example = "TPL-BASE-STD")
+    @Size(max = TntInputLimits.SHORT_TEXT)
     private String sourceTemplateCode;
 
     @NotNull

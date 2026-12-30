@@ -68,6 +68,7 @@ class ProductControllerTenantHeaderIgnoredTest {
                 .userId(UUID.randomUUID())
                 .tenantId(resolvedTenant)
                 .authenticated(true)
+                .permissions(java.util.Set.of("billing:write")) // catalogue staff (audit SEC-009)
                 .build();
         when(resolveCurrentUserUseCase.resolveCurrentIdentity())
                 .thenReturn(Mono.just(TntUserIdentity.from(resolvedContext)));

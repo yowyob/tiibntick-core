@@ -43,6 +43,20 @@ public class DebtService implements IDebtUseCase {
     private final IDebtRepository debts;
     private final Clock clock;
 
+    private WalletExceptionService exceptions;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setExceptions(WalletExceptionService exceptions) {
+        this.exceptions = exceptions;
+    }
+
+    /** A durable trace for the administrator (audit 2026-12-25, MET-006); never fails the flow it reports on. */
+    private Mono<Void> reportException(java.util.UUID tenantId, String type, String reference, java.util.UUID delivery,
+                                       java.math.BigDecimal amount, String currency, String detail) {
+        return exceptions == null ? Mono.empty()
+                : exceptions.report(tenantId, type, reference, delivery, amount, currency, detail);
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     public DebtService(IKernelSettlementPort kernel, IDebtRepository debts) {
         this(kernel, debts, Clock.systemUTC());
@@ -163,7 +177,8 @@ public class DebtService implements IDebtUseCase {
             log.warn("DEBT_RECOVERY_NOT_OPENED debt={} reference={} type={} amount={} {} reason=DEBTOR_UNKNOWN — the"
                             + " administrator names the debtor (admin spec §5.2)", debt.id(), debt.reference(),
                     debt.debtorType(), debt.amount(), debt.currency());
-            return Mono.just(debt);
+            return reportException(null, "DEBT_RECOVERY_NOT_OPENED", debt.reference(), debt.deliveryId(), debt.amount(),
+                    debt.currency(), "debtor unknown: the administrator names it").thenReturn(debt);
         }
         return kernel.walletOfOwner(debt.debtorId())
                 .switchIfEmpty(Mono.error(() -> new WalletSettlementException(WalletSettlementException.WALLET_MISSING,
@@ -179,7 +194,8 @@ public class DebtService implements IDebtUseCase {
                     log.error("DEBT_RECOVERY_NOT_OPENED debt={} reference={} debtor={} amount={} {}: {} — the"
                                     + " administrator retries (admin spec §5.2)", debt.id(), debt.reference(),
                             debt.debtorId(), debt.amount(), debt.currency(), e.toString());
-                    return Mono.just(debt);
+                    return reportException(null, "DEBT_RECOVERY_NOT_OPENED", debt.reference(), debt.deliveryId(),
+                            debt.amount(), debt.currency(), "recovery not opened: " + e).thenReturn(debt);
                 });
     }
 

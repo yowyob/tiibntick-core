@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.roles.adapter.in.web.admin.dto;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.roles.domain.model.RoleScopeType;
 
 import java.util.Set;
@@ -16,8 +18,8 @@ import java.util.UUID;
  */
 public record CreateTntRoleRequest(
         UUID tenantId,
-        String code,
-        String name,
+        @Size(max = TntInputLimits.SHORT_TEXT) String code,
+        @Size(max = TntInputLimits.SHORT_TEXT) String name,
         RoleScopeType scopeType,
         Set<String> permissions
 ) {

@@ -19,4 +19,8 @@ public interface GofpFreelancerR2dbcRepository extends ReactiveCrudRepository<Go
 
     Flux<GofpFreelancer> findAllByIsActive(Boolean isActive);
 
+
+    /** Every row in a fixed order (newest first, then the identifier): a window of it never overlaps the next. */
+    @org.springframework.data.r2dbc.repository.Query("SELECT * FROM gofp_freelancers ORDER BY created_at DESC NULLS LAST, id")
+    Flux<GofpFreelancer> findAllOrdered();
 }

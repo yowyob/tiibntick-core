@@ -127,6 +127,7 @@ class RelayCapacityTest {
                 geo);
         InAppNotificationService inbox = new InAppNotificationService(table,
                 InAppNotificationsTest.provider(new InAppNotificationsTest.FakeProcessed()));
+        inbox.setNotifier(InAppNotificationsTest.notifierProvider(new InAppNotificationsTest.FakeNotifier(table)));
         InAppEvents events = new InAppEvents(inbox, needs, mock(IAnnouncementRepository.class), freelancers, relays,
                 mock(GofpUserRepository.class), mock(AddressUseCase.class));
         alerts = new RelayFullAlerts(directory, events);
@@ -196,7 +197,7 @@ class RelayCapacityTest {
         deposit(needWaiting);
         assertThat(sendersList()).isEmpty();
         assertThat(table.of(relayUser)).singleElement()
-                .satisfies(n -> assertThat(n.message()).isEqualTo("Ton relais est plein (3 colis)"));
+                .satisfies(n -> assertThat(n.message()).isEqualTo("notify.gofp.inbox.relay.full_capacity"));
     }
 
     @Test
@@ -209,15 +210,16 @@ class RelayCapacityTest {
         List<InAppNotification> toRelay = table.of(relayUser);
         assertThat(toRelay).singleElement().satisfies(n -> {
             assertThat(n.type()).isEqualTo(NotificationType.RELAY_FULL);
-            assertThat(n.message()).isEqualTo("Ton relais est plein (2 colis)");
+            assertThat(n.message()).isEqualTo("notify.gofp.inbox.relay.full_capacity");
+            assertThat(n.params()).contains("\"capacity\":\"2\"");
             assertThat(n.linkKind()).isEqualTo(InAppEvents.LINK_RELAY_PARCEL);
             assertThat(n.linkId()).isEqualTo(needB);
         });
         List<InAppNotification> toSender = table.of(waitingSender);
         assertThat(toSender).singleElement().satisfies(n -> {
             assertThat(n.type()).isEqualTo(NotificationType.CHOSEN_RELAY_FULL);
-            assertThat(n.message()).isEqualTo(
-                    "Le relais Boutique Awa est plein : choisis un autre relais ou fais livrer à l'adresse");
+            assertThat(n.message()).isEqualTo("notify.gofp.inbox.relay.chosen_full");
+            assertThat(n.params()).contains("Boutique Awa");
             assertThat(n.linkId()).isEqualTo(needWaiting);
         });
         assertThat(table.of(depositedSender)).isEmpty();

@@ -112,15 +112,18 @@ class NotificationControllerOwnershipTest {
     }
 
     @Test
-    @DisplayName("a user reads and edits their own feed and preferences, by user id or by actor id")
+    @DisplayName("a user reads and edits their own feed and preferences by account id; the Kernel actor id is refused")
     void ownNotificationsAreServed() {
-        for (UUID own : List.of(ME, MY_ACTOR)) {
+        for (var call : everyRecipientRoute(as("ROLE_FREELANCER"), MY_ACTOR.toString())) {
+            call.header("Content-Type", "application/json").exchange().expectStatus().isForbidden();
+        }
+        for (UUID own : List.of(ME)) {
             for (var call : everyRecipientRoute(as("ROLE_FREELANCER"), own.toString())) {
                 call.header("Content-Type", "application/json").exchange().expectStatus().isOk();
             }
         }
         verify(search).findByRecipientId(eq(TENANT.toString()), any(), eq(ME.toString()));
-        verify(search).findByRecipientId(eq(TENANT.toString()), any(), eq(MY_ACTOR.toString()));
+        verify(search, never()).findByRecipientId(anyString(), any(), eq(MY_ACTOR.toString()));
         verify(search, never()).findByRecipientId(anyString(), any(), eq(SOMEONE_ELSE.toString()));
     }
 

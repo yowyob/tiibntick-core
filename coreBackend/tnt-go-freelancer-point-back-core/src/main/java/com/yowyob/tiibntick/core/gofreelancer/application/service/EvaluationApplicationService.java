@@ -65,12 +65,16 @@ public class EvaluationApplicationService implements EvaluationUseCase {
         if (ctx == null || ctx.userId() == null) {
             return Mono.error(new AccessDeniedException("An evaluation requires an authenticated caller"));
         }
+        // audit 2026-12-25 (GOFP-015): the mark chosen by the person is the mark. The model only gives one when none was
+        // chosen and a comment exists; before, any comment replaced the mark by the output of the model (or of its keyword
+        // fallback), so that "1 star" with a polite comment became 4 or 5.
         Mono<Integer> ratingMono;
-        if (dto.getComment() != null && !dto.getComment().trim().isEmpty()) {
-            ratingMono = sentimentAnalysisUseCase.predictRating(dto.getComment())
-                    .defaultIfEmpty(dto.getRating() != null ? dto.getRating() : 5);
+        if (dto.getRating() != null) {
+            ratingMono = Mono.just(dto.getRating());
+        } else if (dto.getComment() != null && !dto.getComment().trim().isEmpty()) {
+            ratingMono = sentimentAnalysisUseCase.predictRating(dto.getComment()).defaultIfEmpty(5);
         } else {
-            ratingMono = Mono.just(dto.getRating() != null ? dto.getRating() : 5);
+            ratingMono = Mono.just(5);
         }
 
         return ratingMono.flatMap(finalRating -> {

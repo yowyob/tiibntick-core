@@ -1,0 +1,52 @@
+databaseChangeLog:
+  # Wave 4, lot V4-C. Additive and idempotent.
+  - changeSet:
+      id: v4c-001-delivery-proofs
+      author: MANFOUO_Braun
+      comment: >
+        D-371: proof of a delivery kept in the Core, fed by the closure of the delivery whoever closes it (courier of
+        a platform, Agency): photo and signature references and fingerprints, position of the courier at the
+        hand-over, author, instant. One row per delivery. A dispute freezes the row (frozen = true) until its outcome.
+      changes:
+        - sql:
+            splitStatements: true
+            stripComments: true
+            sql: |
+              CREATE TABLE IF NOT EXISTS tnt_delivery_proofs (
+                  id                  UUID PRIMARY KEY,
+                  tenant_id           UUID         NOT NULL,
+                  delivery_id         UUID         NOT NULL,
+                  parcel_id           UUID,
+                  photo_url           TEXT,
+                  photo_file_id       UUID,
+                  photo_hash          VARCHAR(128),
+                  signature_url       TEXT,
+                  signature_file_id   UUID,
+                  signature_hash      VARCHAR(128),
+                  gps_lat             DOUBLE PRECISION,
+                  gps_lng             DOUBLE PRECISION,
+                  author_id           UUID,
+                  source              VARCHAR(30)  NOT NULL DEFAULT 'CORE',
+                  captured_at         TIMESTAMPTZ  NOT NULL,
+                  frozen              BOOLEAN      NOT NULL DEFAULT FALSE,
+                  frozen_at           TIMESTAMPTZ,
+                  frozen_dispute_id   UUID,
+                  created_at          TIMESTAMPTZ  NOT NULL DEFAULT now()
+              );
+              CREATE UNIQUE INDEX IF NOT EXISTS uq_tnt_delivery_proofs_delivery ON tnt_delivery_proofs (delivery_id);
+              CREATE INDEX IF NOT EXISTS idx_tnt_delivery_proofs_parcel ON tnt_delivery_proofs (parcel_id);
+              CREATE INDEX IF NOT EXISTS idx_tnt_delivery_proofs_dispute ON tnt_delivery_proofs (frozen_dispute_id)
+                  WHERE frozen_dispute_id IS NOT NULL;
+              CREATE INDEX IF NOT EXISTS idx_tnt_delivery_proofs_captured ON tnt_delivery_proofs (captured_at);
+
+  - changeSet:
+      id: v4c-002-parcel-declared-value
+      author: MANFOUO_Braun
+      comment: >
+        D-368: optional declared value of the goods, in the currency of the platform (XAF by default). It caps the
+        indemnity of a loss or a damage and, above the threshold chosen by the administrator, asks the sender for a
+        verified identity.
+      changes:
+        - sql:
+            sql: |
+              ALTER TABLE tnt_parcels ADD COLUMN IF NOT EXISTS declared_value NUMERIC(14,2);

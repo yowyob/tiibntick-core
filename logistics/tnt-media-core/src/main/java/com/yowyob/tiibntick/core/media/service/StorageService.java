@@ -78,6 +78,11 @@ public class StorageService implements IUploadMediaUseCase {
     }
 
     @Override
+    public Mono<MediaFile> findFile(MediaFileId fileId) {
+        return mediaRepository.findById(fileId);
+    }
+
+    @Override
     public Mono<MediaContent> loadContent(MediaFileId fileId, String tenantId) {
         return mediaRepository.findById(fileId)
                 .filter(file -> tenantId == null || tenantId.equals(file.getTenantId()))
@@ -88,6 +93,8 @@ public class StorageService implements IUploadMediaUseCase {
     @Override
     public Mono<Void> delete(MediaFileId fileId, String tenantId) {
         return mediaRepository.findById(fileId)
+                // a tenant never deletes the file of another (audit F1); a missing tenant means an internal caller
+                .filter(file -> tenantId == null || tenantId.equals(file.getTenantId()))
                 .flatMap(file -> storageClient.delete(file.getStorageBucket(), file.getStorageKey())
                         .then(mediaRepository.deleteById(fileId)))
                 .switchIfEmpty(Mono.empty());

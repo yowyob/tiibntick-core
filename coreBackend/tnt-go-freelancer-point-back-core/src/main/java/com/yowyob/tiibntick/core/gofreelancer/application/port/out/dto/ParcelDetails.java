@@ -21,5 +21,14 @@ public record ParcelDetails(
         Double thicknessCm,
         Boolean fragile,
         Boolean perishable,
-        String photoUrl) {
+        String photoUrl,
+        java.math.BigDecimal declaredValue) {
+
+    /** Without a declared value (D-368), as before. */
+    public ParcelDetails(UUID id, String designation, String description, Double weightKg, Double widthCm,
+                         Double heightCm, Double lengthCm, Double thicknessCm, Boolean fragile, Boolean perishable,
+                         String photoUrl) {
+        this(id, designation, description, weightKg, widthCm, heightCm, lengthCm, thicknessCm, fragile, perishable,
+                photoUrl, null);
+    }
 }

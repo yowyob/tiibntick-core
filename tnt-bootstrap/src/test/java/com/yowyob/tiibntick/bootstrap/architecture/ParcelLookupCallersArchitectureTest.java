@@ -18,7 +18,11 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
  * <ul>
  *   <li>{@code DeliveryQueryUseCase.findDeliveriesByParcelIdAnyTenant} ← only {@code DeliveryLifecyclePortAdapter};</li>
  *   <li>{@code IDeliveryLifecyclePort.findStatesByParcelAnyTenant} ← only {@code GofpDeliveryRepositoryAdapter};</li>
- *   <li>gofp {@code DeliveryRepository.findByParcelId} (port) ← only {@code RelayDepositService};</li>
+ *   <li>gofp {@code DeliveryRepository.findByParcelId} (port) ← only the three services that start from a parcel id and
+ *       first prove that the caller belongs to that parcel: {@code RelayDepositService} (retrieval at the counter),
+ *       {@code RelayStepCodeService} (codes read at a counter the caller works at) and {@code ParcelParties}
+ *       (parcel chat and code sending: the owner, the courier, the recipient or the staff of a counter of that parcel,
+ *       D-304);</li>
  *   <li>the persistence methods behind them ← only their own adapter / service.</li>
  * </ul>
  */
@@ -52,10 +56,12 @@ class ParcelLookupCallersArchitectureTest {
                         && call.getTarget().getOwner().isAssignableTo(ownerType));
     }
 
-    private static void onlyCalledBy(String ownerType, String method, String allowedCaller) {
-        noClasses().that().doNotHaveFullyQualifiedName(allowedCaller)
+    private static void onlyCalledBy(String ownerType, String method, String... allowedCallers) {
+        noClasses().that(DescribedPredicate.describe("do not have a fully qualified name among "
+                        + java.util.Arrays.toString(allowedCallers),
+                        c -> !java.util.Set.of(allowedCallers).contains(c.getName())))
                 .should().callMethodWhere(callTo(ownerType, method))
-                .because(method + " crosses tenants and is reserved for relay deposit retrieval (lot L1)")
+                .because(method + " crosses tenants and is reserved for the parcel-bound handover paths (lot L1, D-304)")
                 .check(classes);
     }
 
@@ -83,10 +89,12 @@ class ParcelLookupCallersArchitectureTest {
     }
 
     @Test
-    @DisplayName("gofp delivery by parcel ← only the relay deposit retrieval (RelayDepositService)")
+    @DisplayName("gofp delivery by parcel ← only the relay retrieval, the counter codes and the parcel parties")
     void gofpRepository() {
         onlyCalledBy(GOFP_DELIVERY_REPOSITORY_PORT, "findByParcelId",
-                "com.yowyob.tiibntick.core.gofreelancer.application.service.RelayDepositService");
+                "com.yowyob.tiibntick.core.gofreelancer.application.service.RelayDepositService",
+                "com.yowyob.tiibntick.core.gofreelancer.application.service.RelayStepCodeService",
+                "com.yowyob.tiibntick.core.gofreelancer.application.service.ParcelParties");
         onlyCalledBy(GOFP_R2DBC_REPOSITORY, "findByParcelId",
                 "com.yowyob.tiibntick.core.gofreelancer.adapter.out.persistence.GofpDeliveryRepositoryAdapter");
     }

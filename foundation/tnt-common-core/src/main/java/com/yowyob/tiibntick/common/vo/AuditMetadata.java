@@ -9,8 +9,7 @@ import java.util.UUID;
  * Immutable value object capturing audit metadata for any mutation event.
  *
  * <p>Embedded in entities and event payloads to record the actor, timestamp,
- * and optional IP address of the operation. Mapped to {@code @Audited} AOP
- * interception in {@code tnt-kernel-core}.
+ * and optional IP address of the operation.
  *
  * Author: MANFOUO Braun
  */

@@ -1,6 +1,8 @@
 package com.yowyob.tiibntick.core.sync.adapter.in.rest;
 
+import jakarta.validation.Valid;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
+import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
 import com.yowyob.tiibntick.core.sync.adapter.in.rest.dto.DuckDbSchemaResponse;
 import com.yowyob.tiibntick.core.sync.adapter.in.rest.dto.SyncPullResponse;
@@ -59,20 +61,24 @@ public class SyncController {
     public Mono<ResponseEntity<SyncPushResponse>> pushSync(
             @RequestHeader(value = "X-User-Id") String userId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
+            @Parameter(hidden = true) @CurrentUser TntSecurityContext securityContext,
             @RequestHeader(value = "X-Device-Id", required = false, defaultValue = "unknown") String deviceId,
-            @RequestBody SyncPushRequest request) {
+            @Valid @RequestBody SyncPushRequest request) {
         assertSelf(userId, currentUser);
 
         log.debug("Push sync request from user={}, tenant={}, ops={}", userId, currentUser.tenantId().toString(),
                 request.hasOperations() ? request.operations().size() : 0);
 
-        return processSyncBatch.processSyncBatch(userId, currentUser.tenantId().toString(), deviceId, request)
+        return processSyncBatch.processSyncBatch(userId, currentUser.tenantId().toString(), deviceId, request,
+                        SyncViewerFactory.from(securityContext))
                 .map(ResponseEntity::ok)
                 .doOnError(ex -> log.error("Push sync failed for user={}: {}", userId, ex.getMessage()));
     }
 
     /**
-     * Pull-sync (delta pull): server returns all changes since the client's last sync token.
+     * Pull-sync (delta pull): server returns the changes since the client's last sync token that the caller may read:
+     * its own missions and parcels, those of its organization / agency, its profiles, the disputes and incidents it is a
+     * party to or is staff for, the public rows (decision D-362, audit LOG-018).
      *
      * GET /api/v1/sync/pull?syncToken={token}&filter=MISSION,PACKAGE
      */
@@ -81,6 +87,7 @@ public class SyncController {
     public Mono<ResponseEntity<SyncPullResponse>> pullSync(
             @RequestHeader(value = "X-User-Id") String userId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
+            @Parameter(hidden = true) @CurrentUser TntSecurityContext securityContext,
             @RequestHeader(value = "X-Device-Id", required = false, defaultValue = "unknown") String deviceId,
             @RequestParam(value = "syncToken", required = false) String syncToken,
             @RequestParam(value = "filter", required = false) Set<String> filterAggregates) {
@@ -88,7 +95,8 @@ public class SyncController {
 
         log.debug("Pull sync request from user={}, tenant={}, token={}", userId, currentUser.tenantId().toString(), syncToken);
 
-        return computeDelta.computeDelta(userId, currentUser.tenantId().toString(), deviceId, syncToken, filterAggregates)
+        return computeDelta.computeDelta(userId, currentUser.tenantId().toString(), deviceId, syncToken, filterAggregates,
+                        SyncViewerFactory.from(securityContext))
                 .map(ResponseEntity::ok)
                 .doOnError(ex -> log.error("Pull sync failed for user={}: {}", userId, ex.getMessage()));
     }
@@ -102,12 +110,14 @@ public class SyncController {
     public Mono<ResponseEntity<SyncPullResponse>> bootstrap(
             @RequestHeader(value = "X-User-Id") String userId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
+            @Parameter(hidden = true) @CurrentUser TntSecurityContext securityContext,
             @RequestHeader(value = "X-Device-Id", required = false, defaultValue = "unknown") String deviceId,
             @RequestParam(value = "filter", required = false) Set<String> filterAggregates) {
         assertSelf(userId, currentUser);
 
         log.info("Bootstrap sync for user={}, tenant={}", userId, currentUser.tenantId().toString());
-        return computeDelta.computeDelta(userId, currentUser.tenantId().toString(), deviceId, null, filterAggregates)
+        return computeDelta.computeDelta(userId, currentUser.tenantId().toString(), deviceId, null, filterAggregates,
+                        SyncViewerFactory.from(securityContext))
                 .map(ResponseEntity::ok);
     }
 
@@ -119,9 +129,10 @@ public class SyncController {
      */
     @GetMapping(value = "/schema/duckdb", produces = MediaType.APPLICATION_JSON_VALUE)
     public Mono<ResponseEntity<DuckDbSchemaResponse>> getDuckDbSchema(
-            @RequestHeader(value = "X-Tenant-Id", defaultValue = "default") String tenantId) {
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
 
-        return schemaProvider.getDdl(tenantId)
+        // the tenant is the one of the token, never a header (audit 2026-12-25, SEC-016)
+        return schemaProvider.getDdl(String.valueOf(currentUser.tenantId()))
                 .map(ddl -> ResponseEntity.ok(new DuckDbSchemaResponse(ddl, "1.0", "TiiBnTick DuckDB-Wasm schema")));
     }
 

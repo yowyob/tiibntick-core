@@ -17,6 +17,7 @@ import com.yowyob.tiibntick.core.delivery.application.port.in.CreateDirectDelive
 import com.yowyob.tiibntick.core.delivery.application.port.in.DeliveryLifecycleUseCase;
 import com.yowyob.tiibntick.core.delivery.application.port.in.DeliveryQueryUseCase;
 import com.yowyob.tiibntick.core.delivery.application.port.in.command.*;
+import com.yowyob.tiibntick.core.delivery.application.service.CoreDeliveryProofService;
 import com.yowyob.tiibntick.core.delivery.domain.model.enums.FreelancerRole;
 import com.yowyob.tiibntick.core.delivery.domain.model.enums.DeliveryStatus;
 import io.swagger.v3.oas.annotations.Operation;
@@ -53,6 +54,30 @@ import java.util.UUID;
 @SecurityRequirement(name = "bearerAuth")
 public class DeliveryController {
 
+    /**
+     * Audit 2026-12-25 (F4, LOG-001): the hand-over code is checked here, before the lifecycle moves. Optional (setter):
+     * absent, nothing is checked (a module assembled without the product layer that issues the codes).
+     */
+    private com.yowyob.tiibntick.core.delivery.application.port.out.HandoverCodeGate codeGate;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCodeGate(com.yowyob.tiibntick.core.delivery.application.port.out.HandoverCodeGate codeGate) {
+        this.codeGate = codeGate;
+    }
+
+    private static final String STAFF_OVERRIDE = "delivery-admin:manage";
+
+    private reactor.core.publisher.Mono<Void> requireCode(UUID tenantId, UUID deliveryId, TntUserIdentity who,
+            com.yowyob.tiibntick.core.delivery.application.port.out.HandoverCodeGate.Step step, String code) {
+        if (codeGate == null) {
+            return reactor.core.publisher.Mono.empty();
+        }
+        if (who != null && who.permissions().contains(STAFF_OVERRIDE)) {
+            return reactor.core.publisher.Mono.empty(); // platform staff: certified without the code, by their own account
+        }
+        return codeGate.require(tenantId, deliveryId, step, code);
+    }
+
     private final DeliveryLifecycleUseCase lifecycleUseCase;
     private final DeliveryQueryUseCase queryUseCase;
     private final CreateDirectDeliveryUseCase createDirectDeliveryUseCase;
@@ -65,9 +90,21 @@ public class DeliveryController {
     @RequirePermission(resource = "delivery", action = "create-direct")
     public Mono<DeliveryDetailResponse> createDirect(
             @PathVariable UUID tenantId,
-            @Valid @RequestBody CreateDirectDeliveryRequest req) {
-        return createDirectDeliveryUseCase.createDirect(req.toCommand(tenantId))
+            @Valid @RequestBody CreateDirectDeliveryRequest req,
+            @Parameter(hidden = true) @CurrentUser(required = false)
+            com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
+        return com.yowyob.tiibntick.core.auth.application.port.in.IdentityGuard
+                .requireForDeclaredValue(eligibility, ctx, req.declaredValue())
+                .then(Mono.defer(() -> createDirectDeliveryUseCase.createDirect(req.toCommand(tenantId))))
                 .map(DeliveryResponseMapper::toDetail);
+    }
+
+    private com.yowyob.tiibntick.core.auth.application.port.in.IAccountEligibility eligibility;
+
+    /** D-368: optional; when present, a declared value above the administrator's threshold asks for a verified identity. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setEligibility(com.yowyob.tiibntick.core.auth.application.port.in.IAccountEligibility eligibility) {
+        this.eligibility = eligibility;
     }
 
     @Operation(summary = "Get delivery by ID")
@@ -93,18 +130,17 @@ public class DeliveryController {
         String ip = PublicTrackingRateLimiter.clientIp(request.getHeaders().getFirst("X-Forwarded-For"),
                 request.getRemoteAddress() != null && request.getRemoteAddress().getAddress() != null
                         ? request.getRemoteAddress().getAddress().getHostAddress() : null);
-        if (!trackingRateLimiter.tryAcquire(ip)) {
-            return Mono.error(new org.springframework.web.server.ResponseStatusException(
-                    HttpStatus.TOO_MANY_REQUESTS, "Too many tracking lookups, retry in a minute"));
-        }
-        return queryUseCase.findHistoryByTrackingCode(trackingCode)
-                .collectList()
-                .flatMap(list -> list.isEmpty()
-                        // no delivery yet: the parcel itself is trackable (shown as created)
-                        ? queryUseCase.findParcelByTrackingCode(trackingCode)
-                                .map(parcel -> PublicTrackingResponse.ofParcelOnly(trackingCode, parcel))
-                        : Mono.just(PublicTrackingResponse.of(trackingCode, list)))
-                .switchIfEmpty(Mono.error(new DeliveryNotFoundException(trackingCode)));
+        return trackingRateLimiter.tryAcquire(ip).flatMap(allowed -> !allowed
+                ? Mono.<PublicTrackingResponse>error(new org.springframework.web.server.ResponseStatusException(
+                        HttpStatus.TOO_MANY_REQUESTS, "Too many tracking lookups, retry in a minute"))
+                : queryUseCase.findHistoryByTrackingCode(trackingCode)
+                        .collectList()
+                        .flatMap(list -> list.isEmpty()
+                                // no delivery yet: the parcel itself is trackable (shown as created)
+                                ? queryUseCase.findParcelByTrackingCode(trackingCode)
+                                        .map(parcel -> PublicTrackingResponse.ofParcelOnly(trackingCode, parcel))
+                                : Mono.just(PublicTrackingResponse.of(trackingCode, list)))
+                        .switchIfEmpty(Mono.error(new DeliveryNotFoundException(trackingCode))));
     }
 
     @Operation(summary = "List deliveries by sender")
@@ -143,10 +179,13 @@ public class DeliveryController {
     public Mono<DeliveryDetailResponse> confirmPickup(
             @PathVariable UUID tenantId,
             @PathVariable UUID deliveryId,
-            @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
-        UUID deliveryPersonId = currentUser.actorId() != null ? currentUser.actorId() : currentUser.userId();
-        return lifecycleUseCase.confirmPickup(
-                        new ConfirmPickupCommand(tenantId, deliveryId, deliveryPersonId))
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
+            @RequestParam(required = false) String confirmationCode) {
+        UUID deliveryPersonId = currentUser.userId();
+        return requireCode(tenantId, deliveryId, currentUser,
+                        com.yowyob.tiibntick.core.delivery.application.port.out.HandoverCodeGate.Step.PICKUP, confirmationCode)
+                .then(Mono.defer(() -> lifecycleUseCase.confirmPickup(
+                        new ConfirmPickupCommand(tenantId, deliveryId, deliveryPersonId))))
                 .map(DeliveryResponseMapper::toDetail);
     }
 
@@ -158,7 +197,7 @@ public class DeliveryController {
             @PathVariable UUID deliveryId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @Valid @RequestBody(required = false) UpdateLocationRequest loc) {
-        UUID deliveryPersonId = currentUser.actorId() != null ? currentUser.actorId() : currentUser.userId();
+        UUID deliveryPersonId = currentUser.userId();
         var coords = loc != null ? loc.toCoordinates() : null;
         return lifecycleUseCase.startTransit(
                         new StartTransitCommand(tenantId, deliveryId, deliveryPersonId, coords))
@@ -175,7 +214,7 @@ public class DeliveryController {
             @RequestParam(required = false) UUID hubPackageEntryId,
             @RequestParam(required = false) Integer requestedStorageDays,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
-        UUID deliveryPersonId = currentUser.actorId() != null ? currentUser.actorId() : currentUser.userId();
+        UUID deliveryPersonId = currentUser.userId();
         return lifecycleUseCase.depositAtRelayHub(
                         new DepositAtRelayHubCommand(tenantId, deliveryId, deliveryPersonId, relayPointId,
                                 hubPackageEntryId, requestedStorageDays))
@@ -189,7 +228,7 @@ public class DeliveryController {
             @PathVariable UUID tenantId,
             @PathVariable UUID deliveryId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
-        UUID deliveryPersonId = currentUser.actorId() != null ? currentUser.actorId() : currentUser.userId();
+        UUID deliveryPersonId = currentUser.userId();
         return lifecycleUseCase.resumeFromRelayHub(
                         new ResumeFromRelayHubCommand(tenantId, deliveryId, deliveryPersonId))
                 .map(DeliveryResponseMapper::toDetail);
@@ -202,7 +241,7 @@ public class DeliveryController {
             @PathVariable UUID tenantId,
             @PathVariable UUID deliveryId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
-        UUID deliveryPersonId = currentUser.actorId() != null ? currentUser.actorId() : currentUser.userId();
+        UUID deliveryPersonId = currentUser.userId();
         return lifecycleUseCase.startFinalLeg(new StartFinalLegCommand(tenantId, deliveryId, deliveryPersonId))
                 .map(DeliveryResponseMapper::toDetail);
     }
@@ -215,11 +254,35 @@ public class DeliveryController {
             @PathVariable UUID deliveryId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @Valid @RequestBody UpdateLocationRequest req) {
-        UUID deliveryPersonId = currentUser.actorId() != null ? currentUser.actorId() : currentUser.userId();
+        UUID deliveryPersonId = currentUser.userId();
         return lifecycleUseCase.updateLocation(
                         new UpdateDeliveryLocationCommand(tenantId, deliveryId,
                                 deliveryPersonId, req.toCoordinates()))
                 .map(DeliveryResponseMapper::toEtaResponse);
+    }
+
+    private CoreDeliveryProofService deliveryProofs;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setDeliveryProofs(CoreDeliveryProofService deliveryProofs) {
+        this.deliveryProofs = deliveryProofs;
+    }
+
+    /**
+     * D-371: the proof of the delivery kept by the Core (photo, signature, fingerprints, position of the courier at
+     * the hand-over, author, instant). Read by the sender, the recipient, the courier and the dispute / support staff.
+     */
+    @Operation(summary = "Proof of delivery kept by the Core (sender, recipient, courier, dispute/support staff)")
+    @GetMapping("/{deliveryId}/proof")
+    public Mono<CoreDeliveryProofService.ProofView> proof(
+            @PathVariable UUID tenantId,
+            @PathVariable UUID deliveryId,
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
+        if (deliveryProofs == null) {
+            return Mono.error(new org.springframework.web.server.ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "Proofs of delivery are not kept here"));
+        }
+        return deliveryProofs.read(tenantId, deliveryId, currentUser.userId(), currentUser.permissions());
     }
 
     @Operation(summary = "Mark delivery as completed")
@@ -233,11 +296,18 @@ public class DeliveryController {
             @RequestParam(required = false) String photoHash,
             @RequestParam(required = false) String signatureHash,
             @RequestParam(required = false) Double gpsLat,
-            @RequestParam(required = false) Double gpsLng) {
-        UUID deliveryPersonId = currentUser.actorId() != null ? currentUser.actorId() : currentUser.userId();
-        return lifecycleUseCase.completeDelivery(
+            @RequestParam(required = false) Double gpsLng,
+            @RequestParam(required = false) String confirmationCode,
+            @RequestParam(required = false) UUID photoFileId,
+            @RequestParam(required = false) String signatureUrl,
+            @RequestParam(required = false) UUID signatureFileId) {
+        UUID deliveryPersonId = currentUser.userId();
+        return requireCode(tenantId, deliveryId, currentUser,
+                        com.yowyob.tiibntick.core.delivery.application.port.out.HandoverCodeGate.Step.DELIVERY, confirmationCode)
+                .then(Mono.defer(() -> lifecycleUseCase.completeDelivery(
                         new CompleteDeliveryCommand(tenantId, deliveryId, deliveryPersonId, proofPhotoUrl,
-                                photoHash, signatureHash, gpsLat, gpsLng))
+                                photoHash, signatureHash, gpsLat, gpsLng, photoFileId, signatureUrl,
+                                signatureFileId, "CORE"))))
                 .map(DeliveryResponseMapper::toDetail);
     }
 
@@ -254,7 +324,7 @@ public class DeliveryController {
             @PathVariable UUID deliveryId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @RequestParam DeliveryFailureReason reason) {
-        UUID deliveryPersonId = currentUser.actorId() != null ? currentUser.actorId() : currentUser.userId();
+        UUID deliveryPersonId = currentUser.userId();
         return lifecycleUseCase.recordFailedAttempt(
                         new RecordFailedAttemptCommand(tenantId, deliveryId, deliveryPersonId, reason))
                 .map(DeliveryResponseMapper::toDetail);
@@ -312,7 +382,9 @@ public class DeliveryController {
             @PathVariable UUID tenantId,
             @RequestParam String orgId) {
 
+        // audit 2026-12-25 (LOG-006): only this tenant's deliveries, whatever organisation id is asked for
         return queryUseCase.listByFreelancerOrgId(orgId)
+                .filter(d -> tenantId.equals(d.getTenantId()))
                 .map(DeliveryResponseMapper::toDetail);
     }
 }

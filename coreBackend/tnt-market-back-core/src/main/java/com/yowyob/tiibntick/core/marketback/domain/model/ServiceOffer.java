@@ -175,6 +175,25 @@ public class ServiceOffer {
         return true;
     }
 
+    /**
+     * Why this offer cannot serve the request, or {@code null} when it can (audit 2026-12-25, LMA-007). Stricter than
+     * {@link #isAvailableFor} on one point: an offer priced or bounded by distance needs both addresses located, because a
+     * missing coordinate reads as 0 km and would give the minimum price and skip the distance limit.
+     */
+    public String unavailabilityReason(DeliveryRequest request) {
+        if (status != OfferStatus.ACTIVE) return "This service offer is not active.";
+        if (distanceMatters() && !(request.pickupAddress() != null && request.pickupAddress().hasCoordinates()
+                && request.deliveryAddress() != null && request.deliveryAddress().hasCoordinates())) {
+            return "Pickup and delivery coordinates are required for this offer.";
+        }
+        return isAvailableFor(request) ? null : "This service offer cannot handle this parcel, distance or schedule.";
+    }
+
+    private boolean distanceMatters() {
+        return serviceConstraints.maxDistanceKm() > 0
+                || (pricingRules != null && pricingRules.perKmRate() != null && pricingRules.perKmRate().amount() > 0);
+    }
+
     /** Estimates the price for a given delivery request. */
     public Money estimatePrice(DeliveryRequest request) {
         PricingContext ctx = PricingContext.from(request, serviceType, tenantId);

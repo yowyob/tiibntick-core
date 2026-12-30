@@ -1,5 +1,8 @@
 package com.yowyob.tiibntick.core.i18n.adapter.in.web;
 
+import jakarta.validation.Valid;
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.common.api.ApiResponse;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
@@ -31,7 +34,7 @@ public class MyLanguageController {
     }
 
     /** @param ifUnset when true the value is only a detection (browser) and never overrides a choice */
-    public record SetLanguageRequest(String language, Boolean ifUnset) {}
+    public record SetLanguageRequest(@Size(max = TntInputLimits.SHORT_TEXT) String language, Boolean ifUnset) {}
 
     private final ManageUserLanguageUseCase useCase;
 
@@ -50,7 +53,7 @@ public class MyLanguageController {
 
     @PutMapping
     @Operation(summary = "Choose my language (or, with ifUnset=true, record the detected one if I have none)")
-    public Mono<ApiResponse<LanguageView>> set(@RequestBody SetLanguageRequest request,
+    public Mono<ApiResponse<LanguageView>> set(@Valid @RequestBody SetLanguageRequest request,
                                                @CurrentUser TntSecurityContext user) {
         Mono<UserLanguagePreference> saved = Boolean.TRUE.equals(request.ifUnset())
                 ? useCase.detect(user.userId(), request.language())

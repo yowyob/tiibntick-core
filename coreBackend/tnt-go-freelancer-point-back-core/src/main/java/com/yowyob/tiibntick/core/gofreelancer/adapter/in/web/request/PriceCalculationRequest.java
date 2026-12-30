@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.request;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -26,9 +28,11 @@ public class PriceCalculationRequest {
     // Contexte optionnel transmis au moteur de tarification (règles DSL : heure, priorité, attente…)
     private Integer waitingMinutes;
     /** LOW, NORMAL, HIGH, URGENT, CRITICAL (ou STANDARD/EXPRESS). */
+    @Size(max = TntInputLimits.SHORT_TEXT)
     private String priority;
     /** Heure prévue de prise en charge ; défaut : maintenant. */
     private java.time.LocalDateTime scheduledAt;
+    @Size(max = TntInputLimits.SHORT_TEXT)
     private String paymentMethod;
     private Double declaredValueXaf;
 }

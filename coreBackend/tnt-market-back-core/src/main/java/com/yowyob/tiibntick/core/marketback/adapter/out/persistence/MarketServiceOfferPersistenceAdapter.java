@@ -32,11 +32,18 @@ public class MarketServiceOfferPersistenceAdapter implements IServiceOfferReposi
     @Override
     public Mono<ServiceOffer> save(ServiceOffer offer) {
         ServiceOfferEntity entity = mapper.toEntity(offer);
-        return r2dbcRepository.existsById(entity.getId())
-                .flatMap(exists -> {
-                    entity.setNew(!exists);
-                    return r2dbcRepository.save(entity);
+        // stored version carried over (LMA-001)
+        return r2dbcRepository.findById(entity.getId())
+                .map(stored -> {
+                    entity.setNew(false);
+                    entity.setVersion(stored.getVersion());
+                    return entity;
                 })
+                .switchIfEmpty(Mono.fromSupplier(() -> {
+                    entity.setNew(true);
+                    return entity;
+                }))
+                .flatMap(r2dbcRepository::save)
                 .map(mapper::toDomain);
     }
 

@@ -6,6 +6,7 @@ import com.yowyob.tiibntick.core.actor.adapter.in.web.dto.KycValidateRequest;
 import com.yowyob.tiibntick.core.actor.application.command.SubmitKycCommand;
 import com.yowyob.tiibntick.core.actor.application.command.ValidateKycCommand;
 import com.yowyob.tiibntick.core.actor.application.port.in.ISubmitKycUseCase;
+import com.yowyob.tiibntick.core.actor.application.port.out.IKycSubmissionRepository;
 import com.yowyob.tiibntick.core.actor.application.port.in.IValidateKycUseCase;
 import com.yowyob.tiibntick.core.actor.domain.model.ActorType;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
@@ -19,6 +20,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -48,9 +50,12 @@ public class ActorKycController {
 
     private final ISubmitKycUseCase submitKycUseCase;
     private final IValidateKycUseCase validateKycUseCase;
+    private final IKycSubmissionRepository submissionRepository;
 
     public ActorKycController(ISubmitKycUseCase submitKycUseCase,
-                          IValidateKycUseCase validateKycUseCase) {
+                          IValidateKycUseCase validateKycUseCase,
+                          IKycSubmissionRepository submissionRepository) {
+        this.submissionRepository = submissionRepository;
         this.submitKycUseCase = submitKycUseCase;
         this.validateKycUseCase = validateKycUseCase;
     }
@@ -112,5 +117,30 @@ public class ActorKycController {
                         currentUser.userId().toString(),
                         req.rejectionReason())))
                 .thenReturn(ResponseEntity.noContent().build());
+    }
+
+    /**
+     * The KYC files an actor submitted, for the reviewer who has to decide (IDF-008): document type, storage
+     * reference, date and the decision taken on each.
+     */
+    @GetMapping("/{actorId}/submissions")
+    @RequirePermission(resource = "kyc", action = "validate")
+    @Operation(summary = "KYC files submitted by an actor (KYC officer only)")
+    public reactor.core.publisher.Flux<IKycSubmissionRepository.Submission> submissions(
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
+            @PathVariable UUID actorId) {
+        // D-376: the reviewer who opens the identity documents of a person leaves a line in the journal
+        Mono<Void> trace = journal == null ? Mono.empty()
+                : journal.record(new com.yowyob.tiibntick.common.audit.IAdminActionRecorder.AdminAction(
+                        currentUser.userId(), "READ_KYC_SUBMISSIONS", "ACTOR", actorId.toString(),
+                        currentUser.tenantId(), null, null));
+        return trace.thenMany(submissionRepository.findByActor(currentUser.tenantId(), actorId));
+    }
+
+    private com.yowyob.tiibntick.common.audit.IAdminActionRecorder journal;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setJournal(com.yowyob.tiibntick.common.audit.IAdminActionRecorder journal) {
+        this.journal = journal;
     }
 }

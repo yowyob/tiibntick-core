@@ -1,5 +1,8 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
+import jakarta.validation.Valid;
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.gofreelancer.application.service.RelayFleetService;
@@ -30,13 +33,13 @@ public class RelayFleetController {
 
     private final RelayFleetService fleet;
 
-    public record VehicleBody(String registrationNumber, String brand, String model, int yearOfManufacture,
-                              String type, double maxWeightKg, double maxVolumeM3, Boolean hasRefrigeration) {}
+    public record VehicleBody(@Size(max = TntInputLimits.SHORT_TEXT) String registrationNumber, @Size(max = TntInputLimits.MEDIUM_TEXT) String brand, @Size(max = TntInputLimits.MEDIUM_TEXT) String model, int yearOfManufacture,
+                              @Size(max = TntInputLimits.SHORT_TEXT) String type, double maxWeightKg, double maxVolumeM3, Boolean hasRefrigeration) {}
 
     public record DriverBody(UUID driverId) {}
 
-    public record MaintenanceBody(String maintenanceType, String reason, LocalDate scheduledDate,
-                                  Double odometerThresholdKm, String technicianName) {}
+    public record MaintenanceBody(@Size(max = TntInputLimits.SHORT_TEXT) String maintenanceType, @Size(max = TntInputLimits.LONG_TEXT) String reason, LocalDate scheduledDate,
+                                  Double odometerThresholdKm, @Size(max = TntInputLimits.SHORT_TEXT) String technicianName) {}
 
     @GetMapping("/drivers")
     public Flux<RelayFleetService.DriverCandidate> drivers(@RequestParam(required = false) String q,
@@ -52,14 +55,14 @@ public class RelayFleetController {
     }
 
     @PostMapping("/vehicles")
-    public Mono<Vehicle> register(@RequestBody VehicleBody body, @CurrentUser(required = false) TntSecurityContext ctx) {
+    public Mono<Vehicle> register(@Valid @RequestBody VehicleBody body, @CurrentUser(required = false) TntSecurityContext ctx) {
         return fleet.register(ctx, new RelayFleetService.NewVehicle(body.registrationNumber(), body.brand(), body.model(),
                 body.yearOfManufacture(), body.type(), body.maxWeightKg(), body.maxVolumeM3(),
                 Boolean.TRUE.equals(body.hasRefrigeration())));
     }
 
     @PostMapping("/vehicles/{vehicleId}/driver")
-    public Mono<Vehicle> assignDriver(@PathVariable UUID vehicleId, @RequestBody DriverBody body,
+    public Mono<Vehicle> assignDriver(@PathVariable UUID vehicleId, @Valid @RequestBody DriverBody body,
                                       @CurrentUser(required = false) TntSecurityContext ctx) {
         return fleet.assignDriver(ctx, vehicleId, body.driverId());
     }
@@ -70,7 +73,7 @@ public class RelayFleetController {
     }
 
     @PostMapping("/vehicles/{vehicleId}/maintenance")
-    public Mono<Vehicle> sendToMaintenance(@PathVariable UUID vehicleId, @RequestBody MaintenanceBody body,
+    public Mono<Vehicle> sendToMaintenance(@PathVariable UUID vehicleId, @Valid @RequestBody MaintenanceBody body,
                                            @CurrentUser(required = false) TntSecurityContext ctx) {
         return fleet.sendToMaintenance(ctx, vehicleId, new RelayFleetService.Maintenance(body.maintenanceType(),
                 body.reason(), body.scheduledDate(), body.odometerThresholdKm(), body.technicianName()));

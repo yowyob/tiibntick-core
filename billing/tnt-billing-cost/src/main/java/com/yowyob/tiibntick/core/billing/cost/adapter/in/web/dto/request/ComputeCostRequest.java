@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.billing.cost.adapter.in.web.dto.request;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.billing.cost.domain.enums.MissionPriority;
 import com.yowyob.tiibntick.core.billing.cost.domain.enums.RoadType;
 import com.yowyob.tiibntick.core.billing.cost.domain.enums.VehicleType;
@@ -25,7 +27,7 @@ import java.util.UUID;
  * @author MANFOUO Braun
  */
 public record ComputeCostRequest(
-        String missionId,
+        @Size(max = TntInputLimits.SHORT_TEXT) String missionId,
         @NotNull UUID tenantId,
         @Positive double distanceKm,
         @PositiveOrZero Integer estimatedDurationMin,

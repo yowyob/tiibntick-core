@@ -70,6 +70,6 @@ public class IncidentHandoverController {
     @PostMapping("/accept")
     public Mono<?> accept(@CurrentUser TntUserIdentity identity, @PathVariable UUID incidentId) {
         IncidentAccess.requireCreate(identity);
-        return autoResolution.acceptReplacement(incidentId, identity.actorId());
+        return autoResolution.acceptReplacement(incidentId, identity.userId());
     }
 }

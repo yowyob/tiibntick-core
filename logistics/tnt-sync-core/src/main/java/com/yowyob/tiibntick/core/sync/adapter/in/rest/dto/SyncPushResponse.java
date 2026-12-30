@@ -30,8 +30,13 @@ public record SyncPushResponse(
             String aggregateType,
             String aggregateId,
             String code,
-            String reason
-    ) {}
+            String reason,
+            java.util.Map<String, String> details
+    ) {
+        public RejectedDto(String operationId, String aggregateType, String aggregateId, String code, String reason) {
+            this(operationId, aggregateType, aggregateId, code, reason, java.util.Map.of());
+        }
+    }
 
     public record ConflictDto(
             String aggregateType,

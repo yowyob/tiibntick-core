@@ -22,7 +22,8 @@ public class GofpChatNotifier implements ChatNotifier {
 
     @Override
     public Mono<Void> newMessage(NewMessage notice) {
-        if (!NegotiationParticipationPolicy.CONTEXT_TYPE.equals(notice.contextType())) {
+        if (!NegotiationParticipationPolicy.CONTEXT_TYPE.equals(notice.contextType())
+                && !ParcelParticipationPolicy.CONTEXT_TYPE.equals(notice.contextType())) {
             return Mono.empty();
         }
         String who = notice.senderName() == null ? "" : notice.senderName();

@@ -25,6 +25,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -131,7 +132,45 @@ public class ChatService implements ChatUseCase {
                                                     : store.saveAttachments(attachments))
                                             .thenReturn(message);
                                 })
-                                .flatMap(saved -> publish(conversation, access.participants(), saved, caller))));
+                                .flatMap(saved -> publish(conversation, access.participants(), saved, caller)
+                                        .map(view -> text.isEmpty() || text.equals(saved.content()) ? view
+                                                : view.withWarning(CONTENT_MASKED)))));
+    }
+
+    @Override
+    public Mono<ChatMessageView> postCode(String contextType, UUID contextId, UUID caller, UUID with, String sealedToken) {
+        if (sealedToken == null || sealedToken.isBlank() || sealedToken.length() > Message.MAX_LENGTH) {
+            return Mono.error(new IllegalArgumentException("a sealed token of 1.." + Message.MAX_LENGTH + " characters is required"));
+        }
+        return access(contextType, contextId, caller, with).flatMap(access ->
+                existingOrNew(contextType, contextId, access)
+                        .flatMap(conversation -> guard(conversation, access, caller).then(Mono.defer(() -> {
+                            Message message = new Message(UUID.randomUUID(), conversation.id(), caller, access.role(),
+                                    sealedToken, Instant.now(), null, null, MessageKind.CODE, null, null, null);
+                            return store.saveMessage(message).thenReturn(message);
+                        })).flatMap(saved -> publish(conversation, access.participants(), saved, caller))));
+    }
+
+    @Override
+    public Mono<SealedCode> sealedCode(UUID messageId, UUID caller) {
+        return messageOrNotFound(messageId).filter(m -> m.kind() == MessageKind.CODE && !m.isRemoved())
+                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "No code message " + messageId)))
+                .flatMap(message -> store.findById(message.conversationId()).flatMap(conversation ->
+                        store.participants(conversation.id()).map(ParticipantRef::userId).collectList().flatMap(ids -> ids.contains(caller)
+                                ? Mono.just(new SealedCode(message.id(), message.senderId(), conversation.contextType(),
+                                        conversation.contextId(), conversation.threadId(), message.content(), message.createdAt()))
+                                : Mono.<SealedCode>error(new AccessDeniedException("You do not take part in this conversation")))));
+    }
+
+    @Override
+    public Flux<SealedCode> sealedCodes(String contextType, UUID contextId, UUID caller, UUID with) {
+        return access(contextType, contextId, caller, with)
+                .flatMapMany(access -> store.find(contextType, contextId, access.threadId())
+                        .flatMapMany(conversation -> store.messages(conversation.id())
+                                .filter(m -> m.kind() == MessageKind.CODE && !m.isRemoved())
+                                .sort(java.util.Comparator.comparing(Message::createdAt).reversed())
+                                .map(m -> new SealedCode(m.id(), m.senderId(), conversation.contextType(),
+                                        conversation.contextId(), conversation.threadId(), m.content(), m.createdAt()))));
     }
 
     /**
@@ -204,7 +243,10 @@ public class ChatService implements ChatUseCase {
         return views.of(conversation, saved).flatMap(view -> {
             hub.publish(conversation.contextType(), conversation.contextId(), conversation.threadId(),
                     ChatEvent.message(view));
-            return tell(provider.messagePosted(conversation, saved), "messagePosted")
+            // a code never leaves the platform: not even the sealed token goes to an external chat service (D-270)
+            Mono<Void> external = saved.kind() == MessageKind.CODE ? Mono.empty()
+                    : tell(provider.messagePosted(conversation, saved), "messagePosted");
+            return external
                     .then(notifyParticipants(conversation, participants, caller, view))
                     .thenReturn(view);
         });
@@ -212,9 +254,30 @@ public class ChatService implements ChatUseCase {
 
     @Override
     public Mono<ChatMessageView> postSystem(String contextType, UUID contextId, UUID threadId, String content) {
-        String text = content == null ? "" : content.strip();
+        return postSystem(contextType, contextId, threadId, null, Map.of(), content);
+    }
+
+    /** Warning given to the author when the content filter changed the text they typed (D-343). */
+    public static final String CONTENT_MASKED = "CONTENT_MASKED";
+    private static final java.util.regex.Pattern SYSTEM_CODE = java.util.regex.Pattern.compile("[A-Z][A-Z0-9_]{1,59}");
+    private static final int MAX_SYSTEM_PARAMS = 10;
+    private static final int MAX_SYSTEM_PARAM_LENGTH = 200;
+
+    @Override
+    public Mono<ChatMessageView> postSystem(String contextType, UUID contextId, UUID threadId, String code,
+                                            Map<String, String> params, String fallbackText) {
+        String text = fallbackText == null ? "" : fallbackText.strip();
         if (text.isEmpty() || text.length() > Message.MAX_LENGTH) {
             return Mono.error(new IllegalArgumentException("content must be 1.." + Message.MAX_LENGTH + " characters"));
+        }
+        if (code != null && !SYSTEM_CODE.matcher(code).matches()) {
+            return Mono.error(new IllegalArgumentException("system code must be upper case letters, digits and _ (2..60)"));
+        }
+        Map<String, String> values = params == null ? Map.of() : params;
+        if (values.size() > MAX_SYSTEM_PARAMS || values.entrySet().stream().anyMatch(e -> e.getKey() == null
+                || e.getValue() == null || e.getKey().length() > 40 || e.getValue().length() > MAX_SYSTEM_PARAM_LENGTH)) {
+            return Mono.error(new IllegalArgumentException("system params: at most " + MAX_SYSTEM_PARAMS
+                    + " non-null entries, key up to 40 and value up to " + MAX_SYSTEM_PARAM_LENGTH + " characters"));
         }
         return store.findOrCreate(contextType, contextId, threadId, List.of()).flatMap(conversation -> {
             if (!conversation.isOpen()) {
@@ -222,7 +285,8 @@ public class ChatService implements ChatUseCase {
                         "This conversation is closed"));
             }
             Message message = new Message(UUID.randomUUID(), conversation.id(), Message.SYSTEM_SENDER,
-                    Message.SYSTEM_ROLE, text, Instant.now(), null, null, MessageKind.SYSTEM, null, null, null);
+                    Message.SYSTEM_ROLE, text, Instant.now(), null, null, MessageKind.SYSTEM, null, null, null,
+                    code, code == null ? Map.of() : values);
             return store.saveMessage(message).then(store.participants(conversation.id()).collectList())
                     .flatMap(participants -> publish(conversation, participants, message, Message.SYSTEM_SENDER));
         });
@@ -274,7 +338,8 @@ public class ChatService implements ChatUseCase {
                     "content must not exceed " + Message.MAX_LENGTH + " characters"));
         }
         return messageOrNotFound(messageId).flatMap(message -> {
-            if (!caller.equals(message.senderId()) || message.kind() == MessageKind.SYSTEM) {
+            if (!caller.equals(message.senderId()) || message.kind() == MessageKind.SYSTEM
+                    || message.kind() == MessageKind.CODE) {
                 return Mono.<ChatMessageView>error(new AccessDeniedException("Only the author may edit a message"));
             }
             if (text.isEmpty() && message.kind() == MessageKind.TEXT) {
@@ -305,7 +370,9 @@ public class ChatService implements ChatUseCase {
                                                 hub.publish(conversation.contextType(), conversation.contextId(),
                                                         conversation.threadId(), ChatEvent.edited(view));
                                                 return tell(provider.messageEdited(conversation, edited),
-                                                        "messageEdited").thenReturn(view);
+                                                        "messageEdited")
+                                                        .thenReturn(text.isEmpty() || text.equals(screened) ? view
+                                                                : view.withWarning(CONTENT_MASKED));
                                             });
                                 });
                     }));
@@ -341,11 +408,7 @@ public class ChatService implements ChatUseCase {
             }
             Instant now = Instant.now();
             return store.setPinned(messageId, caller, pinned, now).then(Mono.defer(() -> {
-                Message updated = new Message(pair.message().id(), pair.message().conversationId(),
-                        pair.message().senderId(), pair.message().senderRole(), pair.message().content(),
-                        pair.message().createdAt(), pair.message().readAt(), pair.message().removedAt(),
-                        pair.message().kind(), pair.message().replyToId(), pair.message().editedAt(),
-                        pinned ? now : null);
+                Message updated = pair.message().withPinnedAt(pinned ? now : null);
                 return views.of(pair.conversation(), updated).doOnNext(v -> hub.publish(
                         pair.conversation().contextType(), pair.conversation().contextId(),
                         pair.conversation().threadId(), ChatEvent.pinned(v, caller))).then();

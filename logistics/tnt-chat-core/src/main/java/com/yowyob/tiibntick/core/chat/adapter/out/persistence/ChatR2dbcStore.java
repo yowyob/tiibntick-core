@@ -29,7 +29,7 @@ public class ChatR2dbcStore implements ChatStore {
     private static final String CONVERSATION = "id, context_type, context_id, thread_id, status, created_at, closed_at, "
             + "last_message_at";
     private static final String MESSAGE = "id, conversation_id, sender_id, sender_role, content, created_at, read_at, "
-            + "removed_at, kind, reply_to_id, edited_at, pinned_at";
+            + "removed_at, kind, reply_to_id, edited_at, pinned_at, system_code, system_params";
     private static final String REPORT = "id, message_id, reporter_id, reason, status, created_at, resolved_at, "
             + "resolved_by, resolution";
 
@@ -115,11 +115,14 @@ public class ChatR2dbcStore implements ChatStore {
     @Override
     public Mono<Message> saveMessage(Message m) {
         DatabaseClient.GenericExecuteSpec insert = db.sql("INSERT INTO tnt_chat_messages (id, conversation_id, "
-                        + "sender_id, sender_role, kind, content, reply_to_id, created_at) "
-                        + "VALUES (:id, :c, :s, :r, :k, :t, :reply, :at)")
+                        + "sender_id, sender_role, kind, content, reply_to_id, created_at, system_code, system_params) "
+                        + "VALUES (:id, :c, :s, :r, :k, :t, :reply, :at, :code, :params)")
                 .bind("id", m.id()).bind("c", m.conversationId()).bind("s", m.senderId()).bind("r", m.senderRole())
                 .bind("k", m.kind().name()).bind("t", m.content()).bind("at", m.createdAt());
         insert = m.replyToId() == null ? insert.bindNull("reply", UUID.class) : insert.bind("reply", m.replyToId());
+        insert = m.systemCode() == null ? insert.bindNull("code", String.class) : insert.bind("code", m.systemCode());
+        insert = m.systemParams().isEmpty() ? insert.bindNull("params", String.class)
+                : insert.bind("params", paramsToJson(m.systemParams()));
         return insert.fetch().rowsUpdated()
                 .then(db.sql("UPDATE tnt_chat_conversations SET last_message_at = :at WHERE id = :c")
                         .bind("at", m.createdAt()).bind("c", m.conversationId()).fetch().rowsUpdated())
@@ -404,7 +407,29 @@ public class ChatR2dbcStore implements ChatStore {
                 r.get("created_at", Instant.class), r.get("read_at", Instant.class),
                 r.get("removed_at", Instant.class), MessageKind.valueOf(r.get("kind", String.class)),
                 r.get("reply_to_id", UUID.class), r.get("edited_at", Instant.class),
-                r.get("pinned_at", Instant.class));
+                r.get("pinned_at", Instant.class), r.get("system_code", String.class),
+                paramsFromJson(r.get("system_params", String.class)));
+    }
+
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
+
+    private static String paramsToJson(java.util.Map<String, String> params) {
+        try {
+            return JSON.writeValueAsString(params);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException("system params cannot be written", e);
+        }
+    }
+
+    private static java.util.Map<String, String> paramsFromJson(String json) {
+        if (json == null || json.isBlank()) {
+            return java.util.Map.of();
+        }
+        try {
+            return JSON.readValue(json, new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, String>>() { });
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            return java.util.Map.of();
+        }
     }
 
     private static MessageReport report(Row r) {

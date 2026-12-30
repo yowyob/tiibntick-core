@@ -1,24 +1,26 @@
 package com.yowyob.tiibntick.core.realtime.adapter.out.actor;
 
+import com.yowyob.tiibntick.core.actor.application.command.UpdateActorLocationCommand;
+import com.yowyob.tiibntick.core.actor.application.port.in.IUpdateActorLocationUseCase;
+import com.yowyob.tiibntick.core.actor.domain.model.ActorType;
+import com.yowyob.tiibntick.core.actor.domain.model.LocationSource;
 import com.yowyob.tiibntick.core.realtime.application.port.out.IActorLocationUpdater;
 import com.yowyob.tiibntick.core.realtime.domain.model.GeoCoordinates;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
+import java.util.UUID;
+
 /**
- * Outbound adapter implementing {@link IActorLocationUpdater}.
+ * Outbound adapter implementing {@link IActorLocationUpdater}: a GPS ping becomes the last known position of the
+ * courier's profiles in {@code tnt-actor-core}, through its own use case (same JVM, layer L3 depends down on L2).
  *
- * <p>Since tnt-actor-core is a library module in the same JVM (monolithic modular
- * architecture), the preferred approach is direct Java import once tnt-actor-core
- * exposes a {@code IActorLocationPort} service bean. This adapter uses an internal
- * service call pattern — it delegates to an autowired tnt-actor-core service bean
- * when available, or falls back to a no-op in minimal deployments.</p>
- *
- * <p>In the future microservices migration, this adapter would call the
- * tnt-actor-core REST/gRPC API instead.</p>
+ * <p>The ping does not say which profile it belongs to, and a courier may hold both a deliverer and a freelancer
+ * profile (one account, two modes): both are updated, and a profile that does not exist is simply skipped by the
+ * use case. Best effort — a failure here never blocks the GPS pipeline, but it is logged as a failure (audit
+ * 2026-12-25, BOOT-017: the previous adapter only logged "dispatched" and updated nothing).</p>
  *
  * @author MANFOUO Braun
  */
@@ -27,19 +29,10 @@ public class ActorLocationUpdaterAdapter implements IActorLocationUpdater {
 
     private static final Logger log = LoggerFactory.getLogger(ActorLocationUpdaterAdapter.class);
 
-    /**
-     * Optional WebClient for fallback HTTP calls to tnt-actor-core when running
-     * in a split deployment. In the current monolithic modular setup this is
-     * replaced by a direct in-process call to the tnt-actor-core service.
-     */
-    private final WebClient actorCoreClient;
+    private final IUpdateActorLocationUseCase updateLocation;
 
-    public ActorLocationUpdaterAdapter(WebClient.Builder webClientBuilder) {
-        // Base URL is resolved from configuration (tnt.realtime.actor-core.base-url)
-        // In monolithic mode this may be unused; actor-core beans are directly injected.
-        this.actorCoreClient = webClientBuilder
-                .baseUrl("${tnt.realtime.actor-core.base-url:http://localhost:8080}")
-                .build();
+    public ActorLocationUpdaterAdapter(IUpdateActorLocationUseCase updateLocation) {
+        this.updateLocation = updateLocation;
     }
 
     @Override
@@ -48,33 +41,25 @@ public class ActorLocationUpdaterAdapter implements IActorLocationUpdater {
             log.warn("Skipping actor location update — invalid coordinates for actor {}", actorId);
             return Mono.empty();
         }
-
-        // In the monolithic modular architecture, tnt-actor-core's ActorLocationService
-        // bean is injected directly. Here we simulate the call via a reactive wrapper.
-        // The actual injection happens via @Autowired(required = false) of the actor-core bean
-        // in the RealtimeCoreConfig — see RealtimeCoreConfig.actorLocationUpdater().
-        log.trace("Updating location for actor {} (tenant {}) → lat={}, lon={}",
-                actorId, tenantId, coordinates.latitude(), coordinates.longitude());
-
-        // Fire-and-forget: actor location update is best-effort
-        // Any failure here must not block the GPS ping pipeline
-        return Mono.fromRunnable(() ->
-                log.debug("Actor location update dispatched for actor {} (monolithic in-process)", actorId))
+        final UUID actor;
+        final UUID tenant;
+        try {
+            actor = UUID.fromString(actorId);
+            tenant = UUID.fromString(tenantId);
+        } catch (IllegalArgumentException | NullPointerException ex) {
+            log.warn("Skipping actor location update — actor '{}' or tenant '{}' is not an identifier", actorId, tenantId);
+            return Mono.empty();
+        }
+        return Mono.defer(() -> send(tenant, actor, ActorType.PERMANENT_DELIVERER, coordinates)
+                        .then(Mono.defer(() -> send(tenant, actor, ActorType.FREELANCER, coordinates))))
                 .onErrorResume(ex -> {
-                    log.warn("Actor location update failed for actor {}: {}", actorId, ex.getMessage());
+                    log.warn("Actor location update failed for actor {}: {}", actorId, ex.toString());
                     return Mono.empty();
-                })
-                .then();
+                });
     }
 
-    /**
-     * Internal DTO for the actor location update request payload.
-     */
-    record LocationUpdateRequest(
-            String actorId,
-            String tenantId,
-            double latitude,
-            double longitude,
-            long timestamp
-    ) {}
+    private Mono<Void> send(UUID tenant, UUID actor, ActorType type, GeoCoordinates c) {
+        return updateLocation.updateLocation(new UpdateActorLocationCommand(
+                tenant, actor, type, c.latitude(), c.longitude(), null, LocationSource.GPS));
+    }
 }

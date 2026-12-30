@@ -266,7 +266,7 @@ class KafkaAsyncWiringTest {
                 constants.add((String) field.get(null));
             }
         }
-        assertThat(constants).as("TntTopics constants").hasSize(101);
+        assertThat(constants).as("TntTopics constants").hasSize(103);
         assertThat(constants.stream().filter(t -> !declared.contains(t)).collect(Collectors.toSet()))
                 .as("a TntTopics constant never declared as NewTopic").isEmpty();
         // trust-core declares its own literal topics (blockchain kept aside); every other NewTopic is a constant

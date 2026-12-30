@@ -17,6 +17,8 @@ public interface IManageQuoteRequestUseCase {
     Mono<QuoteRequestResponse> selectQuoteResponse(UUID quoteRequestId, UUID responseId, UUID clientId, String tenantId);
     Mono<QuoteRequestResponse> rejectQuoteResponse(UUID quoteRequestId, UUID responseId, UUID clientId, String tenantId);
     Mono<QuoteRequestResponse> cancelQuoteRequest(UUID quoteRequestId, String reason, UUID clientId, String tenantId);
+    /** D-383: expires the quote requests past their date (PENDING or RESPONDED) and notifies both sides; returns how many. */
+    Mono<Integer> expireDueQuotes();
     Mono<QuoteRequestResponse> getQuoteRequest(UUID quoteRequestId, String tenantId);
     Flux<QuoteRequestResponse> getClientQuoteRequests(UUID clientId, String tenantId);
     Flux<QuoteRequestResponse> getProviderLeads(UUID providerId, String tenantId);

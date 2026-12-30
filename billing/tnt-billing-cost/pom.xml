@@ -27,6 +27,18 @@
 
     <dependencies>
 
+        <!-- ── tnt-auth-core (Foundation L1 ─ @CurrentUser: who asks, for which organisation; audit 2026-12-25, SEC-010) ── -->
+        <dependency>
+            <groupId>com.yowyob.tiibntick.core</groupId>
+            <artifactId>tnt-auth-core</artifactId>
+        </dependency>
+
+        <!-- ── tnt-roles-core (Foundation L1 ─ @RequirePermission) ── -->
+        <dependency>
+            <groupId>com.yowyob.tiibntick.core</groupId>
+            <artifactId>tnt-roles-core</artifactId>
+        </dependency>
+
         <!-- ── Spring WebFlux (reactive REST) ── -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

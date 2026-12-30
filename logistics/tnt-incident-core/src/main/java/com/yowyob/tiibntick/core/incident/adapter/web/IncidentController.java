@@ -61,7 +61,7 @@ public class IncidentController {
 
     /** Non-privileged callers may only act as themselves — reject impersonation attempts. */
     private void assertActingAsSelf(TntUserIdentity identity, UUID actorIdInPayload) {
-        if (!isPrivileged(identity) && (actorIdInPayload == null || !actorIdInPayload.equals(identity.actorId()))) {
+        if (!isPrivileged(identity) && (actorIdInPayload == null || !actorIdInPayload.equals(identity.userId()))) {
             throw TntRoleException.forbidden("incident", "create");
         }
     }
@@ -179,7 +179,7 @@ public class IncidentController {
                 ListIncidentsQuery.builder()
                         .agencyId(agencyId).tenantId(scope)
                         .status(status).page(page).size(size)
-                        .requesterActorId(identity.actorId())
+                        .requesterActorId(identity.userId())
                         .privileged(isPrivileged(identity))
                         .build()
         ).filter(i -> matches(q, i.getReferenceCode(), i.getTrackingCode(), i.getDescription()))
@@ -290,7 +290,7 @@ public class IncidentController {
             // I6: the declaring courier closes his own non-blocking incident
             IncidentAccess.requireSelfUnlessManager(identity, req.getResolvedByActorId());
             IncidentAccess.requireCreate(identity);
-            return resolutionConfirmationUseCase.resolveOwnNonBlocking(id, identity.actorId(), req.getResolutionNotes())
+            return resolutionConfirmationUseCase.resolveOwnNonBlocking(id, identity.userId(), req.getResolutionNotes())
                     .map(webMapper::toResponse);
         }
         if (req.getResolutionMode() == null) {
@@ -317,7 +317,7 @@ public class IncidentController {
                                                     @Valid @RequestBody ProposeResolutionRequest req) {
         IncidentAccess.requireManage(identity);
         return queryIncidentUseCase.getById(id, contextOf(identity))
-                .flatMap(existing -> resolutionConfirmationUseCase.propose(id, identity.actorId(),
+                .flatMap(existing -> resolutionConfirmationUseCase.propose(id, identity.userId(),
                         req.getDeliveryOutcome(), req.getResponsibleParty(), req.getNote()))
                 .map(webMapper::toResponse);
     }
@@ -326,7 +326,7 @@ public class IncidentController {
     @PostMapping("/{id}/confirm-resolution")
     public Mono<IncidentResponse> confirmResolution(@CurrentUser TntUserIdentity identity, @PathVariable UUID id) {
         IncidentAccess.requireCreate(identity);
-        return resolutionConfirmationUseCase.confirm(id, identity.actorId()).map(webMapper::toResponse);
+        return resolutionConfirmationUseCase.confirm(id, identity.userId()).map(webMapper::toResponse);
     }
 
     /** I25: the declaring courier contests the proposed resolution; back to the manager. */
@@ -334,7 +334,7 @@ public class IncidentController {
     public Mono<IncidentResponse> contestResolution(@CurrentUser TntUserIdentity identity, @PathVariable UUID id,
                                                     @RequestParam String reason) {
         IncidentAccess.requireCreate(identity);
-        return resolutionConfirmationUseCase.contest(id, identity.actorId(), reason).map(webMapper::toResponse);
+        return resolutionConfirmationUseCase.contest(id, identity.userId(), reason).map(webMapper::toResponse);
     }
 
     /**

@@ -21,4 +21,8 @@ public interface R2dbcMarketCampaignRepository extends ReactiveCrudRepository<Ma
     Flux<MarketCampaignEntity> findByStatusAndTenantId(String status, String tenantId);
 
     Mono<MarketCampaignEntity> findByPromoCodeAndTenantId(String promoCode, String tenantId);
+
+    Mono<MarketCampaignEntity> findFirstByPromoCodeIgnoreCaseAndTenantId(String promoCode, String tenantId);
+
+    Flux<MarketCampaignEntity> findByProviderIdAndTenantId(java.util.UUID providerId, String tenantId);
 }

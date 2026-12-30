@@ -302,7 +302,7 @@ class NeedAnnouncementLinkTest {
     }
 
     @Test
-    @DisplayName("C-56 — les contacts saisis sont enregistrés sur le besoin, publiés, et visibles du livreur ; jamais inventés")
+    @DisplayName("C-56 — les contacts saisis sont enregistrés sur le besoin ; le nom est publié, le numéro du destinataire ne l'est plus (D-315 Q8)")
     void needContacts_keptPublishedAndMirrored() {
         DeliveryNeedRequestDTO r = request();
         r.setSenderFirstName("  Awa Expéditrice ");
@@ -316,7 +316,9 @@ class NeedAnnouncementLinkTest {
         ArgumentCaptor<PublishAnnouncementPortCommand> cmd = ArgumentCaptor.forClass(PublishAnnouncementPortCommand.class);
         verify(port).publish(cmd.capture());
         assertThat(cmd.getValue().recipientName()).isEqualTo("Marie Destinataire");
-        assertThat(cmd.getValue().recipientPhone()).isEqualTo("+237677000001");
+        // D-315 Q8: the number is not published with the announcement every courier reads; the elected courier gets it
+        // from the last-leg contact route
+        assertThat(cmd.getValue().recipientPhone()).isEqualTo(NeedAnnouncementService.ABSENT);
         DeliveryNeed saved = needStore.get(created.getId());
         assertThat(saved.getSenderFirstName()).isEqualTo("Awa Expéditrice");
         assertThat(saved.getRecipientPhone()).isEqualTo("+237677000001");

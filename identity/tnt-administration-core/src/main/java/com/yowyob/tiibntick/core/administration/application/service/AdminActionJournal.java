@@ -37,11 +37,27 @@ public class AdminActionJournal implements IAdminActionRecorder {
 
     @Override
     public Mono<Void> record(AdminAction a) {
+        return insert(a, false);
+    }
+
+    /** D-378: a sensitive action is refused with a 503 when its line cannot be written. */
+    @Override
+    public Mono<Void> recordRequired(AdminAction a) {
+        return insert(a, true);
+    }
+
+    private Mono<Void> insert(AdminAction a, boolean required) {
         if (a == null || a.actorUserId() == null || a.action() == null || a.objectType() == null
                 || a.objectId() == null) {
-            return Mono.empty();
+            // never silent: an administrator action without a complete line is a hole in the journal (IDF-010)
+            log.error("ADMIN_ACTION_INCOMPLETE not recorded: action={} type={} objectId={} actorPresent={}",
+                    a == null ? null : a.action(), a == null ? null : a.objectType(), a == null ? null : a.objectId(),
+                    a != null && a.actorUserId() != null);
+            return required ? Mono.error(new JournalUnavailableException(
+                    new IllegalArgumentException("incomplete journal line"))) : Mono.empty();
         }
-        DatabaseClient.GenericExecuteSpec spec = db.sql("""
+        return Mono.defer(() -> {
+            DatabaseClient.GenericExecuteSpec spec = db.sql("""
                 INSERT INTO administration.tnt_admin_actions
                     (id, occurred_at, actor_user_id, action, object_type, object_id, object_tenant_id, reason, details)
                 VALUES (:id, :at, :actor, :action, :type, :oid, :tenant, :reason, :details)""")
@@ -51,17 +67,19 @@ public class AdminActionJournal implements IAdminActionRecorder {
                 .bind("action", a.action())
                 .bind("type", a.objectType())
                 .bind("oid", a.objectId());
-        spec = a.objectTenantId() == null ? spec.bindNull("tenant", UUID.class) : spec.bind("tenant", a.objectTenantId());
-        spec = a.reason() == null ? spec.bindNull("reason", String.class) : spec.bind("reason", a.reason());
-        String details = json(a.details());
-        spec = details == null ? spec.bindNull("details", String.class) : spec.bind("details", details);
-        return spec.fetch().rowsUpdated()
-                .doOnSuccess(n -> log.info("ADMIN_ACTION {} {} {} by {} tenant={} reason={}", a.action(), a.objectType(),
-                        a.objectId(), a.actorUserId(), a.objectTenantId(), a.reason()))
+            spec = a.objectTenantId() == null ? spec.bindNull("tenant", UUID.class) : spec.bind("tenant", a.objectTenantId());
+            spec = a.reason() == null ? spec.bindNull("reason", String.class) : spec.bind("reason", a.reason());
+            String details = json(a.details());
+            spec = details == null ? spec.bindNull("details", String.class) : spec.bind("details", details);
+            return spec.fetch().rowsUpdated();
+        })
+                .doOnSuccess(n -> log.info("ADMIN_ACTION {} {} {} by {} tenant={} reasonLength={}", a.action(), a.objectType(),
+                        a.objectId(), a.actorUserId(), a.objectTenantId(),
+                        a.reason() == null ? 0 : a.reason().length()))
                 .onErrorResume(e -> {
                     log.error("ADMIN_ACTION_UNRECORDED {} {} {} by {}: {}", a.action(), a.objectType(), a.objectId(),
                             a.actorUserId(), e.toString());
-                    return Mono.empty();
+                    return required ? Mono.error(new JournalUnavailableException(e)) : Mono.empty();
                 })
                 .then();
     }

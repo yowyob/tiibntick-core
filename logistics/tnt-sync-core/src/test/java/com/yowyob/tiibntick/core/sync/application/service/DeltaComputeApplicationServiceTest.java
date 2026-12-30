@@ -4,6 +4,7 @@ import com.yowyob.tiibntick.core.sync.domain.exception.SyncTokenExpiredException
 import com.yowyob.tiibntick.core.sync.domain.model.DeltaRecord;
 import com.yowyob.tiibntick.core.sync.domain.model.SyncDelta;
 import com.yowyob.tiibntick.core.sync.domain.model.SyncToken;
+import com.yowyob.tiibntick.core.sync.domain.model.SyncViewer;
 import com.yowyob.tiibntick.core.sync.domain.model.enums.DeltaOperation;
 import com.yowyob.tiibntick.core.sync.domain.service.DeltaSyncDomainService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -55,10 +56,10 @@ class DeltaComputeApplicationServiceTest {
     @Test
     @DisplayName("computeDelta() with null token triggers bootstrap (initial token)")
     void computeDeltaWithNullTokenTriggers() {
-        when(deltaSyncService.computeBootstrapDelta(any(), any(), any(), isNull()))
+        when(deltaSyncService.computeBootstrapDelta(any(), any(), any(), isNull(), any()))
                 .thenReturn(Mono.just(buildDeltaWithRecords(5)));
 
-        StepVerifier.create(service.computeDelta(USER_ID, TENANT_ID, DEVICE_ID, null, null))
+        StepVerifier.create(service.computeDelta(USER_ID, TENANT_ID, DEVICE_ID, null, null, SyncViewer.everything()))
                 .assertNext(response -> {
                     assertThat(response.recordCount()).isEqualTo(5);
                     assertThat(response.newSyncToken()).isNotBlank();
@@ -70,11 +71,11 @@ class DeltaComputeApplicationServiceTest {
     @Test
     @DisplayName("computeDelta() with valid token fetches incremental delta")
     void computeDeltaWithValidToken() {
-        when(deltaSyncService.computeDelta(any(), any(), isNull()))
+        when(deltaSyncService.computeDelta(any(), any(), isNull(), any()))
                 .thenReturn(Mono.just(buildDeltaWithRecords(3)));
 
         String token = SyncToken.next(USER_ID, TENANT_ID, DEVICE_ID, LocalDateTime.now().minusMinutes(5)).value();
-        StepVerifier.create(service.computeDelta(USER_ID, TENANT_ID, DEVICE_ID, token, null))
+        StepVerifier.create(service.computeDelta(USER_ID, TENANT_ID, DEVICE_ID, token, null, SyncViewer.everything()))
                 .assertNext(response -> assertThat(response.recordCount()).isEqualTo(3))
                 .verifyComplete();
     }
@@ -82,10 +83,10 @@ class DeltaComputeApplicationServiceTest {
     @Test
     @DisplayName("computeDelta() with empty result sets nextSyncRecommendedInSeconds=300")
     void emptyDeltaRecommendsSlowerSync() {
-        when(deltaSyncService.computeBootstrapDelta(any(), any(), any(), isNull()))
+        when(deltaSyncService.computeBootstrapDelta(any(), any(), any(), isNull(), any()))
                 .thenReturn(Mono.just(buildDeltaWithRecords(0)));
 
-        StepVerifier.create(service.computeDelta(USER_ID, TENANT_ID, DEVICE_ID, null, null))
+        StepVerifier.create(service.computeDelta(USER_ID, TENANT_ID, DEVICE_ID, null, null, SyncViewer.everything()))
                 .assertNext(response -> {
                     assertThat(response.recordCount()).isEqualTo(0);
                     assertThat(response.nextSyncRecommendedInSeconds()).isEqualTo(300);
@@ -96,10 +97,10 @@ class DeltaComputeApplicationServiceTest {
     @Test
     @DisplayName("computeDelta() with non-empty result sets nextSyncRecommendedInSeconds=60")
     void nonEmptyDeltaRecommendsFasterSync() {
-        when(deltaSyncService.computeBootstrapDelta(any(), any(), any(), isNull()))
+        when(deltaSyncService.computeBootstrapDelta(any(), any(), any(), isNull(), any()))
                 .thenReturn(Mono.just(buildDeltaWithRecords(10)));
 
-        StepVerifier.create(service.computeDelta(USER_ID, TENANT_ID, DEVICE_ID, null, null))
+        StepVerifier.create(service.computeDelta(USER_ID, TENANT_ID, DEVICE_ID, null, null, SyncViewer.everything()))
                 .assertNext(response -> assertThat(response.nextSyncRecommendedInSeconds()).isEqualTo(60))
                 .verifyComplete();
     }
@@ -108,10 +109,10 @@ class DeltaComputeApplicationServiceTest {
     @DisplayName("computeDelta() propagates SyncTokenExpiredException from domain")
     void computeDeltaPropagatesTokExpired() {
         String token = SyncToken.next(USER_ID, TENANT_ID, DEVICE_ID, LocalDateTime.now().minusMinutes(5)).value();
-        when(deltaSyncService.computeDelta(any(), any(), isNull()))
+        when(deltaSyncService.computeDelta(any(), any(), isNull(), any()))
                 .thenReturn(Mono.error(new SyncTokenExpiredException(token)));
 
-        StepVerifier.create(service.computeDelta(USER_ID, TENANT_ID, DEVICE_ID, token, null))
+        StepVerifier.create(service.computeDelta(USER_ID, TENANT_ID, DEVICE_ID, token, null, SyncViewer.everything()))
                 .expectError(SyncTokenExpiredException.class)
                 .verify();
     }
@@ -122,10 +123,10 @@ class DeltaComputeApplicationServiceTest {
         Set<String> filter = Set.of("MISSION", "PACKAGE");
         String token = SyncToken.next(USER_ID, TENANT_ID, DEVICE_ID, LocalDateTime.now().minusMinutes(5)).value();
 
-        when(deltaSyncService.computeDelta(any(), any(), any()))
+        when(deltaSyncService.computeDelta(any(), any(), any(), any()))
                 .thenReturn(Mono.just(buildDeltaWithRecords(2)));
 
-        StepVerifier.create(service.computeDelta(USER_ID, TENANT_ID, DEVICE_ID, token, filter))
+        StepVerifier.create(service.computeDelta(USER_ID, TENANT_ID, DEVICE_ID, token, filter, SyncViewer.everything()))
                 .assertNext(response -> assertThat(response.recordCount()).isEqualTo(2))
                 .verifyComplete();
     }
@@ -133,7 +134,7 @@ class DeltaComputeApplicationServiceTest {
     @Test
     @DisplayName("computeDelta() rejects malformed sync token")
     void computeDeltaRejectsMalformedToken() {
-        StepVerifier.create(service.computeDelta(USER_ID, TENANT_ID, DEVICE_ID, "not-a-valid-token", null))
+        StepVerifier.create(service.computeDelta(USER_ID, TENANT_ID, DEVICE_ID, "not-a-valid-token", null, SyncViewer.everything()))
                 .expectError(SyncTokenExpiredException.class)
                 .verify();
     }

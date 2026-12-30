@@ -277,4 +277,15 @@ class PricingEngineTest {
         assertThat(result.getFinalPrice().getAmount())
                 .isEqualByComparingTo(new BigDecimal("300"));
     }
+
+    @Test
+    @DisplayName("BIL-013: an edited condition is never answered with the AST of the old text (same rule id)")
+    void editedConditionIsNotServedFromTheOldAst() {
+        DslRule v1 = buildRule("R", "weight <= 5 AND distance <= 10", "SET_BASE 1000 XAF", 10);
+        assertThat(engine.evaluate(List.of(v1), ydeStandardCtx(), "XAF").hasMatch()).isTrue();
+
+        // the same rule id, edited on another instance: the condition now excludes this parcel
+        DslRule v2 = v1.toBuilder().conditionExpression("weight > 50").build();
+        assertThat(engine.evaluate(List.of(v2), ydeStandardCtx(), "XAF").hasMatch()).isFalse();
+    }
 }

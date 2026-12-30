@@ -149,11 +149,103 @@ class InvoiceServiceTest {
         UUID attackerTenant = UUID.randomUUID();
         when(invoiceRepository.findByIdAndTenantId(invoiceId, attackerTenant)).thenReturn(Mono.empty());
 
-        StepVerifier.create(invoiceService.issueCreditNote(attackerTenant, invoiceId, "refund"))
+        StepVerifier.create(invoiceService.issueCreditNote(attackerTenant, invoiceId, "refund", UUID.randomUUID()))
                 .expectError(InvoiceNotFoundException.class)
                 .verify();
 
         verify(invoiceRepository).findByIdAndTenantId(invoiceId, attackerTenant);
         verify(invoiceRepository, never()).findById(invoiceId);
+    }
+
+    // ─── BIL-007 / D-358 — credit notes ───────────────────────────────────────
+
+    private Invoice invoiceIn(InvoiceStatus status) {
+        InvoiceLine line = InvoiceLine.of(1, "Standard delivery", 1.0, Money.xaf(15_000), BigDecimal.ZERO,
+                LineItemType.DELIVERY_FEE);
+        Invoice issued = Invoice.create(InvoiceNumber.generate("AGY001", 2026, 1), TENANT_ID, "AGY001", "CM",
+                "MISSION-1", null, "CLIENT-1", List.of(line), List.of(), "XAF").issue(null);
+        return status == InvoiceStatus.PAID ? issued.markPaid("PAY-1") : issued;
+    }
+
+    @Test
+    void creditNote_ofAPaidInvoice_isNumbered_creditsTheInvoice_andIsJournalled() {
+        Invoice paid = invoiceIn(InvoiceStatus.PAID);
+        UUID admin = UUID.randomUUID();
+        var journal = org.mockito.Mockito.mock(com.yowyob.tiibntick.common.audit.IAdminActionRecorder.class);
+        when(journal.recordRequired(any())).thenReturn(Mono.empty());
+        invoiceService.setJournal(journal);
+        when(invoiceRepository.findByIdAndTenantId(paid.getId(), TENANT_ID)).thenReturn(Mono.just(paid));
+        when(sequencePort.nextCreditNoteSequence(any(), anyInt())).thenReturn(Mono.just(7L));
+        when(creditNoteRepository.save(any())).thenAnswer(i -> Mono.just(i.getArgument(0)));
+        when(invoiceRepository.save(any())).thenAnswer(i -> Mono.just(i.getArgument(0)));
+        when(eventPublisher.publishAll(any(), any())).thenReturn(Mono.empty());
+
+        StepVerifier.create(invoiceService.issueCreditNote(TENANT_ID, paid.getId(), "  goods lost  ", admin))
+                .assertNext(n -> {
+                    assertThat(n.getNumber()).matches("AV-\\d{4}-000007");
+                    assertThat(n.getAmount()).isEqualTo(paid.getNetAmount());
+                    assertThat(n.getReason()).isEqualTo("goods lost");
+                    assertThat(n.getIssuedBy()).isEqualTo(admin);
+                }).verifyComplete();
+
+        var saved = org.mockito.ArgumentCaptor.forClass(Invoice.class);
+        verify(invoiceRepository).save(saved.capture());
+        assertThat(saved.getValue().getStatus()).isEqualTo(InvoiceStatus.CREDITED);
+        assertThat(saved.getValue().getCreditNoteRef()).startsWith("AV-");
+        verify(eventPublisher).publishAll(org.mockito.ArgumentMatchers.argThat(l -> l.size() == 1
+                && l.get(0) instanceof com.yowyob.tiibntick.core.billing.invoice.domain.event.InvoiceCredited), any());
+        verify(journal).recordRequired(any());
+    }
+
+    /** D-378: the journal cannot be written, so the credit note fails with a 503 and the invoice is not changed. */
+    @Test
+    void creditNote_whenTheJournalCannotBeWritten_failsWith503_andChangesNothing() {
+        Invoice paid = invoiceIn(InvoiceStatus.PAID);
+        var journal = org.mockito.Mockito.mock(com.yowyob.tiibntick.common.audit.IAdminActionRecorder.class);
+        when(journal.recordRequired(any())).thenReturn(Mono.error(
+                new com.yowyob.tiibntick.common.audit.IAdminActionRecorder.JournalUnavailableException(
+                        new IllegalStateException("db down"))));
+        invoiceService.setJournal(journal);
+        when(invoiceRepository.findByIdAndTenantId(paid.getId(), TENANT_ID)).thenReturn(Mono.just(paid));
+        when(sequencePort.nextCreditNoteSequence(any(), anyInt())).thenReturn(Mono.just(9L));
+        when(creditNoteRepository.save(any())).thenAnswer(i -> Mono.just(i.getArgument(0)));
+
+        StepVerifier.create(invoiceService.issueCreditNote(TENANT_ID, paid.getId(), "goods lost", UUID.randomUUID()))
+                .expectErrorSatisfies(e -> assertThat(((org.springframework.web.server.ResponseStatusException) e)
+                        .getStatusCode().value()).isEqualTo(503))
+                .verify();
+        verify(invoiceRepository, never()).save(any());
+        verify(eventPublisher, never()).publishAll(any(), any());
+    }
+
+    @Test
+    void creditNote_ofAnInvoiceNotPaid_orAlreadyCredited_isRefused() {
+        Invoice issued = invoiceIn(InvoiceStatus.ISSUED);
+        when(invoiceRepository.findByIdAndTenantId(issued.getId(), TENANT_ID)).thenReturn(Mono.just(issued));
+        StepVerifier.create(invoiceService.issueCreditNote(TENANT_ID, issued.getId(), "why", UUID.randomUUID()))
+                .expectError(com.yowyob.tiibntick.core.billing.invoice.domain.exception.InvoiceStateException.class)
+                .verify();
+
+        Invoice credited = invoiceIn(InvoiceStatus.PAID).credited("AV-2026-000001", "first");
+        when(invoiceRepository.findByIdAndTenantId(credited.getId(), TENANT_ID)).thenReturn(Mono.just(credited));
+        StepVerifier.create(invoiceService.issueCreditNote(TENANT_ID, credited.getId(), "again", UUID.randomUUID()))
+                .expectError(com.yowyob.tiibntick.core.billing.invoice.domain.exception.InvoiceStateException.class)
+                .verify();
+        verify(creditNoteRepository, never()).save(any());
+    }
+
+    @Test
+    void creditNote_withoutReason_isRefused_andARaceOnTheUniqueIndexIsAConflict() {
+        StepVerifier.create(invoiceService.issueCreditNote(TENANT_ID, UUID.randomUUID(), "   ", UUID.randomUUID()))
+                .expectError(IllegalArgumentException.class).verify();
+
+        Invoice paid = invoiceIn(InvoiceStatus.PAID);
+        when(invoiceRepository.findByIdAndTenantId(paid.getId(), TENANT_ID)).thenReturn(Mono.just(paid));
+        when(sequencePort.nextCreditNoteSequence(any(), anyInt())).thenReturn(Mono.just(8L));
+        when(creditNoteRepository.save(any())).thenReturn(Mono.error(new org.springframework.dao.DuplicateKeyException("dup")));
+        StepVerifier.create(invoiceService.issueCreditNote(TENANT_ID, paid.getId(), "why", UUID.randomUUID()))
+                .expectError(com.yowyob.tiibntick.core.billing.invoice.domain.exception.InvoiceStateException.class)
+                .verify();
+        verify(invoiceRepository, never()).save(any());
     }
 }

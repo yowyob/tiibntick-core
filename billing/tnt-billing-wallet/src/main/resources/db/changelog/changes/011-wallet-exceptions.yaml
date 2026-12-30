@@ -1,0 +1,40 @@
+databaseChangeLog:
+  - changeSet:
+      id: wallet-011-wallet-exceptions
+      author: audit-2026-12-25
+      comment: >
+        Audit 2026-12-25 (MET-006): the cases where the money moved but nothing was written, or an outcome is left to
+        the administrator, were only log lines. One durable row per case (type + reference is unique, so a replay
+        does not duplicate it), listed and resolved by the administrator, journaled.
+      changes:
+        - createTable:
+            schemaName: billing
+            tableName: wallet_exceptions
+            columns:
+              - column: { name: id, type: UUID, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: tenant_id, type: UUID }
+              - column: { name: type, type: VARCHAR(48), constraints: { nullable: false } }
+              - column: { name: reference, type: VARCHAR(100), constraints: { nullable: false } }
+              - column: { name: delivery_id, type: UUID }
+              - column: { name: amount, type: "NUMERIC(19,4)" }
+              - column: { name: currency, type: VARCHAR(3) }
+              - column: { name: detail, type: VARCHAR(500) }
+              - column: { name: status, type: VARCHAR(12), defaultValue: OPEN, constraints: { nullable: false }, remarks: "OPEN | RESOLVED" }
+              - column: { name: created_at, type: TIMESTAMP, defaultValueComputed: NOW(), constraints: { nullable: false } }
+              - column: { name: resolved_at, type: TIMESTAMP }
+              - column: { name: resolved_by, type: UUID }
+              - column: { name: resolution_note, type: VARCHAR(255) }
+        - addUniqueConstraint:
+            schemaName: billing
+            tableName: wallet_exceptions
+            columnNames: type, reference
+            constraintName: uq_wallet_exception_type_reference
+        - createIndex:
+            schemaName: billing
+            tableName: wallet_exceptions
+            indexName: idx_wallet_exceptions_status
+            columns:
+              - column: { name: status }
+              - column: { name: created_at }
+      rollback:
+        - dropTable: { schemaName: billing, tableName: wallet_exceptions }

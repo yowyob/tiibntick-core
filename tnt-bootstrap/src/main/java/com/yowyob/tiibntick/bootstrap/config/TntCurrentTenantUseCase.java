@@ -26,7 +26,7 @@ public class TntCurrentTenantUseCase implements CurrentTenantUseCase {
                         tntCtx.organizationId(),
                         tntCtx.agencyId(),
                         tntCtx.userId(),
-                        tntCtx.actorId()
+                        tntCtx.userId()
                     ));
                 }
 

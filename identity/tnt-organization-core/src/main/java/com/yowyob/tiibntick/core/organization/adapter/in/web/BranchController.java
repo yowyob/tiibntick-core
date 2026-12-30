@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.organization.adapter.in.web;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.organization.application.port.in.ManageBranchUseCase;
 import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.organization.domain.enums.DeliveryZoneType;
@@ -132,8 +134,8 @@ public class BranchController {
     public record CreateBranchRequest(
             UUID organizationId,
             UUID kernelAgencyId,
-            @NotBlank String name,
-            String address,
+            @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String name,
+            @Size(max = TntInputLimits.MEDIUM_TEXT) String address,
             ServiceZoneRequest serviceZone
     ) {
         /**

@@ -47,16 +47,18 @@ public class HandoverCodeNotifier {
      */
     public Mono<Void> announce(UUID tenantId, UUID ownerUserId, String trackingCode,
                                String pickupCode, String deliveryCode, String recipientPhone) {
-        if (ownerUserId == null || pickupCode == null || deliveryCode == null) {
+        if (ownerUserId == null || pickupCode == null) {
             return Mono.empty();
         }
-        Map<String, Object> params = Map.of(
-                "ref", trackingCode != null && !trackingCode.isBlank() ? " " + trackingCode : "",
-                "pickupCode", pickupCode,
-                "deliveryCode", deliveryCode);
-        Mono<Void> toRecipient = recipientPhone == null || recipientPhone.isBlank() ? Mono.empty()
+        // D-314: without a delivery code the owner is only given the pickup code (the recipient holds the other)
+        boolean ownerSeesBoth = deliveryCode != null;
+        String ref = trackingCode != null && !trackingCode.isBlank() ? " " + trackingCode : "";
+        Map<String, Object> params = ownerSeesBoth
+                ? Map.of("ref", ref, "pickupCode", pickupCode, "deliveryCode", deliveryCode)
+                : Map.of("ref", ref, "pickupCode", pickupCode);
+        Mono<Void> toRecipient = deliveryCode == null || recipientPhone == null || recipientPhone.isBlank() ? Mono.empty()
                 : notifications.notifyAddress(tenantId, "SECRET", GofpNotificationTemplates.HANDOVER_RECIPIENT_CODE,
-                        Map.of("ref", params.get("ref"), "deliveryCode", deliveryCode), null, recipientPhone.trim())
+                        Map.of("ref", ref, "deliveryCode", deliveryCode), null, recipientPhone.trim())
                 .onErrorResume(e -> {
                     log.warn("Delivery code not sent to the recipient: {}", e.getMessage());
                     return Mono.empty();
@@ -66,7 +68,8 @@ public class HandoverCodeNotifier {
                 .defaultIfEmpty(new String[] {null, null})
                 .onErrorReturn(new String[] {null, null})
                 .flatMap(c -> notifications.notifyUser(tenantId, ownerUserId, "SECRET",
-                        GofpNotificationTemplates.HANDOVER_CODES, params, c[0], c[1], CODES_READY))
+                        ownerSeesBoth ? GofpNotificationTemplates.HANDOVER_CODES : GofpNotificationTemplates.HANDOVER_PICKUP_CODE,
+                        params, c[0], c[1], CODES_READY))
                 .onErrorResume(e -> {
                     log.warn("Handover codes not announced to {}: {}", ownerUserId, e.getMessage());
                     return Mono.empty();

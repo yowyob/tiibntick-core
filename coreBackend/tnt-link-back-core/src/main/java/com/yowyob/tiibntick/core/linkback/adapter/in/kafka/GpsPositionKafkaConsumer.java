@@ -13,6 +13,7 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Mono;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -47,6 +48,7 @@ import java.util.UUID;
 public class GpsPositionKafkaConsumer {
 
     private final ILinkPositionCache positionCache;
+    private final com.yowyob.tiibntick.core.linkback.application.port.in.ManageProximityUseCase proximity;
     private final ObjectMapper objectMapper;
     @Qualifier("linkKafkaTemplate")
     private final KafkaTemplate<String, String> linkKafkaTemplate;
@@ -75,10 +77,25 @@ public class GpsPositionKafkaConsumer {
 
         positionCache.saveIfNewer(tenantId, position)
                 .doOnSuccess(v -> republishLatestSnapshot(tenantId, position))
+                // Warn the sender when the courier is near: best effort, never holds back the position.
+                .then(Mono.defer(() -> proximityOf(tenantId, missionId, latitude, longitude)))
                 .doOnSuccess(v -> ack.acknowledge())
                 .doOnError(ex -> log.error("Failed to materialize position for mission {}: {}",
                         missionId, ex.getMessage()))
                 .block();
+    }
+
+    private Mono<Void> proximityOf(UUID tenantId, String missionId, double latitude, double longitude) {
+        try {
+            return proximity.onCourierPosition(tenantId, UUID.fromString(missionId),
+                            com.yowyob.tiibntick.core.geo.domain.model.GeoPoint.of(latitude, longitude))
+                    .onErrorResume(ex -> {
+                        log.debug("Proximity check skipped for mission {}: {}", missionId, ex.getMessage());
+                        return Mono.empty();
+                    });
+        } catch (IllegalArgumentException notADeliveryId) {
+            return Mono.empty();
+        }
     }
 
     private void republishLatestSnapshot(UUID tenantId, LinkPosition position) {

@@ -10,7 +10,32 @@ import reactor.core.publisher.Mono;
 public interface FileStoragePort {
 
     /**
-     * Saves a base64-encoded image and returns its path.
+     * Prefixes of the identity documents (ID card, taxpayer card, commercial register, identity photo). They are kept
+     * in a private zone and only handed out to their owner or to staff (audit 2026-12-25, F2); every other prefix is a
+     * picture meant to be shown to the other party (profile photo, vehicle, relay point, parcel).
+     */
+    java.util.Set<String> PRIVATE_PREFIXES =
+            java.util.Set.of("cni_recto", "cni_verso", "nui", "identite", "commercial_register");
+
+    /** Public path under which a private file is served (authenticated route). */
+    String PRIVATE_URL_BASE = "api/v1/gofp/files/private/";
+
+    /** A stored file read back: its bytes and the content type deduced from its content, never from a client name. */
+    record StoredFile(byte[] bytes, String contentType) { }
+
+    /** A file of the public zone, by its generated name; empty when absent or not public. */
+    default Mono<StoredFile> openPublic(String filename) {
+        return Mono.error(new UnsupportedOperationException("openPublic not supported by " + getClass()));
+    }
+
+    /** A file of the private zone (or a legacy identity file still in the public folder), by its generated name. */
+    default Mono<StoredFile> openPrivate(String filename) {
+        return Mono.error(new UnsupportedOperationException("openPrivate not supported by " + getClass()));
+    }
+
+    /**
+     * Saves a base64-encoded image and returns its path. A refused or unwritable image is an error (415 / 413 / 500),
+     * never an empty path.
      *
      * @param base64Image the base64 encoded image
      * @param prefix      filename prefix
@@ -19,7 +44,8 @@ public interface FileStoragePort {
     Mono<String> saveBase64Image(String base64Image, String prefix);
 
     /**
-     * Saves a multipart file and returns its path.
+     * Saves a multipart file and returns its path. Only JPEG, PNG, WebP and PDF are accepted, recognised by their
+     * content, within {@code tnt.gofp.upload.max-bytes}; the name is generated, the client's extension is ignored.
      *
      * @param filePart the multipart file
      * @param prefix   filename prefix

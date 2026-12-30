@@ -39,4 +39,39 @@ public class TntPlatformGatewayProperties {
 
     public Duration getClientCacheTtl() { return clientCacheTtl; }
     public void setClientCacheTtl(Duration clientCacheTtl) { this.clientCacheTtl = clientCacheTtl; }
+
+    /** Throttling of the platform gateway (audit SEC-013, IDF-006), counted by the application's single rate limiter. */
+    private RateLimit rateLimit = new RateLimit();
+
+    public RateLimit getRateLimit() { return rateLimit; }
+    public void setRateLimit(RateLimit rateLimit) { this.rateLimit = rateLimit; }
+
+    /**
+     * Thresholds, all per minute and per (platform client, caller address). Properties:
+     * {@code tnt.platform-gateway.rate-limit.*}. The Kernel limits per account; the Core sees every end user of a
+     * BFF under that BFF's key, so these are ceilings against loops and floods, not per-person quotas.
+     */
+    public static class RateLimit {
+        /** Master switch; leave on. */
+        private boolean enabled = true;
+        /** Routes that send a code or a message (OTP, forgot-password, verification requests, password-reset issue): SMS/e-mail cost. */
+        private int sensitivePerMinute = 20;
+        /** Routes that check a secret (login, OTP check, MFA, reset, identify, confirm...). */
+        private int credentialPerMinute = 60;
+        /** Rejected API-key attempts per (client id, caller address) before further attempts answer 429 without any BCrypt work. */
+        private int keyFailuresPerMinute = 20;
+        /** How long an unknown client id is remembered, so a flood of made-up ids costs no database read. */
+        private Duration unknownClientTtl = Duration.ofSeconds(15);
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public int getSensitivePerMinute() { return sensitivePerMinute; }
+        public void setSensitivePerMinute(int sensitivePerMinute) { this.sensitivePerMinute = sensitivePerMinute; }
+        public int getCredentialPerMinute() { return credentialPerMinute; }
+        public void setCredentialPerMinute(int credentialPerMinute) { this.credentialPerMinute = credentialPerMinute; }
+        public int getKeyFailuresPerMinute() { return keyFailuresPerMinute; }
+        public void setKeyFailuresPerMinute(int keyFailuresPerMinute) { this.keyFailuresPerMinute = keyFailuresPerMinute; }
+        public Duration getUnknownClientTtl() { return unknownClientTtl; }
+        public void setUnknownClientTtl(Duration unknownClientTtl) { this.unknownClientTtl = unknownClientTtl; }
+    }
 }

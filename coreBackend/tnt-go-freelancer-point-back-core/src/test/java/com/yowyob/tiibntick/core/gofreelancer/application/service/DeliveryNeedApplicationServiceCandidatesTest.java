@@ -159,6 +159,45 @@ class DeliveryNeedApplicationServiceCandidatesTest {
     }
 
     @Test
+    void getCandidatesWithPricing_keepsTheRankingOrderWhateverSubRequestIsSlow() {
+        DeliveryNeed need = DeliveryNeed.builder().id(deliveryNeedId).userId(ownerId)
+                .pickupAddressId(pickupAddressId).deliveryAddressId(deliveryAddressId)
+                .title("Colis").status(DeliveryNeedStatus.PENDING).build();
+        AddressDTO dto = AddressDTO.builder().id(pickupAddressId)
+                .address(Address.builder().landmark("Warda").city("Yaoundé").country("Cameroun")
+                        .coordinates(GeoCoordinates.of(PICKUP_LAT, PICKUP_LON)).build()).build();
+        UUID best = UUID.randomUUID(), second = UUID.randomUUID(), third = UUID.randomUUID();
+        List<TopsisRankingUseCase.FreelancerCandidate> ranked = List.of(
+                TopsisRankingUseCase.FreelancerCandidate.builder().freelancerId(best).latitude(PICKUP_LAT).longitude(PICKUP_LON).rating(4.9).topsisScore(0.9).build(),
+                TopsisRankingUseCase.FreelancerCandidate.builder().freelancerId(second).latitude(PICKUP_LAT).longitude(PICKUP_LON).rating(4.5).topsisScore(0.7).build(),
+                TopsisRankingUseCase.FreelancerCandidate.builder().freelancerId(third).latitude(PICKUP_LAT).longitude(PICKUP_LON).rating(4.0).topsisScore(0.5).build());
+
+        when(deliveryNeedRepository.findById(deliveryNeedId)).thenReturn(Mono.just(need));
+        when(addressUseCase.getAddressById(any())).thenReturn(Mono.just(dto));
+        when(matchingUseCase.processMatchingForDeliveryNeed(
+                any(), anyDouble(), anyDouble(), anyDouble(), anyDouble(), anyDouble(), any(), any()))
+                .thenReturn(Mono.just(ranked));
+        when(gofpFreelancerRepository.findById(any(UUID.class))).thenReturn(Mono.empty());
+        when(gofpFreelancerRepository.findByCoreFreelancerId(any(UUID.class))).thenReturn(Mono.empty());
+        // the first candidate's eligibility answers last: an unordered merge would put it at the end
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        when(freelancerEligibilityUseCase.isEligible(any(), any())).thenAnswer(inv ->
+                calls.getAndIncrement() == 0
+                        ? Mono.just(true).delayElement(java.time.Duration.ofMillis(300))
+                        : Mono.just(true));
+        when(freelancerPriceQuoteUseCase.quote(any(), any(), any())).thenReturn(Mono.just(
+                new FreelancerPriceQuoteUseCase.Quote(1700.0, "XAF", "Base 500 = 1700 XAF", "PLATFORM_DEFAULT", null)));
+        when(gofpUserRepository.findByCoreUserId(any())).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.getCandidatesWithPricing(deliveryNeedId, ownerId).collectList())
+                .assertNext(dtos -> {
+                    assertThat(dtos).extracting(FreelancerCandidateDTO::getFreelancerId).containsExactly(best, second, third);
+                    assertThat(dtos).extracting(FreelancerCandidateDTO::getRank).containsExactly(1, 2, 3);
+                })
+                .verifyComplete();
+    }
+
+    @Test
     void getCandidatesWithPricing_dropsCandidatesRejectedByTheirEligibility() {
         DeliveryNeed need = DeliveryNeed.builder().id(deliveryNeedId).userId(ownerId)
                 .pickupAddressId(pickupAddressId).deliveryAddressId(deliveryAddressId)

@@ -105,9 +105,9 @@ class ReportAccessControlTest {
     }
 
     @Test
-    @DisplayName("a driver may also use their actor id as issuer id")
-    void driverReadsOwnReportByActorId() {
-        as(DRIVER, ACTOR, "report:own").get().uri(freelancerOrg(ACTOR)).exchange().expectStatus().isOk();
+    @DisplayName("the Kernel actor id is not the person: a driver cannot read a report under it (D-259)")
+    void driverCannotUseTheKernelActorIdAsIssuerId() {
+        as(DRIVER, ACTOR, "report:own").get().uri(freelancerOrg(ACTOR)).exchange().expectStatus().isForbidden();
     }
 
     @Test

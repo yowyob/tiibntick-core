@@ -13,3 +13,15 @@ databaseChangeLog:
   - include:
       file: db/changelog/migrations/003_fix_jsonb_columns_to_text.sql
       relativeToChangelogFile: false
+  - include:
+      file: db/changelog/migrations/004_unique_invoice_per_delivery.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/migrations/005_credit_note_number_and_uniqueness.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/migrations/006_invoice_payment_reference.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/migrations/007_legal_profiles.sql
+      relativeToChangelogFile: false

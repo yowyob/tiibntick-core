@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.organization.infrastructure.adapter.out.messaging;
 
+import com.yowyob.tiibntick.common.logging.LogMasking;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yowyob.kernel.event.application.port.in.PublishEventUseCase;
@@ -90,7 +91,7 @@ public class FreelancerOrgEventPublisherAdapter implements FreelancerOrgEventPub
     @Override
     public Mono<Void> publishFreelancerOrgSuspended(FreelancerOrgSuspendedEvent event) {
         log.warn("Enqueuing FreelancerOrgSuspendedEvent: orgId={}, reason={}",
-                event.orgId(), event.reason());
+                event.orgId(), LogMasking.freeText(event.reason()));
         return enqueue(TOPIC_SUSPENDED, event.orgId(), event.tenantId(),
                 event.occurredAt(), event);
     }

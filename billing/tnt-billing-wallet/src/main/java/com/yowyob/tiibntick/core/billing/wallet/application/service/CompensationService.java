@@ -44,6 +44,56 @@ public class CompensationService implements ICompensationUseCase {
     private final ICompensationEventPublisher events;
     private final ObjectProvider<ReactiveTransactionManager> transactions;
 
+    private WalletExceptionService exceptions;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setExceptions(WalletExceptionService exceptions) {
+        this.exceptions = exceptions;
+    }
+
+    /** D-368: the ceiling of an indemnity. Optional (setter): absent, no ceiling is checked. */
+    private com.yowyob.tiibntick.core.auth.application.port.out.IDeliveryOpsRulesPolicy opsRules;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setOpsRules(com.yowyob.tiibntick.core.auth.application.port.out.IDeliveryOpsRulesPolicy opsRules) {
+        this.opsRules = opsRules;
+    }
+
+    /**
+     * D-368: an indemnity never exceeds the smaller of the declared value of the parcel (when given) and the ceiling of
+     * the platform; refused with 409 {@code COMPENSATION_ABOVE_CEILING}, so that the dispute stays pending and the
+     * judge corrects the amount. Skipped when the currency of the indemnity is not the one of the rules.
+     */
+    private Mono<Void> checkCeiling(PayCompensationCommand cmd) {
+        if (opsRules == null) {
+            return Mono.empty();
+        }
+        return opsRules.deliveryOpsRulesOf(cmd.tenantId())
+                .flatMap(r -> {
+                    if (r.currency() != null && !r.currency().equalsIgnoreCase(cmd.currency())) {
+                        log.warn("Indemnity ceiling not checked: dispute {} is paid in {}, the ceiling is in {}",
+                                cmd.disputeId(), cmd.currency(), r.currency());
+                        return Mono.<Void>empty();
+                    }
+                    java.math.BigDecimal ceiling = r.indemnityCeiling(cmd.declaredValue());
+                    if (cmd.amount().compareTo(ceiling) > 0) {
+                        return Mono.<Void>error(new WalletSettlementException(
+                                WalletSettlementException.COMPENSATION_ABOVE_CEILING, 409,
+                                "The indemnity " + cmd.amount() + " " + cmd.currency() + " is above the ceiling "
+                                        + ceiling + " (smaller of the declared value and the platform ceiling)"));
+                    }
+                    return Mono.<Void>empty();
+                })
+                .onErrorResume(e -> e instanceof WalletSettlementException ? Mono.error(e) : Mono.empty());
+    }
+
+    /** A durable trace for the administrator (audit 2026-12-25, MET-006); never fails the flow it reports on. */
+    private Mono<Void> reportException(java.util.UUID tenantId, String type, String reference, java.util.UUID delivery,
+                                       java.math.BigDecimal amount, String currency, String detail) {
+        return exceptions == null ? Mono.empty()
+                : exceptions.report(tenantId, type, reference, delivery, amount, currency, detail);
+    }
+
     public CompensationService(IKernelSettlementPort kernel, IWalletCompensationRepository mirrors,
                                ICompensationEventPublisher events,
                                ObjectProvider<ReactiveTransactionManager> transactions) {
@@ -56,8 +106,8 @@ public class CompensationService implements ICompensationUseCase {
     @Override
     public Mono<WalletCompensation> payDisputeCompensation(PayCompensationCommand cmd) {
         return mirrors.findByDisputeId(cmd.disputeId())
-                .switchIfEmpty(Mono.defer(() -> payNow(cmd, WalletCompensation.kernelReference(cmd.disputeId()),
-                        true)));
+                .switchIfEmpty(Mono.defer(() -> checkCeiling(cmd).then(Mono.defer(() -> payNow(cmd,
+                        WalletCompensation.kernelReference(cmd.disputeId()), true)))));
     }
 
     @Override
@@ -122,9 +172,15 @@ public class CompensationService implements ICompensationUseCase {
         ReactiveTransactionManager tm = transactions.getIfAvailable();
         Mono<WalletCompensation> written = tm == null ? write
                 : TransactionalOperator.create(tm, requiresNew()).transactional(write);
-        return written.doOnError(e -> log.error("COMPENSATION_UNRECORDED dispute={} kernelCompensation={} amount={} {}"
-                        + " — the Kernel PAID but the mirror could not be saved; record it by hand", cmd.disputeId(),
-                paid.id(), cmd.amount(), cmd.currency(), e));
+        return written.onErrorResume(e -> {
+            log.error("COMPENSATION_UNRECORDED dispute={} kernelCompensation={} amount={} {}"
+                    + " — the Kernel PAID but the mirror could not be saved; record it by hand", cmd.disputeId(),
+                    paid.id(), cmd.amount(), cmd.currency(), e);
+            return reportException(cmd.tenantId(), "COMPENSATION_UNRECORDED", String.valueOf(paid.id()), null,
+                    cmd.amount(), cmd.currency(), "dispute " + cmd.disputeId()
+                            + ": the Kernel paid, the mirror was not saved: " + e)
+                    .then(Mono.<WalletCompensation>error(e));
+        });
     }
 
     private static TransactionDefinition requiresNew() {

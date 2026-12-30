@@ -99,6 +99,21 @@ public class MarketCampaignEntity implements Persistable<UUID> {
     @Column("updated_at")
     private LocalDateTime updatedAt;
 
+    @Column("admin_id")
+    private UUID adminId;
+
+    @Column("max_usage")
+    private int maxUsage;
+
+    @Column("usage_count")
+    private int usageCount;
+
+    @Column("provider_id")
+    private UUID providerId;
+
+    @Column("funded_by")
+    private String fundedBy;
+
     @Version
     private long version;
 }

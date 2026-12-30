@@ -63,17 +63,16 @@ public class TntPermissionAspect {
     private Object enforce(ProceedingJoinPoint joinPoint, RequirePermission annotation) throws Throwable {
         String resource = annotation.resource();
         String action = annotation.action();
-        boolean required = annotation.required();
 
         Method method = ((MethodSignature) joinPoint.getSignature()).getMethod();
         Class<?> returnType = method.getReturnType();
 
         if (Mono.class.isAssignableFrom(returnType)) {
-            return enforceOnMono(joinPoint, resource, action, required);
+            return enforceOnMono(joinPoint, resource, action);
         }
 
         if (Flux.class.isAssignableFrom(returnType)) {
-            return enforceOnFlux(joinPoint, resource, action, required);
+            return enforceOnFlux(joinPoint, resource, action);
         }
 
         throw new UnsupportedOperationException(
@@ -85,14 +84,8 @@ public class TntPermissionAspect {
     private Mono<?> enforceOnMono(
             ProceedingJoinPoint joinPoint,
             String resource,
-            String action,
-            boolean required) {
-        Mono<Void> permissionCheck = required
-                ? permissionEvaluator.assertCanFromCurrentContext(resource, action)
-                : permissionEvaluator.canFromCurrentContext(resource, action)
-                        .filter(allowed -> !allowed)
-                        .flatMap(__ -> Mono.error(TntRoleException.forbidden(resource, action)))
-                        .then();
+            String action) {
+        Mono<Void> permissionCheck = permissionEvaluator.assertCanFromCurrentContext(resource, action);
 
         return permissionCheck.then(Mono.defer(() -> {
             try {
@@ -107,11 +100,8 @@ public class TntPermissionAspect {
     private Flux<?> enforceOnFlux(
             ProceedingJoinPoint joinPoint,
             String resource,
-            String action,
-            boolean required) {
-        Mono<Void> permissionCheck = required
-                ? permissionEvaluator.assertCanFromCurrentContext(resource, action)
-                : Mono.empty();
+            String action) {
+        Mono<Void> permissionCheck = permissionEvaluator.assertCanFromCurrentContext(resource, action);
 
         return permissionCheck.thenMany(Flux.defer(() -> {
             try {

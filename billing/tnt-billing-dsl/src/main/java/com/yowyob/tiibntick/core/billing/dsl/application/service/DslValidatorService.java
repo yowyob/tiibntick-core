@@ -54,6 +54,8 @@ public class DslValidatorService {
             compilerService.compileCondition(expression);
         } catch (DslParseException e) {
             errors.add(ValidationError.of(e.getPosition(), e.getMessage(), e.getToken()));
+        } catch (StackOverflowError e) {
+            errors.add(ValidationError.of(-1, "Expression too complex", ""));
         } catch (Exception e) {
             errors.add(ValidationError.of(-1, e.getMessage(), ""));
         }

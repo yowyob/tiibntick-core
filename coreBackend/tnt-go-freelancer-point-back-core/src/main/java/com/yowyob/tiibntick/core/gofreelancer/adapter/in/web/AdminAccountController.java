@@ -1,5 +1,8 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
+import jakarta.validation.Valid;
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.gofreelancer.application.service.AdminAccountService;
@@ -31,7 +34,7 @@ import java.util.UUID;
 @RequirePermission(resource = "gofp-admin", action = "manage")
 public class AdminAccountController {
 
-    public record BroadcastRequest(String audience, List<UUID> userIds, String kind, String title, String message) {
+    public record BroadcastRequest(@Size(max = TntInputLimits.MEDIUM_TEXT) String audience, List<UUID> userIds, @Size(max = TntInputLimits.SHORT_TEXT) String kind, @Size(max = TntInputLimits.MEDIUM_TEXT) String title, @Size(max = TntInputLimits.LONG_TEXT) String message) {
     }
 
     private final AdminAccountService accounts;
@@ -84,7 +87,7 @@ public class AdminAccountController {
             description = "audience FREELANCERS | CLIENTS | ALL | USERS (with userIds); kind INFO | IMPORTANT | "
                     + "CRITICAL; at most 2000 recipients.")
     @PostMapping("/broadcast")
-    public Mono<Map<String, Object>> broadcast(@RequestBody BroadcastRequest body,
+    public Mono<Map<String, Object>> broadcast(@Valid @RequestBody BroadcastRequest body,
                                                @Parameter(hidden = true) @CurrentUser(required = false) TntSecurityContext ctx) {
         return broadcasts.broadcast(body.audience(), body.userIds(), body.kind(), body.title(), body.message(),
                 adminId(ctx));

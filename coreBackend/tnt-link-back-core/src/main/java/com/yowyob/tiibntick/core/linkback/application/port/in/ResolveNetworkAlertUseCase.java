@@ -6,5 +6,6 @@ import reactor.core.publisher.Mono;
 import java.util.UUID;
 
 public interface ResolveNetworkAlertUseCase {
-    Mono<NetworkAlert> resolve(UUID tenantId, UUID alertId);
+    /** Only the person who reported the alert closes it; administrators use {@code archive}. */
+    Mono<NetworkAlert> resolve(UUID tenantId, UUID actorId, UUID alertId);
 }

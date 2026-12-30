@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.agency.org.hubops.adapter.out.clients;
 
+import com.yowyob.tiibntick.common.logging.LogMasking;
 import com.yowyob.tiibntick.common.exception.TntValidationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -60,7 +61,7 @@ public class InventoryCoreClient implements InventoryCorePort {
                 .toBodilessEntity()
                 .then()
                 .doOnError(e -> log.warn("[InventoryCore] pickup failed code={}: {}",
-                        request.trackingCode(), e.getMessage()));
+                        LogMasking.trackingCode(request.trackingCode()), e.getMessage()));
     }
 
     @Override

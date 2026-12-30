@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.delivery.adapter.in.web.request;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.delivery.application.port.in.command.CreateDeliveryAnnouncementCommand;
 import com.yowyob.tiibntick.core.delivery.domain.model.enums.AnnouncementPricingMode;
 import com.yowyob.tiibntick.core.delivery.domain.model.enums.DeliveryUrgency;
@@ -25,10 +27,10 @@ import java.util.UUID;
 public record CreateAnnouncementRequest(
 
         @NotNull UUID clientId,
-        @NotBlank String title,
-        String description,
+        @Size(max = TntInputLimits.MEDIUM_TEXT) @NotBlank String title,
+        @Size(max = TntInputLimits.LONG_TEXT) String description,
         @DecimalMin("1") BigDecimal offeredAmount,
-        @NotBlank String currency,
+        @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String currency,
         AnnouncementPricingMode pricingMode,
 
         // Package
@@ -38,51 +40,54 @@ public record CreateAnnouncementRequest(
         @NotNull @Positive double lengthCm,
         boolean fragile,
         boolean perishable,
-        String packageDescription,
+        @Size(max = TntInputLimits.LONG_TEXT) String packageDescription,
 
         // Pickup
         String pickupStreet,
-        String pickupLandmark,
-        @NotBlank String pickupDistrict,
-        @NotBlank String pickupCity,
+        @Size(max = TntInputLimits.MEDIUM_TEXT) String pickupLandmark,
+        @Size(max = TntInputLimits.MEDIUM_TEXT) @NotBlank String pickupDistrict,
+        @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String pickupCity,
         @NotNull double pickupLatitude,
         @NotNull double pickupLongitude,
 
         // Delivery
         String deliveryStreet,
-        String deliveryLandmark,
-        @NotBlank String deliveryDistrict,
-        @NotBlank String deliveryCity,
+        @Size(max = TntInputLimits.MEDIUM_TEXT) String deliveryLandmark,
+        @Size(max = TntInputLimits.MEDIUM_TEXT) @NotBlank String deliveryDistrict,
+        @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String deliveryCity,
         @NotNull double deliveryLatitude,
         @NotNull double deliveryLongitude,
 
         // Recipient
         @NotBlank String recipientName,
-        @NotBlank String recipientPhone,
-        String recipientAltPhone,
+        @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String recipientPhone,
+        @Size(max = TntInputLimits.SHORT_TEXT) String recipientAltPhone,
 
         @NotNull DeliveryUrgency urgency,
 
         // Optional complements (all nullable; absent = not specified)
         String recipientEmail,
-        String senderName,
-        String senderPhone,
-        String senderEmail,
-        String requiredVehicleType,
-        String paymentMethod,
-        String transportMethod,
+        @Size(max = TntInputLimits.SHORT_TEXT) String senderName,
+        @Size(max = TntInputLimits.SHORT_TEXT) String senderPhone,
+        @Size(max = TntInputLimits.MEDIUM_TEXT) String senderEmail,
+        @Size(max = TntInputLimits.SHORT_TEXT) String requiredVehicleType,
+        @Size(max = TntInputLimits.SHORT_TEXT) String paymentMethod,
+        @Size(max = TntInputLimits.SHORT_TEXT) String transportMethod,
         BigDecimal distanceKm,
         Integer estimatedDurationMin,
         UUID destinationHubId,
-        String handoverSignatureRef,
+        @Size(max = TntInputLimits.IMAGE_DATA_URL) String handoverSignatureRef,
         BigDecimal serviceFee,
-        String originRefType,
-        UUID originRefId
+        @Size(max = TntInputLimits.SHORT_TEXT) String originRefType,
+        UUID originRefId,
+        /** D-368: optional declared value of the goods, in the platform currency. */
+        @DecimalMin("0") BigDecimal declaredValue
 ) {
 
     public CreateDeliveryAnnouncementCommand toCommand(UUID tenantId) {
         PackageSpecification spec = new PackageSpecification(
-                weightKg, widthCm, heightCm, lengthCm, fragile, perishable, packageDescription);
+                weightKg, widthCm, heightCm, lengthCm, fragile, perishable, packageDescription, null, null,
+                declaredValue);
 
         DeliveryAddress pickup = new DeliveryAddress(pickupStreet, pickupLandmark,
                 pickupDistrict, pickupCity, "CM",

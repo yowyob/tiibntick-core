@@ -22,16 +22,16 @@ public interface InvoiceR2dbcRepository extends ReactiveCrudRepository<InvoiceEn
     @Query("SELECT * FROM tnt_invoices WHERE invoice_number = :number")
     Mono<InvoiceEntity> findByInvoiceNumber(String number);
 
-    @Query("SELECT * FROM tnt_invoices WHERE mission_id = :missionId ORDER BY created_at DESC")
+    @Query("SELECT * FROM tnt_invoices WHERE mission_id = :missionId ORDER BY created_at DESC, id DESC")
     Flux<InvoiceEntity> findByMissionId(String missionId);
 
-    @Query("SELECT * FROM tnt_invoices WHERE tenant_id = :tenantId AND client_id = :clientId ORDER BY created_at DESC")
+    @Query("SELECT * FROM tnt_invoices WHERE tenant_id = :tenantId AND client_id = :clientId ORDER BY created_at DESC, id DESC")
     Flux<InvoiceEntity> findByTenantIdAndClientId(UUID tenantId, String clientId);
 
-    @Query("SELECT * FROM tnt_invoices WHERE tenant_id = :tenantId ORDER BY created_at DESC")
+    @Query("SELECT * FROM tnt_invoices WHERE tenant_id = :tenantId ORDER BY created_at DESC, id DESC")
     Flux<InvoiceEntity> findByTenantId(UUID tenantId);
 
-    @Query("SELECT * FROM tnt_invoices WHERE tenant_id = :tenantId AND issuer_org_id = :issuerOrgId ORDER BY created_at DESC")
+    @Query("SELECT * FROM tnt_invoices WHERE tenant_id = :tenantId AND issuer_org_id = :issuerOrgId ORDER BY created_at DESC, id DESC")
     Flux<InvoiceEntity> findByTenantIdAndIssuerOrgId(UUID tenantId, String issuerOrgId);
 
     @Query("SELECT * FROM tnt_invoices WHERE status IN ('ISSUED','PARTIALLY_PAID') AND due_at < :now")

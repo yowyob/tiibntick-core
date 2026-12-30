@@ -1,6 +1,7 @@
 package com.yowyob.tiibntick.core.agency.staff.adapter.out.clients;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.yowyob.tiibntick.common.logging.LogMasking;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yowyob.tiibntick.common.exception.TntConflictException;
 import com.yowyob.tiibntick.common.exception.TntException;
@@ -207,7 +208,7 @@ public class AgencyEmployeeInviteClient implements AgencyEmployeeInvitePort {
     private Mono<InvitedEmployee> retryOnSites(InviteCommand command, List<Optional<UUID>> sites, int index) {
         if (index >= sites.size()) {
             log.warn("[AgencyInvite] Matricule collision not resolved tenantId={} orgId={} email={}",
-                    command.tenantId(), command.kernelOrganizationId(), command.email());
+                    command.tenantId(), command.kernelOrganizationId(), LogMasking.email(command.email()));
             return Mono.error(new TntConflictException("KERNEL_MATRICULE_CONFLICT",
                     "Le Kernel n'a pas pu attribuer de matricule à " + command.email()
                             + ". Contactez l'administrateur de la plateforme."));
@@ -235,14 +236,15 @@ public class AgencyEmployeeInviteClient implements AgencyEmployeeInvitePort {
         String email = command.email();
         if (!(error instanceof WebClientResponseException e)) {
             log.warn("[AgencyInvite] Kernel unreachable tenantId={} email={}: {}",
-                    command.tenantId(), email, error.toString());
+                    command.tenantId(), LogMasking.email(email), error.toString());
             return new TntValidationException(FAILED,
                     "Le Kernel n'a pas répondu pour inviter " + email + ". Réessayez dans un instant.", null);
         }
         int status = e.getStatusCode().value();
         String raw = e.getResponseBodyAsString();
         log.warn("[AgencyInvite] Invite failed tenantId={} orgId={} email={} status={}: {}",
-                command.tenantId(), command.kernelOrganizationId(), email, status, raw);
+                command.tenantId(), command.kernelOrganizationId(), LogMasking.email(email), status,
+                LogMasking.scrubEmails(raw));
         JsonNode body = readJson(raw);
         String code = body.path("errorCode").asText("");
         String detail = body.path("message").asText(body.path("detail").asText(""));

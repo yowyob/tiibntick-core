@@ -39,6 +39,22 @@ public class ParcelDisputeService implements ParcelDisputeUseCase {
     private final DeliveryPersonRepository deliveryPersons;
     private final org.springframework.beans.factory.ObjectProvider<RelayOwnershipPort> relayOwnerships;
 
+    /** D-371: the proofs of the parcel are frozen while a dispute is open. Optional (setter): absent, nothing is frozen. */
+    private CoreDeliveryProofService proofs;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProofs(CoreDeliveryProofService proofs) {
+        this.proofs = proofs;
+    }
+
+    private Mono<Void> freezeProofs(Parcel parcel, UUID disputeId) {
+        return proofs == null ? Mono.empty() : proofs.freezeForDispute(parcel.getId(), disputeId);
+    }
+
+    private Mono<Void> releaseProofs(UUID disputeId) {
+        return proofs == null ? Mono.empty() : proofs.releaseAfterDispute(disputeId);
+    }
+
     @Override
     public Mono<UUID> resolveParcelId(UUID tenantId, UUID parcelId, UUID deliveryId) {
         Mono<UUID> fromDelivery = deliveryId == null ? Mono.empty()
@@ -103,7 +119,7 @@ public class ParcelDisputeService implements ParcelDisputeUseCase {
             return within.flatMap(ok -> {
                 parcel.openDispute(disputeId, freezesDelivery, ok, actor, causationId, tenantId);
                 return parcelRepository.save(parcel).flatMap(saved -> transitionExecutor.publish(saved)
-                        .thenReturn(saved));
+                        .then(freezeProofs(saved, disputeId)).thenReturn(saved));
             });
         });
     }
@@ -120,7 +136,8 @@ public class ParcelDisputeService implements ParcelDisputeUseCase {
                                     boolean withinFilingWindow, TntEventActor actor, UUID causationId) {
         return loadParcel(parcelId).flatMap(parcel -> {
             parcel.openDispute(disputeId, freezesDelivery, withinFilingWindow, actor, causationId, tenantId);
-            return parcelRepository.save(parcel).flatMap(saved -> transitionExecutor.publish(saved).thenReturn(saved));
+            return parcelRepository.save(parcel).flatMap(saved -> transitionExecutor.publish(saved)
+                    .then(freezeProofs(saved, disputeId)).thenReturn(saved));
         });
     }
 
@@ -139,15 +156,16 @@ public class ParcelDisputeService implements ParcelDisputeUseCase {
                 if (responsibleParty != null && outcome == DisputeParcelOutcome.RETURN_TO_SENDER) {
                     parcel.setReturnCostPayer(responsibleParty.returnCostPayer());
                 }
+                final UUID closedDispute = parcel.getOpenDisputeId();
                 parcel.applyDisputeOutcome(outcome, trigger, compensationAmount, actor, causationId, tenantId);
-                return switch (outcome) {
+                return (switch (outcome) {
                     case LOST, DAMAGED -> endCurrentDelivery(latest, parcel, outcome, responsibleParty);
                     case RETURN_TO_SENDER -> latest == null ? saveParcel(parcel)
                             : saveParcel(parcel).then(returnDeliveryService.openReturnDraft(latest)
                                     .flatMap(draft -> transitionExecutor.publish(draft))).thenReturn(parcel);
                     case REDELIVERY -> redeliver(tenantId, latest, parcel);
                     case RESTORE_PREVIOUS -> saveParcel(parcel);
-                };
+                }).flatMap(result -> releaseProofs(closedDispute).thenReturn(result));
             });
         });
     }

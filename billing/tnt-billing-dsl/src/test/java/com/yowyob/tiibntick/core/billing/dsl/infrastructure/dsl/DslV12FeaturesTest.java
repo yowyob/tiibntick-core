@@ -260,4 +260,30 @@ class DslV12FeaturesTest {
                 .networkHopCount(3).build();
         assertThat(evaluator.evaluate(ast, ctx)).isTrue();
     }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("BIL-012: concurrent compilations never share a cursor and never wait on one lock")
+    void concurrentCompilationsAreIndependent() throws Exception {
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(8);
+        try {
+            java.util.List<java.util.concurrent.Future<Boolean>> results = new java.util.ArrayList<>();
+            for (int t = 0; t < 8; t++) {
+                final int n = t;
+                results.add(pool.submit(() -> {
+                    for (int i = 0; i < 400; i++) {
+                        var node = compiler.compileCondition("weight > " + (n * 1000 + i) + " AND distance < " + i);
+                        if (!node.toString().contains(String.valueOf(n * 1000 + i))) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }));
+            }
+            for (var r : results) {
+                org.assertj.core.api.Assertions.assertThat(r.get(60, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 }

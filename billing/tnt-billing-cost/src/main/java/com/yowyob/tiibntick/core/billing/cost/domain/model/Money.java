@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.billing.cost.domain.model;
 
+import com.yowyob.tiibntick.common.vo.CurrencyScale;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Currency;
@@ -13,13 +15,12 @@ import java.util.Objects;
  */
 public record Money(BigDecimal amount, Currency currency) {
 
-    private static final int SCALE = 2;
     private static final RoundingMode ROUNDING = RoundingMode.HALF_UP;
 
     public Money {
         Objects.requireNonNull(amount, "amount must not be null");
         Objects.requireNonNull(currency, "currency must not be null");
-        amount = amount.setScale(SCALE, ROUNDING);
+        amount = amount.setScale(CurrencyScale.of(currency), ROUNDING);
     }
 
     public static Money of(BigDecimal amount, String currencyCode) {
@@ -53,7 +54,7 @@ public record Money(BigDecimal amount, Currency currency) {
     }
 
     public Money multiply(BigDecimal factor) {
-        return new Money(this.amount.multiply(factor).setScale(SCALE, ROUNDING), this.currency);
+        return new Money(this.amount.multiply(factor), this.currency);
     }
 
     public Money multiply(double factor) {

@@ -12,8 +12,15 @@ public record SyncDelta(
         List<DeltaRecord> records,
         List<ConflictRecord> conflicts,
         SyncToken newToken,
-        LocalDateTime generatedAt
+        LocalDateTime generatedAt,
+        boolean hasMore
 ) {
+    /** Compatibility: a delta that is the whole answer. */
+    public SyncDelta(String tenantId, String userId, SyncToken sinceToken, List<DeltaRecord> records,
+                     List<ConflictRecord> conflicts, SyncToken newToken, LocalDateTime generatedAt) {
+        this(tenantId, userId, sinceToken, records, conflicts, newToken, generatedAt, false);
+    }
+
     public SyncDelta {
         Objects.requireNonNull(tenantId);
         Objects.requireNonNull(userId);

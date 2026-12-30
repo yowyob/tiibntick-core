@@ -9,6 +9,8 @@ public record DaoProposalResponse(
         String title,
         String description,
         UUID proposerId,
+        String ruleType,
+        String ruleValue,
         String status,
         int votesFor,
         int votesAgainst,

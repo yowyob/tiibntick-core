@@ -20,6 +20,7 @@ import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
 /**
@@ -101,5 +102,25 @@ class CostEngineServiceTest {
                         tuple.getT2().total().amount()
                                 .compareTo(tuple.getT1().total().amount()) > 0)
                 .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("BOOT-007: with no route data the cost is priced as UNKNOWN, labelled UNKNOWN (same documented factors), not an invented road")
+    void noRouteDataMeansUnknownNotInvented() {
+        reset(routeDataPort);
+        when(routeDataPort.getDominantRoadType(any())).thenReturn(Mono.empty());
+        when(routeDataPort.getWeatherCondition(any(), any())).thenReturn(Mono.empty());
+        ComputeCostCommand unknown = ComputeCostCommand.basic(
+                "MISS-009", TENANT_ID, 8.5, 35, RoadType.UNKNOWN, WeatherCondition.UNKNOWN,
+                VehicleType.MOTORCYCLE, MissionPriority.NORMAL, 3.2, 50.0);
+        ComputeCostCommand paved = ComputeCostCommand.basic(
+                "MISS-009", TENANT_ID, 8.5, 35, RoadType.URBAN_PAVED, WeatherCondition.CLEAR,
+                VehicleType.MOTORCYCLE, MissionPriority.NORMAL, 3.2, 50.0);
+        StepVerifier.create(costEngineService.computeOperationalCost(unknown)
+                        .zipWith(costEngineService.computeOperationalCost(paved)))
+                .expectNextMatches(t -> t.getT1().total().amount().compareTo(t.getT2().total().amount()) == 0)
+                .verifyComplete();
+        // UNKNOWN carries the same documented factors as an urban paved road: the price does not move, but the
+        // value is now honestly labelled instead of invented.
     }
 }

@@ -50,11 +50,4 @@ public @interface RequirePermission {
      * Must correspond to a {@link com.yowyob.tiibntick.core.roles.domain.model.TntPermission} suffix.
      */
     String action();
-
-    /**
-     * When true (default), the method call fails with a {@code TntRoleException.missingContext()}
-     * if no authenticated security context is present.
-     * When false, the method is allowed to proceed without authentication.
-     */
-    boolean required() default true;
 }

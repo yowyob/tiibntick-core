@@ -284,3 +284,6 @@ docs/images/
 tnt-bootstrap/uploads/
 tnt-bootstrap/docker-compose.override.yml
 .e2e-refresh-token.local
+
+# Files uploaded while running locally (identity documents of test accounts): never committed (audit SEC-023)
+/uploads/

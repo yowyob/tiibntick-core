@@ -95,4 +95,12 @@ public interface IEscrowUseCase {
     default Mono<EscrowMirror> refundAbortedSelection(UUID deliveryId) {
         return apply(deliveryId, EscrowOutcomePolicy.Action.REFUND, "SELECTION_ABORTED");
     }
+
+    /**
+     * Re-records the settlements of released escrows that have none (audit 2026-12-25, BIL-006, BIL-M-005): the
+     * Kernel moved the money but the mirror write failed, which {@code PAYMENT_UNRECORDED} only logged. Looks at the
+     * {@code maxPages} most recent pages of {@code pageSize} released delivery escrows and returns the number of
+     * settlements it had to write again.
+     */
+    Mono<Integer> reconcileSettlements(int pageSize, int maxPages);
 }

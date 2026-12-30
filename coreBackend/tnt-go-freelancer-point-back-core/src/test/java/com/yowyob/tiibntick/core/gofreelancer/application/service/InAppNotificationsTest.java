@@ -14,6 +14,7 @@ import com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpUserRepos
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.IAnnouncementRepository;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryNeedRepository;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.IInAppInboxPort;
+import com.yowyob.tiibntick.core.gofreelancer.application.port.out.PushNotificationPort;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.Announcement;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.DeliveryNeed;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpFreelancer;
@@ -106,6 +107,42 @@ class InAppNotificationsTest {
         }
     }
 
+    /**
+     * Stand-in for the sending system (tnt-notify-core): records each message with its kind and parameters and files
+     * it in the fake Kernel inbox the way the real chain does (the inbox shows the key; the text is rendered by the
+     * catalog in the recipient's language, which tnt-notify-core's own tests cover).
+     */
+    static final class FakeNotifier implements PushNotificationPort {
+        record Call(UUID user, String kind, String key, Map<String, Object> params, Map<String, String> meta) { }
+
+        final List<Call> calls = new ArrayList<>();
+        final FakeKernelInbox inbox;
+        boolean failing;
+
+        FakeNotifier(FakeKernelInbox inbox) {
+            this.inbox = inbox;
+        }
+
+        @Override public Mono<Void> sendPushNotification(UUID userId, String title, String message) {
+            return Mono.empty();
+        }
+        @Override public Mono<Void> sendLocalized(UUID tenantId, UUID userId, String templateKey, Map<String, Object> params) {
+            return Mono.empty();
+        }
+        @Override public Mono<Void> notifyUser(UUID tenantId, UUID userId, String kind, String templateKey,
+                                               Map<String, Object> params, String email, String phone,
+                                               String pushTemplateKey, Map<String, String> metadata) {
+            if (failing) {
+                return Mono.error(new IllegalStateException("sending system down"));
+            }
+            calls.add(new Call(userId, kind, templateKey, params, metadata));
+            return inbox.send(userId, templateKey, templateKey, metadata);
+        }
+        List<Call> to(UUID user) {
+            return calls.stream().filter(c -> c.user().equals(user)).toList();
+        }
+    }
+
     @SuppressWarnings("unchecked")
     static ObjectProvider<ProcessedEventStorePort> provider(ProcessedEventStorePort store) {
         ObjectProvider<ProcessedEventStorePort> p = mock(ObjectProvider.class);
@@ -117,13 +154,23 @@ class InAppNotificationsTest {
 
     FakeKernelInbox kernel;
     FakeProcessed processed;
+    FakeNotifier notifier;
     InAppNotificationService inbox;
+
+    @SuppressWarnings("unchecked")
+    static ObjectProvider<PushNotificationPort> notifierProvider(PushNotificationPort port) {
+        ObjectProvider<PushNotificationPort> p = mock(ObjectProvider.class);
+        when(p.getIfAvailable()).thenReturn(port);
+        return p;
+    }
 
     @BeforeEach
     void setUpInbox() {
         kernel = new FakeKernelInbox();
         processed = new FakeProcessed();
+        notifier = new FakeNotifier(kernel);
         inbox = new InAppNotificationService(kernel, provider(processed));
+        inbox.setNotifier(notifierProvider(notifier));
     }
 
     // ── "mine only" ──────────────────────────────────────────────────────
@@ -293,11 +340,31 @@ class InAppNotificationsTest {
             twice(events.candidateApplied(announcementId, courier.getCoreFreelancerId(), new BigDecimal("2500")));
             assertThat(kernel.of(sender)).singleElement().satisfies(n -> {
                 assertThat(n.type()).isEqualTo(NotificationType.CANDIDATE_APPLIED);
-                assertThat(n.message()).isEqualTo("Nouveau candidat : Paul Biya, 2500 XAF");
+                assertThat(n.message()).isEqualTo("notify.gofp.inbox.candidate.applied_price");
                 assertThat(n.linkKind()).isEqualTo(InAppEvents.LINK_SHIPMENT);
                 assertThat(n.linkId()).isEqualTo(needId);
             });
+            assertThat(notifier.to(sender)).singleElement().satisfies(c -> {
+                assertThat(c.kind()).isEqualTo("IMPORTANT");
+                assertThat(c.params()).containsEntry("name", "Paul Biya").containsEntry("price", "2500")
+                        .containsEntry("ref", InAppEvents.ref(needId));
+            });
             nobodyElse(sender);
+        }
+
+        @Test
+        void candidateWithoutNameOrPriceUsesTheTextWithoutThem() {
+            courierNameless();
+            events.candidateApplied(announcementId, courier.getCoreFreelancerId(), null).block();
+            assertThat(notifier.to(sender)).singleElement().satisfies(c -> {
+                assertThat(c.key()).isEqualTo("notify.gofp.inbox.candidate.applied_anon");
+                assertThat(c.params()).containsOnlyKeys("ref");
+            });
+        }
+
+        /** The courier has no known name: neither a user row nor a commercial name. */
+        private void courierNameless() {
+            lenient().when(users.findByCoreUserId(any(UUID.class))).thenReturn(Mono.empty());
         }
 
         @Test
@@ -307,7 +374,11 @@ class InAppNotificationsTest {
             twice(events.courseOffered(inv));
             assertThat(kernel.of(courierUser)).singleElement().satisfies(n -> {
                 assertThat(n.type()).isEqualTo(NotificationType.COURSE_OFFERED);
-                assertThat(n.message()).startsWith("Course proposée pour toi : ").endsWith(", 3000 XAF");
+                assertThat(n.message()).isEqualTo("notify.gofp.inbox.course.offered_price");
+            });
+            assertThat(notifier.to(courierUser)).singleElement().satisfies(c -> {
+                assertThat(c.kind()).isEqualTo("IMPORTANT");
+                assertThat(c.params()).containsEntry("price", "3000").containsEntry("from", "?").containsEntry("to", "?");
             });
             nobodyElse(courierUser);
         }
@@ -316,10 +387,12 @@ class InAppNotificationsTest {
         void courierAssigned_toSenderAndChosenCourierOnce() {
             twice(events.courierAssigned(need, courier));
             assertThat(typesOf(sender)).containsExactly(NotificationType.COURSE_ACCEPTED);
-            assertThat(kernel.of(sender).get(0).message()).isEqualTo("Paul Biya a accepté ta course");
+            assertThat(kernel.of(sender).get(0).message()).isEqualTo("notify.gofp.inbox.course.accepted");
             assertThat(typesOf(courierUser)).containsExactly(NotificationType.COURIER_SELECTED);
-            assertThat(kernel.of(courierUser).get(0).message())
-                    .isEqualTo("Tu as été choisi pour la course " + InAppEvents.ref(needId));
+            assertThat(kernel.of(courierUser).get(0).message()).isEqualTo("notify.gofp.inbox.course.selected");
+            assertThat(notifier.to(courierUser)).singleElement()
+                    .satisfies(c -> assertThat(c.params()).containsEntry("ref", InAppEvents.ref(needId)));
+            assertThat(notifier.calls).extracting(FakeNotifier.Call::kind).containsOnly("IMPORTANT");
             nobodyElse(sender, courierUser);
         }
 
@@ -334,8 +407,8 @@ class InAppNotificationsTest {
             assertThat(typesOf(sender)).containsExactlyInAnyOrder(
                     NotificationType.INVITATION_DECLINED, NotificationType.INVITATION_EXPIRED);
             assertThat(kernel.of(sender)).extracting(InAppNotification::message).containsExactlyInAnyOrder(
-                    "Paul Biya a décliné : choisis un autre livreur",
-                    "L'invitation a expiré : choisis un autre livreur");
+                    "notify.gofp.inbox.invitation.declined", "notify.gofp.inbox.invitation.expired");
+            assertThat(notifier.calls).extracting(FakeNotifier.Call::kind).containsOnly("IMPORTANT");
             nobodyElse(sender);
         }
 
@@ -351,7 +424,7 @@ class InAppNotificationsTest {
             twice(events.relayChosen(need));
             assertThat(kernel.of(relayUser)).singleElement().satisfies(n -> {
                 assertThat(n.type()).isEqualTo(NotificationType.RELAY_PARCEL_INCOMING);
-                assertThat(n.message()).isEqualTo("Un colis va arriver : réf " + InAppEvents.ref(needId));
+                assertThat(n.message()).isEqualTo("notify.gofp.inbox.relay.incoming");
             });
             nobodyElse(relayUser);
         }
@@ -360,7 +433,8 @@ class InAppNotificationsTest {
         void pickedUp_toSenderOnce() {
             twice(events.pickedUp(needId));
             assertThat(kernel.of(sender)).singleElement()
-                    .satisfies(n -> assertThat(n.message()).isEqualTo("Ton colis est en route"));
+                    .satisfies(n -> assertThat(n.message()).isEqualTo("notify.gofp.inbox.parcel.picked_up"));
+            assertThat(notifier.calls).singleElement().satisfies(c -> assertThat(c.kind()).isEqualTo("INFO"));
             nobodyElse(sender);
         }
 
@@ -368,9 +442,12 @@ class InAppNotificationsTest {
         void depositedAtRelay_toSenderAndRelayOnce() {
             twice(events.depositedAtRelay(needId, relay.getCoreRelayPointId()));
             assertThat(kernel.of(sender)).singleElement()
-                    .satisfies(n -> assertThat(n.message()).isEqualTo("Ton colis est au relais Boutique Awa"));
+                    .satisfies(n -> assertThat(n.message()).isEqualTo("notify.gofp.inbox.parcel.at_relay"));
+            assertThat(notifier.to(sender)).singleElement()
+                    .satisfies(c -> assertThat(c.params()).containsEntry("relay", "Boutique Awa"));
             assertThat(kernel.of(relayUser)).singleElement()
-                    .satisfies(n -> assertThat(n.message()).isEqualTo("Colis reçu, en attente de retrait"));
+                    .satisfies(n -> assertThat(n.message()).isEqualTo("notify.gofp.inbox.relay.parcel_received"));
+            assertThat(notifier.to(relayUser)).singleElement().satisfies(c -> assertThat(c.kind()).isEqualTo("IMPORTANT"));
             nobodyElse(sender, relayUser);
         }
 
@@ -380,6 +457,7 @@ class InAppNotificationsTest {
             assertThat(typesOf(sender)).containsExactly(NotificationType.PARCEL_HANDED_OVER);
             assertThat(typesOf(courierUser)).containsExactly(NotificationType.PARCEL_HANDED_OVER);
             assertThat(typesOf(relayUser)).containsExactly(NotificationType.PARCEL_HANDED_OVER);
+            assertThat(notifier.calls).extracting(FakeNotifier.Call::key).containsOnly("notify.gofp.inbox.parcel.handed_over");
             nobodyElse(sender, courierUser, relayUser);
         }
 
@@ -391,14 +469,66 @@ class InAppNotificationsTest {
         }
 
         @Test
-        void aFailingInboxNeverFailsTheAction() {
-            IInAppInboxPort broken = mock(IInAppInboxPort.class);
-            lenient().when(broken.send(any(), any(), any(), any())).thenReturn(Mono.error(new IllegalStateException("kernel down")));
-            InAppEvents withBrokenInbox = new InAppEvents(new InAppNotificationService(broken, provider(processed)),
-                    needs, announcements, freelancers, relays, users, addresses);
-            StepVerifier.create(withBrokenInbox.pickedUp(needId)).verifyComplete();
+        void aFailingSendingSystemNeverFailsTheAction() {
+            notifier.failing = true;
+            StepVerifier.create(events.pickedUp(needId)).verifyComplete();
             assertThat(kernel.rows).isEmpty();
             assertThat(processed.ids).as("a failed send is not recorded: it will be retried by a replay").isEmpty();
+        }
+
+        @Test
+        void withoutTheSendingSystemNothingIsStoredInNoLanguage() {
+            InAppNotificationService bare = new InAppNotificationService(kernel, provider(processed));
+            InAppEvents withoutSender = new InAppEvents(bare, needs, announcements, freelancers, relays, users, addresses);
+            StepVerifier.create(withoutSender.pickedUp(needId)).verifyComplete();
+            assertThat(kernel.rows).isEmpty();
+            assertThat(processed.ids).isEmpty();
+        }
+
+        @Test
+        void everyKeyTheEventsSendIsSeededInFrenchAndEnglish() throws Exception {
+            // play every event once, then check that each key sent has a French and an English text in changeset i18n-016
+            NeedInvitation open = NeedInvitation.builder().id(UUID.randomUUID()).deliveryNeedId(needId)
+                    .freelancerId(courier.getId()).status(NeedInvitation.OPEN).estimatedPrice(3000.0).build();
+            NeedInvitation declined = NeedInvitation.builder().id(UUID.randomUUID()).deliveryNeedId(needId)
+                    .freelancerId(courier.getId()).status(NeedInvitation.DECLINED).build();
+            NeedInvitation expired = NeedInvitation.builder().id(UUID.randomUUID()).deliveryNeedId(needId)
+                    .freelancerId(courier.getId()).status(NeedInvitation.EXPIRED).build();
+            events.candidateApplied(announcementId, courier.getCoreFreelancerId(), new BigDecimal("2500")).block();
+            events.courseOffered(open).block();
+            events.courierAssigned(need, courier).block();
+            events.invitationClosed(declined).block();
+            events.invitationClosed(expired).block();
+            events.relayChosen(need).block();
+            events.pickedUp(needId).block();
+            events.depositedAtRelay(needId, relay.getCoreRelayPointId()).block();
+            events.handedOver(needId, courier.getId(), relay.getCoreRelayPointId()).block();
+            // the variants for a courier without a known name, and for a relay point without a name
+            courierNameless();
+            events.candidateApplied(announcementId, courier.getId(), null).block();
+            events.courierAssigned(DeliveryNeed.builder().id(UUID.randomUUID()).userId(sender).build(), courier).block();
+            events.invitationClosed(NeedInvitation.builder().id(UUID.randomUUID()).deliveryNeedId(needId)
+                    .freelancerId(courier.getId()).status(NeedInvitation.DECLINED).build()).block();
+            relay.setName(" ");
+            events.depositedAtRelay(needId, relay.getId()).block();
+
+            assertThat(notifier.calls).extracting(FakeNotifier.Call::key).contains(
+                    "notify.gofp.inbox.candidate.applied_anon", "notify.gofp.inbox.course.accepted_anon",
+                    "notify.gofp.inbox.invitation.declined_anon");
+            assertSeededInBothLanguages(notifier.calls.stream().map(FakeNotifier.Call::key).distinct().toList());
+        }
+
+        private void assertSeededInBothLanguages(List<String> keys) throws Exception {
+            String sql;
+            try (java.io.InputStream in = getClass().getResourceAsStream("/db/changelog/changes/i18n-016-seed-notify-matrix.sql")) {
+                assertThat(in).as("changeset i18n-016 is on the classpath").isNotNull();
+                sql = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            }
+            assertThat(keys).isNotEmpty();
+            for (String key : keys) {
+                assertThat(sql).as("French text of %s", key).contains("'" + key + "', 'fr', 'DEFAULT'");
+                assertThat(sql).as("English text of %s", key).contains("'" + key + "', 'en', 'DEFAULT'");
+            }
         }
     }
 }

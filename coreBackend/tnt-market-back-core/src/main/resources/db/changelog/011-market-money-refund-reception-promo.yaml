@@ -1,0 +1,48 @@
+databaseChangeLog:
+  - changeSet:
+      id: 011-market-money-refund-reception-promo
+      author: tiibntick-core
+      labels: market-schema-011
+      comment: >
+        D-372, D-383, D-360 (wave 4). A Market order now keeps the money steps of its life: the promo code applied and who
+        bears the discount, the commission held back from the provider and the escrow held in the Kernel wallet, the
+        refund asked before delivery and its decision (provider, then administrator through the common dispute module),
+        and the reception confirmed by the client (optional photo). A campaign now belongs to a provider (or to the
+        platform when the column is empty) and says who bears its discount; every use of a promo code is recorded once
+        per client (primary key), the counter being bumped by one atomic statement. Additive and idempotent: existing
+        rows keep neutral values (no commission, no escrow, platform campaigns).
+      changes:
+        - sql:
+            splitStatements: true
+            stripComments: true
+            sql: |
+              ALTER TABLE tnt_market.market_orders ADD COLUMN IF NOT EXISTS campaign_id UUID;
+              ALTER TABLE tnt_market.market_orders ADD COLUMN IF NOT EXISTS promo_code VARCHAR(64);
+              ALTER TABLE tnt_market.market_orders ADD COLUMN IF NOT EXISTS discount_funded_by VARCHAR(16);
+              ALTER TABLE tnt_market.market_orders ADD COLUMN IF NOT EXISTS commission_rate NUMERIC(9, 6);
+              ALTER TABLE tnt_market.market_orders ADD COLUMN IF NOT EXISTS commission_amount BIGINT;
+              ALTER TABLE tnt_market.market_orders ADD COLUMN IF NOT EXISTS provider_amount BIGINT;
+              ALTER TABLE tnt_market.market_orders ADD COLUMN IF NOT EXISTS escrow_intent_id UUID;
+              ALTER TABLE tnt_market.market_orders ADD COLUMN IF NOT EXISTS escrow_held_at TIMESTAMP WITH TIME ZONE;
+              ALTER TABLE tnt_market.market_orders ADD COLUMN IF NOT EXISTS funds_released_at TIMESTAMP WITH TIME ZONE;
+              ALTER TABLE tnt_market.market_orders ADD COLUMN IF NOT EXISTS refunded_at TIMESTAMP WITH TIME ZONE;
+              ALTER TABLE tnt_market.market_orders ADD COLUMN IF NOT EXISTS refund_reason VARCHAR(500);
+              ALTER TABLE tnt_market.market_orders ADD COLUMN IF NOT EXISTS refund_requested_at TIMESTAMP WITH TIME ZONE;
+              ALTER TABLE tnt_market.market_orders ADD COLUMN IF NOT EXISTS refund_previous_status VARCHAR(20);
+              ALTER TABLE tnt_market.market_orders ADD COLUMN IF NOT EXISTS refund_decision VARCHAR(24);
+              ALTER TABLE tnt_market.market_orders ADD COLUMN IF NOT EXISTS refund_decision_note VARCHAR(500);
+              ALTER TABLE tnt_market.market_orders ADD COLUMN IF NOT EXISTS dispute_id UUID;
+              ALTER TABLE tnt_market.market_orders ADD COLUMN IF NOT EXISTS reception_confirmed_at TIMESTAMP WITH TIME ZONE;
+              ALTER TABLE tnt_market.market_orders ADD COLUMN IF NOT EXISTS reception_photo_ref VARCHAR(500);
+              CREATE INDEX IF NOT EXISTS idx_market_orders_dispute ON tnt_market.market_orders (dispute_id) WHERE dispute_id IS NOT NULL;
+              ALTER TABLE tnt_market.market_campaigns ADD COLUMN IF NOT EXISTS provider_id UUID;
+              ALTER TABLE tnt_market.market_campaigns ADD COLUMN IF NOT EXISTS funded_by VARCHAR(16) NOT NULL DEFAULT 'PLATFORM';
+              CREATE INDEX IF NOT EXISTS idx_market_campaigns_provider ON tnt_market.market_campaigns (provider_id) WHERE provider_id IS NOT NULL;
+              CREATE TABLE IF NOT EXISTS tnt_market.market_campaign_usages (
+                  campaign_id UUID        NOT NULL,
+                  client_id   UUID        NOT NULL,
+                  order_id    UUID        NOT NULL,
+                  used_at     TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+                  PRIMARY KEY (campaign_id, client_id)
+              );
+              CREATE INDEX IF NOT EXISTS idx_market_campaign_usages_order ON tnt_market.market_campaign_usages (order_id);

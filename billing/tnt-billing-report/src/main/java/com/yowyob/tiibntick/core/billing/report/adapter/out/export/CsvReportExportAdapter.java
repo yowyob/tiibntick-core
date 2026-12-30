@@ -19,6 +19,26 @@ import java.nio.charset.StandardCharsets;
 @Component
 public class CsvReportExportAdapter implements ReportExportPort {
 
+    /** Percentage with a dot whatever the server locale is (BIL-020). */
+    static String pct(double value) {
+        return String.format(java.util.Locale.ROOT, "%.2f", value);
+    }
+
+    /**
+     * A text cell that a spreadsheet would read as a formula (starts with = + - @ tab or carriage return) is
+     * prefixed with an apostrophe, so a name typed by a user can never run in the reader's Excel (BIL-020).
+     */
+    static String text(Object value) {
+        if (value == null) {
+            return "";
+        }
+        String s = String.valueOf(value);
+        if (!s.isEmpty() && "=+-@\t\r".indexOf(s.charAt(0)) >= 0) {
+            return "'" + s;
+        }
+        return s;
+    }
+
     @Override
     public Mono<byte[]> exportRevenueToCsv(RevenueReport report) {
         return Mono.fromCallable(() -> {
@@ -39,7 +59,7 @@ public class CsvReportExportAdapter implements ReportExportPort {
                         report.getCancelledRevenue().amount(),
                         report.getTotalTaxCollected().amount(),
                         report.getNetRevenue().amount(),
-                        String.format("%.2f", report.collectionRatePercent()),
+                        pct(report.collectionRatePercent()),
                         report.getGrossRevenue().currency());
 
                 // Country breakdowns
@@ -47,7 +67,7 @@ public class CsvReportExportAdapter implements ReportExportPort {
                     printer.println();
                     printer.printRecord("Country", "InvoiceCount", "Revenue", "Tax");
                     for (RevenueReport.CountryRevenueBreakdown bd : report.getCountryBreakdowns()) {
-                        printer.printRecord(bd.countryCode(), bd.invoiceCount(),
+                        printer.printRecord(text(bd.countryCode()), bd.invoiceCount(),
                                 bd.revenue().amount(), bd.taxAmount().amount());
                     }
                 }
@@ -70,7 +90,7 @@ public class CsvReportExportAdapter implements ReportExportPort {
                         summary.getTotalCommissionsEarned().amount(),
                         summary.getTotalCommissionsPaid().amount(),
                         summary.getTotalCommissionsPending().amount(),
-                        String.format("%.2f", summary.getAverageCommissionRate()),
+                        pct(summary.getAverageCommissionRate()),
                         summary.getTotalCommissionsEarned().currency());
 
                 if (!summary.getActorBreakdowns().isEmpty()) {
@@ -78,9 +98,9 @@ public class CsvReportExportAdapter implements ReportExportPort {
                     printer.printRecord("ActorId", "ActorName", "ActorType",
                             "DeliveryCount", "CommissionAmount", "Rate%");
                     for (CommissionSummary.ActorCommission ac : summary.getActorBreakdowns()) {
-                        printer.printRecord(ac.actorId(), ac.actorName(), ac.actorType(),
+                        printer.printRecord(text(ac.actorId()), text(ac.actorName()), text(ac.actorType()),
                                 ac.deliveryCount(), ac.commissionAmount().amount(),
-                                String.format("%.2f", ac.commissionRate()));
+                                pct(ac.commissionRate()));
                     }
                 }
             }
@@ -101,10 +121,10 @@ public class CsvReportExportAdapter implements ReportExportPort {
                         report.getTotalRevenue().amount(),
                         report.getTotalCosts().amount(),
                         report.getGrossMargin().amount(),
-                        String.format("%.2f", report.getGrossMarginPercent()),
+                        pct(report.getGrossMarginPercent()),
                         report.getTotalPlatformFees().amount(),
                         report.getNetMargin().amount(),
-                        String.format("%.2f", report.getNetMarginPercent()),
+                        pct(report.getNetMarginPercent()),
                         report.getTotalRevenue().currency());
             }
             return sw.toString().getBytes(StandardCharsets.UTF_8);

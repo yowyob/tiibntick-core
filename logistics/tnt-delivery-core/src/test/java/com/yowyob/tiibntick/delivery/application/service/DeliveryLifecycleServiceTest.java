@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.delivery.application.service;
 
+import com.yowyob.tiibntick.common.kafka.TntEventActor;
 import com.yowyob.tiibntick.core.delivery.application.port.in.command.CancelDeliveryCommand;
 import com.yowyob.tiibntick.core.delivery.application.port.in.command.CompleteDeliveryCommand;
 import com.yowyob.tiibntick.core.delivery.application.port.in.command.ConfirmPickupCommand;
@@ -217,6 +218,20 @@ class DeliveryLifecycleServiceTest {
         StepVerifier.create(service.cancelDelivery(cmd))
                 .assertNext(d -> assertThat(d.getStatus()).isEqualTo(DeliveryStatus.CANCELLED))
                 .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("audit F4: the actor of a cancellation is who asked — courier, sender, else support")
+    void cancellationActorIsWhoAsked() {
+        var courier = com.yowyob.tiibntick.core.delivery.application.service.DeliveryLifecycleService
+                .cancellationActor(deliveryInTransit, DELIVERY_PERSON_ID);
+        assertThat(courier.type()).isEqualTo(TntEventActor.Type.COURIER);
+        var sender = com.yowyob.tiibntick.core.delivery.application.service.DeliveryLifecycleService
+                .cancellationActor(deliveryInTransit, deliveryInTransit.getSenderId());
+        assertThat(sender.type()).isEqualTo(TntEventActor.Type.SENDER);
+        var staff = com.yowyob.tiibntick.core.delivery.application.service.DeliveryLifecycleService
+                .cancellationActor(deliveryInTransit, UUID.randomUUID());
+        assertThat(staff.type()).isEqualTo(TntEventActor.Type.SUPPORT);
     }
 
     @Test

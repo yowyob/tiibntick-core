@@ -107,6 +107,11 @@ public class DeliveryRepositoryAdapter implements DeliveryRepository {
     }
 
     @Override
+    public Flux<Delivery> findRelayStorageEarlyReminderDue(java.time.Instant now, int limit) {
+        return deliveryRepo.findRelayStorageEarlyReminderDue(now, limit).concatMap(this::hydrate);
+    }
+
+    @Override
     public Flux<Delivery> findRelayStorageReminderDue(java.time.Instant now, int limit) {
         return deliveryRepo.findRelayStorageReminderDue(now, limit).concatMap(this::hydrate);
     }
@@ -129,7 +134,7 @@ public class DeliveryRepositoryAdapter implements DeliveryRepository {
     @Override
     public Flux<Delivery> findBySenderId(UUID tenantId, UUID senderId) {
         return deliveryRepo.findByTenantIdAndSenderId(tenantId, senderId)
-                .flatMap(e -> parcelRepo.findById(e.getParcelId())
+                .concatMap(e -> parcelRepo.findById(e.getParcelId())
                         .map(pe -> DeliveryPersistenceMapper.toDomain(e,
                                 ParcelPersistenceMapper.toDomain(pe))));
     }
@@ -137,7 +142,7 @@ public class DeliveryRepositoryAdapter implements DeliveryRepository {
     @Override
     public Flux<Delivery> findByDeliveryPersonId(UUID tenantId, UUID deliveryPersonId) {
         return deliveryRepo.findByTenantIdAndDeliveryPersonId(tenantId, deliveryPersonId)
-                .flatMap(e -> parcelRepo.findById(e.getParcelId())
+                .concatMap(e -> parcelRepo.findById(e.getParcelId())
                         .map(pe -> DeliveryPersistenceMapper.toDomain(e,
                                 ParcelPersistenceMapper.toDomain(pe))));
     }
@@ -153,7 +158,7 @@ public class DeliveryRepositoryAdapter implements DeliveryRepository {
     @Override
     public Flux<Delivery> findByStatus(UUID tenantId, DeliveryStatus status) {
         return deliveryRepo.findByTenantIdAndStatus(tenantId, status.name())
-                .flatMap(e -> parcelRepo.findById(e.getParcelId())
+                .concatMap(e -> parcelRepo.findById(e.getParcelId())
                         .map(pe -> DeliveryPersistenceMapper.toDomain(e,
                                 ParcelPersistenceMapper.toDomain(pe))));
     }

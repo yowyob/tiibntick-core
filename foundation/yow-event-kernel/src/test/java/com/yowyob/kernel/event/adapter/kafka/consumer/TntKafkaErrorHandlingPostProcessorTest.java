@@ -78,4 +78,13 @@ class TntKafkaErrorHandlingPostProcessorTest {
     void dlqTopicIsTheCommonOne() {
         assertThat(TntKafkaErrorHandlingPostProcessor.DLQ_TOPIC).isEqualTo("tnt.dlq");
     }
+
+    @Test
+    void unreadableOrInvalidRecordsAreNotRetried() {
+        var handler = new TntKafkaErrorHandlingPostProcessor(new MockEnvironment(), noRegistry).newErrorHandler();
+        // removeClassification returns the previous value: FALSE = classified as not retryable
+        assertThat(handler.removeClassification(IllegalArgumentException.class)).isEqualTo(Boolean.FALSE);
+        assertThat(handler.removeClassification(com.fasterxml.jackson.core.JsonProcessingException.class))
+                .isEqualTo(Boolean.FALSE);
+    }
 }

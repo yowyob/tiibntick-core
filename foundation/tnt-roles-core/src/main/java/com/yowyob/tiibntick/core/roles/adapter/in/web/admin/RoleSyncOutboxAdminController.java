@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.roles.adapter.in.web.admin;
 
+import jakarta.validation.Valid;
 import com.yowyob.tiibntick.common.api.ApiResponse;
 import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.roles.adapter.in.web.admin.dto.RoleSyncOutboxEntryResponse;
@@ -50,7 +51,7 @@ public class RoleSyncOutboxAdminController {
     @PostMapping("/dead/supersede")
     @Operation(summary = "Close dead entries whose work a later entry has done; the rows are kept")
     public Mono<ResponseEntity<ApiResponse<Map<String, Object>>>> supersede(
-            @RequestBody SupersedeDeadEntriesRequest request) {
+            @Valid @RequestBody SupersedeDeadEntriesRequest request) {
         return useCase.closeSupersededEntries(request.ids(), request.reason())
                 .map(closed -> ResponseEntity.ok(ApiResponse.success(Map.of(
                         "requested", request.ids() == null ? 0 : request.ids().size(),

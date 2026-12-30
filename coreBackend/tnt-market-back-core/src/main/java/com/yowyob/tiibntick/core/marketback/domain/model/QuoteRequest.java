@@ -139,10 +139,17 @@ public class QuoteRequest {
         if (status != QuoteStatus.RESPONDED) {
             throw new MarketDomainException("No responses available to select from.");
         }
-        responses.stream()
+        // audit 2026-12-25 (LMA-008): an expired request or an out-of-date response cannot be selected
+        if (isExpired()) {
+            throw new MarketDomainException("Quote request has expired.");
+        }
+        QuoteResponse chosen = responses.stream()
                 .filter(r -> r.getId().equals(responseId))
                 .findFirst()
                 .orElseThrow(() -> new MarketDomainException("Response not found: " + responseId));
+        if (!chosen.isValid()) {
+            throw new MarketDomainException("This response is no longer valid.");
+        }
         this.selectedResponseId = responseId;
         this.status = QuoteStatus.SELECTED;
         this.updatedAt = LocalDateTime.now();
@@ -167,6 +174,9 @@ public class QuoteRequest {
     }
 
     public void expire() {
+        if (status != QuoteStatus.PENDING && status != QuoteStatus.RESPONDED) {
+            return; // selected, converted, cancelled or already expired: nothing to close
+        }
         this.status = QuoteStatus.EXPIRED;
         this.updatedAt = LocalDateTime.now();
     }

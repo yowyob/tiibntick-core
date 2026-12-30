@@ -1,5 +1,8 @@
 package com.yowyob.tiibntick.core.inventory.adapter.in.web;
 
+import jakarta.validation.Valid;
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
 import com.yowyob.tiibntick.core.inventory.application.port.in.*;
@@ -74,7 +77,7 @@ public class InventoryController {
     @PreAuthorize("isAuthenticated()")
     public Mono<Void> receiveStock(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
-            @RequestBody StockOperationRequest body) {
+            @Valid @RequestBody StockOperationRequest body) {
         return receiveStockUseCase.receiveStock(new ReceiveStockCommand(
                 currentUser.tenantId(), UUID.fromString(body.productId()), UUID.fromString(body.warehouseId()),
                 body.quantity(), body.reference(), body.notes(),
@@ -87,7 +90,7 @@ public class InventoryController {
     @PreAuthorize("isAuthenticated()")
     public Mono<Void> reserveStock(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
-            @RequestBody StockOperationRequest body) {
+            @Valid @RequestBody StockOperationRequest body) {
         return reserveStockUseCase.reserveStock(new ReserveStockCommand(
                 currentUser.tenantId(), UUID.fromString(body.productId()),
                 UUID.fromString(body.warehouseId()), body.quantity(), body.reference()));
@@ -116,7 +119,11 @@ public class InventoryController {
     public Mono<HubPackageEntry> depositHubPackage(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable UUID hubId,
-            @RequestBody DepositPackageRequest body) {
+            @Valid @RequestBody DepositPackageRequest body) {
+        if (!isHubStaff(currentUser)) {
+            return Mono.error(new org.springframework.security.access.AccessDeniedException(
+                    "Depositing a package at a hub is reserved to the staff of hubs"));
+        }
         return depositHubPackageUseCase.depositPackage(new DepositHubPackageCommand(
                 currentUser.tenantId(), hubId, UUID.fromString(body.packageId()), body.trackingCode(),
                 body.storageLocation(),
@@ -129,9 +136,22 @@ public class InventoryController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("isAuthenticated()")
     public Mono<Void> pickupHubPackage(
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable String trackingCode,
-            @RequestBody PickupRequest body) {
-        return pickupHubPackageUseCase.pickupPackage(trackingCode, UUID.fromString(body.pickedUpByActorId()));
+            @Valid @RequestBody(required = false) PickupRequest body) {
+        // audit 2026-12-25 (SEC-008): the tracking code is public (D-136/D-137) so it proves nothing on its own: the
+        // withdrawal is the work of a hub's staff, recorded under their own account, in their tenant
+        if (!isHubStaff(currentUser)) {
+            return Mono.error(new org.springframework.security.access.AccessDeniedException(
+                    "Withdrawing a package from a hub is reserved to the staff of hubs"));
+        }
+        return pickupHubPackageUseCase.pickupPackage(currentUser.tenantId(), trackingCode, currentUser.userId());
+    }
+
+    /** Hub staff: whoever manages a hub, reads its occupancy or its register — couriers only search hubs. */
+    static boolean isHubStaff(TntUserIdentity who) {
+        return who != null && who.permissions().stream()
+                .anyMatch(p -> p.equals("hub:manage") || p.equals("hub:occupancy") || p.equals("hub:read"));
     }
 
     @Operation(summary = "Get the occupancy rate of a relay hub")
@@ -154,14 +174,14 @@ public class InventoryController {
     // ── Request DTOs ─────────────────────────────────────────────────────────
 
     public record StockOperationRequest(
-            String productId, String warehouseId, double quantity,
-            String reference, String notes, String performedBy
+            @Size(max = TntInputLimits.SHORT_TEXT) String productId, @Size(max = TntInputLimits.SHORT_TEXT) String warehouseId, double quantity,
+            @Size(max = TntInputLimits.MEDIUM_TEXT) String reference, @Size(max = TntInputLimits.LONG_TEXT) String notes, @Size(max = TntInputLimits.MEDIUM_TEXT) String performedBy
     ) {}
 
     public record DepositPackageRequest(
-            String packageId, String trackingCode, String storageLocation,
-            String depositedByActorId, String recipientPhone
+            @Size(max = TntInputLimits.SHORT_TEXT) String packageId, @Size(max = TntInputLimits.SHORT_TEXT) String trackingCode, @Size(max = TntInputLimits.MEDIUM_TEXT) String storageLocation,
+            @Size(max = TntInputLimits.SHORT_TEXT) String depositedByActorId, @Size(max = TntInputLimits.SHORT_TEXT) String recipientPhone
     ) {}
 
-    public record PickupRequest(String pickedUpByActorId) {}
+    public record PickupRequest(@Size(max = TntInputLimits.SHORT_TEXT) String pickedUpByActorId) {}
 }

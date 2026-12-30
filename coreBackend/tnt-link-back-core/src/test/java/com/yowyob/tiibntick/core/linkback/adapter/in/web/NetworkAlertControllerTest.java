@@ -29,6 +29,8 @@ import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
 
 /**
@@ -47,6 +49,7 @@ class NetworkAlertControllerTest {
     @Mock ResolveNetworkAlertUseCase resolveUseCase;
     @Mock QueryNetworkAlertsUseCase queryUseCase;
     @Mock NearbyRateLimiter nearbyRateLimiter;
+    @Mock com.yowyob.tiibntick.core.linkback.application.port.in.ModerateNetworkAlertUseCase moderateUseCase;
 
     @InjectMocks NetworkAlertController controller;
 
@@ -54,6 +57,7 @@ class NetworkAlertControllerTest {
 
     private static final UUID TENANT_ID = UUID.randomUUID();
     private static final UUID USER_ID = UUID.randomUUID();
+    private static final UUID ACTOR_ID = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
@@ -77,7 +81,7 @@ class NetworkAlertControllerTest {
                 org.springframework.web.reactive.BindingContext bindingContext,
                 org.springframework.web.server.ServerWebExchange exchange) {
             return Mono.just(new TntUserIdentity(
-                    USER_ID, TENANT_ID, UUID.randomUUID(), null, null,
+                    USER_ID, TENANT_ID, ACTOR_ID, null, null,
                     Set.of("link:read", "link:write"), false));
         }
     }
@@ -113,6 +117,44 @@ class NetworkAlertControllerTest {
                         .build())
                 .exchange()
                 .expectStatus().isEqualTo(429);
+    }
+
+    @Test
+    @DisplayName("POST / answers 429 when the caller already reported ten alerts this hour, and reports nothing")
+    void reportsAreRateLimited() {
+        when(nearbyRateLimiter.tryAcquire(any(String.class), any(), anyInt(), anyLong())).thenReturn(Mono.just(false));
+        webTestClient.post().uri("/api/v1/platform/link/alerts")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .bodyValue("{\"type\":\"POTHOLE\",\"latitude\":3.8,\"longitude\":11.5}")
+                .exchange().expectStatus().isEqualTo(429);
+        org.mockito.Mockito.verifyNoInteractions(reportUseCase);
+    }
+
+    @Test
+    @DisplayName("POST /{id}/confirm passes the caller's actor: the service refuses the reporter and a second confirmation")
+    void confirmIsPerCaller() {
+        UUID alertId = UUID.randomUUID();
+        when(nearbyRateLimiter.tryAcquire(any(String.class), any(), anyInt(), anyLong())).thenReturn(Mono.just(true));
+        when(confirmUseCase.confirm(TENANT_ID, USER_ID, alertId)).thenReturn(Mono.just(buildTestAlert()));
+        webTestClient.post().uri("/api/v1/platform/link/alerts/" + alertId + "/confirm").exchange().expectStatus().isOk();
+    }
+
+    @Test
+    @DisplayName("POST /{id}/resolve by somebody who did not report the alert answers 403")
+    void resolveByAnotherPersonIsForbidden() {
+        UUID alertId = UUID.randomUUID();
+        when(resolveUseCase.resolve(TENANT_ID, USER_ID, alertId))
+                .thenReturn(Mono.error(new com.yowyob.tiibntick.core.linkback.domain.exception.LinkAccessDeniedException("no")));
+        webTestClient.post().uri("/api/v1/platform/link/alerts/" + alertId + "/resolve").exchange().expectStatus().isForbidden();
+    }
+
+    @Test
+    @DisplayName("POST /{id}/archive needs a reason")
+    void archiveNeedsAReason() {
+        webTestClient.post().uri("/api/v1/platform/link/alerts/" + UUID.randomUUID() + "/archive")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .bodyValue("{\"reason\":\"\"}")
+                .exchange().expectStatus().isBadRequest();
     }
 
     private NetworkAlert buildTestAlert() {

@@ -15,7 +15,7 @@ public final class NetworkNodeResponseMapper {
                 node.getTenantId(),
                 node.getRefType().name(),
                 node.getRefId(),
-                node.getStatus().name(),
+                node.effectiveStatus(java.time.Instant.now()).name(),
                 node.getTrustScore(),
                 node.getGamificationLevel(),
                 node.getCommunityScore(),
@@ -28,6 +28,7 @@ public final class NetworkNodeResponseMapper {
                 node.getDeclaredCapacityParcels(),
                 List.copyOf(node.getBadges()),
                 node.getZoneTransitionCount(),
+                node.getDeliveredCount(),
                 node.isPolVerified(),
                 node.getPolPeerCount(),
                 node.getPolVerifiedAt(),
@@ -38,6 +39,11 @@ public final class NetworkNodeResponseMapper {
                 node.getBeaconMessage(),
                 node.getBeaconExpiresAt(),
                 node.getBeaconRadiusKm(),
+                node.getDisplayName(),
+                node.isProjected(),
+                node.getLocationSharing().name(),
+                node.isHiddenByAdmin(),
+                node.getLastSeenAt(),
                 node.getCreatedAt(),
                 node.getUpdatedAt()
         );

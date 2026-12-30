@@ -85,6 +85,18 @@ public class DeliveryExceptionHandler {
         return Mono.just(pd);
     }
 
+    /** The administrator asks for a proof of delivery (photo or signature) and none was given (D-371): 422. */
+    @ExceptionHandler(com.yowyob.tiibntick.core.delivery.domain.exception.ProofRequiredException.class)
+    public Mono<ProblemDetail> handleProofRequired(
+            com.yowyob.tiibntick.core.delivery.domain.exception.ProofRequiredException ex) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
+        pd.setType(URI.create("urn:tiibntick:delivery:proof-required"));
+        pd.setTitle("Proof Of Delivery Required");
+        pd.setProperty("code", com.yowyob.tiibntick.core.delivery.domain.exception.ProofRequiredException.CODE);
+        pd.setProperty("timestamp", Instant.now());
+        return Mono.just(pd);
+    }
+
     @ExceptionHandler(DuplicateKeyException.class)
     public Mono<ProblemDetail> handleDuplicateKey(DuplicateKeyException ex) {
         log.warn("Duplicate key in delivery module: {}", ex.getMessage());
@@ -134,6 +146,10 @@ public class DeliveryExceptionHandler {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(
                 HttpStatus.resolve(ex.getStatusCode().value()), ex.getReason());
         pd.setType(URI.create("urn:tiibntick:delivery:error"));
+        // keeps the machine-readable properties the exception carries (e.g. code IDENTITY_REQUIRED, scope)
+        if (ex.getBody() != null && ex.getBody().getProperties() != null) {
+            ex.getBody().getProperties().forEach(pd::setProperty);
+        }
         pd.setProperty("timestamp", Instant.now());
         return Mono.just(pd);
     }

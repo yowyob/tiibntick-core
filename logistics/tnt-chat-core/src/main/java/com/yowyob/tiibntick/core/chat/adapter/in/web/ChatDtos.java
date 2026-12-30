@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.chat.adapter.in.web;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.chat.application.service.ChatEvent;
 import com.yowyob.tiibntick.core.chat.application.service.ChatMessageView;
 import com.yowyob.tiibntick.core.chat.application.service.ChatThreadView;
@@ -29,7 +31,8 @@ public final class ChatDtos {
     public record MessageResponse(UUID id, String contextType, UUID contextId, UUID conversationId, UUID senderId,
                                   String kind, String content, Instant createdAt, Instant readAt, boolean removed,
                                   UUID replyToId, Instant editedAt, boolean pinned,
-                                  List<AttachmentResponse> attachments, Map<String, Long> reactions, Sender sender) {
+                                  List<AttachmentResponse> attachments, Map<String, Long> reactions, Sender sender,
+                                  String systemCode, Map<String, String> systemParams, String warning) {
         public static MessageResponse of(ChatMessageView m) {
             if (m == null) {
                 return null;
@@ -38,7 +41,8 @@ public final class ChatDtos {
                     m.kind(), m.content(), m.createdAt(), m.readAt(), m.removed(), m.replyToId(), m.editedAt(),
                     m.pinned(), m.attachments().stream().map(AttachmentResponse::of).toList(), m.reactions(),
                     new Sender(m.senderId(), m.senderFirstName() != null ? m.senderFirstName() : "",
-                            m.senderLastName() != null ? m.senderLastName() : "", m.senderRole()));
+                            m.senderLastName() != null ? m.senderLastName() : "", m.senderRole()),
+                    m.systemCode(), m.systemParams(), m.warning());
         }
     }
 
@@ -66,13 +70,13 @@ public final class ChatDtos {
     }
 
     /** The author and role come from the token, never from the body. */
-    public record PostMessageRequest(String content, UUID replyTo, List<AttachmentRequest> attachments) {
+    public record PostMessageRequest(@Size(max = TntInputLimits.LONG_TEXT) String content, UUID replyTo, List<AttachmentRequest> attachments) {
     }
 
-    public record EditRequest(String content) {
+    public record EditRequest(@Size(max = TntInputLimits.LONG_TEXT) String content) {
     }
 
-    public record ReactionRequest(String emoji) {
+    public record ReactionRequest(@Size(max = TntInputLimits.MEDIUM_TEXT) String emoji) {
     }
 
     public record ReactionResponse(boolean present) {
@@ -81,7 +85,7 @@ public final class ChatDtos {
     public record FlagRequest(boolean value) {
     }
 
-    public record ReportRequest(String reason) {
+    public record ReportRequest(@Size(max = TntInputLimits.LONG_TEXT) String reason) {
     }
 
     public record ReadResponse(long marked) {

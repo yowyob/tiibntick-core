@@ -72,10 +72,16 @@ public class RealtimeMaintenanceScheduler {
     @SchedulerLock(name = "realtime-sweep-stale-presences", lockAtMostFor = "PT50S", lockAtLeastFor = "PT5S")
     public void sweepStalePresences() {
         LockAssert.assertLocked();
-        presenceDomainService.sweepStalePresences(presenceProperties.getStaleDuration())
-                .subscribe(
-                        count -> { if (count > 0) log.info("Presence sweep — {} records marked OFFLINE", count); },
-                        ex -> log.error("Presence sweep failed: {}", ex.getMessage())
-                );
+        // waits for the work so the lock covers its whole duration (audit 2026-12-25, REA-019)
+        try {
+            Integer count = com.yowyob.tiibntick.common.kafka.ReactiveListenerSupport.awaitBounded(
+                    presenceDomainService.sweepStalePresences(presenceProperties.getStaleDuration()),
+                    java.time.Duration.ofSeconds(45));
+            if (count != null && count > 0) {
+                log.info("Presence sweep — {} records marked OFFLINE", count);
+            }
+        } catch (RuntimeException ex) {
+            log.error("Presence sweep failed: {}", ex.getMessage());
+        }
     }
 }

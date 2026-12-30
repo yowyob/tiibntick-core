@@ -460,3 +460,17 @@ Contrat vu par le BFF et l'appli après ce lot. Aucune migration de schéma.
   `&reason=…` et `&loginUrl=…` facultatifs (permission `gofp-admin:manage`).
 - **Connexion** — le cœur n'a plus de client de plateforme ni de clé par défaut pour joindre sa propre passerelle d'authentification :
   `TNT_GO_CLIENT_ID` et `TNT_GO_API_KEY` doivent être posés dans l'environnement du déploiement.
+
+## Codes du guichet, chat du colis, registre des personnes — 2026-12-24 (LA-1, LA-1bis, LA-3) — ce que le mobile et son BFF doivent changer
+
+**Rupture de contrat (à faire avant la mise en service)** — `PATCH /api/deliveries/{id}/status` :
+- **Dépôt au point relais** (`status: AT_RELAY_HUB` avec `relayPointId`) : `confirmationCode` est **obligatoire**, c'est le code de dépôt lu par le guichet (`GET /api/relay-handovers/codes`, côté POINT). Absent ou faux : refus avant toute réservation ; le paiement du livreur ne suit plus sa seule déclaration.
+- **Reprise depuis un relais de passage** (`status: IN_TRANSIT` quand le colis est `AT_RELAY_HUB`) : `confirmationCode` = **code de sortie** du guichet, obligatoire.
+- **Retrait au point relais de destination** : `PATCH /api/relay-deposits/{id}/retrieve` — le code va dans le **corps** `{"otpCode":"…"}`. Le paramètre d'URL `?otpCode=` reste accepté, déprécié (il finit dans les journaux d'accès) ; le corps l'emporte.
+- **Limite d'essais** (collecte, livraison, dépôt, sortie, retrait) : 5 codes faux de suite → **429 `HANDOVER_CODE_BLOCKED`** pendant 15 min, avec `retryAfterSeconds` dans le corps et l'en-tête `Retry-After`. Le BFF doit relayer le statut, le code et ces deux valeurs, et ne jamais rejouer automatiquement.
+- **`403 IDENTITY_REQUIRED`** porte `scope` (à la racine du corps) : l'identité à faire vérifier. Un compte restreint/suspendu/banni reçoit `403 ACCOUNT_RESTRICTED|ACCOUNT_SUSPENDED|ACCOUNT_BANNED` quand le filtre est en mode `ENFORCE` (défaut `OBSERVE`, rien ne bloque).
+- Le livreur ne lit **jamais** le code de livraison (403 `DELIVERY_CODE_ONLY_FOR_RECIPIENT`) ; le destinataire le lit et le transfère au guichet de destination.
+
+**Nouveau** : messagerie du colis `/api/v1/chat/PARCEL/{livraison}/messages`, envoi et lecture des codes `/api/v1/parcel-codes/*`, liste des colis à recevoir `GET /api/v1/parcel-codes/incoming` (le besoin de livraison accepte `recipientEmail`). Un message `CODE` est masqué dans les listes ; son contenu se lit par `GET …/messages/{id}` (`Cache-Control: no-store`).
+
+**Identité** : le claim `sub` du jeton est la personne (`userId`) ; l'identifiant d'acteur du Kernel n'est plus la référence des routes. Le registre des personnes est sous `/api/v1/admin/persons` (la liste de sélection reste `/api/v1/admin/users`) : sans effet pour le mobile, qui n'appelle pas ces routes.

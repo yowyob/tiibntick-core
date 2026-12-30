@@ -24,7 +24,8 @@ public class RelayStorageScheduler {
     @SchedulerLock(name = "delivery-relay-storage", lockAtMostFor = "PT50M", lockAtLeastFor = "PT1M")
     public void run() {
         Instant now = Instant.now();
-        relayStorageService.sendDueReminders(now)
+        relayStorageService.sendDueEarlyReminders(now)
+                .then(relayStorageService.sendDueReminders(now))
                 .zipWhen(reminders -> relayStorageService.expireStorage(now))
                 .subscribe(
                         t -> {

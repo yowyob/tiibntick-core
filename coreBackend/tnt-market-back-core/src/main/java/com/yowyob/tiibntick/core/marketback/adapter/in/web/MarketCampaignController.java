@@ -45,8 +45,12 @@ public class MarketCampaignController {
     @PostMapping
     @PreAuthorize("isAuthenticated()")
     @ResponseStatus(HttpStatus.CREATED)
-    public Mono<MarketCampaignResponse> create(@Valid @RequestBody CreateCampaignCommand command) {
-        return campaignUseCase.createCampaign(command);
+    public Mono<MarketCampaignResponse> create(
+            @Valid @RequestBody CreateCampaignCommand command,
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
+        // audit 2026-12-25 (LMA-002): tenant and creator are the caller's, never the body's
+        return campaignUseCase.createCampaign(
+                command.withTenantId(currentUser.tenantId().toString()).withAdminId(currentUser.userId()));
     }
 
     @Operation(summary = "Activate a campaign")

@@ -1,5 +1,8 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
+import jakarta.validation.Valid;
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.gofreelancer.application.service.RelayPointTeamService;
@@ -29,7 +32,7 @@ public class RelayPointTeamController {
 
     private final RelayPointTeamService service;
 
-    public record RoleBody(String roleCode, String contractType) {}
+    public record RoleBody(@Size(max = TntInputLimits.SHORT_TEXT) String roleCode, @Size(max = TntInputLimits.SHORT_TEXT) String contractType) {}
 
     /** What the caller is on his current point: owner or not, his roles, his permissions (drives the screens' navigation). */
     @GetMapping("/place")
@@ -44,7 +47,7 @@ public class RelayPointTeamController {
 
     @PostMapping("/team")
     public Mono<ResponseEntity<RelayPointTeamService.MemberView>> add(
-            @RequestBody RelayPointTeamService.NewMember body, @CurrentUser(required = false) TntSecurityContext ctx) {
+            @Valid @RequestBody RelayPointTeamService.NewMember body, @CurrentUser(required = false) TntSecurityContext ctx) {
         return service.add(ctx, body).map(m -> ResponseEntity.status(HttpStatus.CREATED).body(m));
     }
 
@@ -55,7 +58,7 @@ public class RelayPointTeamController {
 
     @PostMapping("/team/{memberId}/role")
     public Mono<RelayPointTeamService.MemberView> changeRole(
-            @PathVariable UUID memberId, @RequestBody RoleBody body, @CurrentUser(required = false) TntSecurityContext ctx) {
+            @PathVariable UUID memberId, @Valid @RequestBody RoleBody body, @CurrentUser(required = false) TntSecurityContext ctx) {
         return service.changeRole(ctx, memberId, body.roleCode(), body.contractType());
     }
 }

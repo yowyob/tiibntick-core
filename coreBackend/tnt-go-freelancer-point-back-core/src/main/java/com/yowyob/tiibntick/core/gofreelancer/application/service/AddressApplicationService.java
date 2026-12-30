@@ -39,20 +39,55 @@ public class AddressApplicationService implements AddressUseCase {
     private final IAddressGeocoderPort geocoder;
     private final ResolveCurrentUserUseCase currentUser;
 
-    /** Tenant of the current context and, when the caller is authenticated, the caller's user id. */
-    private record Caller(UUID tenantId, UUID userId) { }
+    /** Largest answer of the administrator's full list and of the local part of a search (audit 2026-12-25, F1/F10). */
+    static final int MAX_LISTED = 200;
+
+    /**
+     * Tenant of the current context and, when the caller is authenticated, the caller's user id; {@code admin} when he
+     * holds {@code gofp-admin:manage}.
+     */
+    private record Caller(UUID tenantId, UUID userId, boolean admin) { }
 
     private Mono<Caller> caller() {
         return currentUser.resolveCurrentContextOrAnonymous()
                 .defaultIfEmpty(TntSecurityContext.anonymous())
                 .map(ctx -> new Caller(ctx.tenantId() != null ? ctx.tenantId() : TenantContextHolder.PLATFORM_TENANT,
-                        ctx.isFullyAuthenticated() ? ctx.userId() : null));
+                        ctx.isFullyAuthenticated() ? ctx.userId() : null,
+                        ctx.isFullyAuthenticated() && SelfOrAdmin.isAdmin(ctx)));
+    }
+
+    /**
+     * Completes when the address is one of the caller's (a link of his points at it) or the caller is an
+     * administrator; 403 otherwise. An address with no owner link (older data) is therefore for administrators only.
+     */
+    private Mono<Void> requireOwner(Caller c, UUID addressId) {
+        if (c.admin()) {
+            return Mono.empty();
+        }
+        if (c.userId() == null) {
+            return Mono.error(new org.springframework.security.access.AccessDeniedException(
+                    "An authenticated user is required"));
+        }
+        return coreAddresses.findLinksByAddress(addressId)
+                .any(l -> c.userId().equals(l.ownerId()))
+                .flatMap(owns -> owns
+                        ? Mono.<Void>empty()
+                        : Mono.<Void>error(new org.springframework.security.access.AccessDeniedException(
+                                "This address belongs to someone else")));
+    }
+
+    /** The ids of the addresses linked to the caller. */
+    private Mono<java.util.Set<UUID>> ownAddressIds(Caller c) {
+        if (c.userId() == null) {
+            return Mono.just(java.util.Set.of());
+        }
+        return coreAddresses.findLinksByOwner(c.userId()).map(AddressLink::addressId).collect(java.util.stream.Collectors.toSet());
     }
 
     @Override
     public Mono<AddressDTO> createAddress(AddressDTO dto) {
         log.info("Création d'une nouvelle adresse");
-        return caller().flatMap(c -> coreAddresses.create(c.tenantId(), toDetails(dto, dto.getId()))
+        return caller().flatMap(c -> coreAddresses.create(c.tenantId(), toDetails(dto, null)) // never an id chosen by the caller: it could be another's
                 .flatMap(created -> recordType(c, created.id(), dto.getType()).thenReturn(created))
                 .flatMap(created -> toDto(c, created)));
     }
@@ -66,14 +101,22 @@ public class AddressApplicationService implements AddressUseCase {
 
     @Override
     public Flux<AddressDTO> getAllAddresses() {
-        return caller().flatMapMany(c -> coreAddresses.findAll(c.tenantId())
-                .concatMap(a -> toDto(c, a)));
+        // audit F1 (GOFPM-005): an account lists his own addresses; only an administrator lists the book, bounded
+        return caller().flatMapMany(c -> {
+            if (c.admin()) {
+                return coreAddresses.findAll(c.tenantId()).take(MAX_LISTED).concatMap(a -> toDto(c, a));
+            }
+            return ownAddressIds(c).flatMapMany(Flux::fromIterable)
+                    .concatMap(id -> coreAddresses.findById(c.tenantId(), id)
+                            .onErrorResume(GeoNotFoundException.class, e -> Mono.empty()))
+                    .concatMap(a -> toDto(c, a));
+        });
     }
 
     @Override
     public Mono<AddressDTO> updateAddress(UUID id, AddressDTO dto) {
         log.info("Mise à jour de l'adresse {}", id);
-        return caller().flatMap(c -> coreAddresses.update(c.tenantId(), id, toDetails(dto, id))
+        return caller().flatMap(c -> requireOwner(c, id).then(Mono.defer(() -> coreAddresses.update(c.tenantId(), id, toDetails(dto, id))))
                 .onErrorResume(GeoNotFoundException.class, e -> Mono.empty())
                 .flatMap(updated -> recordType(c, updated.id(), dto.getType()).thenReturn(updated))
                 .flatMap(updated -> toDto(c, updated)));
@@ -82,7 +125,7 @@ public class AddressApplicationService implements AddressUseCase {
     @Override
     public Mono<Void> deleteAddress(UUID id) {
         log.info("Suppression de l'adresse {}", id);
-        return caller().flatMap(c -> coreAddresses.delete(c.tenantId(), id));
+        return caller().flatMap(c -> requireOwner(c, id).then(Mono.defer(() -> coreAddresses.delete(c.tenantId(), id))));
     }
 
     @Override
@@ -108,8 +151,12 @@ public class AddressApplicationService implements AddressUseCase {
         String countryCode = country != null && country.trim().matches("(?i)[a-z]{2}")
                 ? country.trim().toUpperCase(java.util.Locale.ROOT) : defaultCountry;
 
-        Flux<AddressDTO> localResults = caller().flatMapMany(c -> coreAddresses.search(c.tenantId(), query)
-                .concatMap(a -> toDto(c, a)));
+        // audit F1: the address book is not shared — an account finds his own addresses, the rest comes from the geocoder
+        Flux<AddressDTO> localResults = caller().flatMapMany(c -> ownAddressIds(c).flatMapMany(own ->
+                coreAddresses.search(c.tenantId(), query)
+                        .filter(a -> c.admin() || own.contains(a.id()))
+                        .take(MAX_LISTED)
+                        .concatMap(a -> toDto(c, a))));
 
         // En cas de liste vide, on fait un fallback vers Yowyob Location & Maps (D-235).
         // L'autocomplétion ne doit jamais échouer : un géocodeur lent ou en panne donne une liste vide.

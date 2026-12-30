@@ -1,5 +1,8 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
+import jakarta.validation.Valid;
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.gofreelancer.application.service.CourierVehicleService;
@@ -43,8 +46,8 @@ public class CourierVehicleController {
      * {@code trunkHeight}, {@code trunkDimensionUnit}) is optional: absent, the trunk stays unknown (the courier is
      * not filtered on volume); given, the three dimensions are required and positive.
      */
-    public record VehicleBody(String vehicleType, String plateNumber, Double maxCapacityKg,
-                              Double trunkLength, Double trunkWidth, Double trunkHeight, String trunkDimensionUnit) {
+    public record VehicleBody(@Size(max = TntInputLimits.SHORT_TEXT) String vehicleType, @Size(max = TntInputLimits.SHORT_TEXT) String plateNumber, Double maxCapacityKg,
+                              Double trunkLength, Double trunkWidth, Double trunkHeight, @Size(max = TntInputLimits.SHORT_TEXT) String trunkDimensionUnit) {
         /** The former three-field body (no trunk). */
         public VehicleBody(String vehicleType, String plateNumber, Double maxCapacityKg) {
             this(vehicleType, plateNumber, maxCapacityKg, null, null, null, null);
@@ -57,7 +60,7 @@ public class CourierVehicleController {
     }
 
     @PutMapping
-    public Mono<VehicleView> saveMyVehicle(@RequestBody VehicleBody body,
+    public Mono<VehicleView> saveMyVehicle(@Valid @RequestBody VehicleBody body,
                                            @CurrentUser(required = false) TntSecurityContext ctx) {
         return vehicles.saveMyVehicle(ctx, body == null ? null : body.vehicleType(),
                 body == null ? null : body.plateNumber(), body == null ? null : body.maxCapacityKg(),

@@ -3,15 +3,18 @@ package com.yowyob.tiibntick.core.agency.commission.application.service;
 import com.yowyob.tiibntick.common.exception.TntNotFoundException;
 import com.yowyob.tiibntick.core.agency.commission.adapter.in.web.dto.CommissionResponse;
 import com.yowyob.tiibntick.core.agency.commission.adapter.out.persistence.CommissionRecordR2dbcRepository;
+import com.yowyob.tiibntick.core.agency.commission.adapter.out.persistence.entity.CommissionRecordEntity;
 import com.yowyob.tiibntick.core.agency.commission.application.mapper.CommissionMapper;
 import com.yowyob.tiibntick.core.agency.commission.domain.CommissionRecord;
 import com.yowyob.tiibntick.core.agency.commission.domain.vo.CommissionStatus;
 import com.yowyob.tiibntick.core.agency.org.adapter.out.persistence.AgencyRegistryR2dbcRepository;
 import com.yowyob.tiibntick.core.agency.workforce.adapter.out.persistence.DelivererR2dbcRepository;
+import com.yowyob.tiibntick.core.agency.org.application.service.AgencyAccessGuard;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -30,28 +33,48 @@ public class CommissionService {
     private final CommissionRecordR2dbcRepository commissionRepo;
     private final AgencyRegistryR2dbcRepository agencyRepo;
     private final DelivererR2dbcRepository delivererRepo;
+    private final AgencyAccessGuard agencyAccess;
 
     public Flux<CommissionResponse> listByAgency(UUID tenantId, UUID agencyId) {
-        return commissionRepo.findByAgencyIdAndTenantId(agencyId, tenantId)
-                .map(CommissionMapper::toDomain)
-                .map(CommissionMapper::toResponse);
+        return agencyAccess.requireMember(tenantId, agencyId)
+                .thenMany(Flux.defer(() -> commissionRepo.findByAgencyIdAndTenantId(agencyId, tenantId)
+                        .map(CommissionMapper::toDomain)
+                        .map(CommissionMapper::toResponse)));
     }
 
+    /**
+     * The commissions of a deliverer, restricted to those of the agencies the caller belongs to (D-363): a deliverer can
+     * work for several agencies, and one agency must not read what another owes.
+     */
     public Flux<CommissionResponse> listByDeliverer(UUID tenantId, UUID delivererId) {
         return commissionRepo.findByDelivererIdAndTenantId(delivererId, tenantId)
+                .concatMap(entity -> agencyAccess.requireMember(tenantId, entity.getAgencyId())
+                        .then(Mono.just(entity))
+                        .onErrorResume(ResponseStatusException.class, forbidden -> Mono.empty()))
                 .map(CommissionMapper::toDomain)
                 .map(CommissionMapper::toResponse);
     }
 
     public Mono<CommissionResponse> getById(UUID tenantId, UUID commissionId) {
-        return requireCommission(commissionId, tenantId).map(CommissionMapper::toResponse);
+        return requireCommissionEntity(commissionId, tenantId)
+                .flatMap(entity -> agencyAccess.requireMember(tenantId, entity.getAgencyId()).thenReturn(entity))
+                .map(CommissionMapper::toDomain)
+                .map(CommissionMapper::toResponse);
     }
 
+    /**
+     * Records a commission. For a mission, the commission of a deliverer is recorded once: a replayed delivery (a retried
+     * call, a replayed event) returns the commission already there instead of adding another one (audit 2026-12-25,
+     * LMA-026). How the amount is computed is not decided here.
+     */
     @Transactional
     public Mono<CommissionResponse> create(CreateInput input) {
         return requireAgency(input.agencyId(), input.tenantId())
                 .then(requireDeliverer(input.delivererId(), input.tenantId()))
-                .then(Mono.defer(() -> {
+                .then(Mono.defer(() -> input.missionId() == null ? Mono.<CommissionRecordEntity>empty()
+                        : commissionRepo.findByMissionIdAndDelivererIdAndTenantId(
+                                input.missionId(), input.delivererId(), input.tenantId()).next()))
+                .switchIfEmpty(Mono.defer(() -> {
                     Instant now = Instant.now();
                     String currency = input.currency() != null ? input.currency() : "XAF";
                     CommissionRecord record = CommissionRecord.create(
@@ -79,7 +102,8 @@ public class CommissionService {
      * PAID. Settle it by hand, then call {@link #confirmWalletPayment}.
      */
     public Mono<CommissionResponse> pay(UUID tenantId, UUID commissionId) {
-        return requireCommission(commissionId, tenantId)
+        return requireCommissionEntity(commissionId, tenantId)
+                .flatMap(entity -> agencyAccess.requireMember(tenantId, entity.getAgencyId()))
                 .then(Mono.<CommissionResponse>error(new org.springframework.web.server.ResponseStatusException(
                         org.springframework.http.HttpStatus.NOT_IMPLEMENTED,
                         "Agency commission payout is not supported by the Kernel wallet: it cannot credit a "
@@ -118,6 +142,7 @@ public class CommissionService {
     private Mono<CommissionResponse> mutate(UUID commissionId, UUID tenantId,
                                             java.util.function.Consumer<CommissionRecord> action) {
         return requireCommissionEntity(commissionId, tenantId)
+                .flatMap(entity -> agencyAccess.requireMember(tenantId, entity.getAgencyId()).thenReturn(entity))
                 .flatMap(entity -> {
                     CommissionRecord record = CommissionMapper.toDomain(entity);
                     action.accept(record);

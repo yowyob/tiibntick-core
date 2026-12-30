@@ -41,23 +41,21 @@ public class DelivererLocationService implements IUpdateActorLocationUseCase, IG
                 command.latitude(), command.longitude(), command.accuracy(),
                 java.time.Instant.now(), command.source());
 
-        Mono<Void> updateMono;
-        if (command.actorType() == ActorType.FREELANCER) {
-            updateMono = freelancerRepository.findByActorId(command.tenantId(), command.actorId())
-                    .flatMap(profile -> freelancerRepository.save(profile.withLocation(newLocation)))
-                    .then();
-        } else {
-            updateMono = delivererRepository.findByActorId(command.tenantId(), command.actorId())
-                    .flatMap(profile -> delivererRepository.save(profile.withLocation(newLocation)))
-                    .then();
-        }
+        // The event is published only when a profile of that type exists for the actor: a courier holding a single
+        // profile must not announce a position for the profile type it does not have (audit 2026-12-25, BOOT-017).
+        Mono<Boolean> updated = command.actorType() == ActorType.FREELANCER
+                ? freelancerRepository.updateLocation(command.tenantId(), command.actorId(), newLocation)
+                : delivererRepository.updateLocation(command.tenantId(), command.actorId(), newLocation);
 
-        ActorLocationUpdatedEvent event = ActorLocationUpdatedEvent.of(
-                command.actorId(), command.tenantId(), command.actorType().name(),
-                command.latitude(), command.longitude(), command.accuracy(), command.source().name());
-
-        return updateMono
-                .then(eventPublisher.publishLocationUpdated(event));
+        return updated.flatMap(found -> {
+            if (!found) {
+                return Mono.<Void>empty();
+            }
+            ActorLocationUpdatedEvent event = ActorLocationUpdatedEvent.of(
+                    command.actorId(), command.tenantId(), command.actorType().name(),
+                    command.latitude(), command.longitude(), command.accuracy(), command.source().name());
+            return eventPublisher.publishLocationUpdated(event);
+        });
     }
 
     @Override

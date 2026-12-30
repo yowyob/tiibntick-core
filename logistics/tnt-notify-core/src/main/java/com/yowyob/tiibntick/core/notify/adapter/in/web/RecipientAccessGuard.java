@@ -23,7 +23,7 @@ final class RecipientAccessGuard {
 
     /** Completes when allowed; errors with {@link AccessDeniedException} (403) otherwise. */
     static Mono<Void> check(TntUserIdentity caller, String recipientId) {
-        if (recipientId != null && (isSame(caller.userId(), recipientId) || isSame(caller.actorId(), recipientId))) {
+        if (recipientId != null && isSame(caller.userId(), recipientId)) {
             return Mono.empty();
         }
         return ReactiveSecurityContextHolder.getContext()

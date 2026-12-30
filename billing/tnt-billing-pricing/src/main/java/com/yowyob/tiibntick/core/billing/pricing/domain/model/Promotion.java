@@ -43,7 +43,7 @@ public class Promotion {
 
     public Money computeDiscount(Money base) {
         if (DiscountType.PERCENTAGE.equals(discountType)) {
-            return base.percentage(discountValue.intValue());
+            return base.percentage(discountValue);
         }
         return Money.of(discountValue, base.getCurrency().getCurrencyCode());
     }

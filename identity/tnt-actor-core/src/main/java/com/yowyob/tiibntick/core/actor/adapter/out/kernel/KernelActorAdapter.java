@@ -64,20 +64,61 @@ public class KernelActorAdapter implements IKernelActorPort {
         this.kernelUserWebClient = kernelUserWebClient;
     }
 
-    @Override
-    public Mono<KernelActorDto> findById(UUID actorId) {
-        var responseSpec = kernelWebClient.get()
-                .uri("/api/actors/{id}", actorId)
-                .retrieve();
-        return KernelResponses.unwrapObject(responseSpec, KernelActorDto.class, log, "findById " + actorId);
+    /**
+     * The person registry (D-257, D-272), optional so that module tests need no database. It maps a person (the Kernel
+     * account id every TiiBnTick table is keyed by) to the Kernel's own actor id, which is what the Kernel's actor routes
+     * expect. Calling them with the account id was a latent defect (D-258).
+     */
+    private com.yowyob.tiibntick.core.actor.application.port.out.ITntUserRepository users;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setUsers(com.yowyob.tiibntick.core.actor.application.port.out.ITntUserRepository users) {
+        this.users = users;
     }
 
+    /**
+     * Reads the Kernel actor of a person. {@code personId} is the account id; it is translated to the Kernel actor id
+     * recorded when the person connected. A person known to the registry but never linked yet (connected before the
+     * registry existed and not back since) gives an empty result, never a call with a wrong id. An id the registry does
+     * not know is passed to the Kernel unchanged (it may already be a Kernel actor id).
+     */
     @Override
-    public Mono<Boolean> exists(UUID actorId) {
-        return findById(actorId)
-                .map(dto -> true)
-                .defaultIfEmpty(false)
-                .onErrorReturn(false);
+    public Mono<KernelActorDto> findById(UUID personId) {
+        if (users == null) {
+            return readKernelActor(personId);
+        }
+        return users.findById(personId)
+                .map(java.util.Optional::of)
+                .defaultIfEmpty(java.util.Optional.empty())
+                .flatMap(known -> {
+                    if (known.isEmpty()) {
+                        return readKernelActor(personId);
+                    }
+                    UUID kernelActorId = known.get().kernelActorId();
+                    if (kernelActorId == null) {
+                        log.info("Person {} has not connected since the registry exists: Kernel actor id unknown", personId);
+                        return Mono.empty();
+                    }
+                    return readKernelActor(kernelActorId);
+                });
+    }
+
+    private Mono<KernelActorDto> readKernelActor(UUID kernelActorId) {
+        var responseSpec = kernelWebClient.get()
+                .uri("/api/actors/{id}", kernelActorId)
+                .retrieve();
+        return KernelResponses.unwrapObject(responseSpec, KernelActorDto.class, log, "findById " + kernelActorId);
+    }
+
+    /** True for a person the registry knows (they connected to TiiBnTick); otherwise asks the Kernel as before. */
+    @Override
+    public Mono<Boolean> exists(UUID personId) {
+        if (users == null) {
+            return findById(personId).map(dto -> true).defaultIfEmpty(false).onErrorReturn(false);
+        }
+        return users.findById(personId).map(u -> true)
+                .switchIfEmpty(Mono.defer(() -> readKernelActor(personId).map(dto -> true).defaultIfEmpty(false)
+                        .onErrorReturn(false)));
     }
 
     @Override

@@ -1,5 +1,8 @@
 package com.yowyob.tiibntick.core.resource.adapter.in.web;
 
+import jakarta.validation.Valid;
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
 import com.yowyob.tiibntick.core.resource.application.port.in.*;
@@ -57,7 +60,7 @@ public class VehicleController {
     @PreAuthorize("isAuthenticated()")
     public Mono<Vehicle> createVehicle(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
-            @RequestBody CreateVehicleRequest body) {
+            @Valid @RequestBody CreateVehicleRequest body) {
         return createVehicleUseCase.createVehicle(new CreateVehicleCommand(
                 currentUser.tenantId(), body.organizationId(), body.agencyId(),
                 body.registrationNumber(), body.brand(), body.model(), body.yearOfManufacture(),
@@ -89,7 +92,7 @@ public class VehicleController {
     public Mono<Vehicle> assignVehicle(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable UUID vehicleId,
-            @RequestBody AssignVehicleRequest body) {
+            @Valid @RequestBody AssignVehicleRequest body) {
         return assignVehicleUseCase.assignVehicle(
                 new AssignVehicleCommand(currentUser.tenantId(), vehicleId, body.delivererId(), body.missionId()));
     }
@@ -109,7 +112,7 @@ public class VehicleController {
     public Mono<Vehicle> sendToMaintenance(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable UUID vehicleId,
-            @RequestBody SendToMaintenanceRequest body) {
+            @Valid @RequestBody SendToMaintenanceRequest body) {
         return sendToMaintenanceUseCase.sendToMaintenance(new SendVehicleToMaintenanceCommand(
                 currentUser.tenantId(), vehicleId,
                 MaintenanceType.valueOf(body.maintenanceType()),
@@ -142,7 +145,7 @@ public class VehicleController {
     public Mono<Vehicle> updateOdometer(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable UUID vehicleId,
-            @RequestBody UpdateOdometerRequest body) {
+            @Valid @RequestBody UpdateOdometerRequest body) {
         return updateOdometerUseCase.updateOdometer(
                 new UpdateVehicleOdometerCommand(currentUser.tenantId(), vehicleId, body.newOdometerKm()));
     }
@@ -154,7 +157,7 @@ public class VehicleController {
     public Mono<Void> updateLocation(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable UUID vehicleId,
-            @RequestBody UpdateLocationRequest body) {
+            @Valid @RequestBody UpdateLocationRequest body) {
         return updateLocationUseCase.updateLocation(
                 new UpdateVehicleLocationCommand(currentUser.tenantId(), vehicleId, body.latitude(), body.longitude()));
     }
@@ -184,7 +187,7 @@ public class VehicleController {
     public Mono<Vehicle> scheduleMaintenanceAlert(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable UUID vehicleId,
-            @RequestBody ScheduleMaintenanceAlertRequest body) {
+            @Valid @RequestBody ScheduleMaintenanceAlertRequest body) {
         return scheduleMaintenanceAlertUseCase.scheduleMaintenanceAlert(
                 new ScheduleMaintenanceAlertCommand(currentUser.tenantId(), vehicleId,
                         MaintenanceType.valueOf(body.maintenanceType()),
@@ -195,21 +198,21 @@ public class VehicleController {
 
     public record CreateVehicleRequest(
             UUID organizationId, UUID agencyId,
-            String registrationNumber, String brand, String model,
-            Integer yearOfManufacture, String type,
+            @Size(max = TntInputLimits.SHORT_TEXT) String registrationNumber, @Size(max = TntInputLimits.MEDIUM_TEXT) String brand, @Size(max = TntInputLimits.MEDIUM_TEXT) String model,
+            Integer yearOfManufacture, @Size(max = TntInputLimits.SHORT_TEXT) String type,
             Double maxWeightKg, Double maxVolumeM3, Boolean hasRefrigeration) {}
 
     public record AssignVehicleRequest(UUID delivererId, UUID missionId) {}
 
     public record SendToMaintenanceRequest(
-            String maintenanceType, String reason,
-            LocalDate scheduledDate, Double odometerThresholdKm, String technicianName) {}
+            @Size(max = TntInputLimits.SHORT_TEXT) String maintenanceType, @Size(max = TntInputLimits.LONG_TEXT) String reason,
+            LocalDate scheduledDate, Double odometerThresholdKm, @Size(max = TntInputLimits.SHORT_TEXT) String technicianName) {}
 
     public record UpdateOdometerRequest(Double newOdometerKm) {}
 
     public record UpdateLocationRequest(Double latitude, Double longitude) {}
 
     public record ScheduleMaintenanceAlertRequest(
-            String maintenanceType, String reason,
+            @Size(max = TntInputLimits.SHORT_TEXT) String maintenanceType, @Size(max = TntInputLimits.LONG_TEXT) String reason,
             LocalDate scheduledDate, Double odometerThresholdKm) {}
 }

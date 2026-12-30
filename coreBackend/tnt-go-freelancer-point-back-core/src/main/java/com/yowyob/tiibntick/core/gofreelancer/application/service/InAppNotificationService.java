@@ -2,6 +2,7 @@ package com.yowyob.tiibntick.core.gofreelancer.application.service;
 
 import com.yowyob.kernel.event.application.port.out.ProcessedEventStorePort;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.IInAppInboxPort;
+import com.yowyob.tiibntick.core.gofreelancer.application.port.out.PushNotificationPort;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.InAppNotification;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.enums.notification.NotificationType;
 import lombok.extern.slf4j.Slf4j;
@@ -50,6 +51,14 @@ public class InAppNotificationService {
         this.processed = processed;
     }
 
+    /** The multi-channel notifier (tnt-notify-core's sending system); without it a localized event is not sent. */
+    private ObjectProvider<PushNotificationPort> notifier;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setNotifier(ObjectProvider<PushNotificationPort> notifier) {
+        this.notifier = notifier;
+    }
+
     public record Inbox(List<InAppNotification> items, long unread) {}
 
     // ── emission ─────────────────────────────────────────────────────────
@@ -80,6 +89,49 @@ public class InAppNotificationService {
                 .flatMap(done -> Boolean.TRUE.equals(done) ? Mono.<Void>empty()
                         : inbox.send(recipientUserId, title, message, metadata)
                                 // recorded only once the Kernel accepted the message: a failed send is retried
+                                .then(Mono.defer(() -> store == null ? Mono.<Void>empty()
+                                        : store.markProcessed(IDEMPOTENCY_GROUP, IDEMPOTENCY_TOPIC, eventId))))
+                .onErrorResume(e -> {
+                    log.warn("In-app notification {} for {} not sent: {}", key, recipientUserId, e.getMessage());
+                    return Mono.empty();
+                });
+    }
+
+    /**
+     * Tells {@code recipientUserId} about an event through the automatic sending system: one catalog message
+     * ({@code templateKey}, written once per language) rendered in the language of the person's account, over the
+     * channels {@code kind} (INFO, IMPORTANT, CRITICAL) selects — the inbox keeps it, the live channel and the mobile
+     * push (when the person is away) reach them now. The Go fields (type, event key, link, render parameters) travel as
+     * inbox metadata exactly as for {@link #emit}. Idempotent per event key and recipient, best effort, never fails.
+     * A recipient is told nothing when the sending system is not present (the message is not stored in a language).
+     */
+    public Mono<Void> emitLocalized(UUID recipientUserId, NotificationType type, String eventKey, String kind,
+                                    String templateKey, Map<String, String> params, String linkKind, UUID linkId) {
+        if (recipientUserId == null || type == null || eventKey == null || templateKey == null) {
+            return Mono.empty();
+        }
+        PushNotificationPort port = notifier == null ? null : notifier.getIfAvailable();
+        if (port == null) {
+            log.warn("In-app notification {} for {} not sent: no notification module", eventKey, recipientUserId);
+            return Mono.empty();
+        }
+        String key = eventKey + ":" + recipientUserId;
+        String eventId = UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString();
+        ProcessedEventStorePort store = processed.getIfAvailable();
+        Mono<Boolean> already = store == null ? Mono.just(false)
+                : store.isProcessed(IDEMPOTENCY_GROUP, IDEMPOTENCY_TOPIC, eventId).defaultIfEmpty(false);
+        Map<String, String> metadata = new LinkedHashMap<>();
+        metadata.put(IInAppInboxPort.META_TYPE, type.name());
+        metadata.put(IInAppInboxPort.META_EVENT_KEY, key);
+        if (linkKind != null) metadata.put(IInAppInboxPort.META_LINK_KIND, linkKind);
+        if (linkId != null) metadata.put(IInAppInboxPort.META_LINK_ID, linkId.toString());
+        String json = toJson(params);
+        if (json != null) metadata.put(IInAppInboxPort.META_PARAMS, json);
+        Map<String, Object> templateParams = new LinkedHashMap<>(params == null ? Map.of() : params);
+        return already
+                .flatMap(done -> Boolean.TRUE.equals(done) ? Mono.<Void>empty()
+                        : port.notifyUser(null, recipientUserId, kind, templateKey, templateParams, null, null, null, metadata)
+                                // recorded once the sending system took the message over (it keeps and retries it itself)
                                 .then(Mono.defer(() -> store == null ? Mono.<Void>empty()
                                         : store.markProcessed(IDEMPOTENCY_GROUP, IDEMPOTENCY_TOPIC, eventId))))
                 .onErrorResume(e -> {

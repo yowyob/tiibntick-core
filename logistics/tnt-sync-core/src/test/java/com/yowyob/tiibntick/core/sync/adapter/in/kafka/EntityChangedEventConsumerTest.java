@@ -83,4 +83,48 @@ class EntityChangedEventConsumerTest {
         verify(versions, never()).upsert(any());
         verify(ack).acknowledge();
     }
+
+    @Test
+    @DisplayName("LOG-037: an event without a tenant is refused (retried, then dead-lettered), never filed under \"default\"")
+    void eventWithoutTenantIsRefused() {
+        String noTenant = event("d", null, "CREATED").replace("\"tenantId\":\"" + TENANT + "\",", "");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> consumer.onEntityChanged(
+                new ConsumerRecord<>(TntTopics.DELIVERY_EVENTS, 0, 0L, "k", noTenant), ack))
+                .isInstanceOf(RuntimeException.class);
+        verify(versions, never()).upsert(any());
+        verify(ack, never()).acknowledge();
+    }
+
+    @Test
+    @DisplayName("D-362: the row carries the scope keys of the snapshot: its parties, and the staff of its agency for a dispute")
+    void rowCarriesItsScopeKeys() {
+        UUID sender = UUID.randomUUID();
+        UUID agency = UUID.randomUUID();
+        String delivery = "{\"eventId\":\"" + UUID.randomUUID() + "\",\"eventType\":\"X\",\"schemaVersion\":1,"
+                + "\"aggregateType\":\"DELIVERY\",\"aggregateId\":\"d\",\"tenantId\":\"" + TENANT + "\","
+                + "\"actor\":{\"type\":\"SYSTEM\",\"id\":null},\"previousState\":null,"
+                + "\"payload\":{\"status\":\"CREATED\",\"senderId\":\"" + sender + "\",\"agencyId\":\"" + agency + "\"}}";
+        EntityVersionRecord record = indexed(TntTopics.DELIVERY_EVENTS, delivery);
+        assertThat(record.scopeKeys()).containsExactlyInAnyOrder("u:" + sender, "a:" + agency);
+        assertThat(record.mergeScope()).isFalse();
+    }
+
+    @Test
+    @DisplayName("D-362: a dispute's agency is a staff key, not a member key")
+    void disputeAgencyIsAStaffKey() {
+        UUID claimant = UUID.randomUUID();
+        UUID agency = UUID.randomUUID();
+        String dispute = "{\"eventId\":\"" + UUID.randomUUID() + "\",\"eventType\":\"X\",\"schemaVersion\":1,"
+                + "\"aggregateType\":\"DISPUTE\",\"aggregateId\":\"d\",\"tenantId\":\"" + TENANT + "\","
+                + "\"actor\":{\"type\":\"SYSTEM\",\"id\":null},\"previousState\":null,"
+                + "\"payload\":{\"status\":\"OPEN\",\"claimantId\":\"" + claimant + "\",\"agencyId\":\"" + agency + "\"}}";
+        assertThat(indexed(TntTopics.DISPUTE_EVENTS, dispute).scopeKeys())
+                .containsExactlyInAnyOrder("u:" + claimant, "s:DISPUTE:a:" + agency);
+    }
+
+    @Test
+    @DisplayName("D-362: the parcel snapshot is incomplete: its keys are added to the earlier ones")
+    void parcelKeysAccumulate() {
+        assertThat(indexed(TntTopics.PARCEL_EVENTS, event("p", null, "CREATED")).mergeScope()).isTrue();
+    }
 }

@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.organization.adapter.in.web;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.organization.application.port.in.ManageAgencyUseCase;
 import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.organization.domain.model.Agency;
@@ -93,8 +95,8 @@ public class AgencyController {
      */
     public record CreateAgencyRequest(
             UUID organizationId,
-            @NotBlank String name,
-            String commerceRegistryNumber,
-            String primaryCurrency
+            @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String name,
+            @Size(max = TntInputLimits.SHORT_TEXT) String commerceRegistryNumber,
+            @Size(max = TntInputLimits.SHORT_TEXT) String primaryCurrency
     ) {}
 }

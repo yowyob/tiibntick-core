@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
+import jakarta.validation.Valid;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.in.AddressUseCase;
 import com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.request.AddressDTO;
 import lombok.RequiredArgsConstructor;
@@ -26,7 +27,7 @@ public class AddressController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Mono<AddressDTO> createAddress(@RequestBody AddressDTO request) {
+    public Mono<AddressDTO> createAddress(@Valid @RequestBody AddressDTO request) {
         return addressUseCase.createAddress(request);
     }
 
@@ -51,7 +52,7 @@ public class AddressController {
 
     @PutMapping("/{id}")
     public Mono<ResponseEntity<AddressDTO>> updateAddress(
-            @PathVariable UUID id, @RequestBody AddressDTO request) {
+            @PathVariable UUID id, @Valid @RequestBody AddressDTO request) {
         return addressUseCase.updateAddress(id, request)
                 .map(ResponseEntity::ok)
                 .defaultIfEmpty(ResponseEntity.notFound().build());

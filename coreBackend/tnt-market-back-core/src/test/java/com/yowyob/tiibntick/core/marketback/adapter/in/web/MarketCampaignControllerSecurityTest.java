@@ -65,7 +65,7 @@ class MarketCampaignControllerSecurityTest {
 
         // No Authentication in the reactive context — mirrors a raw request through the
         // platform gateway's .anyExchange().permitAll() with no X-Client-Id/X-Api-Key.
-        StepVerifier.create(controller.create(command))
+        StepVerifier.create(controller.create(command, null))
                 .expectErrorMatches(e -> e instanceof AccessDeniedException
                         || e instanceof AuthenticationCredentialsNotFoundException)
                 .verify();

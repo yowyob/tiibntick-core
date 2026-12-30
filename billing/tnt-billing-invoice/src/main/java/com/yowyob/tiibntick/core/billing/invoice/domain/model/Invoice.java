@@ -63,6 +63,9 @@ public final class Invoice {
     private final LocalDateTime cancelledAt;
     private final String cancellationReason;
     private final String creditNoteRef;
+
+    /** Reference of the payment that settled the invoice (wallet/mobile-money reference), set when it becomes PAID. */
+    private final String paymentRef;
     // ── : FreelancerOrg / template issuer context ─────────────────────
 
     /**
@@ -131,7 +134,7 @@ public final class Invoice {
             // : FreelancerOrg/template issuer context
             String issuerOrgType, String issuerOrgId, String issuerTradeName,
             Boolean vatApplicable, List<SurchargeLineItem> surchargeLines,
-            Boolean isFromTemplate, String appliedTemplateName) {
+            Boolean isFromTemplate, String appliedTemplateName, String paymentRef) {
         this.id = Objects.requireNonNull(id, "id is required");
         this.number = Objects.requireNonNull(number, "number is required");
         this.tenantId = Objects.requireNonNull(tenantId, "tenantId is required");
@@ -168,6 +171,7 @@ public final class Invoice {
                 ? Collections.unmodifiableList(new ArrayList<>(surchargeLines)) : List.of();
         this.isFromTemplate = isFromTemplate;
         this.appliedTemplateName = appliedTemplateName;
+        this.paymentRef = paymentRef;
     }
 
     // ─── Factory methods ─────────────────────────────────────────────────────
@@ -198,6 +202,41 @@ public final class Invoice {
             String issuerOrgType, String issuerOrgId, String issuerTradeName,
             Boolean vatApplicable, List<SurchargeLineItem> surchargeLines,
             Boolean isFromTemplate, String appliedTemplateName) {
+        return createWithContext(number, tenantId, tenantCode, countryCode, missionId, salesOrderId, clientId, lines,
+                discounts, currency, issuerOrgType, issuerOrgId, issuerTradeName, vatApplicable, surchargeLines,
+                isFromTemplate, appliedTemplateName, false);
+    }
+
+    /**
+     * As above; with {@code pricesIncludeVat} the line prices are what the client pays, VAT included (D-356): the
+     * VAT is extracted from them instead of being added, so the invoice total is the amount paid.
+     */
+    public static Invoice createWithContext(
+            InvoiceNumber number, UUID tenantId, String tenantCode, String countryCode,
+            String missionId, String salesOrderId, String clientId,
+            List<InvoiceLine> lines, List<InvoiceDiscount> discounts,
+            String currency,
+            String issuerOrgType, String issuerOrgId, String issuerTradeName,
+            Boolean vatApplicable, List<SurchargeLineItem> surchargeLines,
+            Boolean isFromTemplate, String appliedTemplateName, boolean pricesIncludeVat) {
+        return createWithContext(number, tenantId, tenantCode, countryCode, missionId, salesOrderId, clientId, lines,
+                discounts, currency, issuerOrgType, issuerOrgId, issuerTradeName, vatApplicable, surchargeLines,
+                isFromTemplate, appliedTemplateName, pricesIncludeVat, null);
+    }
+
+    /**
+     * As above, with the legal profile of the issuer's country (D-381): its VAT rate and label are used instead of the
+     * built-in ones. {@code null} keeps the built-in rates (Cameroon, Nigeria, Kenya); {@link LegalProfile#none} adds no
+     * VAT and the tax line says so.
+     */
+    public static Invoice createWithContext(
+            InvoiceNumber number, UUID tenantId, String tenantCode, String countryCode,
+            String missionId, String salesOrderId, String clientId,
+            List<InvoiceLine> lines, List<InvoiceDiscount> discounts,
+            String currency,
+            String issuerOrgType, String issuerOrgId, String issuerTradeName,
+            Boolean vatApplicable, List<SurchargeLineItem> surchargeLines,
+            Boolean isFromTemplate, String appliedTemplateName, boolean pricesIncludeVat, LegalProfile profile) {
 
         Money subtotal = lines.stream()
                 .map(InvoiceLine::lineTotal)
@@ -208,10 +247,20 @@ public final class Invoice {
                 .reduce(Money.zero(currency), Money::add);
 
         Money taxableBase = subtotal.subtract(discountTotal);
-        TaxLine taxLine = TaxLine.forCountry(countryCode, taxableBase);
+        // an issuer who is not liable to VAT adds none (the flag was stored but never read: audit BIL-003)
+        boolean exempt = Boolean.FALSE.equals(vatApplicable);
+        TaxLine taxLine = exempt
+                ? TaxLine.exempt(countryCode, taxableBase)
+                : profile != null
+                        ? (pricesIncludeVat ? TaxLine.includedIn(profile, taxableBase) : TaxLine.of(profile, taxableBase))
+                : pricesIncludeVat ? TaxLine.includedIn(countryCode, taxableBase)
+                : TaxLine.forCountry(countryCode, taxableBase);
         List<TaxLine> taxLines = List.of(taxLine);
         Money totalTax = taxLine.taxAmount();
-        Money totalIncTax = taxableBase.add(totalTax);
+        Money totalIncTax = pricesIncludeVat ? taxableBase : taxableBase.add(totalTax);
+        if (pricesIncludeVat && !exempt) {
+            subtotal = subtotal.subtract(totalTax);   // the lines' total without the VAT they contain
+        }
 
         Instant now = Instant.now();
         return new Invoice(
@@ -223,7 +272,7 @@ public final class Invoice {
                 null, null, null, null, null, null,
                 null, now, now, new ArrayList<>(),
                 issuerOrgType, issuerOrgId, issuerTradeName,
-                vatApplicable, surchargeLines, isFromTemplate, appliedTemplateName);
+                vatApplicable, surchargeLines, isFromTemplate, appliedTemplateName, null);
     }
 
     /**
@@ -265,6 +314,28 @@ public final class Invoice {
             String issuerOrgType, String issuerOrgId, String issuerTradeName,
             Boolean vatApplicable, List<SurchargeLineItem> surchargeLines,
             Boolean isFromTemplate, String appliedTemplateName) {
+        return reconstituteFull(id, number, tenantId, tenantCode, countryCode, missionId, salesOrderId, clientId,
+                lines, subtotalExTax, taxLines, totalTax, totalIncTax, discounts, netAmount, status, pdfStorageKey,
+                issuedAt, dueAt, paidAt, cancelledAt, cancellationReason, creditNoteRef, version, createdAt,
+                updatedAt, issuerOrgType, issuerOrgId, issuerTradeName, vatApplicable, surchargeLines,
+                isFromTemplate, appliedTemplateName, null);
+    }
+
+    /** As above, with the reference of the payment that settled the invoice. */
+    public static Invoice reconstituteFull(
+            UUID id, InvoiceNumber number, UUID tenantId, String tenantCode, String countryCode,
+            String missionId, String salesOrderId, String clientId,
+            List<InvoiceLine> lines, Money subtotalExTax,
+            List<TaxLine> taxLines, Money totalTax, Money totalIncTax,
+            List<InvoiceDiscount> discounts, Money netAmount,
+            InvoiceStatus status, String pdfStorageKey,
+            LocalDateTime issuedAt, LocalDateTime dueAt,
+            LocalDateTime paidAt, LocalDateTime cancelledAt,
+            String cancellationReason, String creditNoteRef,
+            Integer version, Instant createdAt, Instant updatedAt,
+            String issuerOrgType, String issuerOrgId, String issuerTradeName,
+            Boolean vatApplicable, List<SurchargeLineItem> surchargeLines,
+            Boolean isFromTemplate, String appliedTemplateName, String storedPaymentRef) {
         return new Invoice(id, number, tenantId, tenantCode, countryCode,
                 missionId, salesOrderId, clientId,
                 lines, subtotalExTax, taxLines, totalTax, totalIncTax,
@@ -273,7 +344,7 @@ public final class Invoice {
                 cancellationReason, creditNoteRef,
                 version, createdAt, updatedAt, new ArrayList<>(),
                 issuerOrgType, issuerOrgId, issuerTradeName,
-                vatApplicable, surchargeLines, isFromTemplate, appliedTemplateName);
+                vatApplicable, surchargeLines, isFromTemplate, appliedTemplateName, storedPaymentRef);
     }
 
     // ─── Business methods ─────────────────────────────────────────────────────
@@ -297,24 +368,41 @@ public final class Invoice {
                 now, dueAt, null, null, null, null,
                 version, createdAt, Instant.now(), new ArrayList<>(),
                 issuerOrgType, issuerOrgId, issuerTradeName,
-                vatApplicable, surchargeLines, isFromTemplate, appliedTemplateName);
+                vatApplicable, surchargeLines, isFromTemplate, appliedTemplateName, paymentRef);
         issued.domainEvents.add(new InvoiceGenerated(id, number.value(), missionId, netAmount, tenantId, Instant.now(),
-                clientId, countryCode, issuerOrgType, issuerOrgId, appliedTemplateName));
+                clientId, countryCode, issuerOrgType, issuerOrgId, appliedTemplateName, totalTax));
         return issued;
     }
 
     /**
      * Records a payment reference and marks invoice PAID.
      *
-     * @param paymentRef the external payment reference (MoMo ref, Stripe charge ID, etc.)
+     * @param paymentRef the external payment reference (MoMo ref, Stripe charge ID, etc.), required
      * @return paid invoice with InvoicePaid event
      */
     public Invoice markPaid(String paymentRef) {
+        return markPaid(paymentRef, null);
+    }
+
+    /**
+     * As {@link #markPaid(String)}; when {@code amountPaid} is given it must be the net amount of the invoice (the
+     * invoice is paid in one go: no partial payment is recorded), otherwise the payment is refused (audit BIL-021).
+     */
+    public Invoice markPaid(String paymentRef, Money amountPaid) {
         if (status != InvoiceStatus.ISSUED
                 && status != InvoiceStatus.PARTIALLY_PAID
                 && status != InvoiceStatus.OVERDUE) {
             throw new InvoiceStateException(id, "markPaid", status);
         }
+        if (paymentRef == null || paymentRef.isBlank()) {
+            throw new IllegalArgumentException("A payment reference is required to mark an invoice paid");
+        }
+        if (amountPaid != null && (!amountPaid.currency().equals(netAmount.currency())
+                || amountPaid.amount().compareTo(netAmount.amount()) != 0)) {
+            throw new IllegalArgumentException("The amount paid " + amountPaid + " is not the amount of the invoice "
+                    + netAmount);
+        }
+        paymentRef = paymentRef.trim();
         Invoice paid = new Invoice(
                 id, number, tenantId, tenantCode, countryCode,
                 missionId, salesOrderId, clientId,
@@ -323,7 +411,7 @@ public final class Invoice {
                 issuedAt, dueAt, LocalDateTime.now(), null, null, null,
                 version, createdAt, Instant.now(), new ArrayList<>(),
                 issuerOrgType, issuerOrgId, issuerTradeName,
-                vatApplicable, surchargeLines, isFromTemplate, appliedTemplateName);
+                vatApplicable, surchargeLines, isFromTemplate, appliedTemplateName, paymentRef);
         paid.domainEvents.add(new InvoicePaid(id, paymentRef, netAmount, Instant.now(), tenantId, issuerOrgType,
                 issuerOrgId));
         return paid;
@@ -336,6 +424,9 @@ public final class Invoice {
      * @return cancelled invoice with InvoiceCancelled event
      */
     public Invoice cancel(String reason) {
+        if (status == InvoiceStatus.CANCELLED) {
+            return this;   // already cancelled: nothing changes and no second event goes out (audit BIL-021)
+        }
         if (status == InvoiceStatus.PAID || status == InvoiceStatus.CREDITED) {
             throw new InvoiceStateException(id, "cancel", status);
         }
@@ -347,7 +438,7 @@ public final class Invoice {
                 issuedAt, dueAt, null, LocalDateTime.now(), reason, null,
                 version, createdAt, Instant.now(), new ArrayList<>(),
                 issuerOrgType, issuerOrgId, issuerTradeName,
-                vatApplicable, surchargeLines, isFromTemplate, appliedTemplateName);
+                vatApplicable, surchargeLines, isFromTemplate, appliedTemplateName, paymentRef);
         cancelled.domainEvents.add(new InvoiceCancelled(id, reason, Instant.now(), tenantId));
         return cancelled;
     }
@@ -369,7 +460,7 @@ public final class Invoice {
                 issuedAt, dueAt, null, null, null, null,
                 version, createdAt, Instant.now(), new ArrayList<>(),
                 issuerOrgType, issuerOrgId, issuerTradeName,
-                vatApplicable, surchargeLines, isFromTemplate, appliedTemplateName);
+                vatApplicable, surchargeLines, isFromTemplate, appliedTemplateName, paymentRef);
     }
 
     /**
@@ -387,7 +478,29 @@ public final class Invoice {
                 issuedAt, dueAt, paidAt, cancelledAt, cancellationReason, creditNoteRef,
                 version, createdAt, Instant.now(), new ArrayList<>(),
                 issuerOrgType, issuerOrgId, issuerTradeName,
-                vatApplicable, surchargeLines, isFromTemplate, appliedTemplateName);
+                vatApplicable, surchargeLines, isFromTemplate, appliedTemplateName, paymentRef);
+    }
+
+    /**
+     * A paid invoice is credited by the credit note {@code creditNoteNumber}: status CREDITED, reference kept, and an
+     * {@link InvoiceCredited} event (audit 2026-12-25, BIL-007). Only a PAID invoice can be credited, once.
+     */
+    public Invoice credited(String creditNoteNumber, String reason) {
+        if (status != InvoiceStatus.PAID) {
+            throw new InvoiceStateException(id, "issueCreditNote", status);
+        }
+        Invoice credited = new Invoice(
+                id, number, tenantId, tenantCode, countryCode,
+                missionId, salesOrderId, clientId,
+                lines, subtotalExTax, taxLines, totalTax, totalIncTax,
+                discounts, netAmount, InvoiceStatus.CREDITED, pdfStorageKey,
+                issuedAt, dueAt, paidAt, cancelledAt, cancellationReason, creditNoteNumber,
+                version, createdAt, Instant.now(), new ArrayList<>(),
+                issuerOrgType, issuerOrgId, issuerTradeName,
+                vatApplicable, surchargeLines, isFromTemplate, appliedTemplateName, paymentRef);
+        credited.domainEvents.add(new com.yowyob.tiibntick.core.billing.invoice.domain.event.InvoiceCredited(
+                id, creditNoteNumber, netAmount.amount(), netAmount.currency(), reason, Instant.now(), tenantId));
+        return credited;
     }
 
     /** Checks if the invoice is overdue. */
@@ -428,6 +541,7 @@ public final class Invoice {
     public LocalDateTime getCancelledAt() { return cancelledAt; }
     public String getCancellationReason() { return cancellationReason; }
     public String getCreditNoteRef() { return creditNoteRef; }
+    public String getPaymentRef() { return paymentRef; }
     public Integer getVersion() { return version; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

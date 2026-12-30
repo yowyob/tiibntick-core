@@ -23,8 +23,16 @@ public class InvoiceSequenceAdapter implements InvoiceSequencePort {
     }
 
     @Override
+    public Mono<Long> nextCreditNoteSequence(UUID tenantId, int year) {
+        return next("cn_" + tenantId.toString().replace("-", "") + "_" + year);
+    }
+
+    @Override
     public Mono<Long> nextSequence(UUID tenantId, int year) {
-        String seqKey = buildKey(tenantId, year);
+        return next(buildKey(tenantId, year));
+    }
+
+    private Mono<Long> next(String seqKey) {
         return databaseClient.sql(
                         "INSERT INTO tnt_invoice_sequences (seq_key, current_value) VALUES (:key, 1) " +
                                 "ON CONFLICT (seq_key) DO UPDATE SET current_value = tnt_invoice_sequences.current_value + 1 " +

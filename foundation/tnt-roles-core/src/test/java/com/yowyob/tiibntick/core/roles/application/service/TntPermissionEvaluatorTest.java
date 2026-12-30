@@ -364,4 +364,44 @@ class TntPermissionEvaluatorTest {
         .expectNext(false)
         .verifyComplete();
     }
+
+    // ─── IDF-018 ─────────────────────────────────────────────────
+
+    @Test
+    void resolvePermissions_forAnotherUser_neverAnswersWithTheCallersAuthorities() {
+        UUID other = UUID.randomUUID();
+        when(permissionResolver.resolvePermissions(TENANT_ID, other)).thenReturn(Mono.just(Set.of("mission:read")));
+        var callerAdmin = new UsernamePasswordAuthenticationToken(USER_ID.toString(), "n/a",
+                List.of(new SimpleGrantedAuthority("*")));
+
+        StepVerifier.create(evaluator.can(TntPermissionContext.of(other, TENANT_ID), "billing", "write")
+                        .contextWrite(ReactiveSecurityContextHolder.withAuthentication(callerAdmin)))
+                .expectNext(false)
+                .verifyComplete();
+        verify(permissionResolver).resolvePermissions(TENANT_ID, other);
+    }
+
+    @Test
+    void resolvePermissions_forTheCaller_stillUsesTheTokenAuthoritiesWithoutAStoreRead() {
+        var caller = new UsernamePasswordAuthenticationToken(USER_ID.toString(), "n/a",
+                List.of(new SimpleGrantedAuthority("mission:create")));
+
+        StepVerifier.create(evaluator.can(TntPermissionContext.of(USER_ID, TENANT_ID), "mission", "create")
+                        .contextWrite(ReactiveSecurityContextHolder.withAuthentication(caller)))
+                .expectNext(true)
+                .verifyComplete();
+        verify(permissionResolver, never()).resolvePermissions(any(), any());
+    }
+
+    @Test
+    void canFromCurrentContext_aFailingStoreIsARefusal() {
+        when(permissionResolver.resolvePermissions(TENANT_ID, USER_ID)).thenReturn(Mono.error(new IllegalStateException("db down")));
+        var caller = new UsernamePasswordAuthenticationToken(USER_ID.toString(), "n/a",
+                List.of(new SimpleGrantedAuthority("TENANT_" + TENANT_ID)));
+
+        StepVerifier.create(evaluator.canFromCurrentContext("mission", "create")
+                        .contextWrite(ReactiveSecurityContextHolder.withAuthentication(caller)))
+                .expectNext(false)
+                .verifyComplete();
+    }
 }

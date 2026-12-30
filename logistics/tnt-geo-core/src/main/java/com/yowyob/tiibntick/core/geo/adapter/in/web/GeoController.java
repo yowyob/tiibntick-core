@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.geo.adapter.in.web;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.geo.application.port.in.*;
 import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.geo.domain.model.*;
@@ -69,9 +71,17 @@ public class GeoController {
             @RequestParam double latitude,
             @RequestParam double longitude,
             @RequestParam(defaultValue = "5.0") double radiusKm,
-            @RequestParam(required = false) String tenantId) {
+            @RequestParam(required = false) String tenantId,
+            @io.swagger.v3.oas.annotations.Parameter(hidden = true)
+            @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false)
+            com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
+        // audit 2026-12-25 (LOG-007): the tenant is the caller's; the parameter is kept for compatibility but ignored
+        // (without a tenant the search would span every tenant's places)
+        if (ctx == null || ctx.tenantId() == null) {
+            return Flux.error(new org.springframework.security.access.AccessDeniedException("A tenant is required"));
+        }
         return geocodeUseCase.findNearbyAddresses(
-                GeoPoint.of(latitude, longitude), radiusKm, tenantId);
+                GeoPoint.of(latitude, longitude), Math.min(Math.max(radiusKm, 0.1), 50.0), ctx.tenantId().toString());
     }
 
     // ─── Relay hub search ──────────────────────────────────────────────────────
@@ -254,19 +264,19 @@ public class GeoController {
      * Request body for POI creation.
      */
     public record CreatePoiRequest(
-            @NotBlank String name,
-            @NotBlank String type,
+            @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String name,
+            @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String type,
             double latitude,
             double longitude,
-            String description,
-            @NotBlank String cityCode
+            @Size(max = TntInputLimits.LONG_TEXT) String description,
+            @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String cityCode
     ) {}
 
     /**
      * Request body for defining a FreelancerOrg service zone.
      */
     public record DefineZoneRequest(
-            @NotBlank String name,
+            @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String name,
             List<VertexRequest> vertices
     ) {
         public record VertexRequest(double latitude, double longitude) {}

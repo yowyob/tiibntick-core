@@ -58,6 +58,7 @@ public class NetworkAlertController {
     private final ResolveNetworkAlertUseCase resolveUseCase;
     private final QueryNetworkAlertsUseCase queryUseCase;
     private final NearbyRateLimiter nearbyRateLimiter;
+    private final com.yowyob.tiibntick.core.linkback.application.port.in.ModerateNetworkAlertUseCase moderateUseCase;
 
     @Operation(summary = "Report a new network alert (pothole, flooding, road closure...)")
     @PostMapping
@@ -72,7 +73,8 @@ public class NetworkAlertController {
                 request.description(),
                 GeoPoint.of(request.latitude(), request.longitude()),
                 request.severity());
-        return reportUseCase.report(command).map(NetworkAlertResponseMapper::toResponse);
+        return limited(currentUser, "alert-report", REPORTS_PER_HOUR, () -> reportUseCase.report(command))
+                .map(NetworkAlertResponseMapper::toResponse);
     }
 
     @Operation(summary = "Confirm (community upvote) an existing alert")
@@ -81,17 +83,18 @@ public class NetworkAlertController {
     public Mono<NetworkAlertResponse> confirm(
             @PathVariable UUID alertId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
-        return confirmUseCase.confirm(currentUser.tenantId(), alertId)
+        return limited(currentUser, "alert-confirm", CONFIRMS_PER_HOUR,
+                () -> confirmUseCase.confirm(currentUser.tenantId(), resolveActorId(currentUser), alertId))
                 .map(NetworkAlertResponseMapper::toResponse);
     }
 
-    @Operation(summary = "Resolve an alert (issue has been fixed / no longer relevant)")
+    @Operation(summary = "Close an alert the caller reported (the issue is fixed / no longer relevant)")
     @PostMapping("/{alertId}/resolve")
     @PreAuthorize("isAuthenticated()")
     public Mono<NetworkAlertResponse> resolve(
             @PathVariable UUID alertId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
-        return resolveUseCase.resolve(currentUser.tenantId(), alertId)
+        return resolveUseCase.resolve(currentUser.tenantId(), resolveActorId(currentUser), alertId)
                 .map(NetworkAlertResponseMapper::toResponse);
     }
 
@@ -119,7 +122,31 @@ public class NetworkAlertController {
                                 "Too many /nearby requests — please slow down and try again shortly")));
     }
 
+    @Operation(summary = "Moderation: remove an alert from the map, with a reason (administrator)")
+    @PostMapping("/{alertId}/archive")
+    @com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission(resource = "gofp-admin", action = "manage")
+    public Mono<NetworkAlertResponse> archive(
+            @PathVariable UUID alertId,
+            @Valid @RequestBody com.yowyob.tiibntick.core.linkback.adapter.in.web.request.ArchiveAlertRequest request,
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
+        return moderateUseCase.archive(currentUser.tenantId(), resolveActorId(currentUser), alertId, request.reason())
+                .map(NetworkAlertResponseMapper::toResponse);
+    }
+
+    private static final int REPORTS_PER_HOUR = 10;
+    private static final int CONFIRMS_PER_HOUR = 60;
+
+    /** Runs the write only if the caller still has budget for it this hour; otherwise answers 429. */
+    private <T> Mono<T> limited(TntUserIdentity user, String what, int perHour,
+                                java.util.function.Supplier<Mono<T>> action) {
+        return nearbyRateLimiter.tryAcquire(user.tenantId() + ":" + user.userId(), what, perHour, 3600)
+                .flatMap(allowed -> allowed
+                        ? Mono.defer(action)
+                        : Mono.error(new NearbyRateLimitExceededException(
+                                "Too many requests for this action, please wait a little")));
+    }
+
     private UUID resolveActorId(TntUserIdentity currentUser) {
-        return currentUser.actorId() != null ? currentUser.actorId() : currentUser.userId();
+        return currentUser.userId();
     }
 }

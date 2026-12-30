@@ -186,8 +186,10 @@ class InvoiceControllerTest {
     @Test
     @DisplayName("issueCreditNote() scopes the operation to the JWT tenant, ignoring a spoofed X-Tenant-Id header")
     void issueCreditNoteUsesJwtTenantNotHeader() {
-        when(invoiceService.issueCreditNote(any(), any(), any()))
-                .thenReturn(Mono.just(mock(CreditNote.class)));
+        CreditNote issued = CreditNote.issue(INVOICE_ID, JWT_TENANT_ID,
+                com.yowyob.tiibntick.core.billing.invoice.domain.model.Money.xaf(1000), "goodwill", "AV-2026-000001", null);
+        when(invoiceService.issueCreditNote(any(), any(), any(), any()))
+                .thenReturn(Mono.just(issued));
 
         webTestClient.post()
                 .uri(uriBuilder -> uriBuilder
@@ -200,7 +202,7 @@ class InvoiceControllerTest {
 
         ArgumentCaptor<UUID> tenantCaptor = ArgumentCaptor.forClass(UUID.class);
         org.mockito.Mockito.verify(invoiceService)
-                .issueCreditNote(tenantCaptor.capture(), any(), any());
+                .issueCreditNote(tenantCaptor.capture(), any(), any(), any());
 
         assertThat(tenantCaptor.getValue()).isEqualTo(JWT_TENANT_ID);
         assertThat(tenantCaptor.getValue()).isNotEqualTo(OTHER_TENANT_ID);

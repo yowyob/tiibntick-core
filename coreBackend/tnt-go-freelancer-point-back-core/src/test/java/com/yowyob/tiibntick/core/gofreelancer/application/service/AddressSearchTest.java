@@ -73,15 +73,38 @@ class AddressSearchTest {
 
         StepVerifier.create(service.deleteAddress(created.getId())).verifyComplete();
         StepVerifier.create(service.getAddressById(created.getId())).verifyComplete();
-        StepVerifier.create(service.updateAddress(created.getId(), dto("x", null, "Douala", null))).verifyComplete();
+        // audit F1: an address that is not the caller's (here: gone, so nobody's) is refused, not silently ignored
+        StepVerifier.create(service.updateAddress(created.getId(), dto("x", null, "Douala", null)))
+                .expectError(org.springframework.security.access.AccessDeniedException.class).verify();
     }
 
     @Test
-    void aGivenIdIsKept() {
+    void anotherAccountCannotUpdateDeleteNorListAnAddressItDoesNotOwn() {
+        AddressDTO mine = service.createAddress(dto("Rue 1", null, "Yaounde", AddressType.HOME)).block();
+        as(UUID.randomUUID()); // somebody else
+        when(geo.geocode(org.mockito.ArgumentMatchers.anyString())).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.updateAddress(mine.getId(), dto("Rue 9", null, "Douala", null)))
+                .expectError(org.springframework.security.access.AccessDeniedException.class).verify();
+        StepVerifier.create(service.deleteAddress(mine.getId()))
+                .expectError(org.springframework.security.access.AccessDeniedException.class).verify();
+        StepVerifier.create(service.getAllAddresses().collectList())
+                .assertNext(l -> assertThat(l).isEmpty()).verifyComplete();
+        StepVerifier.create(service.searchAddresses("Rue 1").collectList())
+                .assertNext(l -> assertThat(l).isEmpty()).verifyComplete();
+
+        as(user); // the owner still sees it
+        StepVerifier.create(service.getAllAddresses().collectList())
+                .assertNext(l -> assertThat(l).extracting(AddressDTO::getId).containsExactly(mine.getId())).verifyComplete();
+    }
+
+    @Test
+    void anIdChosenByTheCallerIsIgnored() {
+        // audit F1: an id written by the caller could be another's address; the server always generates it
         UUID id = UUID.randomUUID();
         AddressDTO in = dto("Rue 1", null, "Yaounde", null);
         in.setId(id);
-        assertThat(service.createAddress(in).block().getId()).isEqualTo(id);
+        assertThat(service.createAddress(in).block().getId()).isNotEqualTo(id);
     }
 
     @Test

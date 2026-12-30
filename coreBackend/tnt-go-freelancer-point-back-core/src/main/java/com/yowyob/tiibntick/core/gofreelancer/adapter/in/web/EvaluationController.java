@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
+import jakarta.validation.Valid;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.Evaluation;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.in.EvaluationUseCase;
 import com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.request.EvaluationDTO;
@@ -20,7 +21,7 @@ public class EvaluationController {
 
     @PostMapping
     public Mono<ResponseEntity<Evaluation>> submitEvaluation(
-            @RequestBody EvaluationDTO dto,
+            @Valid @RequestBody EvaluationDTO dto,
             @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false)
             com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
         return evaluationUseCase.submitEvaluation(dto, ctx)

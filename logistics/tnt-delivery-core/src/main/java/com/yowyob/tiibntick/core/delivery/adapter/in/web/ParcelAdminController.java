@@ -1,5 +1,8 @@
 package com.yowyob.tiibntick.core.delivery.adapter.in.web;
 
+import jakarta.validation.Valid;
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.delivery.application.port.in.MarketAdminUseCase;
 import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import com.yowyob.tiibntick.core.delivery.application.port.out.MarketAdminQueryPort.ParcelFilter;
@@ -29,7 +32,7 @@ import java.util.UUID;
 public class ParcelAdminController {
 
     /** Body of an action: the reason is mandatory. */
-    public record ActionRequest(String reason) {
+    public record ActionRequest(@Size(max = TntInputLimits.LONG_TEXT) String reason) {
     }
 
     private final MarketAdminUseCase market;
@@ -85,7 +88,7 @@ public class ParcelAdminController {
     @PostMapping("/{parcelId}/actions/{action}")
     @RequirePermission(resource = "parcel-admin", action = "manage")
     public Mono<Map<String, Object>> act(@PathVariable UUID parcelId, @PathVariable String action,
-                                         @RequestBody(required = false) ActionRequest body) {
+                                         @Valid @RequestBody(required = false) ActionRequest body) {
         return market.parcelAction(parcelId, action, body == null ? null : body.reason());
     }
 }

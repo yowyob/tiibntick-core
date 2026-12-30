@@ -15,6 +15,10 @@ public record Money(long amount, String currency) {
         return new Money(amount, "XAF");
     }
 
+    public static Money of(long amount, String currency) {
+        return new Money(amount, currency);
+    }
+
     public static Money zero(String currency) {
         return new Money(0L, currency);
     }

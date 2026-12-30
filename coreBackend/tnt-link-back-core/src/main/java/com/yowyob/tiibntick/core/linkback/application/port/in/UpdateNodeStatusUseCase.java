@@ -7,5 +7,6 @@ import reactor.core.publisher.Mono;
 import java.util.UUID;
 
 public interface UpdateNodeStatusUseCase {
-    Mono<NetworkNode> updateStatus(UUID tenantId, UUID nodeId, NodeStatus status);
+    /** Only the node's owner may change its status. */
+    Mono<NetworkNode> updateStatus(UUID tenantId, UUID actorId, UUID nodeId, NodeStatus status);
 }

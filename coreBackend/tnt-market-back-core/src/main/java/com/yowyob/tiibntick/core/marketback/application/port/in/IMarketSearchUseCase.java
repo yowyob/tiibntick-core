@@ -16,6 +16,9 @@ public interface IMarketSearchUseCase {
     Mono<ProviderComparisonResponse> compareProviders(CompareProvidersQuery query);
     Flux<ServiceOfferResponse> searchOffersByServiceType(SearchOffersByTypeQuery query);
     Flux<ServiceOfferResponse> searchByPriceRange(PriceRangeSearchQuery query);
+    /** D-383: active offers by service, zone, price and rating, in a stable order, paged. */
+    Mono<com.yowyob.tiibntick.core.marketback.application.port.in.result.OfferSearchPage> searchOffers(
+            com.yowyob.tiibntick.core.marketback.application.port.in.query.OfferSearchQuery query);
     Flux<MarketListingResponse> searchByRating(RatingSearchQuery query);
     Flux<MarketListingResponse> getTopListingsByCity(String city, String tenantId, int limit);
     Mono<MarketListingResponse> findByQrCode(String qrCode, String tenantId);

@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.request;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.delivery.domain.model.enums.DeliveryStatus;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.jackson.DeliveryStatusInputDeserializer;
@@ -33,6 +35,7 @@ public class DeliveryStatusUpdateDTO {
      * </ul>
      * Not required for {@code IN_TRANSIT}, {@code FAILED}, {@code CANCELLED}, or relay-point delivery.
      */
+    @Size(max = TntInputLimits.SHORT_TEXT)
     private String confirmationCode;
 
     // ── Point-relais deposit fields (only required when status == DELIVERED via relay) ──
@@ -55,5 +58,13 @@ public class DeliveryStatusUpdateDTO {
      */
     private Double storageFee = 0.0;
     /** Why the delivery failed or is cancelled (FAILED / CANCELLED only). */
+    @Size(max = TntInputLimits.LONG_TEXT)
     private String reason;
+
+    /**
+     * D-371 — position of the courier at the hand-over ({@code DELIVERED} only): kept with the proof of delivery.
+     * Optional; a position needs both values.
+     */
+    private Double latitude;
+    private Double longitude;
 }

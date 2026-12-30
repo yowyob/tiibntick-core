@@ -29,3 +29,9 @@ databaseChangeLog:
   - include:
       file: db/changelog/changes/010-evt-qo11-courier-legs.yaml
       relativeToChangelogFile: false
+  - include:
+      file: db/changelog/changes/011-wallet-exceptions.yaml
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/changes/012-v4-money-flows.yaml
+      relativeToChangelogFile: false

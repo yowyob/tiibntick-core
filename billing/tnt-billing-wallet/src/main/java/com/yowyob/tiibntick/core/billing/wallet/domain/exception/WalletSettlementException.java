@@ -7,6 +7,8 @@ package com.yowyob.tiibntick.core.billing.wallet.domain.exception;
 public class WalletSettlementException extends RuntimeException {
 
     public static final String FUND_INSUFFICIENT = "COMPENSATION_FUND_INSUFFICIENT";
+    /** D-368: the indemnity exceeds min(declared value, platform ceiling). */
+    public static final String COMPENSATION_ABOVE_CEILING = "COMPENSATION_ABOVE_CEILING";
     public static final String BENEFICIARY_WALLET_MISSING = "BENEFICIARY_WALLET_MISSING";
     public static final String KERNEL_UNAVAILABLE = "KERNEL_PAYMENT_UNAVAILABLE";
     public static final String KERNEL_REFUSED = "KERNEL_PAYMENT_REFUSED";

@@ -22,6 +22,12 @@ public interface IManageMarketOrderUseCase {
     Mono<MarketOrderResponse> markDelivered(UUID orderId, String tenantId);
     Mono<MarketOrderResponse> completeOrder(UUID orderId, String tenantId);
     Mono<MarketOrderResponse> cancelOrder(UUID orderId, String reason, String tenantId);
+
+    /** D-383: the client confirms the reception (optional photo); the price held for the order is paid out. */
+    Mono<MarketOrderResponse> confirmReception(UUID orderId, com.yowyob.tiibntick.core.marketback.application.port.in.command.ConfirmReceptionCommand command, String tenantId);
+
+    /** D-372: a delivery event arrived while a refund is pending; the order will resume from this status if denied. */
+    Mono<Void> deliveryProgressedDuringRefund(UUID orderId, com.yowyob.tiibntick.core.marketback.domain.model.OrderStatus reached, String tenantId);
     Mono<MarketOrderResponse> getOrder(UUID orderId, String tenantId);
 
     /** Lot L8: the orders dispatched with this core delivery. */

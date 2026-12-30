@@ -53,18 +53,55 @@ public class HandoverCodeService {
                 .flatMap(need -> deliveries.findByDeliveryNeedId(need.getId())
                         .filter(d -> d.getFreelancerId() != null)
                         .switchIfEmpty(Mono.error(new CodedStatusException(HttpStatus.CONFLICT, NO_COURIER_YET,
-                                "No courier has been elected for this delivery need yet"))))
-                .flatMap(this::codesOf);
+                                "No courier has been elected for this delivery need yet")))
+                        .flatMap(delivery -> recipientHoldsDeliveryCode(need)
+                                .flatMap(recipientHolds -> codesOf(delivery, need.mode().name(), recipientHolds))));
     }
 
-    private Mono<HandoverCodesDTO> codesOf(Delivery delivery) {
-        DeliveryStatus status = delivery.getStatus() != null ? delivery.getStatus() : DeliveryStatus.CREATED;
-        boolean pickupUseful = BEFORE_PICKUP.contains(status) && delivery.getActualPickupTime() == null;
-        boolean deliveryUseful = !FINISHED.contains(status);
-        if (!pickupUseful && !deliveryUseful) {
-            return Mono.just(new HandoverCodesDTO(null, null, status.name()));
+    /**
+     * The recipient alone holds the delivery code (D-312 B, D-314 Q2): a chosen account, a person reached by
+     * e-mail or phone (the code is in the message sent to them), or an older need whose typed contact turns out to
+     * be an account. Never when the sender keeps everything (SELF, SURPRISE_*, NO_CONTACT).
+     */
+    Mono<Boolean> recipientHoldsDeliveryCode(com.yowyob.tiibntick.core.gofreelancer.domain.model.DeliveryNeed need) {
+        com.yowyob.tiibntick.core.gofreelancer.domain.model.RecipientMode mode = need.mode();
+        if (need.getRecipientMode() != null) {
+            return Mono.just(!mode.senderHoldsDeliveryCode());
         }
-        return otp.readHandoverCodes(delivery, pickupUseful, deliveryUseful)
-                .map(c -> new HandoverCodesDTO(c.pickupCode(), c.deliveryCode(), status.name()));
+        // an older need: hidden only when its recipient has an account (the owner keeps what he always had otherwise)
+        return parties == null ? Mono.just(false) : parties.recipientAccountOf(need).hasElement();
+    }
+
+    private ParcelParties parties;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setParties(ParcelParties parties) {
+        this.parties = parties;
+    }
+
+    /** The pickup code is still needed: the parcel has not been picked up yet. */
+    public static boolean pickupStillOpen(Delivery delivery) {
+        DeliveryStatus status = delivery.getStatus() != null ? delivery.getStatus() : DeliveryStatus.CREATED;
+        return BEFORE_PICKUP.contains(status) && delivery.getActualPickupTime() == null;
+    }
+
+    /** The delivery code is still needed: the delivery is neither delivered, cancelled nor failed. */
+    public static boolean deliveryStillOpen(Delivery delivery) {
+        DeliveryStatus status = delivery.getStatus() != null ? delivery.getStatus() : DeliveryStatus.CREATED;
+        return !FINISHED.contains(status);
+    }
+
+    private Mono<HandoverCodesDTO> codesOf(Delivery delivery, String mode, boolean recipientHolds) {
+        DeliveryStatus status = delivery.getStatus() != null ? delivery.getStatus() : DeliveryStatus.CREATED;
+        String holder = recipientHolds ? HandoverCodesDTO.RECIPIENT : HandoverCodesDTO.OWNER;
+        boolean pickupUseful = pickupStillOpen(delivery);
+        boolean deliveryUseful = deliveryStillOpen(delivery);
+        if (!pickupUseful && !deliveryUseful) {
+            return Mono.just(new HandoverCodesDTO(null, null, status.name(), holder, mode));
+        }
+        // the delivery code is not even read from the store when the owner may not see it
+        return otp.readHandoverCodes(delivery, pickupUseful, deliveryUseful && !recipientHolds)
+                .map(c -> new HandoverCodesDTO(c.pickupCode(), recipientHolds ? null : c.deliveryCode(), status.name(),
+                        holder, mode));
     }
 }

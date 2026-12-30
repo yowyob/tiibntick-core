@@ -39,6 +39,58 @@ public final class AnnouncementViews {
         return i < 0 ? null : t.substring(i + 1).trim();
     }
 
+    /** Coordinates are shown to candidates at about one kilometre (two decimals). */
+    private static final double COARSE = 100.0;
+
+    /**
+     * What a courier who has not been chosen yet (or any third party) may see of an announcement (audit 2026-12-25,
+     * F1/GOFPM-004, decision on masking of the phone and the exact address): no phone, no e-mail, a last-name initial, the
+     * quarter and the city instead of the street, coordinates rounded to ~1 km, no signature. The chosen courier,
+     * the client and staff get the full view. Mutates and returns the DTO.
+     */
+    public static AnnouncementResponseDTO maskedForCandidates(AnnouncementResponseDTO d) {
+        if (d == null) {
+            return null;
+        }
+        d.setRecipientEmail(null);
+        d.setRecipientPhone(null);
+        d.setShipperEmail(null);
+        d.setShipperPhone(null);
+        d.setSignatureUrl(null);
+        d.setConfirmationCode(null);
+        d.setDeliveryConfirmationCode(null);
+        d.setDeliveryOtpDeliveryMode(null);
+        d.setRecipientLastName(initial(d.getRecipientLastName()));
+        d.setShipperLastName(initial(d.getShipperLastName()));
+        d.setAssignedFreelancerEmail(null);
+        d.setAssignedFreelancerPhone(null);
+        d.setPickupAddress(coarse(d.getPickupAddress()));
+        d.setDeliveryAddress(coarse(d.getDeliveryAddress()));
+        return d;
+    }
+
+    private static String initial(String name) {
+        return name == null || name.isBlank() ? name : name.strip().charAt(0) + ".";
+    }
+
+    private static AddressDTO coarse(AddressDTO a) {
+        if (a == null || a.getAddress() == null) {
+            return a;
+        }
+        com.yowyob.tiibntick.common.vo.Address full = a.getAddress();
+        // the value object needs a street or a landmark: the quarter (else the city) stands in, never the real street
+        String vague = full.getQuarter().filter(q -> !q.isBlank()).orElse(full.getCity());
+        com.yowyob.tiibntick.common.vo.Address.Builder b = com.yowyob.tiibntick.common.vo.Address.builder()
+                .landmark(vague)
+                .quarter(full.getQuarter().orElse(null))
+                .city(full.getCity())
+                .region(full.getRegion().orElse(null))
+                .country(full.getCountry());
+        full.getCoordinates().ifPresent(c -> b.coordinates(com.yowyob.tiibntick.common.vo.GeoCoordinates.of(
+                Math.round(c.getLatitude() * COARSE) / COARSE, Math.round(c.getLongitude() * COARSE) / COARSE)));
+        return AddressDTO.builder().address(b.build()).build(); // no id: the exact address cannot be fetched by it
+    }
+
     public static String joinName(String first, String last) {
         String f = first != null ? first.trim() : "";
         String l = last != null ? last.trim() : "";

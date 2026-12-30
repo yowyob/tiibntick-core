@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Core pricing engine that evaluates an ordered list of {@link DslRule} instances
@@ -47,7 +46,19 @@ public class PricingEngine {
     private final ActionExecutor actionExecutor;
 
     /** AST cache: ruleId (as String) → compiled AstNode. Thread-safe. */
-    private final Map<String, AstNode> astCache = new ConcurrentHashMap<>();
+    private static final int MAX_CACHED_ASTS = 2_000;
+
+    /**
+     * Bounded (least recently used out). Keyed by rule id AND condition text: a rule edited on another instance gets
+     * a new key, so an old AST can never be served for a new expression (audit 2026-12-25, BIL-013).
+     */
+    private final Map<String, AstNode> astCache = java.util.Collections.synchronizedMap(
+            new java.util.LinkedHashMap<>(256, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, AstNode> eldest) {
+                    return size() > MAX_CACHED_ASTS;
+                }
+            });
 
     /**
      * Evaluates the given rule set against the context.
@@ -81,7 +92,9 @@ public class PricingEngine {
             try {
                 matches = evaluator.evaluate(ast, ctx);
             } catch (Exception e) {
-                log.warn("Rule '{}' condition evaluation failed, skipping: {}", rule.getName(), e.getMessage());
+                // the price is computed without this rule: never silent (audit 2026-12-25, BIL-013)
+                log.error("DSL_RULE_EVALUATION_FAILED rule='{}' id={} tenant={} — the rule is skipped, the price is "
+                        + "computed without it: {}", rule.getName(), rule.getId(), ctx.getTenantId(), e.getMessage());
                 continue;
             }
 
@@ -143,15 +156,25 @@ public class PricingEngine {
      * @param ruleId the rule identifier whose AST should be evicted
      */
     public void invalidateCache(String ruleId) {
-        astCache.remove(ruleId);
+        synchronized (astCache) {
+            astCache.keySet().removeIf(k -> k.startsWith(ruleId + "|"));
+        }
     }
 
     // ─────────────────────────────── HELPERS ─────────────────────────────────
 
     private AstNode getOrCompileAst(DslRule rule) {
-        String cacheKey = rule.getId() != null ? rule.getId().toString() : rule.getName();
-        return astCache.computeIfAbsent(cacheKey,
-                k -> compilerService.compileCondition(rule.getConditionExpression()));
+        String cacheKey = (rule.getId() != null ? rule.getId().toString() : rule.getName())
+                + "|" + rule.getConditionExpression();
+        synchronized (astCache) {
+            AstNode cached = astCache.get(cacheKey);
+            if (cached != null) {
+                return cached;
+            }
+        }
+        AstNode compiled = compilerService.compileCondition(rule.getConditionExpression());
+        astCache.put(cacheKey, compiled);
+        return compiled;
     }
 
     private String resolveCurrency(DslAction action, String fallback) {

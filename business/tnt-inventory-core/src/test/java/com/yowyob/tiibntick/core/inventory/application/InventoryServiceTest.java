@@ -19,6 +19,9 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -52,13 +55,17 @@ class InventoryServiceTest {
         // Kernel has no matching entry — optional link returns empty
         when(kernelInventoryPort.findByProductAndWarehouse(productId, warehouseId, tenantId))
                 .thenReturn(Mono.empty());
-        when(stockEntryRepository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(stockEntryRepository.createIfAbsent(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(stockEntryRepository.applyDelta(any(), any(), eq(50.0), eq(0.0))).thenReturn(Mono.just(true));
+        when(stockEntryRepository.findById(any())).thenAnswer(inv -> Mono.just(
+                StockEntry.create(tenantId, productId, warehouseId, "UNIT", null).receive(50.0)));
         when(movementRepository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
 
         ReceiveStockCommand cmd = new ReceiveStockCommand(tenantId, productId, warehouseId,
                 50.0, "PO-001", "Initial stock", null);
 
         StepVerifier.create(service.receiveStock(cmd)).verifyComplete();
+        verify(stockEntryRepository).applyDelta(eq(tenantId), any(), eq(50.0), eq(0.0));
     }
 
     @Test
@@ -76,12 +83,15 @@ class InventoryServiceTest {
         // Kernel has a matching entry — link it
         when(kernelInventoryPort.findByProductAndWarehouse(productId, warehouseId, tenantId))
                 .thenReturn(Mono.just(kernelDto));
-        when(stockEntryRepository.save(any())).thenAnswer(inv -> {
+        when(stockEntryRepository.createIfAbsent(any())).thenAnswer(inv -> {
             StockEntry saved = inv.getArgument(0);
             // Verify the Kernel link was resolved before saving
             assertThat(saved.kernelStockEntryId()).isEqualTo(kernelId);
             return Mono.just(saved);
         });
+        when(stockEntryRepository.applyDelta(any(), any(), eq(50.0), eq(0.0))).thenReturn(Mono.just(true));
+        when(stockEntryRepository.findById(any())).thenAnswer(inv -> Mono.just(
+                StockEntry.create(tenantId, productId, warehouseId, "UNIT", null).receive(50.0)));
         when(movementRepository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
 
         ReceiveStockCommand cmd = new ReceiveStockCommand(tenantId, productId, warehouseId,
@@ -101,13 +111,33 @@ class InventoryServiceTest {
 
         when(stockEntryRepository.findByProductAndWarehouse(tenantId, productId, warehouseId))
                 .thenReturn(Mono.just(existingEntry));
-        when(stockEntryRepository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+        when(stockEntryRepository.applyDelta(any(), any(), eq(0.0), eq(30.0))).thenReturn(Mono.just(true));
+        when(stockEntryRepository.findById(any())).thenReturn(Mono.just(existingEntry.reserve(30.0)));
         when(movementRepository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
 
         ReserveStockCommand cmd = new ReserveStockCommand(tenantId, productId, warehouseId,
                 30.0, "ORDER-001");
 
         StepVerifier.create(service.reserveStock(cmd)).verifyComplete();
+    }
+
+    @Test
+    void aReservationRefusedByTheDatabaseGuardIsInsufficientStock() {
+        UUID tenantId = UUID.randomUUID();
+        UUID productId = UUID.randomUUID();
+        UUID warehouseId = UUID.randomUUID();
+        StockEntry entry = StockEntry.create(tenantId, productId, warehouseId, "UNIT", null).receive(10.0);
+
+        when(stockEntryRepository.findByProductAndWarehouse(tenantId, productId, warehouseId))
+                .thenReturn(Mono.just(entry));
+        // another request took the stock between the read and the write: the conditional UPDATE touches no row
+        when(stockEntryRepository.applyDelta(any(), any(), eq(0.0), eq(8.0))).thenReturn(Mono.just(false));
+        when(stockEntryRepository.findById(entry.id())).thenReturn(Mono.just(entry));
+
+        StepVerifier.create(service.reserveStock(new ReserveStockCommand(tenantId, productId, warehouseId, 8.0, "O-9")))
+                .expectError(com.yowyob.tiibntick.core.inventory.domain.exception.InsufficientStockException.class)
+                .verify();
+        verifyNoInteractions(movementRepository);
     }
 
     @Test

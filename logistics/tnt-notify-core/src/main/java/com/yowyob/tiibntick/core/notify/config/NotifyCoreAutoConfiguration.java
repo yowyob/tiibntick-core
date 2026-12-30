@@ -94,7 +94,7 @@ public class NotifyCoreAutoConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean
-    public com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase notifyUserUseCase(
+    public com.yowyob.tiibntick.core.notify.application.service.UserNotifier notifyUserUseCase(
             ISendNotificationUseCase sendNotificationUseCase,
             org.springframework.beans.factory.ObjectProvider<
                     com.yowyob.tiibntick.core.notify.application.port.in.IInAppInboxUseCase> inbox,
@@ -123,6 +123,125 @@ public class NotifyCoreAutoConfiguration {
                 }),
                 properties.getChannels(), presence.getIfAvailable())
                 .withDedupe(properties.getDedupeSeconds());
+    }
+
+    // ── the automatic sending system (LA-2): outbox, rules, sobriety, retries, supervision ──
+
+    private static boolean engineOn(NotifyProperties properties) {
+        return properties.getEngine().isEnabled();
+    }
+
+    /** Durable outbox; absent (null) without a database or when the system is switched off. */
+    @Bean
+    @ConditionalOnMissingBean
+    public com.yowyob.tiibntick.core.notify.application.port.out.INotifyOutboxStore notifyOutboxStore(
+            org.springframework.beans.factory.ObjectProvider<org.springframework.r2dbc.core.DatabaseClient> db,
+            NotifyProperties properties) {
+        org.springframework.r2dbc.core.DatabaseClient client = db.getIfAvailable();
+        return client == null || !engineOn(properties) ? null
+                : new com.yowyob.tiibntick.core.notify.infrastructure.adapter.persistence.R2dbcNotifyOutboxStore(client);
+    }
+
+    /** Events already turned into a message (LA-3 consumers); in memory without a database. */
+    @Bean
+    @ConditionalOnMissingBean
+    public com.yowyob.tiibntick.core.notify.application.port.out.IConsumedEventsPort consumedEventsPort(
+            org.springframework.beans.factory.ObjectProvider<org.springframework.r2dbc.core.DatabaseClient> db) {
+        org.springframework.r2dbc.core.DatabaseClient client = db.getIfAvailable();
+        return client == null
+                ? new com.yowyob.tiibntick.core.notify.infrastructure.adapter.persistence.InMemoryConsumedEvents()
+                : new com.yowyob.tiibntick.core.notify.infrastructure.adapter.persistence.R2dbcConsumedEventsAdapter(client);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public com.yowyob.tiibntick.core.notify.application.port.out.INotifyControlPort notifyControlPort(
+            org.springframework.beans.factory.ObjectProvider<org.springframework.r2dbc.core.DatabaseClient> db,
+            NotifyProperties properties) {
+        org.springframework.r2dbc.core.DatabaseClient client = db.getIfAvailable();
+        return client == null || !engineOn(properties) ? null
+                : new com.yowyob.tiibntick.core.notify.infrastructure.adapter.persistence.R2dbcNotifyControlAdapter(client);
+    }
+
+    /** The entry of the sending system; absent (null) when it cannot run, then the plain notifier is used. */
+    @Bean
+    @ConditionalOnMissingBean
+    public com.yowyob.tiibntick.core.notify.application.service.engine.NotificationEngine notificationEngine(
+            com.yowyob.tiibntick.core.notify.application.service.UserNotifier notifier,
+            org.springframework.beans.factory.ObjectProvider<
+                    com.yowyob.tiibntick.core.notify.application.port.out.INotifyOutboxStore> store,
+            org.springframework.beans.factory.ObjectProvider<
+                    com.yowyob.tiibntick.core.notify.application.port.out.INotifyControlPort> control,
+            org.springframework.beans.factory.ObjectProvider<MeterRegistry> metrics) {
+        var s = store.getIfAvailable();
+        var c = control.getIfAvailable();
+        return s == null || c == null ? null
+                : new com.yowyob.tiibntick.core.notify.application.service.engine.NotificationEngine(notifier, s, c,
+                        new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules(), metrics.getIfAvailable());
+    }
+
+    /** What every caller gets when it asks for {@code INotifyUserUseCase}: the engine, or the plain notifier without one. */
+    @Bean
+    @org.springframework.context.annotation.Primary
+    public com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase primaryNotifyUserUseCase(
+            org.springframework.beans.factory.ObjectProvider<
+                    com.yowyob.tiibntick.core.notify.application.service.engine.NotificationEngine> engine,
+            com.yowyob.tiibntick.core.notify.application.service.UserNotifier notifier) {
+        var e = engine.getIfAvailable();
+        return e != null ? e : notifier;
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public com.yowyob.tiibntick.core.notify.application.service.engine.OutboxProcessor outboxProcessor(
+            com.yowyob.tiibntick.core.notify.application.service.UserNotifier notifier,
+            org.springframework.beans.factory.ObjectProvider<
+                    com.yowyob.tiibntick.core.notify.application.port.out.INotifyOutboxStore> store,
+            org.springframework.beans.factory.ObjectProvider<
+                    com.yowyob.tiibntick.core.notify.application.port.out.INotifyControlPort> control,
+            org.springframework.beans.factory.ObjectProvider<
+                    com.yowyob.tiibntick.core.notify.application.service.engine.NotificationEngine> engine,
+            org.springframework.beans.factory.ObjectProvider<MeterRegistry> metrics,
+            org.springframework.beans.factory.ObjectProvider<
+                    com.yowyob.tiibntick.core.notify.application.port.out.IKernelDeliveryQueryPort> deliveries,
+            NotifyProperties properties) {
+        var s = store.getIfAvailable();
+        var c = control.getIfAvailable();
+        var e = engine.getIfAvailable();
+        return s == null || c == null || e == null ? null
+                : new com.yowyob.tiibntick.core.notify.application.service.engine.OutboxProcessor(notifier, s, c, e,
+                        new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules(), metrics.getIfAvailable(),
+                        deliveries.getIfAvailable(), properties.getKernel().getDefaultTenantId(),
+                        properties.getKernel().getDefaultOrganizationId());
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public com.yowyob.tiibntick.core.notify.application.service.engine.OutboxWorkerLifecycle outboxWorkerLifecycle(
+            org.springframework.beans.factory.ObjectProvider<
+                    com.yowyob.tiibntick.core.notify.application.service.engine.OutboxProcessor> processor,
+            NotifyProperties properties) {
+        var p = processor.getIfAvailable();
+        return p == null ? null : new com.yowyob.tiibntick.core.notify.application.service.engine.OutboxWorkerLifecycle(p,
+                java.time.Duration.ofSeconds(Math.max(1, properties.getEngine().getPollSeconds())));
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public com.yowyob.tiibntick.core.notify.application.service.engine.NotifySupervisionService notifySupervisionService(
+            org.springframework.beans.factory.ObjectProvider<
+                    com.yowyob.tiibntick.core.notify.application.port.out.INotifyOutboxStore> store,
+            org.springframework.beans.factory.ObjectProvider<
+                    com.yowyob.tiibntick.core.notify.application.port.out.INotifyControlPort> control,
+            org.springframework.beans.factory.ObjectProvider<com.yowyob.tiibntick.common.audit.IAdminActionRecorder> journal,
+            org.springframework.beans.factory.ObjectProvider<
+                    com.yowyob.tiibntick.core.notify.application.service.engine.OutboxProcessor> processor) {
+        var s = store.getIfAvailable();
+        var c = control.getIfAvailable();
+        var p = processor.getIfAvailable();
+        return s == null || c == null || p == null ? null
+                : new com.yowyob.tiibntick.core.notify.application.service.engine.NotifySupervisionService(c, s,
+                        journal.getIfAvailable(() -> a -> reactor.core.publisher.Mono.empty()), p);
     }
 
     /**
@@ -261,6 +380,16 @@ public class NotifyCoreAutoConfiguration {
         return new NotificationAdminService(providerPort, templatePort, reminderPort, deliveryQueryPort);
     }
 
+    /** Who an organization or actor id of an event stands for (D-334): the owner and the person of the registries. */
+    @Bean
+    @ConditionalOnMissingBean
+    public com.yowyob.tiibntick.core.notify.application.port.out.IOrgRecipientPort orgRecipientPort(
+            org.springframework.beans.factory.ObjectProvider<com.yowyob.tiibntick.core.actor.application.port.out.IFreelancerRepository> freelancers,
+            org.springframework.beans.factory.ObjectProvider<com.yowyob.tiibntick.core.actor.application.port.out.ITntUserRepository> users) {
+        return new com.yowyob.tiibntick.core.notify.infrastructure.adapter.recipient.ActorCoreOrgRecipientAdapter(
+                freelancers, users);
+    }
+
     /**
      * Registers the FreelancerOrg Kafka event consumer ().
      * Consumes events from tnt-administration-core and tnt-delivery-core
@@ -270,13 +399,14 @@ public class NotifyCoreAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(com.yowyob.tiibntick.core.notify.infrastructure.messaging.FreelancerOrgKafkaEventConsumer.class)
     public com.yowyob.tiibntick.core.notify.infrastructure.messaging.FreelancerOrgKafkaEventConsumer freelancerOrgKafkaEventConsumer(
-            com.yowyob.tiibntick.core.notify.application.port.in.ISendNotificationUseCase notificationUseCase,
+            com.yowyob.tiibntick.core.notify.application.port.in.INotifyUserUseCase notifier,
+            com.yowyob.tiibntick.core.notify.application.port.out.IOrgRecipientPort recipients,
             @Qualifier("tntObjectMapper") com.fasterxml.jackson.databind.ObjectMapper objectMapper,
             NotifyProperties properties,
             org.springframework.beans.factory.ObjectProvider<com.yowyob.tiibntick.common.kafka.ReactiveListenerSupport>
                     listenerSupport) {
         return new com.yowyob.tiibntick.core.notify.infrastructure.messaging.FreelancerOrgKafkaEventConsumer(
-                notificationUseCase, objectMapper, properties,
+                notifier, recipients, objectMapper, properties,
                 listenerSupport.getIfAvailable(com.yowyob.tiibntick.common.kafka.ReactiveListenerSupport::withDefaultTimeout));
     }
 

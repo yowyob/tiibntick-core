@@ -49,12 +49,28 @@ public interface PushNotificationPort {
     }
 
     /**
+     * Same as the eight-argument form, with the inbox metadata of the message (type, event key, link, render
+     * parameters) so that the in-app list can file and open it. Defaults to the form without metadata.
+     */
+    default Mono<Void> notifyUser(UUID tenantId, UUID userId, String kind, String templateKey,
+                                  java.util.Map<String, Object> params, String email, String phone,
+                                  String pushTemplateKey, java.util.Map<String, String> metadata) {
+        return notifyUser(tenantId, userId, kind, templateKey, params, email, phone, pushTemplateKey);
+    }
+
+    /**
      * A person with no account (the recipient of a parcel), reached on the channels that need only an address:
      * e-mail, WhatsApp and SMS (WhatsApp first, SMS as its fallback for critical messages). Defaults to nothing.
      */
     default Mono<Void> notifyAddress(UUID tenantId, String kind, String templateKey,
                                      java.util.Map<String, Object> params, String email, String phone) {
         return Mono.empty();
+    }
+
+    /** Same, written in {@code language} ({@code fr}/{@code en}); {@code null} = the platform default. */
+    default Mono<Void> notifyAddress(UUID tenantId, String kind, String templateKey,
+                                     java.util.Map<String, Object> params, String email, String phone, String language) {
+        return notifyAddress(tenantId, kind, templateKey, params, email, phone);
     }
 
     default Mono<Void> sendLocalized(UUID userId, String templateKey, java.util.Map<String, Object> params) {

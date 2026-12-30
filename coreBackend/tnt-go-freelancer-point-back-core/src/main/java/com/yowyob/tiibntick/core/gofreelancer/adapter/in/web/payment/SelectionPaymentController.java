@@ -33,7 +33,7 @@ public class SelectionPaymentController {
     @RequirePermission(resource = "announcement", action = "elect")
     public Mono<SelectionChallengeResponse> challenge(@PathVariable UUID announcementId,
                                                       @PathVariable UUID responseId,
-                                                      @RequestBody(required = false) SelectionChallengeRequest body,
+                                                      @Valid @RequestBody(required = false) SelectionChallengeRequest body,
                                                       @CurrentUser(required = false) TntSecurityContext ctx) {
         return caller(ctx).flatMap(user -> selection.challenge(announcementId, responseId, user,
                 body != null ? body.paymentMode() : null));

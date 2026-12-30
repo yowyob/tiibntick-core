@@ -87,8 +87,8 @@ public class CostEngineService implements ICostUseCase {
                 .map(fp -> {
                     FleetCostParameters resolvedFleet = fp instanceof FleetCostParametersPlaceholder ? fleetParams : fp;
                     CostContext context = buildContext(command,
-                            command.roadType() != null ? command.roadType() : RoadType.URBAN_PAVED,
-                            command.weatherCondition() != null ? command.weatherCondition() : WeatherCondition.CLEAR,
+                            command.roadType() != null ? command.roadType() : RoadType.UNKNOWN,
+                            command.weatherCondition() != null ? command.weatherCondition() : WeatherCondition.UNKNOWN,
                             resolvedFleet);
                     return CostComputationDomainService.compute(context, parameters);
                 });
@@ -104,16 +104,16 @@ public class CostEngineService implements ICostUseCase {
         return fleetParamsMono
                 .map(fp -> {
                     CostContext context = buildContext(command,
-                            command.roadType() != null ? command.roadType() : RoadType.URBAN_PAVED,
-                            command.weatherCondition() != null ? command.weatherCondition() : WeatherCondition.CLEAR,
+                            command.roadType() != null ? command.roadType() : RoadType.UNKNOWN,
+                            command.weatherCondition() != null ? command.weatherCondition() : WeatherCondition.UNKNOWN,
                             fp);
                     return CostComputationDomainService.compute(context, parameters);
                 })
                 .switchIfEmpty(Mono.fromCallable(() -> {
                     // If no fleet params found, use null
                     CostContext context = buildContext(command,
-                            command.roadType() != null ? command.roadType() : RoadType.URBAN_PAVED,
-                            command.weatherCondition() != null ? command.weatherCondition() : WeatherCondition.CLEAR,
+                            command.roadType() != null ? command.roadType() : RoadType.UNKNOWN,
+                            command.weatherCondition() != null ? command.weatherCondition() : WeatherCondition.UNKNOWN,
                             null);
                     return CostComputationDomainService.compute(context, parameters);
                 }));
@@ -168,18 +168,23 @@ public class CostEngineService implements ICostUseCase {
         if (command.roadType() != null && command.roadType() != RoadType.UNKNOWN) {
             return Mono.just(command.roadType());
         }
-        if (command.deliveryId() == null) return Mono.just(RoadType.URBAN_PAVED);
+        // Unknown stays unknown: the cost is then an estimate with the documented conservative factor, not a
+        // measurement dressed up as a paved urban road (audit 2026-12-25, BOOT-007).
+        if (command.deliveryId() == null) return Mono.just(RoadType.UNKNOWN);
         return routeDataPort.getDominantRoadType(command.deliveryId())
-                .onErrorReturn(RoadType.URBAN_PAVED);
+                .onErrorResume(e -> Mono.empty())
+                .defaultIfEmpty(RoadType.UNKNOWN)
+                .doOnNext(r -> { if (r == RoadType.UNKNOWN) log.info("Cost of mission {} priced with an unknown road type (estimate)", command.deliveryId()); });
     }
 
     private Mono<WeatherCondition> enrichWeatherCondition(ComputeCostCommand command) {
         if (command.weatherCondition() != null && command.weatherCondition() != WeatherCondition.UNKNOWN) {
             return Mono.just(command.weatherCondition());
         }
-        if (command.deliveryId() == null) return Mono.just(WeatherCondition.CLEAR);
+        if (command.deliveryId() == null) return Mono.just(WeatherCondition.UNKNOWN);
         return routeDataPort.getWeatherCondition(command.deliveryId(), command.tenantId())
-                .onErrorReturn(WeatherCondition.CLEAR);
+                .onErrorResume(e -> Mono.empty())
+                .defaultIfEmpty(WeatherCondition.UNKNOWN);
     }
 
     private CostContext buildContext(ComputeCostCommand command,

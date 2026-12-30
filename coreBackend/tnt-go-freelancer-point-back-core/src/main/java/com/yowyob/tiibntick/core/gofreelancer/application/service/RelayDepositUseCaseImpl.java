@@ -30,5 +30,11 @@ public class RelayDepositUseCaseImpl implements RelayDepositUseCase {
     @Override public Flux<RelayDeposit> getDepositsByRelayPointId(UUID id) { return relayDepositService.getDepositsByRelayPointId(id); }
     @Override public Mono<RelayDeposit> findById(UUID id) { return relayDepositService.findById(id); }
     @Override public Flux<RelayDeposit> getDepositsByClientId(UUID id) { return relayDepositService.getDepositsByClientId(id); }
+    @Override public Flux<com.yowyob.tiibntick.core.gofreelancer.domain.model.RelayDepositStorage> getStorageViewsByRelayPointId(UUID id) { return relayDepositService.getStorageViewsByRelayPointId(id); }
     @Override public Mono<RelayDeposit> markAsRetrieved(UUID id, String otpCode) { return relayDepositService.markAsRetrieved(id, otpCode); }
+
+    @Override
+    public Mono<RelayDeposit> markAsRetrieved(UUID id, String otpCode, String overrideReason, UUID actor) {
+        return relayDepositService.markAsRetrieved(id, otpCode, overrideReason, actor);
+    }
 }

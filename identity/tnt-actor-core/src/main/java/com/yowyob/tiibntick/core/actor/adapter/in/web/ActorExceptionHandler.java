@@ -19,6 +19,20 @@ import java.time.Instant;
 @RestControllerAdvice(basePackages = "com.yowyob.tiibntick.core.actor.adapter.in.web")
 public class ActorExceptionHandler {
 
+    @ExceptionHandler(com.yowyob.tiibntick.core.actor.domain.exception.AccountStandingException.class)
+    public Mono<ProblemDetail> handleAccountStanding(com.yowyob.tiibntick.core.actor.domain.exception.AccountStandingException ex) {
+        HttpStatus status = switch (ex.kind()) {
+            case NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case INVALID -> HttpStatus.BAD_REQUEST;
+            case CONFLICT -> HttpStatus.CONFLICT;
+        };
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(status, ex.getMessage());
+        pd.setType(URI.create("urn:tiibntick:actor:account-standing"));
+        pd.setTitle("Account standing");
+        pd.setProperty("timestamp", Instant.now());
+        return Mono.just(pd);
+    }
+
     @ExceptionHandler(ActorNotAvailableException.class)
     public Mono<ProblemDetail> handleActorNotAvailable(ActorNotAvailableException ex) {
         log.warn("Actor not available: {}", ex.getMessage());

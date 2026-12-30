@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
+import jakarta.validation.Valid;
 import com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.request.ManualRerouteRequestDTO;
 import com.yowyob.tiibntick.core.gofreelancer.application.service.FreelancerReroutingService;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,10 @@ import java.util.UUID;
 public class FreelancerReroutingController {
 
     private final FreelancerReroutingService reroutingService;
+    /** Audit F1 (GOFPM-007): a reroute is requested by a party of the delivery or by staff. */
+    private final com.yowyob.tiibntick.core.gofreelancer.application.service.DeliveryStatusApplicationService access;
+
+    static final int MAX_REASON = 200;
 
     /**
      * Triggers a manual reroute for a delivery currently in transit.
@@ -34,15 +39,21 @@ public class FreelancerReroutingController {
     @PostMapping("/{deliveryId}/reroute")
     public Mono<ResponseEntity<Void>> rerouteDelivery(
             @PathVariable UUID deliveryId,
-            @RequestBody ManualRerouteRequestDTO request,
+            @Valid @RequestBody ManualRerouteRequestDTO request,
             @CurrentUser TntSecurityContext securityContext) {
 
-        return reroutingService.rerouteDelivery(
+        String reason = request.getReason() == null ? null
+                : request.getReason().replaceAll("\\p{Cntrl}", " ").strip();
+        if (reason != null && reason.length() > MAX_REASON) {
+            reason = reason.substring(0, MAX_REASON);
+        }
+        String boundedReason = reason;
+        return access.assertCallerCanReadDelivery(deliveryId, securityContext)
+                .then(Mono.defer(() -> reroutingService.rerouteDelivery(
                         deliveryId,
                         securityContext.tenantId().toString(),
                         request.getNewRouteId(),
-                        request.getReason()
-                )
+                        boundedReason)))
                 .then(Mono.just(ResponseEntity.status(HttpStatus.ACCEPTED).build()));
     }
 }

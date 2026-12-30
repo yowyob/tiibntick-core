@@ -119,7 +119,7 @@ public class InvoiceController {
     }
 
     @PostMapping("/{invoiceId}/cancel")
-    @Operation(summary = "Cancel an invoice (DRAFT or ISSUED only)")
+    @Operation(summary = "Cancel an invoice (DRAFT, ISSUED or OVERDUE; a paid or credited one is refused, a cancelled one is left as it is)")
     public Mono<InvoiceResponse> cancel(
             @CurrentUser TntUserIdentity currentUser,
             @PathVariable UUID invoiceId,
@@ -129,12 +129,16 @@ public class InvoiceController {
     }
 
     @PostMapping("/{invoiceId}/mark-paid")
-    @Operation(summary = "Mark an invoice as paid (called by wallet/MoMo webhook)")
+    @Operation(summary = "Mark an invoice as paid (staff only)",
+            description = "The payment reference is required and kept on the invoice; when amount is given it must be "
+                    + "the net amount of the invoice (400 otherwise). 409 when the invoice cannot be paid in its state.")
     public Mono<InvoiceResponse> markPaid(
             @CurrentUser TntUserIdentity currentUser,
             @PathVariable UUID invoiceId,
-            @RequestParam String paymentRef) {
-        MarkInvoicePaidCommand command = new MarkInvoicePaidCommand(currentUser.tenantId(), invoiceId, paymentRef);
+            @RequestParam String paymentRef,
+            @RequestParam(required = false) java.math.BigDecimal amount) {
+        MarkInvoicePaidCommand command = new MarkInvoicePaidCommand(currentUser.tenantId(), invoiceId, paymentRef,
+                amount);
         // Staff only: CLIENT holds payment:process (needed to pay), which must not let a client declare
         // an invoice paid by calling this endpoint — payments are confirmed by the wallet flow itself.
         return access.requireStaff()
@@ -154,11 +158,20 @@ public class InvoiceController {
 
     @PostMapping("/{invoiceId}/credit-note")
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Issue a credit note for a paid invoice")
-    public Mono<Void> issueCreditNote(
+    @Operation(summary = "Issue the credit note of a paid invoice (staff only, one per invoice)",
+            description = "Credits the whole net amount of a PAID invoice: the note gets its number AV-<year>-<n>, the "
+                    + "invoice becomes CREDITED. 409 for an invoice that is not PAID or already credited, 400 without "
+                    + "a reason.")
+    public Mono<java.util.Map<String, Object>> issueCreditNote(
             @CurrentUser TntUserIdentity currentUser,
             @PathVariable UUID invoiceId,
             @RequestParam String reason) {
-        return invoiceService.issueCreditNote(currentUser.tenantId(), invoiceId, reason).then();
+        return access.requireStaff()
+                .then(Mono.defer(() -> invoiceService.issueCreditNote(
+                        currentUser.tenantId(), invoiceId, reason, currentUser.userId())))
+                .map(n -> java.util.Map.<String, Object>of(
+                        "id", n.getId(), "number", String.valueOf(n.getNumber()),
+                        "invoiceId", n.getOriginalInvoiceId(), "amount", n.getAmount().amount(),
+                        "currency", n.getAmount().currency(), "status", n.getStatus().name()));
     }
 }

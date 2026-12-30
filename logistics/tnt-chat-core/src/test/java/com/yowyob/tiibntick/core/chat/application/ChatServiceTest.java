@@ -8,6 +8,7 @@ import com.yowyob.tiibntick.core.chat.application.service.ChatEvent;
 import com.yowyob.tiibntick.core.chat.application.service.ChatHub;
 import com.yowyob.tiibntick.core.chat.application.service.ChatMessageView;
 import com.yowyob.tiibntick.core.chat.adapter.out.noop.NoOpChatContentFilter;
+import com.yowyob.tiibntick.core.chat.application.port.in.ChatUseCase;
 import com.yowyob.tiibntick.core.chat.application.port.in.ChatUseCase.AttachmentInput;
 import com.yowyob.tiibntick.core.chat.application.port.in.ChatUseCase.NewMessage;
 import com.yowyob.tiibntick.core.chat.application.service.ChatPolicyRegistry;
@@ -107,6 +108,94 @@ class ChatServiceTest {
         }).verifyComplete();
         assertThat(store.conversations.values()).singleElement()
                 .satisfies(c -> assertThat(c.threadId()).isEqualTo(courierA));
+    }
+
+    // ── code messages (D-270) ───────────────────────────────────────────
+
+    private static final String SEALED = "v1:Zm9yLXRlc3Rz-sealed-token";
+
+    @Test
+    @DisplayName("a code message is shown masked everywhere: view, list, thread preview, inbox, live event, notification")
+    void aCodeMessageIsMaskedEverywhere() {
+        List<ChatEvent> events = new ArrayList<>();
+        hub.subscribe(T, ctx, courierA).subscribe(events::add);   // the thread id of courier A is courier A
+
+        ChatMessageView posted = chat.postCode(T, ctx, owner, courierA, SEALED).block();
+
+        assertThat(posted.kind()).isEqualTo("CODE");
+        assertThat(posted.content()).isEqualTo(Message.CODE_MASK).doesNotContain("sealed");
+        assertThat(chat.list(T, ctx, courierA, null).collectList().block()).singleElement()
+                .satisfies(m -> assertThat(m.content()).isEqualTo(Message.CODE_MASK));
+        assertThat(chat.threads(T, ctx, courierA).collectList().block()).singleElement()
+                .satisfies(t -> assertThat(t.lastMessage().content()).isEqualTo(Message.CODE_MASK));
+        assertThat(chat.inbox(courierA, null, 0, 10).collectList().block()).singleElement()
+                .satisfies(i -> assertThat(i.lastMessage().content()).isEqualTo(Message.CODE_MASK));
+        assertThat(notices).singleElement().satisfies(n -> assertThat(n.preview()).isEqualTo(Message.CODE_MASK));
+        assertThat(events.toString()).doesNotContain("sealed");
+    }
+
+    @Test
+    @DisplayName("a code message never goes to the external chat service, not even sealed")
+    void aCodeMessageNeverGoesToTheProvider() {
+        chat.postCode(T, ctx, owner, courierA, SEALED).block();
+
+        assertThat(providerCalls).containsExactly("opened");
+    }
+
+    @Test
+    @DisplayName("only a person of the conversation reads the sealed token; the other threads and strangers do not")
+    void onlyParticipantsReadTheToken() {
+        ChatMessageView posted = chat.postCode(T, ctx, owner, courierA, SEALED).block();
+
+        StepVerifier.create(chat.sealedCode(posted.id(), courierA)).assertNext(c -> {
+            assertThat(c.token()).isEqualTo(SEALED);
+            assertThat(c.senderId()).isEqualTo(owner);
+        }).verifyComplete();
+        StepVerifier.create(chat.sealedCode(posted.id(), owner)).expectNextCount(1).verifyComplete();
+        StepVerifier.create(chat.sealedCode(posted.id(), courierB)).expectError(AccessDeniedException.class).verify();
+        StepVerifier.create(chat.sealedCode(posted.id(), stranger)).expectError(AccessDeniedException.class).verify();
+    }
+
+    @Test
+    @DisplayName("a text message is not a code: its token cannot be read, and an unknown message is a 404")
+    void aTextMessageHasNoToken() {
+        ChatMessageView text = chat.post(T, ctx, owner, courierA, "bonjour").block();
+
+        StepVerifier.create(chat.sealedCode(text.id(), courierA)).expectErrorSatisfies(e ->
+                assertThat(((ResponseStatusException) e).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND)).verify();
+        StepVerifier.create(chat.sealedCode(UUID.randomUUID(), courierA)).expectError(ResponseStatusException.class).verify();
+    }
+
+    @Test
+    @DisplayName("the code messages of a conversation come newest first, for the person who received them")
+    void sealedCodesNewestFirst() throws Exception {
+        chat.postCode(T, ctx, owner, courierA, "v1:first").block();
+        Thread.sleep(5);
+        chat.postCode(T, ctx, owner, courierA, "v1:second").block();
+        chat.post(T, ctx, owner, courierA, "bonjour").block();
+
+        assertThat(chat.sealedCodes(T, ctx, courierA, null).map(ChatUseCase.SealedCode::token).collectList().block())
+                .containsExactly("v1:second", "v1:first");
+        StepVerifier.create(chat.sealedCodes(T, ctx, stranger, null)).expectError(AccessDeniedException.class).verify();
+    }
+
+    @Test
+    @DisplayName("a code message cannot be edited, even by its author; a blank or oversized token is refused")
+    void aCodeMessageCannotBeEditedOrBlank() {
+        ChatMessageView posted = chat.postCode(T, ctx, owner, courierA, SEALED).block();
+
+        StepVerifier.create(chat.edit(posted.id(), owner, "000000")).expectError(AccessDeniedException.class).verify();
+        StepVerifier.create(chat.postCode(T, ctx, owner, courierA, " ")).expectError(IllegalArgumentException.class).verify();
+        StepVerifier.create(chat.postCode(T, ctx, owner, courierA, "x".repeat(Message.MAX_LENGTH + 1)))
+                .expectError(IllegalArgumentException.class).verify();
+    }
+
+    @Test
+    @DisplayName("a stranger cannot post a code into a conversation, and nothing is stored")
+    void aStrangerCannotPostACode() {
+        StepVerifier.create(chat.postCode(T, ctx, stranger, courierA, SEALED)).expectError(AccessDeniedException.class).verify();
+
+        assertThat(store.messages).isEmpty();
     }
 
     @Test
@@ -497,6 +586,36 @@ class ChatServiceTest {
     }
 
     @Test
+    @DisplayName("a structured system message keeps a stable code and its params next to a readable sentence")
+    void structuredSystemMessages() {
+        StepVerifier.create(chat.postSystem(T, ctx, courierA, "CODE_SENT", Map.of("kind", "DELIVERY"),
+                "Code de livraison transmis par la plateforme.")).assertNext(m -> {
+            assertThat(m.kind()).isEqualTo("SYSTEM");
+            assertThat(m.content()).isEqualTo("Code de livraison transmis par la plateforme.");
+            assertThat(m.systemCode()).isEqualTo("CODE_SENT");
+            assertThat(m.systemParams()).containsExactly(Map.entry("kind", "DELIVERY"));
+        }).verifyComplete();
+        StepVerifier.create(chat.list(T, ctx, courierA, null)).assertNext(m -> {
+            assertThat(m.systemCode()).isEqualTo("CODE_SENT");
+            assertThat(m.systemParams()).containsEntry("kind", "DELIVERY");
+        }).verifyComplete();
+        // a plain system message has no code
+        StepVerifier.create(chat.postSystem(T, ctx, courierA, "Offre acceptée")).assertNext(m -> {
+            assertThat(m.systemCode()).isNull();
+            assertThat(m.systemParams()).isEmpty();
+        }).verifyComplete();
+        // refusals: lower-case code, no text, too many params, null value
+        StepVerifier.create(chat.postSystem(T, ctx, courierA, "code_sent", Map.of(), "x")).expectError(IllegalArgumentException.class).verify();
+        StepVerifier.create(chat.postSystem(T, ctx, courierA, "CODE_SENT", Map.of(), " ")).expectError(IllegalArgumentException.class).verify();
+        Map<String, String> many = new java.util.HashMap<>();
+        for (int i = 0; i < 11; i++) many.put("k" + i, "v");
+        StepVerifier.create(chat.postSystem(T, ctx, courierA, "CODE_SENT", many, "x")).expectError(IllegalArgumentException.class).verify();
+        Map<String, String> withNull = new java.util.HashMap<>();
+        withNull.put("k", null);
+        StepVerifier.create(chat.postSystem(T, ctx, courierA, "CODE_SENT", withNull, "x")).expectError(IllegalArgumentException.class).verify();
+    }
+
+    @Test
     @DisplayName("a content filter can rewrite or refuse a text before it is stored")
     void contentFilter() {
         ChatService filtered = new ChatService(store, new ChatPolicyRegistry(List.of(policy)), hub,
@@ -504,10 +623,31 @@ class ChatServiceTest {
                 (t, id, sender, text) -> text.contains("0699")
                         ? Mono.error(new IllegalArgumentException("phone numbers are hidden until a deal is made"))
                         : Mono.just(text.replace("gros mot", "***")), props);
-        StepVerifier.create(filtered.post(T, ctx, owner, courierA, "pas de gros mot")).assertNext(m ->
-                assertThat(m.content()).isEqualTo("pas de ***")).verifyComplete();
+        StepVerifier.create(filtered.post(T, ctx, owner, courierA, "pas de gros mot")).assertNext(m -> {
+            assertThat(m.content()).isEqualTo("pas de ***");
+            assertThat(m.warning()).as("the author is told the text was changed").isEqualTo(ChatService.CONTENT_MASKED);
+        }).verifyComplete();
+        StepVerifier.create(filtered.post(T, ctx, owner, courierA, "bonjour")).assertNext(m ->
+                assertThat(m.warning()).as("no warning when nothing changed").isNull()).verifyComplete();
+        assertThat(filtered.list(T, ctx, courierA, owner).collectList().block())
+                .as("the others never see the warning").allSatisfy(m -> assertThat(m.warning()).isNull());
         StepVerifier.create(filtered.post(T, ctx, owner, courierA, "appelle le 0699")).expectErrorSatisfies(e ->
                 assertThat(e).hasMessageContaining("phone numbers")).verify();
-        assertThat(store.messages).hasSize(1);
+        assertThat(store.messages).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("an edit that the filter rewrites tells its author too, as a post does")
+    void editedTextMaskedWarnsTheAuthor() {
+        ChatService filtered = new ChatService(store, new ChatPolicyRegistry(List.of(policy)), hub,
+                new ChatViews(ids -> Mono.just(Map.of()), store), n -> Mono.empty(), new ChatProviderPort() { },
+                (t, id, sender, text) -> Mono.just(text.replace("gros mot", "***")), props);
+        ChatMessageView posted = filtered.post(T, ctx, owner, courierA, "bonjour").block();
+        StepVerifier.create(filtered.edit(posted.id(), owner, "toujours pas de gros mot")).assertNext(m -> {
+            assertThat(m.content()).isEqualTo("toujours pas de ***");
+            assertThat(m.warning()).isEqualTo(ChatService.CONTENT_MASKED);
+        }).verifyComplete();
+        StepVerifier.create(filtered.edit(posted.id(), owner, "tout va bien")).assertNext(m ->
+                assertThat(m.warning()).isNull()).verifyComplete();
     }
 }

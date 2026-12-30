@@ -36,13 +36,16 @@ public class AdministrationDeliveryThresholdsAdapter implements DeliveryThreshol
     private final ResolveDeliveryThresholdsUseCase thresholds;
     private final ObjectProvider<AgencyOrganizationPort> agencyOrganizations;
     private final ObjectProvider<RelayOwnershipPort> relayOwnerships;
+    private final ObjectProvider<com.yowyob.tiibntick.core.auth.application.port.out.IParcelRulesPolicy> parcelRules;
     /** Key: Kernel organisation id, empty = platform. */
     private final Cache<Optional<UUID>, EffectiveDeliveryThresholds> cache =
             Caffeine.newBuilder().expireAfterWrite(TTL).maximumSize(10_000).build();
 
     public AdministrationDeliveryThresholdsAdapter(ResolveDeliveryThresholdsUseCase thresholds,
                                                    ObjectProvider<AgencyOrganizationPort> agencyOrganizations,
-                                                   ObjectProvider<RelayOwnershipPort> relayOwnerships) {
+                                                   ObjectProvider<RelayOwnershipPort> relayOwnerships,
+                                                   ObjectProvider<com.yowyob.tiibntick.core.auth.application.port.out.IParcelRulesPolicy> parcelRules) {
+        this.parcelRules = parcelRules;
         this.thresholds = thresholds;
         this.agencyOrganizations = agencyOrganizations;
         this.relayOwnerships = relayOwnerships;
@@ -63,6 +66,17 @@ public class AdministrationDeliveryThresholdsAdapter implements DeliveryThreshol
                         owner.independentStorageDays(), depositedAt, requestedStorageDays))
                 .map(d -> new StorageDeadline(d.relayStorageDays(), d.effectiveStorageDays(), d.expiresAt(),
                         d.reminderAt()));
+    }
+
+    @Override
+    public Mono<int[]> earlyReminderDays(UUID tenantId) {
+        var policy = parcelRules.getIfAvailable();
+        if (policy == null || tenantId == null) {
+            return DeliveryThresholdsPort.super.earlyReminderDays(tenantId);
+        }
+        return policy.rulesOf(tenantId)
+                .map(r -> new int[] {r.firstEarlyReminderDay(), r.secondEarlyReminderDay()})
+                .onErrorResume(e -> DeliveryThresholdsPort.super.earlyReminderDays(tenantId));
     }
 
     @Override

@@ -198,7 +198,24 @@ public class DeliveryApplicationService implements DeliveryUseCase {
                                                     announcementId, tenantId, e.getMessage());
                                             return Mono.empty();
                                         }))
-                                .distinctUntilChanged());
+                                .distinctUntilChanged()
+                                .transform(DeliveryApplicationService::bounded));
+    }
+
+    /** Longest life of a live tracking stream (GOFPM-015): the client reconnects if it still needs it. */
+    static final Duration MAX_STREAM_LIFE = Duration.ofMinutes(30);
+
+    /**
+     * A tracking stream ends with the delivery (delivered, cancelled or failed) and, in any case, after
+     * {@link #MAX_STREAM_LIFE}; before, it polled the database every five seconds for ever, also for parcels that were
+     * closed long ago (audit 2026-12-25, GOFPM-015).
+     */
+    static Flux<DeliveryTrackingDTO> bounded(Flux<DeliveryTrackingDTO> stream) {
+        return stream
+                .takeUntil(dto -> dto.getStatus() == com.yowyob.tiibntick.core.delivery.domain.model.enums.DeliveryStatus.DELIVERED
+                        || dto.getStatus() == com.yowyob.tiibntick.core.delivery.domain.model.enums.DeliveryStatus.CANCELLED
+                        || dto.getStatus() == com.yowyob.tiibntick.core.delivery.domain.model.enums.DeliveryStatus.FAILED)
+                .take(MAX_STREAM_LIFE);
     }
 
     @Override
@@ -230,7 +247,8 @@ public class DeliveryApplicationService implements DeliveryUseCase {
                                                             deliveryNeedId, tenantId, e.getMessage());
                                                     return Mono.empty();
                                                 }))
-                                        .distinctUntilChanged()));
+                                        .distinctUntilChanged()
+                                        .transform(DeliveryApplicationService::bounded)));
     }
 
     /**

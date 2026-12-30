@@ -578,4 +578,33 @@
         <sql>CREATE INDEX IF NOT EXISTS idx_relay_team_user_active ON gofp_relay_point_team_members (user_id) WHERE status = 'ACTIVE'</sql>
     </changeSet>
 
+    <!-- LA-1bis (D-269): codes held by the counter of a relay point for the deposit and exit steps, and the wrong-code
+         counters of every handover step (pickup, delivery, deposit, exit, relay retrieval). -->
+    <changeSet id="la1bis-001-relay-step-codes-and-attempts" author="TiiBnTickTeam" labels="relay-handover">
+        <sqlFile path="db/changelog/20261224_create_relay_step_codes_and_attempts.sql" relativeToChangelogFile="false"
+                 splitStatements="true" endDelimiter=";"/>
+    </changeSet>
+
+    <!-- LA-1ter (D-310): the recipient e-mail kept on the delivery need, indexes of the "parcels sent to me" lookup. -->
+    <changeSet id="la1ter-001-need-recipient-email-and-incoming-indexes" author="TiiBnTickTeam" labels="relay-handover">
+        <sqlFile path="db/changelog/20261224_la1ter_need_recipient_email_and_incoming_indexes.sql" relativeToChangelogFile="false"
+                 splitStatements="true" endDelimiter=";"/>
+    </changeSet>
+
+    <changeSet id="la1q-001-need-recipient-modes-and-changes" author="TiiBnTickTeam" labels="recipient-modes">
+        <sqlFile path="db/changelog/20261224_la1q_need_recipient_modes.sql" relativeToChangelogFile="false"
+                 splitStatements="true" endDelimiter=";"/>
+    </changeSet>
+
+    <changeSet id="la1r-001-destination-change-requests" author="TiiBnTickTeam" labels="recipient-modes">
+        <sqlFile path="db/changelog/20261225_la1r_destination_change_requests.sql" relativeToChangelogFile="false"
+                 splitStatements="true" endDelimiter=";"/>
+    </changeSet>
+
+    <!-- LA-1s (D-318): immutable per-attempt journal of the handover codes (never the code itself). -->
+    <changeSet id="la1s-001-handover-attempt-journal" author="TiiBnTickTeam" labels="relay-handover">
+        <sqlFile path="db/changelog/20261225_la1s_handover_attempt_journal.sql" relativeToChangelogFile="false"
+                 splitStatements="false"/>
+    </changeSet>
+
 </databaseChangeLog>

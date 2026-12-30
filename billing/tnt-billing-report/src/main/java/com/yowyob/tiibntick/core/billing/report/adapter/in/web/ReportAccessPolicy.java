@@ -33,7 +33,6 @@ public class ReportAccessPolicy {
     public static Set<String> idsOf(TntUserIdentity user) {
         Set<String> ids = new HashSet<>();
         if (user.userId() != null) ids.add(user.userId().toString());
-        if (user.actorId() != null) ids.add(user.actorId().toString());
         return ids;
     }
 

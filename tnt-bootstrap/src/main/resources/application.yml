@@ -114,7 +114,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,prometheus,loggers,env,beans,tnt-modules,tnt-kernel
+        include: health,info,metrics,prometheus,loggers,tnt-modules,tnt-kernel
       base-path: /actuator
   health:
     # Spring Boot's Elasticsearch autoconfiguration has no built-in on/off switch of
@@ -577,7 +577,7 @@ tnt:
   # ── Security ───────────────────────────────────────────────────────────────
   security:
     allowed-origins: >
-      ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:3001,http://localhost:4200}
+      ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:3001,http://localhost:3010,http://localhost:3020,http://localhost:3030,http://localhost:3040,http://localhost:3050,http://localhost:3060,http://localhost:3070,http://localhost:4200}
 
   # ── Swagger ────────────────────────────────────────────────────────────────
   swagger:
@@ -625,7 +625,7 @@ yow:
       # Duplicate filter on every @KafkaListener (event_bus.processed_events). Retention must stay
       # well above the longest plausible redelivery delay.
       enabled: ${YOW_EVENT_IDEMPOTENCY_ENABLED:true}
-      retention: ${YOW_EVENT_IDEMPOTENCY_RETENTION:14d}
+      retention: ${YOW_EVENT_IDEMPOTENCY_RETENTION:35d}
       purge-cron: "${YOW_EVENT_IDEMPOTENCY_PURGE_CRON:0 40 3 * * *}"
       lookup-timeout: ${YOW_EVENT_IDEMPOTENCY_LOOKUP_TIMEOUT:5s}
 

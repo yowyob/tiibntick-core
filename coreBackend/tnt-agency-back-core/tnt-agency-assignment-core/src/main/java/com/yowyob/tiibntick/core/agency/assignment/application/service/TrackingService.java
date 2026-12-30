@@ -10,6 +10,7 @@ import com.yowyob.tiibntick.core.agency.org.adapter.out.persistence.entity.Agenc
 import com.yowyob.tiibntick.core.agency.org.hubops.adapter.out.persistence.HubParcelRecordR2dbcRepository;
 import com.yowyob.tiibntick.core.agency.org.hubops.application.mapper.HubParcelMapper;
 import com.yowyob.tiibntick.core.agency.org.hubops.domain.HubParcelRecord;
+import com.yowyob.tiibntick.core.agency.org.application.service.AgencyAccessGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Mono;
@@ -25,6 +26,7 @@ public class TrackingService {
     private final HubParcelRecordR2dbcRepository parcelRepo;
     private final AgencyRelayHubR2dbcRepository hubRepo;
     private final AgencyMissionR2dbcRepository missionRepo;
+    private final AgencyAccessGuard agencyAccess;
 
     public Mono<TrackingResponse> trackByCode(UUID tenantId, String trackingCode) {
         String code = normalize(trackingCode);
@@ -50,6 +52,8 @@ public class TrackingService {
         return hubRepo.findByIdAndTenantId(parcel.getHubId(), tenantId)
                 .switchIfEmpty(Mono.error(new TntNotFoundException(
                         "HUB_NOT_FOUND", "Hub relais introuvable")))
+                // the parcel of a hub is followed by the members of the agency that owns the hub (D-363, audit LMA-021)
+                .flatMap(hub -> agencyAccess.requireMember(tenantId, hub.getAgencyId()).thenReturn(hub))
                 .flatMap(hub -> {
                     UUID missionId = parcel.getMissionId();
                     if (missionId == null) {

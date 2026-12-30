@@ -43,9 +43,9 @@ import java.util.UUID;
 @Service
 public class CourierCardService {
 
-    public static final String BADGE_NEW = "NEW";
-    public static final String BADGE_CONFIRMED = "CONFIRMED";
-    public static final String BADGE_LOYAL = "LOYAL";
+    public static final String BADGE_NEW = com.yowyob.tiibntick.common.reputation.CourierTier.NEW;
+    public static final String BADGE_CONFIRMED = com.yowyob.tiibntick.common.reputation.CourierTier.CONFIRMED;
+    public static final String BADGE_LOYAL = com.yowyob.tiibntick.common.reputation.CourierTier.LOYAL;
 
     private final GofpFreelancerRepository freelancers;
     private final FreelancerVehicleRepository vehicles;
@@ -137,13 +137,10 @@ public class CourierCardService {
 
     public static String badge(long delivered, Instant createdAt, GofpCourierPricingProperties.Loyalty l,
                                Instant now) {
-        if (delivered >= l.getLoyalFromDeliveries() && createdAt != null
-                && !createdAt.atOffset(ZoneOffset.UTC).plusMonths(l.getLoyalFromMonths()).toInstant().isAfter(now)) {
-            return BADGE_LOYAL;
-        }
-        if (delivered >= l.getConfirmedFromDeliveries()) return BADGE_CONFIRMED;
-        if (delivered < l.getNewBelowDeliveries()) return BADGE_NEW;
-        return null;
+        // One rule for all of TiiBnTick (also used by the Link network): see CourierTier.
+        return com.yowyob.tiibntick.common.reputation.CourierTier.badge(delivered, createdAt,
+                new com.yowyob.tiibntick.common.reputation.CourierTier.Thresholds(l.getNewBelowDeliveries(),
+                        l.getConfirmedFromDeliveries(), l.getLoyalFromDeliveries(), l.getLoyalFromMonths()), now);
     }
 
     public static double loyaltyScore(long delivered, Instant createdAt, GofpCourierPricingProperties.Loyalty l,

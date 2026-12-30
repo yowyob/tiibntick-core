@@ -20,3 +20,39 @@ databaseChangeLog:
   - include:
       file: db/changelog/changes/006-admin-actions-journal.sql
       relativeToChangelogFile: false
+  - include:
+      file: db/changelog/changes/007-identity-requirement-switches.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/changes/008-handover-code-limits.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/changes/009-account-gate-setting.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/changes/010-delivery-attempts-default-two.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/changes/011-parcel-rules.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/changes/012-parcel-early-reminders.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/changes/013-destination-change-rules.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/changes/014-admin-actions-no-truncate.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/changes/015-terms-current-version.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/changes/016-money-rules.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/changes/v4c-001-delivery-ops-rules.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/changes/017-market-rules.sql
+      relativeToChangelogFile: false

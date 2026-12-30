@@ -54,11 +54,15 @@ public class ApplicationProfileConfig {
     }
 
     @Bean
-    public SolutionContext solutionContext(ApplicationProfile profile) {
+    public SolutionContext solutionContext(ApplicationProfile profile,
+                                           org.springframework.beans.factory.ObjectProvider<org.springframework.boot.info.BuildProperties> build) {
+        // the one SolutionContext of the application (BOOT-031): the version is the one of the build when known
+        org.springframework.boot.info.BuildProperties buildInfo = build.getIfAvailable();
+        String effectiveVersion = buildInfo != null && buildInfo.getVersion() != null ? buildInfo.getVersion() : version;
         SolutionContext ctx = SolutionContext.builder()
                 .solutionCode(solutionCode)
                 .solutionName(SolutionContext.TNT_NAME)
-                .version(version)
+                .version(effectiveVersion)
                 .buildTimestamp(LocalDateTime.now())
                 .activeProfile(profile)
                 .kernelApiBaseUrl(kernelBaseUrl)

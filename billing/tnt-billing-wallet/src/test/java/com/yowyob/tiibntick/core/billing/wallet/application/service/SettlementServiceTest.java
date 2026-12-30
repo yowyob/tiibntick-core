@@ -65,4 +65,24 @@ class SettlementServiceTest {
         assertThat(re.getCommissionStatus()).isEqualTo(CommissionStatus.SETTLED);
     }
 
+    @Test
+    @DisplayName("BIL-017: a second PAID report with another amount does not rewrite the final settlement")
+    void aFinalSettlementKeepsItsAmount() {
+        var first = settlements.record(cmd(SettlementMethod.WALLET_TRANSFER, SettlementStatus.PAID, "0.05")).block();
+        var other = new RecordSettlementCommand(TENANT, "DELIVERY", DELIVERY, PAYER, PAYEE,
+                new BigDecimal("9999"), "XAF", SettlementMethod.WALLET_TRANSFER, SettlementStatus.PAID, "tx-2",
+                new BigDecimal("0.05"));
+        var again = settlements.record(other).block();
+        assertThat(again.getId()).isEqualTo(first.getId());
+        assertThat(again.getAmount()).isEqualByComparingTo("5000");
+        assertThat(again.getCommissionAmount()).isEqualByComparingTo("250.00");
+    }
+
+    @Test
+    @DisplayName("BIL-017: only a due commission can be settled; a commission that does not exist is refused")
+    void onlyADueCommissionCanBeSettled() {
+        var unpaid = settlements.record(cmd(SettlementMethod.WALLET_TRANSFER, SettlementStatus.UNPAID, "0.05")).block();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> settlements.markCommissionSettled(TENANT, unpaid.getId()).block())
+                .isInstanceOf(IllegalStateException.class);
+    }
 }

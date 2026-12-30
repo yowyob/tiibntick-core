@@ -1,5 +1,8 @@
 package com.yowyob.tiibntick.core.resource.adapter.in.web;
 
+import jakarta.validation.Valid;
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
 import com.yowyob.tiibntick.core.resource.application.port.in.*;
@@ -44,7 +47,7 @@ public class EquipmentController {
     @PreAuthorize("isAuthenticated()")
     public Mono<Equipment> createEquipment(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
-            @RequestBody CreateEquipmentRequest body) {
+            @Valid @RequestBody CreateEquipmentRequest body) {
         CreateEquipmentCommand cmd = new CreateEquipmentCommand(
                 currentUser.tenantId(),
                 body.organizationId() != null ? UUID.fromString(body.organizationId()) : null,
@@ -82,7 +85,7 @@ public class EquipmentController {
     public Mono<Void> assignEquipment(
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @PathVariable UUID equipmentId,
-            @RequestBody AssignEquipmentRequest body) {
+            @Valid @RequestBody AssignEquipmentRequest body) {
         AssignEquipmentCommand cmd = new AssignEquipmentCommand(
                 currentUser.tenantId(),
                 equipmentId,
@@ -103,13 +106,13 @@ public class EquipmentController {
     // ── Request DTOs ──────────────────────────────────────────────────────────
 
     public record CreateEquipmentRequest(
-            String organizationId,
-            String agencyId,
-            String type,
-            String serialNumber,
-            String description,
-            String purchasedAt,
-            String warrantyExpiresAt) {}
+            @Size(max = TntInputLimits.SHORT_TEXT) String organizationId,
+            @Size(max = TntInputLimits.SHORT_TEXT) String agencyId,
+            @Size(max = TntInputLimits.SHORT_TEXT) String type,
+            @Size(max = TntInputLimits.SHORT_TEXT) String serialNumber,
+            @Size(max = TntInputLimits.LONG_TEXT) String description,
+            @Size(max = TntInputLimits.MEDIUM_TEXT) String purchasedAt,
+            @Size(max = TntInputLimits.MEDIUM_TEXT) String warrantyExpiresAt) {}
 
-    public record AssignEquipmentRequest(String userId, String branchId) {}
+    public record AssignEquipmentRequest(@Size(max = TntInputLimits.SHORT_TEXT) String userId, @Size(max = TntInputLimits.SHORT_TEXT) String branchId) {}
 }

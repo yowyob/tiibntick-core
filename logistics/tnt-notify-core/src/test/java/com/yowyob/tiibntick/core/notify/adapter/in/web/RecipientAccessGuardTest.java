@@ -31,10 +31,11 @@ class RecipientAccessGuardTest {
     }
 
     @Test
-    @DisplayName("own user id and own actor id are allowed")
+    @DisplayName("the own account id is allowed, in any letter case; the Kernel actor id identifies nobody (D-259)")
     void ownIds() {
         StepVerifier.create(check(user.toString(), "ROLE_CLIENT")).verifyComplete();
-        StepVerifier.create(check(actor.toString().toUpperCase(), "ROLE_FREELANCER")).verifyComplete();
+        StepVerifier.create(check(user.toString().toUpperCase(), "ROLE_FREELANCER")).verifyComplete();
+        StepVerifier.create(check(actor.toString(), "ROLE_FREELANCER")).expectError(AccessDeniedException.class).verify();
     }
 
     @Test

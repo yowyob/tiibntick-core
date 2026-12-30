@@ -21,7 +21,7 @@ class TntSecurityContextTest {
         assertThat(ctx.authenticated()).isFalse();
         assertThat(ctx.userId()).isNull();
         assertThat(ctx.tenantId()).isNull();
-        assertThat(ctx.actorId()).isNull();
+        assertThat(ctx.kernelActorId()).isNull();
         assertThat(ctx.roles()).isEmpty();
         assertThat(ctx.permissions()).isEmpty();
         assertThat(ctx.isFullyAuthenticated()).isFalse();
@@ -76,29 +76,11 @@ class TntSecurityContextTest {
     }
 
     @Test
-    void hasActorProfile_withActorId_shouldReturnTrue() {
-        TntSecurityContext ctx = buildFullContext(Set.of());
-
-        assertThat(ctx.hasActorProfile()).isTrue();
-    }
-
-    @Test
-    void hasActorProfile_withoutActorId_shouldReturnFalse() {
-        TntSecurityContext ctx = TntSecurityContext.builder()
-                .userId(USER_ID)
-                .tenantId(TENANT_ID)
-                .authenticated(true)
-                .build();
-
-        assertThat(ctx.hasActorProfile()).isFalse();
-    }
-
-    @Test
     void builder_shouldConstructEquivalentContext() {
         TntSecurityContext ctx = TntSecurityContext.builder()
                 .userId(USER_ID)
                 .tenantId(TENANT_ID)
-                .actorId(ACTOR_ID)
+                .kernelActorId(ACTOR_ID)
                 .agencyId(AGENCY_ID)
                 .permissions(Set.of("mission:create"))
                 .roles(Set.of("ROLE_AGENCY_MANAGER"))
@@ -109,7 +91,7 @@ class TntSecurityContextTest {
 
         assertThat(ctx.userId()).isEqualTo(USER_ID);
         assertThat(ctx.tenantId()).isEqualTo(TENANT_ID);
-        assertThat(ctx.actorId()).isEqualTo(ACTOR_ID);
+        assertThat(ctx.kernelActorId()).isEqualTo(ACTOR_ID);
         assertThat(ctx.agencyId()).isEqualTo(AGENCY_ID);
         assertThat(ctx.authenticated()).isTrue();
         assertThat(ctx.permissions()).containsExactly("mission:create");
@@ -129,7 +111,7 @@ class TntSecurityContextTest {
         return TntSecurityContext.builder()
                 .userId(USER_ID)
                 .tenantId(TENANT_ID)
-                .actorId(ACTOR_ID)
+                .kernelActorId(ACTOR_ID)
                 .agencyId(AGENCY_ID)
                 .permissions(permissions)
                 .authenticated(true)
@@ -140,7 +122,7 @@ class TntSecurityContextTest {
         return TntSecurityContext.builder()
                 .userId(USER_ID)
                 .tenantId(TENANT_ID)
-                .actorId(ACTOR_ID)
+                .kernelActorId(ACTOR_ID)
                 .roles(roles)
                 .authenticated(true)
                 .build();

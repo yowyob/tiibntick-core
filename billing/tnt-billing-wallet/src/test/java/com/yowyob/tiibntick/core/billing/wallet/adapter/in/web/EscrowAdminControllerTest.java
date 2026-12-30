@@ -11,7 +11,8 @@ import static org.mockito.Mockito.mock;
 /** Found live on 2026-12-14: an unknown escrow answered 500; a refused settlement must keep its own status. */
 class EscrowAdminControllerTest {
 
-    private final EscrowAdminController controller = new EscrowAdminController(mock(EscrowAdminService.class));
+    private final EscrowAdminController controller = new EscrowAdminController(mock(EscrowAdminService.class),
+            mock(com.yowyob.tiibntick.core.billing.wallet.application.service.WalletExceptionService.class));
 
     @Test
     void aRefusedSettlementKeepsItsStatusAndCode() {

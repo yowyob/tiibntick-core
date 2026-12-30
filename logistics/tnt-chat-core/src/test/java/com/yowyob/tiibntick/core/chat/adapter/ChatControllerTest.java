@@ -101,6 +101,20 @@ class ChatControllerTest {
     }
 
     @Test
+    @DisplayName("a structured system message exposes systemCode and systemParams next to its readable content")
+    void systemCodeOnTheWire() {
+        ChatMessageView sys = new ChatMessageView(UUID.randomUUID(), T, ctx, UUID.randomUUID(), new UUID(0, 0), "SYSTEM",
+                null, null, "Code de livraison transmis par la plateforme.", Instant.parse("2030-01-01T10:00:00Z"), null,
+                false, "SYSTEM", null, null, false, List.of(), Map.of(), "CODE_SENT", Map.of("kind", "DELIVERY"));
+        when(chat.list(T, ctx, caller, other)).thenReturn(Flux.just(sys, message("Bonjour")));
+        client().get().uri("/api/v1/chat/negotiation/{c}/messages?with={w}", ctx, other)
+                .header("X-Test-User", caller.toString()).exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$[0].content").isEqualTo("Code de livraison transmis par la plateforme.")
+                .jsonPath("$[0].systemCode").isEqualTo("CODE_SENT").jsonPath("$[0].systemParams.kind").isEqualTo("DELIVERY")
+                .jsonPath("$[1].systemCode").doesNotExist();
+    }
+
+    @Test
     @DisplayName("paging parameters switch to the paged read")
     void paged() {
         Instant before = Instant.parse("2030-01-01T09:00:00Z");

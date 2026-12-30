@@ -71,6 +71,11 @@
         </dependency>
 
         <!-- ── L3 Logistics siblings ── -->
+        <!-- D-371 / LOG-M-003: the media purge keeps a file held by a frozen proof of delivery (port IMediaRetentionHold). -->
+        <dependency>
+            <groupId>com.yowyob.tiibntick.core</groupId>
+            <artifactId>tnt-media-core</artifactId>
+        </dependency>
         <dependency>
             <groupId>com.yowyob.tiibntick.core</groupId>
             <artifactId>tnt-geo-core</artifactId>

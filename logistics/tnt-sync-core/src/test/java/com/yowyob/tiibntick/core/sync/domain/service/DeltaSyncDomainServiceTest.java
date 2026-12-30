@@ -5,6 +5,7 @@ import com.yowyob.tiibntick.core.sync.domain.exception.SyncTokenExpiredException
 import com.yowyob.tiibntick.core.sync.domain.model.EntityVersionRecord;
 import com.yowyob.tiibntick.core.sync.domain.model.SyncDelta;
 import com.yowyob.tiibntick.core.sync.domain.model.SyncToken;
+import com.yowyob.tiibntick.core.sync.domain.model.SyncViewer;
 import com.yowyob.tiibntick.core.sync.domain.model.enums.DeltaOperation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -54,14 +55,14 @@ class DeltaSyncDomainServiceTest {
     void computeDeltaReturnsChangedRecords() {
         SyncToken token = SyncToken.next(USER_ID, TENANT_ID, DEVICE_ID, LocalDateTime.now().minusHours(1));
 
-        when(entityVersionRepository.findChangedSince(anyString(), any(), isNull(), anyInt()))
+        when(entityVersionRepository.findChangedSince(anyString(), any(), isNull(), anyInt(), any()))
                 .thenReturn(Flux.just(
                         buildRecord("MISSION", "M-001"),
                         buildRecord("PACKAGE", "PKG-042"),
                         buildRecord("MISSION", "M-002")
                 ));
 
-        StepVerifier.create(service.computeDelta(token, TENANT_ID, null))
+        StepVerifier.create(service.computeDelta(token, TENANT_ID, null, SyncViewer.everything()))
                 .assertNext(delta -> {
                     assertThat(delta.tenantId()).isEqualTo(TENANT_ID);
                     assertThat(delta.recordCount()).isEqualTo(3);
@@ -78,10 +79,10 @@ class DeltaSyncDomainServiceTest {
     void computeDeltaReturnsEmptyWhenNoChanges() {
         SyncToken token = SyncToken.next(USER_ID, TENANT_ID, DEVICE_ID, LocalDateTime.now().minusMinutes(10));
 
-        when(entityVersionRepository.findChangedSince(anyString(), any(), isNull(), anyInt()))
+        when(entityVersionRepository.findChangedSince(anyString(), any(), isNull(), anyInt(), any()))
                 .thenReturn(Flux.empty());
 
-        StepVerifier.create(service.computeDelta(token, TENANT_ID, null))
+        StepVerifier.create(service.computeDelta(token, TENANT_ID, null, SyncViewer.everything()))
                 .assertNext(delta -> {
                     assertThat(delta.isEmpty()).isTrue();
                     assertThat(delta.recordCount()).isEqualTo(0);
@@ -97,7 +98,7 @@ class DeltaSyncDomainServiceTest {
                 "expired-token", USER_ID, TENANT_ID, DEVICE_ID,
                 LocalDateTime.now().minusDays(8));
 
-        StepVerifier.create(service.computeDelta(expiredToken, TENANT_ID, null))
+        StepVerifier.create(service.computeDelta(expiredToken, TENANT_ID, null, SyncViewer.everything()))
                 .expectError(SyncTokenExpiredException.class)
                 .verify();
     }
@@ -105,10 +106,10 @@ class DeltaSyncDomainServiceTest {
     @Test
     @DisplayName("computeBootstrapDelta() uses initial token (epoch 1970)")
     void computeBootstrapDeltaUsesInitialToken() {
-        when(entityVersionRepository.findChangedSince(anyString(), any(), isNull(), anyInt()))
+        when(entityVersionRepository.findChangedSince(anyString(), any(), isNull(), anyInt(), any()))
                 .thenReturn(Flux.just(buildRecord("MISSION", "M-001")));
 
-        StepVerifier.create(service.computeBootstrapDelta(TENANT_ID, USER_ID, DEVICE_ID, null))
+        StepVerifier.create(service.computeBootstrapDelta(TENANT_ID, USER_ID, DEVICE_ID, null, SyncViewer.everything()))
                 .assertNext(delta -> {
                     assertThat(delta.sinceToken().isInitial()).isTrue();
                     assertThat(delta.recordCount()).isEqualTo(1);
@@ -120,9 +121,9 @@ class DeltaSyncDomainServiceTest {
     @DisplayName("countPendingChanges() returns count from repository")
     void countPendingChangesReturnsFromRepo() {
         SyncToken token = SyncToken.next(USER_ID, TENANT_ID, DEVICE_ID, LocalDateTime.now().minusHours(2));
-        when(entityVersionRepository.countChangedSince(anyString(), any())).thenReturn(Mono.just(42L));
+        when(entityVersionRepository.countChangedSince(anyString(), any(), any())).thenReturn(Mono.just(42L));
 
-        StepVerifier.create(service.countPendingChanges(token, TENANT_ID))
+        StepVerifier.create(service.countPendingChanges(token, TENANT_ID, SyncViewer.everything()))
                 .expectNext(42L)
                 .verifyComplete();
     }
@@ -137,5 +138,43 @@ class DeltaSyncDomainServiceTest {
         assertThat(empty.hasConflicts()).isFalse();
         assertThat(empty.recordCount()).isEqualTo(0);
         assertThat(empty.conflictCount()).isEqualTo(0);
+    }
+
+    @Test
+    @DisplayName("LOG-008: a delta cut at the page size says so and its token resumes after the last record sent")
+    void aCutPageResumesWhereItStopped() {
+        DeltaSyncDomainService small = new DeltaSyncDomainService(entityVersionRepository, 3);
+        SyncToken token = SyncToken.next(USER_ID, TENANT_ID, DEVICE_ID, LocalDateTime.now().minusHours(1));
+        LocalDateTime t0 = LocalDateTime.now().minusMinutes(30);
+        // the repository is asked for one record more than the page: 4 found for a page of 3
+        when(entityVersionRepository.findChangedSince(anyString(), any(), isNull(), org.mockito.ArgumentMatchers.eq(4), any()))
+                .thenReturn(Flux.just(
+                        recordAt("M-1", t0), recordAt("M-2", t0.plusMinutes(1)),
+                        recordAt("M-3", t0.plusMinutes(2)), recordAt("M-4", t0.plusMinutes(3))));
+
+        StepVerifier.create(small.computeDelta(token, TENANT_ID, null, SyncViewer.everything()))
+                .assertNext(delta -> {
+                    assertThat(delta.recordCount()).isEqualTo(3);
+                    assertThat(delta.hasMore()).isTrue();
+                    // resumes at the last record sent, not at "now": M-4 and later are still to come
+                    assertThat(delta.newToken().lastSyncAt()).isBefore(t0.plusMinutes(3)).isAfterOrEqualTo(t0.plusMinutes(2).minusNanos(2_000));
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("LOG-008: a complete page has hasMore=false and a token at now")
+    void aCompletePageHasNoMore() {
+        DeltaSyncDomainService small = new DeltaSyncDomainService(entityVersionRepository, 3);
+        SyncToken token = SyncToken.next(USER_ID, TENANT_ID, DEVICE_ID, LocalDateTime.now().minusHours(1));
+        when(entityVersionRepository.findChangedSince(anyString(), any(), isNull(), org.mockito.ArgumentMatchers.eq(4), any()))
+                .thenReturn(Flux.just(recordAt("M-1", LocalDateTime.now().minusMinutes(5)), recordAt("M-2", LocalDateTime.now().minusMinutes(4))));
+        StepVerifier.create(small.computeDelta(token, TENANT_ID, null, SyncViewer.everything()))
+                .assertNext(delta -> assertThat(delta.hasMore()).isFalse())
+                .verifyComplete();
+    }
+
+    private EntityVersionRecord recordAt(String id, LocalDateTime at) {
+        return new EntityVersionRecord(TENANT_ID, "MISSION", id, 1L, DeltaOperation.UPDATED, "{}", at, "system");
     }
 }

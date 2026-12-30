@@ -52,11 +52,11 @@ class DisputeThreadAccessTest {
     private final EvidenceController evidenceController = new EvidenceController(evidences, queries);
 
     private static TntUserIdentity party(UUID actor) {
-        return new TntUserIdentity(UUID.randomUUID(), TENANT, actor, null, null, Set.of("dispute:create", "dispute:read"), false);
+        return new TntUserIdentity(actor, TENANT, null, null, null, Set.of("dispute:create", "dispute:read"), false);
     }
 
     private static TntUserIdentity mediator() {
-        return new TntUserIdentity(UUID.randomUUID(), TENANT, MEDIATOR, null, null,
+        return new TntUserIdentity(MEDIATOR, TENANT, null, null, null,
                 Set.of("dispute:read", "dispute:resolve"), false);
     }
 
@@ -167,8 +167,8 @@ class DisputeThreadAccessTest {
     void organisationDisputesAreScoped() {
         UUID orgId = UUID.randomUUID();
         when(queries.findDisputesByFreelancerOrg(any(), any(), any())).thenReturn(Flux.empty());
-        TntUserIdentity member = new TntUserIdentity(UUID.randomUUID(), TENANT, CLAIMANT, orgId, null, Set.of("dispute:read"), true);
-        TntUserIdentity stranger = new TntUserIdentity(UUID.randomUUID(), TENANT, OUTSIDER, UUID.randomUUID(), null, Set.of("dispute:read"), true);
+        TntUserIdentity member = new TntUserIdentity(CLAIMANT, TENANT, null, orgId, null, Set.of("dispute:read"), true);
+        TntUserIdentity stranger = new TntUserIdentity(OUTSIDER, TENANT, null, UUID.randomUUID(), null, Set.of("dispute:read"), true);
 
         StepVerifier.create(disputes.getDisputesByFreelancerOrg(member, orgId.toString(), null)).verifyComplete();
         StepVerifier.create(disputes.getDisputesByFreelancerOrg(mediator(), orgId.toString(), null)).verifyComplete();

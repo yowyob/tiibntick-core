@@ -96,6 +96,11 @@ public class MarketListingPersistenceAdapter implements IMarketListingRepository
     }
 
     @Override
+    public Mono<Boolean> incrementViews(MarketListingId id, String tenantId) {
+        return r2dbcRepo.incrementViewCount(id.value(), tenantId).map(rows -> rows != null && rows > 0);
+    }
+
+    @Override
     public Mono<Void> updateRating(MarketListingId id, String tenantId, double avg, long count) {
         return r2dbcRepo.findByIdAndTenantId(id.value(), tenantId)
                 .flatMap(e -> {

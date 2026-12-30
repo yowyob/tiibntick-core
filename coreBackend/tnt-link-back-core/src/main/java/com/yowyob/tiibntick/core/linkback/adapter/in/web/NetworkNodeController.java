@@ -25,6 +25,10 @@ import com.yowyob.tiibntick.core.linkback.application.port.in.UpdateNodeStatusUs
 import com.yowyob.tiibntick.core.linkback.application.port.in.command.RegisterNetworkNodeCommand;
 import com.yowyob.tiibntick.core.linkback.domain.exception.NearbyRateLimitExceededException;
 import com.yowyob.tiibntick.core.linkback.domain.exception.NetworkNodeDomainException;
+import com.yowyob.tiibntick.core.linkback.domain.model.NodeViewer;
+import com.yowyob.tiibntick.core.linkback.adapter.in.web.response.NodeLinkResponse;
+import com.yowyob.tiibntick.core.linkback.adapter.in.web.response.RoadLinkResponse;
+import com.yowyob.tiibntick.core.linkback.adapter.in.web.request.UpdateLocationSharingRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -73,6 +77,11 @@ public class NetworkNodeController {
     private final EndorseNodeUseCase endorseNodeUseCase;
     private final QueryTrustLinksUseCase queryTrustLinksUseCase;
     private final NearbyRateLimiter nearbyRateLimiter;
+    private final com.yowyob.tiibntick.core.linkback.application.port.in.KernelContextMapUseCase kernelContextMap;
+    private final com.yowyob.tiibntick.core.linkback.application.port.in.NetworkNodeProjectionUseCase projectionUseCase;
+    private final com.yowyob.tiibntick.core.linkback.application.port.in.ManageNodePrivacyUseCase privacyUseCase;
+    private final com.yowyob.tiibntick.core.linkback.application.port.in.SearchNetworkNodesUseCase searchUseCase;
+    private final com.yowyob.tiibntick.core.linkback.application.port.in.QueryNodeRoadLinksUseCase roadLinksUseCase;
 
     @Operation(summary = "Register a Link network node for an existing actor/organization")
     @PostMapping
@@ -80,6 +89,16 @@ public class NetworkNodeController {
     public Mono<NetworkNodeResponse> register(
             @Valid @RequestBody RegisterNetworkNodeRequest request,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
+        // A person puts themselves on the network, never somebody else, and never a place of the catalogue
+        // (relay points and hubs appear on their own from the geo catalogue).
+        UUID me = LinkCaller.actorId(currentUser);
+        boolean catalogue = request.refType() == com.yowyob.tiibntick.core.linkback.domain.model.NodeRefType.RELAY_POINT
+                || request.refType() == com.yowyob.tiibntick.core.linkback.domain.model.NodeRefType.AGENCY_HUB
+                || request.refType() == com.yowyob.tiibntick.core.linkback.domain.model.NodeRefType.AGENCY;
+        if (catalogue || !me.equals(request.refId())) {
+            return Mono.error(new com.yowyob.tiibntick.core.linkback.domain.exception.LinkAccessDeniedException(
+                    "You can only register your own node"));
+        }
         var command = new RegisterNetworkNodeCommand(currentUser.tenantId(), request.refType(), request.refId(),
                 request.description(), request.declaredZoneName(), request.declaredCity(),
                 request.declaredCapacityParcels());
@@ -91,7 +110,8 @@ public class NetworkNodeController {
     public Mono<NetworkNodeResponse> getById(
             @PathVariable UUID nodeId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
-        return queryUseCase.findById(currentUser.tenantId(), nodeId).map(NetworkNodeResponseMapper::toResponse);
+        return queryUseCase.findById(currentUser.tenantId(), nodeId, LinkCaller.viewer(currentUser))
+                .map(NetworkNodeResponseMapper::toResponse);
     }
 
     @Operation(summary = "Get a network node's full composed profile (identity, rating, deliveries, zones, endorsements)")
@@ -99,7 +119,7 @@ public class NetworkNodeController {
     public Mono<NetworkNodeProfileResponse> getProfile(
             @PathVariable UUID nodeId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
-        return profileUseCase.getProfile(currentUser.tenantId(), nodeId).map(NetworkNodeProfileResponseMapper::toResponse);
+        return profileUseCase.getProfile(currentUser.tenantId(), nodeId, LinkCaller.viewer(currentUser)).map(NetworkNodeProfileResponseMapper::toResponse);
     }
 
     @Operation(summary = "Get the network node extending a given actor/organization, if one is registered")
@@ -107,7 +127,8 @@ public class NetworkNodeController {
     public Mono<NetworkNodeResponse> getByRefId(
             @PathVariable UUID refId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
-        return queryUseCase.findByRefId(currentUser.tenantId(), refId).map(NetworkNodeResponseMapper::toResponse);
+        return queryUseCase.findByRefId(currentUser.tenantId(), refId, LinkCaller.viewer(currentUser))
+                .map(NetworkNodeResponseMapper::toResponse);
     }
 
     @Operation(summary = "Get the network nodes extending a batch of actor/organization ids in one round trip")
@@ -116,7 +137,7 @@ public class NetworkNodeController {
     public Flux<NetworkNodeResponse> getByRefIds(
             @RequestBody List<UUID> refIds,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
-        return queryUseCase.findByRefIds(currentUser.tenantId(), refIds)
+        return queryUseCase.findByRefIds(currentUser.tenantId(), refIds, LinkCaller.viewer(currentUser))
                 .map(NetworkNodeResponseMapper::toResponse);
     }
 
@@ -131,10 +152,142 @@ public class NetworkNodeController {
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
         return nearbyRateLimiter.tryAcquire(currentUser.tenantId(), currentUser.userId(), "nodes")
                 .flatMapMany(allowed -> allowed
-                        ? queryUseCase.findWithinBoundingBox(currentUser.tenantId(), minLat, minLng, maxLat, maxLng)
+                        ? queryUseCase.findWithinBoundingBox(currentUser.tenantId(), minLat, minLng, maxLat, maxLng,
+                                        LinkCaller.viewer(currentUser))
                                 .map(NetworkNodeResponseMapper::toResponse)
                         : Flux.error(new NearbyRateLimitExceededException(
                                 "Too many /nearby requests — please slow down and try again shortly")));
+    }
+
+    @Operation(summary = "Search nodes by name, city, zone or description (at least 2 characters; kinds optional, max 50)")
+    @GetMapping("/search")
+    public Flux<NetworkNodeResponse> search(
+            @RequestParam("q") String text,
+            @RequestParam(value = "kinds", required = false) String kinds,
+            @RequestParam(value = "limit", defaultValue = "20") int limit,
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
+        return searchUseCase.search(currentUser.tenantId(), LinkCaller.viewer(currentUser), text, parseKinds(kinds), limit)
+                .map(NetworkNodeResponseMapper::toResponse);
+    }
+
+    @Operation(summary = "The real road between two nodes (mode: PEDESTRIAN, BICYCLE, MOTORCYCLE or CAR)")
+    @GetMapping("/{fromNodeId}/road-link/{toNodeId}")
+    public Mono<RoadLinkResponse> roadLink(
+            @PathVariable UUID fromNodeId,
+            @PathVariable UUID toNodeId,
+            @RequestParam(value = "mode", defaultValue = "CAR") String mode,
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
+        return roadLinksUseCase.roadLink(currentUser.tenantId(), LinkCaller.viewer(currentUser), fromNodeId, toNodeId, mode)
+                .map(RoadLinkResponse::of);
+    }
+
+    @Operation(summary = "The nearest nodes around a node, each with its road when it can be drawn (max 5)")
+    @GetMapping("/{nodeId}/links")
+    public Flux<NodeLinkResponse> links(
+            @PathVariable UUID nodeId,
+            @RequestParam(value = "mode", defaultValue = "CAR") String mode,
+            @RequestParam(value = "limit", defaultValue = "3") int limit,
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
+        return roadLinksUseCase.neighbours(currentUser.tenantId(), LinkCaller.viewer(currentUser), nodeId, mode, limit)
+                .map(NodeLinkResponse::of);
+    }
+
+    @Operation(summary = "The caller's own node, with its exact position and sharing choice")
+    @GetMapping("/me")
+    @PreAuthorize("isAuthenticated()")
+    public Mono<NetworkNodeResponse> mine(@Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
+        UUID me = LinkCaller.actorId(currentUser);
+        // Opening Link is when we learn under which Kernel organization / agency the person works (from the token).
+        return kernelContextMap.claimKernelContext(currentUser.tenantId(), me, currentUser.organizationId(), currentUser.agencyId())
+                .then(Mono.defer(() -> queryUseCase.findByRefId(currentUser.tenantId(), me, NodeViewer.of(me))))
+                .map(NetworkNodeResponseMapper::toResponse);
+    }
+
+    @Operation(summary = "Everybody working under the caller's own Kernel organization (scope=ORGANIZATION) or agency "
+            + "(scope=AGENCY), at their exact position (D-255). Empty when the caller has no such context.")
+    @GetMapping("/kernel-members")
+    @PreAuthorize("isAuthenticated()")
+    public Flux<NetworkNodeResponse> kernelMembers(
+            @RequestParam com.yowyob.tiibntick.core.linkback.domain.model.KernelScope scope,
+            @RequestParam double minLat,
+            @RequestParam double minLng,
+            @RequestParam double maxLat,
+            @RequestParam double maxLng,
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
+        UUID contextId = scope == com.yowyob.tiibntick.core.linkback.domain.model.KernelScope.AGENCY
+                ? currentUser.agencyId() : currentUser.organizationId();
+        return nearbyRateLimiter.tryAcquire(currentUser.tenantId(), currentUser.userId(), "kernel-members")
+                .flatMapMany(allowed -> allowed
+                        ? kernelContextMap.membersWithinBoundingBox(currentUser.tenantId(), scope, contextId,
+                                        minLat, minLng, maxLat, maxLng)
+                                .map(NetworkNodeResponseMapper::toResponse)
+                        : Flux.error(new NearbyRateLimitExceededException(
+                                "Too many requests — please slow down and try again shortly")));
+    }
+
+    @Operation(summary = "Choose who sees the caller's position: nobody (OFF), approximately, or exactly")
+    @PutMapping("/me/location-sharing")
+    @PreAuthorize("isAuthenticated()")
+    public Mono<NetworkNodeResponse> shareLocation(
+            @Valid @RequestBody UpdateLocationSharingRequest request,
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
+        return privacyUseCase.setLocationSharing(currentUser.tenantId(), LinkCaller.actorId(currentUser), request.mode())
+                .map(NetworkNodeResponseMapper::toResponse);
+    }
+
+    @Operation(summary = "Moderation: hide a node from everybody else (administrator)")
+    @PostMapping("/{nodeId}/hide")
+    @com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission(resource = "gofp-admin", action = "manage")
+    public Mono<NetworkNodeResponse> hide(@PathVariable UUID nodeId,
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
+        return privacyUseCase.setHiddenByAdmin(currentUser.tenantId(), nodeId, true)
+                .map(NetworkNodeResponseMapper::toResponse);
+    }
+
+    @Operation(summary = "Moderation: show a hidden node again (administrator)")
+    @DeleteMapping("/{nodeId}/hide")
+    @com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission(resource = "gofp-admin", action = "manage")
+    public Mono<NetworkNodeResponse> unhide(@PathVariable UUID nodeId,
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
+        return privacyUseCase.setHiddenByAdmin(currentUser.tenantId(), nodeId, false)
+                .map(NetworkNodeResponseMapper::toResponse);
+    }
+
+    /** Runs the write only if the caller still has budget for it in the window; otherwise answers 429. */
+    private <T> Mono<T> limited(TntUserIdentity user, String what, int max, long windowSeconds,
+                                java.util.function.Supplier<Mono<T>> action) {
+        return nearbyRateLimiter.tryAcquire(user.tenantId() + ":" + user.userId(), what, max, windowSeconds)
+                .flatMap(allowed -> allowed
+                        ? Mono.defer(action)
+                        : Mono.error(new NearbyRateLimitExceededException(
+                                "Too many requests for this action, please wait a little")));
+    }
+
+    /** A comma list of node kinds; names that are not kinds are ignored, none means every kind. */
+    static java.util.Set<com.yowyob.tiibntick.core.linkback.domain.model.NodeRefType> parseKinds(String csv) {
+        if (csv == null || csv.isBlank()) {
+            return java.util.Set.of();
+        }
+        java.util.Set<com.yowyob.tiibntick.core.linkback.domain.model.NodeRefType> out = new java.util.HashSet<>();
+        for (String name : csv.split(",")) {
+            try {
+                out.add(com.yowyob.tiibntick.core.linkback.domain.model.NodeRefType.valueOf(name.trim().toUpperCase()));
+            } catch (IllegalArgumentException ignored) {
+                // an unknown kind is simply not a filter
+            }
+        }
+        return out;
+    }
+
+    private static final int LOCATION_PER_MINUTE = 120;
+    private static final int BEACONS_PER_HOUR = 5;
+
+    @Operation(summary = "Rebuild the relay-hub nodes of the caller's tenant from the geo catalogue (administrator)")
+    @PostMapping("/projection/reconcile")
+    @com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission(resource = "gofp-admin", action = "manage")
+    public Mono<java.util.Map<String, Long>> reconcile(
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
+        return projectionUseCase.reconcileHubs(currentUser.tenantId()).map(count -> java.util.Map.of("hubsProjected", count));
     }
 
     @Operation(summary = "Update a node's live status (online/offline/busy)")
@@ -144,7 +297,7 @@ public class NetworkNodeController {
             @PathVariable UUID nodeId,
             @Valid @RequestBody UpdateNodeStatusRequest request,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
-        return updateStatusUseCase.updateStatus(currentUser.tenantId(), nodeId, request.status())
+        return updateStatusUseCase.updateStatus(currentUser.tenantId(), LinkCaller.actorId(currentUser), nodeId, request.status())
                 .map(NetworkNodeResponseMapper::toResponse);
     }
 
@@ -157,7 +310,9 @@ public class NetworkNodeController {
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
         GeoPoint location = GeoPoint.of(request.latitude(), request.longitude());
         int peerCount = request.polPeerCount() != null ? request.polPeerCount() : 0;
-        return updateLocationUseCase.updateLocation(currentUser.tenantId(), nodeId, location, request.heading(), peerCount)
+        return limited(currentUser, "node-location", LOCATION_PER_MINUTE, 60,
+                () -> updateLocationUseCase.updateLocation(currentUser.tenantId(), LinkCaller.actorId(currentUser), nodeId,
+                        location, request.heading(), peerCount))
                 .map(NetworkNodeResponseMapper::toResponse);
     }
 
@@ -168,8 +323,9 @@ public class NetworkNodeController {
             @PathVariable UUID nodeId,
             @Valid @RequestBody ActivateBeaconRequest request,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
-        return beaconUseCase.activate(currentUser.tenantId(), nodeId, request.message(),
-                        request.radiusKm(), Duration.ofMinutes(request.durationMinutes()))
+        return limited(currentUser, "beacon", BEACONS_PER_HOUR, 3600,
+                () -> beaconUseCase.activate(currentUser.tenantId(), LinkCaller.actorId(currentUser), nodeId,
+                        request.message(), request.radiusKm(), Duration.ofMinutes(request.durationMinutes())))
                 .map(NetworkNodeResponseMapper::toResponse);
     }
 
@@ -179,7 +335,8 @@ public class NetworkNodeController {
     public Mono<NetworkNodeResponse> deactivateBeacon(
             @PathVariable UUID nodeId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
-        return beaconUseCase.deactivate(currentUser.tenantId(), nodeId).map(NetworkNodeResponseMapper::toResponse);
+        return beaconUseCase.deactivate(currentUser.tenantId(), LinkCaller.actorId(currentUser), nodeId)
+                .map(NetworkNodeResponseMapper::toResponse);
     }
 
     @Operation(summary = "Endorse another node, using the caller's own registered node as the source")
@@ -188,8 +345,8 @@ public class NetworkNodeController {
     public Mono<TrustLinkResponse> endorse(
             @PathVariable UUID toNodeId,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
-        UUID actorId = currentUser.actorId() != null ? currentUser.actorId() : currentUser.userId();
-        return queryUseCase.findByRefId(currentUser.tenantId(), actorId)
+        UUID actorId = LinkCaller.actorId(currentUser);
+        return queryUseCase.findByRefId(currentUser.tenantId(), actorId, LinkCaller.viewer(currentUser))
                 .switchIfEmpty(Mono.error(new NetworkNodeDomainException(
                         "You must register a network node before endorsing others")))
                 .flatMap(myNode -> endorseNodeUseCase.endorse(currentUser.tenantId(), myNode.getId(), toNodeId))

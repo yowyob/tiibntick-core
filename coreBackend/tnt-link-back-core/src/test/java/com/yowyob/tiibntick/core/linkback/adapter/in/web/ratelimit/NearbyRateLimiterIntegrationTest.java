@@ -52,7 +52,7 @@ class NearbyRateLimiterIntegrationTest {
         connectionFactory.afterPropertiesSet();
 
         ReactiveStringRedisTemplate redisTemplate = new ReactiveStringRedisTemplate(connectionFactory);
-        rateLimiter = new NearbyRateLimiter(redisTemplate, MAX_REQUESTS, WINDOW_SECONDS);
+        rateLimiter = new NearbyRateLimiter(new com.yowyob.tiibntick.common.ratelimit.RedisRateLimiter(redisTemplate), MAX_REQUESTS, WINDOW_SECONDS);
 
         ((ReactiveRedisConnectionFactory) connectionFactory).getReactiveConnection()
                 .serverCommands()

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yowyob.tiibntick.core.realtime.adapter.in.websocket.dto.ConnectRequest;
 import com.yowyob.tiibntick.core.realtime.adapter.in.websocket.dto.GpsPingMessage;
+import com.yowyob.tiibntick.core.realtime.adapter.in.websocket.stomp.StompCommand;
 import com.yowyob.tiibntick.core.realtime.adapter.in.websocket.stomp.StompFrame;
 import com.yowyob.tiibntick.core.realtime.adapter.in.websocket.stomp.StompFrameParser;
 import com.yowyob.tiibntick.core.realtime.adapter.in.websocket.stomp.StompFrameSerializer;
@@ -76,6 +77,9 @@ public class TntStompWebSocketHandler implements WebSocketHandler {
     private final IUnsubscribeFromTopicUseCase unsubscribeFromTopic;
     private final IProcessGpsPingUseCase processGpsPing;
     private final ObjectMapper objectMapper;
+    private final com.yowyob.tiibntick.core.auth.application.port.in.ResolveCurrentUserUseCase currentUser;
+    private final com.yowyob.tiibntick.core.realtime.application.service.TopicAccessPolicy topicAccess;
+    private final org.springframework.beans.factory.ObjectProvider<com.yowyob.tiibntick.core.actor.application.port.out.IFreelancerRepository> freelancers;
 
     public TntStompWebSocketHandler(WebSocketSessionRegistry sessionRegistry,
                                     WebSocketSessionManager sessionManager,
@@ -84,7 +88,13 @@ public class TntStompWebSocketHandler implements WebSocketHandler {
                                     ISubscribeToTopicUseCase subscribeToTopic,
                                     IUnsubscribeFromTopicUseCase unsubscribeFromTopic,
                                     IProcessGpsPingUseCase processGpsPing,
-                                    ObjectMapper objectMapper) {
+                                    ObjectMapper objectMapper,
+                                    com.yowyob.tiibntick.core.auth.application.port.in.ResolveCurrentUserUseCase currentUser,
+                                    com.yowyob.tiibntick.core.realtime.application.service.TopicAccessPolicy topicAccess,
+                                    org.springframework.beans.factory.ObjectProvider<com.yowyob.tiibntick.core.actor.application.port.out.IFreelancerRepository> freelancers) {
+        this.freelancers = freelancers;
+        this.currentUser = currentUser;
+        this.topicAccess = topicAccess;
         this.sessionRegistry = sessionRegistry;
         this.sessionManager = sessionManager;
         this.registerSession = registerSession;
@@ -95,9 +105,23 @@ public class TntStompWebSocketHandler implements WebSocketHandler {
         this.objectMapper = objectMapper;
     }
 
+    /**
+     * Audit 2026-12-25 (F3): the handshake must carry a valid token (the path is no longer public); the identity used by
+     * every frame is the one of the token, never one sent by the client.
+     */
     @Override
     @Nonnull
     public Mono<Void> handle(@Nonnull WebSocketSession wsSession) {
+        return currentUser.resolveCurrentContextOrAnonymous()
+                .defaultIfEmpty(com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext.anonymous())
+                .flatMap(ctx -> ctx.isFullyAuthenticated()
+                        ? handleAuthenticated(wsSession, ctx)
+                        : wsSession.close(org.springframework.web.reactive.socket.CloseStatus.POLICY_VIOLATION
+                                .withReason("Authentication required")));
+    }
+
+    private Mono<Void> handleAuthenticated(WebSocketSession wsSession,
+            com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
         SessionId sessionId = SessionId.of(wsSession.getId());
 
         // Create a multicast sink for server→client messages
@@ -108,12 +132,32 @@ public class TntStompWebSocketHandler implements WebSocketHandler {
         sessionRegistry.register(wsSession.getId(), wsSession, outboundSink);
 
         // Inbound: process STOMP frames from the client
+        // Audit SEC-025: an oversized or too frequent frame, an unreadable frame or a failing frame closes the session
+        // (the client reconnects) instead of leaving it open and mute; concatMap keeps the frames of one session in order.
+        InboundFrameGuard guard = new InboundFrameGuard();
         Mono<Void> inbound = wsSession.receive()
-                .map(msg -> StompFrameParser.parse(msg.getPayloadAsText()))
-                .flatMap(frame -> handleFrame(wsSession, sessionId, frame))
-                .doOnError(ex -> log.error("Error in inbound stream for session {}: {}", wsSession.getId(), ex.getMessage()))
-                .onErrorResume(ex -> Mono.empty())
-                .then();
+                .map(msg -> {
+                    String payload = msg.getPayloadAsText();
+                    guard.check(payload);
+                    StompFrame frame = StompFrameParser.parse(payload);
+                    if (frame.getCommand() == StompCommand.UNKNOWN) {
+                        throw new InboundFrameGuard.Rejected("Invalid frame");
+                    }
+                    return frame;
+                })
+                .concatMap(frame -> handleFrame(wsSession, sessionId, frame, ctx))
+                .then()
+                .onErrorResume(ex -> {
+                    boolean refused = ex instanceof InboundFrameGuard.Rejected;
+                    if (refused) {
+                        log.warn("Session {} closed: {}", wsSession.getId(), ex.getMessage());
+                    } else {
+                        log.error("Error in inbound stream for session {}: {}", wsSession.getId(), ex.toString());
+                    }
+                    return wsSession.close(refused
+                            ? org.springframework.web.reactive.socket.CloseStatus.POLICY_VIOLATION.withReason(ex.getMessage())
+                            : org.springframework.web.reactive.socket.CloseStatus.SERVER_ERROR);
+                });
 
         // Outbound: push messages from the sink to the client
         Mono<Void> outbound = wsSession.send(
@@ -127,12 +171,13 @@ public class TntStompWebSocketHandler implements WebSocketHandler {
 
     // ─── Frame routing ────────────────────────────────────────────────────────
 
-    private Mono<Void> handleFrame(WebSocketSession wsSession, SessionId sessionId, StompFrame frame) {
+    private Mono<Void> handleFrame(WebSocketSession wsSession, SessionId sessionId, StompFrame frame,
+            com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
         return switch (frame.getCommand()) {
-            case CONNECT    -> handleConnect(wsSession, sessionId, frame);
-            case SUBSCRIBE  -> handleSubscribe(sessionId, frame);
+            case CONNECT    -> handleConnect(wsSession, sessionId, frame, ctx);
+            case SUBSCRIBE  -> handleSubscribe(sessionId, frame, ctx);
             case UNSUBSCRIBE -> handleUnsubscribe(sessionId, frame);
-            case SEND       -> handleSend(wsSession, sessionId, frame);
+            case SEND       -> handleSend(wsSession, sessionId, frame, ctx);
             case DISCONNECT -> handleDisconnect(sessionId, frame);
             case HEARTBEAT  -> handleHeartbeat(sessionId);
             default -> {
@@ -142,10 +187,11 @@ public class TntStompWebSocketHandler implements WebSocketHandler {
         };
     }
 
-    private Mono<Void> handleConnect(WebSocketSession wsSession, SessionId sessionId, StompFrame frame) {
+    private Mono<Void> handleConnect(WebSocketSession wsSession, SessionId sessionId, StompFrame frame,
+            com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
         // Extract identity from session attributes (set by JWT security filter during HTTP upgrade)
-        String userId = extractAttribute(wsSession, "userId", "anonymous");
-        String tenantId = extractAttribute(wsSession, "tenantId", "default");
+        String userId = String.valueOf(ctx.userId());
+        String tenantId = String.valueOf(ctx.tenantId());
         String remoteAddress = wsSession.getHandshakeInfo().getRemoteAddress() != null
                 ? wsSession.getHandshakeInfo().getRemoteAddress().toString() : "unknown";
 
@@ -162,7 +208,8 @@ public class TntStompWebSocketHandler implements WebSocketHandler {
                 .then(Mono.fromRunnable(() -> emit(wsSession.getId(), connectedFrame)));
     }
 
-    private Mono<Void> handleSubscribe(SessionId sessionId, StompFrame frame) {
+    private Mono<Void> handleSubscribe(SessionId sessionId, StompFrame frame,
+            com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
         String destination = frame.getDestination().orElse("");
         if (destination.isBlank()) {
             log.warn("SUBSCRIBE frame without destination — session {}", sessionId);
@@ -172,7 +219,14 @@ public class TntStompWebSocketHandler implements WebSocketHandler {
         String subscriptionId = frame.getSubscriptionId().orElse(UUID.randomUUID().toString());
         log.debug("Session {} subscribing to {} (id={})", sessionId, destination, subscriptionId);
 
-        return subscribeToTopic.subscribeToTopic(sessionId, destination)
+        return topicAccess.mayListen(ctx, destination).flatMap(allowed -> {
+            if (!allowed) {
+                log.warn("Session {} refused on {} (user {})", sessionId, destination, ctx.userId());
+                emit(sessionId.value(), StompFrameSerializer.error("Not allowed to subscribe to " + destination, null));
+                return Mono.<Void>empty();
+            }
+            return subscribeToTopic.subscribeToTopic(sessionId, destination);
+        })
                 .then(frame.getReceiptId()
                         .map(receiptId -> Mono.<Void>fromRunnable(() ->
                                 emit(sessionId.value(), StompFrameSerializer.receipt(receiptId))))
@@ -187,11 +241,12 @@ public class TntStompWebSocketHandler implements WebSocketHandler {
         return Mono.empty();
     }
 
-    private Mono<Void> handleSend(WebSocketSession wsSession, SessionId sessionId, StompFrame frame) {
+    private Mono<Void> handleSend(WebSocketSession wsSession, SessionId sessionId, StompFrame frame,
+            com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
         String destination = frame.getDestination().orElse("");
 
         if (APP_GPS_PING.equals(destination)) {
-            return processGpsPingFrame(wsSession, frame);
+            return processGpsPingFrame(wsSession, frame, ctx);
         } else if (APP_HEARTBEAT.equals(destination)) {
             return handleHeartbeat(sessionId);
         }
@@ -210,7 +265,8 @@ public class TntStompWebSocketHandler implements WebSocketHandler {
         return Mono.empty();
     }
 
-    private Mono<Void> processGpsPingFrame(WebSocketSession wsSession, StompFrame frame) {
+    private Mono<Void> processGpsPingFrame(WebSocketSession wsSession, StompFrame frame,
+            com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
         if (!frame.hasBody()) {
             log.warn("GPS ping frame without body");
             return Mono.empty();
@@ -218,8 +274,7 @@ public class TntStompWebSocketHandler implements WebSocketHandler {
 
         try {
             GpsPingMessage msg = objectMapper.readValue(frame.getBody(), GpsPingMessage.class);
-            String tenantId = extractAttribute(wsSession, "tenantId", "default");
-
+            String tenantId = String.valueOf(ctx.tenantId());
             GPSStreamEntry entry = new GPSStreamEntry(
                     msg.delivererId(),
                     msg.missionId(),
@@ -233,11 +288,35 @@ public class TntStompWebSocketHandler implements WebSocketHandler {
                     msg.freelancerOrgId() // : FreelancerOrg fleet tracking
             );
 
-            return processGpsPing.processGpsPing(entry);
+            // a ping is sent for oneself: the courier of the ping is the caller (his account id or his courier profile id)
+            return ownsDeliverer(ctx, msg.delivererId()).flatMap(own -> {
+                if (!own) {
+                    log.warn("GPS ping refused: deliverer {} is not the caller {}", msg.delivererId(), ctx.userId());
+                    return Mono.<Void>empty();
+                }
+                return processGpsPing.processGpsPing(entry);
+            });
         } catch (JsonProcessingException e) {
             log.warn("Failed to parse GPS ping payload: {}", e.getMessage());
             return Mono.empty();
         }
+    }
+
+    private Mono<Boolean> ownsDeliverer(com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx, String delivererId) {
+        if (delivererId == null) {
+            return Mono.just(false);
+        }
+        if (delivererId.equals(String.valueOf(ctx.userId()))) {
+            return Mono.just(true);
+        }
+        com.yowyob.tiibntick.core.actor.application.port.out.IFreelancerRepository profiles = freelancers.getIfAvailable();
+        if (profiles == null) {
+            return Mono.just(false);
+        }
+        return profiles.findFirstByActorId(ctx.userId())
+                .map(p -> delivererId.equals(String.valueOf(p.id())))
+                .defaultIfEmpty(false)
+                .onErrorReturn(false);
     }
 
     // ─── Cleanup ─────────────────────────────────────────────────────────────

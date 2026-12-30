@@ -26,4 +26,15 @@ public interface LoyaltyAccountRepository {
      * {@code uq_tnt_loyalty_tx_account_type_ref}, lot L3).
      */
     Mono<Boolean> recordTransactionOnce(UUID accountId, int pointsDelta, String type, String externalRef);
+
+    /** Creates the account unless one already exists; {@code true} when this call created it (no first-use race). */
+    Mono<Boolean> insertIfAbsent(LoyaltyAccount account);
+
+    /** Atomically removes points; {@code false} (nothing changed) when the balance is lower (IDF-002). */
+    Mono<Boolean> debitIfEnough(UUID accountId, int points);
+
+    /** Atomically adds points to the balance and to the lifetime total. */
+    Mono<Boolean> addPoints(UUID accountId, int points);
+
+    Mono<Boolean> setTier(UUID accountId, String tier);
 }

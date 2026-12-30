@@ -42,6 +42,27 @@ public class TpKycService {
     }
 
     /**
+     * The identity of the person (decision D-364, audit IDF-M-004): the third-party file feeds it, as the actor file
+     * does, so that one verification serves every profile. Optional: without it the file works as before.
+     */
+    private com.yowyob.tiibntick.core.auth.application.port.in.IPersonIdentity personIdentity;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPersonIdentity(com.yowyob.tiibntick.core.auth.application.port.in.IPersonIdentity personIdentity) {
+        this.personIdentity = personIdentity;
+    }
+
+    private Mono<Void> mirrorSubmitted(UUID thirdPartyId) {
+        return personIdentity == null ? Mono.empty() : personIdentity.onSubmitted(thirdPartyId)
+                .onErrorResume(e -> Mono.empty());
+    }
+
+    private Mono<Void> mirrorDecided(UUID thirdPartyId, String status, UUID reviewer, String reason) {
+        return personIdentity == null ? Mono.empty()
+                : personIdentity.onProfileDecided(thirdPartyId, status, reviewer, reason).onErrorResume(e -> Mono.empty());
+    }
+
+    /**
      * Submits KYC documents for review.
      * Rejects submission if a pending review already exists or profile is already approved.
      */
@@ -74,7 +95,9 @@ public class TpKycService {
                                                     saved.getThirdPartyId(),
                                                     KycStatus.NOT_SUBMITTED, KycStatus.PENDING_REVIEW,
                                                     null, Instant.now());
-                                            return eventPublisher.publish(event).thenReturn(saved);
+                                            return eventPublisher.publish(event)
+                                                    .then(Mono.defer(() -> mirrorSubmitted(command.thirdPartyId())))
+                                                    .thenReturn(saved);
                                         });
                             });
                 });
@@ -87,8 +110,15 @@ public class TpKycService {
     @Transactional
     public Mono<KycRecord> approve(ApproveKycCommand command) {
         return kycRecordRepository.findById(command.kycRecordId())
+                // another tenant's record is as good as absent; nobody decides on their own file (audit IDF-001)
+                .filter(r -> command.tenantId() == null || command.tenantId().equals(r.getTenantId()))
                 .switchIfEmpty(Mono.error(new TntThirdPartyNotFoundException(
                         "KycRecord not found: " + command.kycRecordId())))
+                .flatMap(record -> command.reviewerAdminId() != null
+                        && command.reviewerAdminId().equals(record.getThirdPartyId())
+                        ? Mono.<KycRecord>error(new org.springframework.security.access.AccessDeniedException(
+                                "A reviewer cannot decide on their own identity file"))
+                        : Mono.just(record))
                 .flatMap(record -> {
                     if (!record.isPendingReview()) {
                         return Mono.error(new IllegalStateException(
@@ -107,7 +137,10 @@ public class TpKycService {
                                         saved.getThirdPartyId(),
                                         KycStatus.PENDING_REVIEW, KycStatus.APPROVED,
                                         null, Instant.now());
-                                return eventPublisher.publish(event).thenReturn(saved);
+                                return eventPublisher.publish(event)
+                                        .then(Mono.defer(() -> mirrorDecided(saved.getThirdPartyId(), "VERIFIED",
+                                                command.reviewerAdminId(), null)))
+                                        .thenReturn(saved);
                             });
                 });
     }
@@ -119,8 +152,15 @@ public class TpKycService {
     @Transactional
     public Mono<KycRecord> reject(RejectKycCommand command) {
         return kycRecordRepository.findById(command.kycRecordId())
+                // another tenant's record is as good as absent; nobody decides on their own file (audit IDF-001)
+                .filter(r -> command.tenantId() == null || command.tenantId().equals(r.getTenantId()))
                 .switchIfEmpty(Mono.error(new TntThirdPartyNotFoundException(
                         "KycRecord not found: " + command.kycRecordId())))
+                .flatMap(record -> command.reviewerAdminId() != null
+                        && command.reviewerAdminId().equals(record.getThirdPartyId())
+                        ? Mono.<KycRecord>error(new org.springframework.security.access.AccessDeniedException(
+                                "A reviewer cannot decide on their own identity file"))
+                        : Mono.just(record))
                 .flatMap(record -> {
                     if (!record.isPendingReview()) {
                         return Mono.error(new IllegalStateException(
@@ -139,7 +179,10 @@ public class TpKycService {
                                         saved.getThirdPartyId(),
                                         KycStatus.PENDING_REVIEW, KycStatus.REJECTED,
                                         command.rejectionReason(), Instant.now());
-                                return eventPublisher.publish(event).thenReturn(saved);
+                                return eventPublisher.publish(event)
+                                        .then(Mono.defer(() -> mirrorDecided(saved.getThirdPartyId(), "REJECTED",
+                                                command.reviewerAdminId(), command.rejectionReason())))
+                                        .thenReturn(saved);
                             });
                 });
     }

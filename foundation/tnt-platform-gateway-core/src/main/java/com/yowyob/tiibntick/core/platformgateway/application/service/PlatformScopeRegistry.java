@@ -33,7 +33,11 @@ public class PlatformScopeRegistry {
             // Client-Id/Api-Key (tenant resolved from the request, now safe only because the
             // caller is authenticated/audited — see TntPlatformGatewaySecurityConfig @Order(11)).
             new ScopeResourceDefinition("DISPUTE", "tnt-dispute-core server-to-server calls (Agency ERP)", Set.of("*")),
-            new ScopeResourceDefinition("SALES", "tnt-sales-core server-to-server calls (Agency ERP)", Set.of("*"))
+            new ScopeResourceDefinition("SALES", "tnt-sales-core server-to-server calls (Agency ERP)", Set.of("*")),
+            // Audit 2026-12-25 (IDF-005): /api/v1/platform/** asks for MARKET:* or LINK:*, so these two must be grantable
+            // as such; before, only the unbounded "*" opened the Market and Link routes.
+            new ScopeResourceDefinition("MARKET", "Market backend calls under /api/v1/platform/market/**", Set.of("*")),
+            new ScopeResourceDefinition("LINK", "Link backend calls under /api/v1/platform/link/**", Set.of("*"))
     );
 
     public List<ScopeResourceDefinition> listAll() {

@@ -47,11 +47,20 @@ public class InvoiceService implements GenerateInvoiceUseCase, SystemInvoicingUs
 
     private static final Logger log = LoggerFactory.getLogger(InvoiceService.class);
 
+    private static final int OVERDUE_CONCURRENCY = 8;
+
     private final InvoiceRepository invoiceRepository;
     private final CreditNoteRepository creditNoteRepository;
     private final InvoiceEventPublisher eventPublisher;
     private final InvoicePdfPort pdfPort;
     private final InvoiceSequencePort sequencePort;
+    /** Optional (D-381): without it the built-in VAT rates are used. */
+    private LegalProfileRepository legalProfiles;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setLegalProfiles(LegalProfileRepository legalProfiles) {
+        this.legalProfiles = legalProfiles;
+    }
 
     public InvoiceService(
             InvoiceRepository invoiceRepository,
@@ -86,7 +95,8 @@ public class InvoiceService implements GenerateInvoiceUseCase, SystemInvoicingUs
 
     private Mono<Invoice> doGenerate(GenerateInvoiceCommand command) {
         int year = Year.now().getValue();
-        return sequencePort.nextSequence(command.tenantId(), year)
+        return profileOf(command.countryCode())
+                .flatMap(profile -> sequencePort.nextSequence(command.tenantId(), year)
                 .flatMap(seq -> {
                     InvoiceNumber number = InvoiceNumber.generate(command.tenantCode(), year, seq);
                     Invoice draft = Invoice.createWithContext(
@@ -95,22 +105,42 @@ public class InvoiceService implements GenerateInvoiceUseCase, SystemInvoicingUs
                             command.lines(), command.discounts(), command.currency(),
                             command.issuerOrgType(), command.issuerOrgId(), command.issuerTradeName(),
                             command.vatApplicable(), command.surchargeLines(),
-                            command.isFromTemplate(), command.appliedTemplateName());
+                            command.isFromTemplate(), command.appliedTemplateName(),
+                            Boolean.TRUE.equals(command.pricesIncludeVat()),
+                            profile.orElse(null));
                     Invoice issued = draft.issue(command.dueAt());
                     return invoiceRepository.save(issued)
                             .flatMap(saved -> {
                                 var events = saved.collectAndClearEvents();
+                                // only the PDF may fail without failing the invoice (it is generated again at the
+                                // next request); a failure of the save or of the events is a real failure (BIL-008)
                                 return eventPublisher.publishAll(events, saved.getTenantId())
-                                        .then(pdfPort.generateAndStore(saved))
-                                        .flatMap(pdfKey -> invoiceRepository.save(saved.withPdfStorageKey(pdfKey)))
-                                        .doOnSuccess(inv -> log.info("Invoice generated: {}", inv.getNumber()))
-                                        .onErrorResume(pdfErr -> {
-                                            log.warn("PDF generation failed for {}: {}",
-                                                    saved.getNumber(), pdfErr.getMessage());
-                                            return Mono.just(saved);
-                                        });
+                                        .then(Mono.defer(() -> pdfPort.generateAndStore(saved)
+                                                .flatMap(pdfKey -> invoiceRepository.save(saved.withPdfStorageKey(pdfKey)))
+                                                .onErrorResume(pdfErr -> {
+                                                    log.warn("PDF generation failed for {}, left pending: {}",
+                                                            saved.getNumber(), pdfErr.getMessage());
+                                                    return Mono.just(saved);
+                                                })))
+                                        .doOnSuccess(inv -> log.info("Invoice generated: {}", saved.getNumber()));
                             });
-                });
+                }));
+    }
+
+    /**
+     * The legal profile of the issuer's country (D-381): empty when no repository is wired (built-in rates), a
+     * {@link LegalProfile#none} (no VAT, signalled) when the country has no profile.
+     */
+    private Mono<java.util.Optional<LegalProfile>> profileOf(String countryCode) {
+        if (legalProfiles == null) {
+            return Mono.just(java.util.Optional.empty());
+        }
+        return legalProfiles.findByCountry(countryCode)
+                .map(java.util.Optional::of)
+                .switchIfEmpty(Mono.fromSupplier(() -> {
+                    log.warn("No legal profile for country {}: the invoice carries no VAT", countryCode);
+                    return java.util.Optional.of(LegalProfile.none(countryCode));
+                }));
     }
 
     /**
@@ -224,7 +254,9 @@ public class InvoiceService implements GenerateInvoiceUseCase, SystemInvoicingUs
         return invoiceRepository.findByIdAndTenantId(command.invoiceId(), command.tenantId())
                 .switchIfEmpty(Mono.error(new InvoiceNotFoundException(command.invoiceId())))
                 .flatMap(invoice -> {
-                    Invoice paid = invoice.markPaid(command.paymentRef());
+                    Money amountPaid = command.amountPaid() == null ? null
+                            : Money.of(command.amountPaid(), invoice.getNetAmount().currency());
+                    Invoice paid = invoice.markPaid(command.paymentRef(), amountPaid);
                     return invoiceRepository.save(paid)
                             .flatMap(saved -> {
                                 var events = saved.collectAndClearEvents();
@@ -251,7 +283,8 @@ public class InvoiceService implements GenerateInvoiceUseCase, SystemInvoicingUs
     }
 
     private Mono<String> resolvePdfUrl(Invoice invoice) {
-        if (invoice.getPdfStorageKey() != null) {
+        // keys "invoices/pending/…" were written by the old adapter when the PDF had not been produced: regenerate
+        if (invoice.getPdfStorageKey() != null && !invoice.getPdfStorageKey().startsWith("invoices/pending/")) {
             return pdfPort.getDownloadUrl(invoice.getPdfStorageKey(), 3600);
         }
         return pdfPort.generateAndStore(invoice)
@@ -269,28 +302,68 @@ public class InvoiceService implements GenerateInvoiceUseCase, SystemInvoicingUs
         LocalDateTime now = LocalDateTime.now();
         return invoiceRepository.findOverdue(now)
                 .flatMap(invoice -> invoiceRepository.save(invoice.markOverdue())
-                        .doOnSuccess(inv -> log.info("Marked overdue: {}", inv.getNumber())))
+                        .doOnSuccess(inv -> log.info("Marked overdue: {}", inv.getNumber()))
+                        // one invoice that cannot be saved does not stop the others
+                        .onErrorResume(e -> {
+                            log.error("INVOICE_OVERDUE_NOT_MARKED invoice={}: {}", invoice.getNumber(), e.toString());
+                            return Mono.empty();
+                        }), OVERDUE_CONCURRENCY)
                 .count()
                 .doOnSuccess(count -> log.info("Marked {} invoice(s) as overdue", count));
     }
 
+    private com.yowyob.tiibntick.common.audit.IAdminActionRecorder journal;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setJournal(com.yowyob.tiibntick.common.audit.IAdminActionRecorder journal) {
+        this.journal = journal;
+    }
+
     /**
-     * Issues a credit note against a cancelled invoice.
-     * Requires permission {@code invoice:issue}.
-     *
-     * @param tenantId  tenant context
-     * @param invoiceId the invoice UUID to credit
-     * @param reason    the reason for the credit note
-     * @return the issued CreditNote
+     * Credits a PAID invoice with a credit note (decision D-358): one per invoice, for the whole net amount, with a
+     * number from the tenant's own series, the invoice moving to CREDITED, an {@code InvoiceCredited} event and a line
+     * in the administration journal. The reason is required. The caller must already have been checked as staff.
+     * Refunding the client and the reversing accounting entry are done from the event and the money-cases list.
      */
+    @Transactional
     @RequirePermission(resource = "invoice", action = "issue")
-    public Mono<CreditNote> issueCreditNote(UUID tenantId, UUID invoiceId, String reason) {
+    public Mono<CreditNote> issueCreditNote(UUID tenantId, UUID invoiceId, String reason, UUID issuedBy) {
+        if (reason == null || reason.isBlank()) {
+            return Mono.error(new IllegalArgumentException("A credit note needs a reason"));
+        }
+        String why = reason.trim();
         return invoiceRepository.findByIdAndTenantId(invoiceId, tenantId)
                 .switchIfEmpty(Mono.error(new InvoiceNotFoundException(invoiceId)))
                 .flatMap(invoice -> {
-                    CreditNote note = CreditNote.issue(invoiceId, tenantId, invoice.getNetAmount(), reason);
-                    return creditNoteRepository.save(note);
+                    if (invoice.getStatus() != InvoiceStatus.PAID) {
+                        return Mono.error(new com.yowyob.tiibntick.core.billing.invoice.domain.exception.InvoiceStateException(
+                                invoiceId, "issueCreditNote", invoice.getStatus()));
+                    }
+                    int year = Year.now().getValue();
+                    return sequencePort.nextCreditNoteSequence(tenantId, year).flatMap(seq -> {
+                        String number = String.format("AV-%d-%06d", year, seq);
+                        CreditNote note = CreditNote.issue(invoiceId, tenantId, invoice.getNetAmount(), why, number, issuedBy);
+                        Invoice credited = invoice.credited(number, why);
+                        return creditNoteRepository.save(note)
+                                .onErrorMap(org.springframework.dao.DuplicateKeyException.class,
+                                        e -> new com.yowyob.tiibntick.core.billing.invoice.domain.exception.InvoiceStateException(
+                                                invoiceId, "issueCreditNote", InvoiceStatus.CREDITED))
+                                // D-378: the journal line is required and comes before the invoice changes and the event
+                                // leaves; when it cannot be written the call fails (503) and the transaction rolls back
+                                .flatMap(saved -> recordInJournal(saved, issuedBy)
+                                        .then(Mono.defer(() -> invoiceRepository.save(credited)))
+                                        .flatMap(inv -> eventPublisher.publishAll(inv.collectAndClearEvents(), tenantId))
+                                        .thenReturn(saved));
+                    });
                 });
+    }
+
+    private Mono<Void> recordInJournal(CreditNote note, UUID issuedBy) {
+        if (journal == null || issuedBy == null) return Mono.empty();
+        return journal.recordRequired(new com.yowyob.tiibntick.common.audit.IAdminActionRecorder.AdminAction(
+                issuedBy, "CREDIT_NOTE_ISSUE", "INVOICE", note.getOriginalInvoiceId().toString(), note.getTenantId(),
+                note.getReason(), java.util.Map.of("creditNote", String.valueOf(note.getNumber()),
+                        "amount", note.getAmount().amount().toPlainString(), "currency", note.getAmount().currency())));
     }
 
     // ── trusted in-process callers (no user security context) ─────────────────
@@ -312,7 +385,20 @@ public class InvoiceService implements GenerateInvoiceUseCase, SystemInvoicingUs
         return invoiceRepository.findByDeliveryId(command.deliveryId())
                 .filter(inv -> command.tenantId().equals(inv.getTenantId()))
                 .next()
-                .switchIfEmpty(Mono.defer(() -> doGenerate(command)));
+                .switchIfEmpty(Mono.defer(() -> generateOrReadTheWinner(command)));
+    }
+
+    /**
+     * Two producers (Kafka consumer, payment flow) can issue the delivery's invoice at once: the unique index lets
+     * one win, the other reads the winner's invoice (BIL-009).
+     */
+    private Mono<Invoice> generateOrReadTheWinner(GenerateInvoiceCommand command) {
+        return doGenerate(command)
+                .onErrorResume(org.springframework.dao.DuplicateKeyException.class,
+                        e -> invoiceRepository.findByDeliveryId(command.deliveryId())
+                                .filter(inv -> command.tenantId().equals(inv.getTenantId()))
+                                .next()
+                                .switchIfEmpty(Mono.error(e)));
     }
 
     @Override
@@ -320,7 +406,7 @@ public class InvoiceService implements GenerateInvoiceUseCase, SystemInvoicingUs
         return invoiceRepository.findByDeliveryId(command.deliveryId())
                 .filter(inv -> command.tenantId().equals(inv.getTenantId()))
                 .next()
-                .switchIfEmpty(Mono.defer(() -> doGenerate(command)))
+                .switchIfEmpty(Mono.defer(() -> generateOrReadTheWinner(command)))
                 .flatMap(inv -> inv.getStatus() == InvoiceStatus.PAID
                         ? Mono.just(inv)
                         : doMarkPaid(new MarkInvoicePaidCommand(inv.getTenantId(), inv.getId(), paymentRef)));

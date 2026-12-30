@@ -34,6 +34,17 @@ public class RelayStorageService {
                 d -> d.raiseStorageReminder(now));
     }
 
+    /** @return the number of early reminders (1 and 4 days after the deposit) recorded */
+    public Mono<Long> sendDueEarlyReminders(Instant now) {
+        // the early reminders are a courtesy: a failure here must never stop the final reminder or the expiry (D12)
+        return each(deliveryRepository.findRelayStorageEarlyReminderDue(now, BATCH), "early reminder",
+                d -> d.raiseEarlyStorageReminder(now))
+                .onErrorResume(e -> {
+                    log.error("Relay storage early reminders skipped", e);
+                    return Mono.just(0L);
+                });
+    }
+
     /** @return the number of deliveries failed for storage expiry (D12) */
     public Mono<Long> expireStorage(Instant now) {
         return each(deliveryRepository.findRelayStorageExpired(now, BATCH), "expiry", Delivery::expireRelayStorage);

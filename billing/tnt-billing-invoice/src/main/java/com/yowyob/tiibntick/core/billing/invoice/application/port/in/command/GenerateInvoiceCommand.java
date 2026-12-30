@@ -70,8 +70,26 @@ public record GenerateInvoiceCommand(
         /**
          * Name of the applied billing policy template (e.g. "TPL-FRAGILE").
          */
-        String appliedTemplateName
+        String appliedTemplateName,
+
+        /**
+         * Whether the line prices already include the VAT (what the client pays, D-356): the VAT is then extracted
+         * from them instead of being added. Null = false.
+         */
+        Boolean pricesIncludeVat
 ) {
+    /** Without {@code pricesIncludeVat}: line prices are before VAT. */
+    public GenerateInvoiceCommand(UUID tenantId, String tenantCode, String countryCode, String deliveryId,
+                                  String salesOrderId, String clientId, List<InvoiceLine> lines,
+                                  List<InvoiceDiscount> discounts, String currency, LocalDateTime dueAt,
+                                  String issuerOrgType, String issuerOrgId, String issuerTradeName,
+                                  Boolean vatApplicable, List<SurchargeLineItem> surchargeLines,
+                                  Boolean isFromTemplate, String appliedTemplateName) {
+        this(tenantId, tenantCode, countryCode, deliveryId, salesOrderId, clientId, lines, discounts, currency, dueAt,
+                issuerOrgType, issuerOrgId, issuerTradeName, vatApplicable, surchargeLines, isFromTemplate,
+                appliedTemplateName, null);
+    }
+
     public GenerateInvoiceCommand {
         if (deliveryId == null && salesOrderId == null) {
             throw new IllegalArgumentException("Either deliveryId or salesOrderId must be provided");

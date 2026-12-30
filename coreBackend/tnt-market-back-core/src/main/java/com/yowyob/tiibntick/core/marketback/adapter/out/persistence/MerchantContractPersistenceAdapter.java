@@ -27,8 +27,11 @@ public class MerchantContractPersistenceAdapter implements IMerchantContractRepo
 
     @Override
     public Mono<MerchantContract> save(MerchantContract contract) {
-        return r2dbcRepository.existsById(contract.getId().value())
-                .flatMap(exists -> r2dbcRepository.save(mapper.toEntity(contract, !exists)))
+        // stored version carried over (LMA-001): a fresh entity at version 0 would never match a stored row
+        return r2dbcRepository.findById(contract.getId().value())
+                .map(stored -> { var e = mapper.toEntity(contract, false); e.setVersion(stored.getVersion()); return e; })
+                .switchIfEmpty(Mono.fromSupplier(() -> mapper.toEntity(contract, true)))
+                .flatMap(r2dbcRepository::save)
                 .map(mapper::toDomain);
     }
 

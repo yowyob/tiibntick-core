@@ -37,7 +37,10 @@ class SubscriptionConfirmationConsumerBlockingTest {
     private final SubscriptionConfirmationConsumer consumer = new SubscriptionConfirmationConsumer(
             announcements, subscriptions, mock(GofpFreelancerRepository.class), mock(FreelancerVehicleRepository.class),
             mock(DeliveryRepository.class), mock(FreelancerVehicleApplicationService.class), quota,
-            mock(TopsisRankingUseCase.class), push, ReactiveListenerSupport.withDefaultTimeout());
+            mock(TopsisRankingUseCase.class), push, ReactiveListenerSupport.withDefaultTimeout(),
+            mock(com.yowyob.tiibntick.core.gofreelancer.application.service.CourierCardService.class),
+            mock(com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryNeedRepository.class),
+            mock(com.yowyob.tiibntick.core.gofreelancer.application.port.in.AddressUseCase.class));
 
     private final UUID announcementId = UUID.randomUUID();
     private final UUID freelancerId = UUID.randomUUID();

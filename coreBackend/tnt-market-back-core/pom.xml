@@ -263,6 +263,11 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- QuoteExpiryScheduler (D-383): one instance at a time; the LockProvider is in tnt-bootstrap -->
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-spring</artifactId>
+        </dependency>
     </dependencies>
 
 </project>

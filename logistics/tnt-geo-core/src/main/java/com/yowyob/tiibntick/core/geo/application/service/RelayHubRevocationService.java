@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.geo.application.service;
 
+import com.yowyob.tiibntick.common.logging.LogMasking;
 import com.yowyob.tiibntick.core.geo.application.port.in.IRevokeRelayHubUseCase;
 import com.yowyob.tiibntick.core.geo.application.port.out.IRelayHubCustodyPort;
 import com.yowyob.tiibntick.core.geo.application.port.out.IRelayHubRepository;
@@ -87,12 +88,12 @@ public class RelayHubRevocationService implements IRevokeRelayHubUseCase {
         RelayHub hub = r.hub();
         if (!r.custodyKnown()) {
             log.warn("Relay hub {} (tenant {}) REVOKED by {} — reason: {} — parcels in custody: UNKNOWN",
-                    hub.id(), hub.tenantId(), hub.revokedByActorId(), hub.revocationReason());
+                    hub.id(), hub.tenantId(), hub.revokedByActorId(), LogMasking.freeText(hub.revocationReason()));
             return;
         }
         log.warn("Relay hub {} (tenant {}) REVOKED by {} — reason: {} — {} parcel(s) in custody to return or transfer "
                         + "(parcel lifecycle not wired yet): {}",
-                hub.id(), hub.tenantId(), hub.revokedByActorId(), hub.revocationReason(),
+                hub.id(), hub.tenantId(), hub.revokedByActorId(), LogMasking.freeText(hub.revocationReason()),
                 r.parcelsInCustody().size(),
                 r.parcelsInCustody().stream()
                         .map(i -> i.trackingCode() + "(entry " + i.entryId() + ", parcel " + i.packageId() + ")")

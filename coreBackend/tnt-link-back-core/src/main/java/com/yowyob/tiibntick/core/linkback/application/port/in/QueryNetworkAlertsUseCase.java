@@ -13,4 +13,7 @@ public interface QueryNetworkAlertsUseCase {
 
     /** Active alerts within {@code radiusKm} of {@code center} (haversine distance). */
     Flux<NetworkAlert> findActiveNearby(UUID tenantId, GeoPoint center, double radiusKm);
+
+    /** Active alerts inside a bounding box (not expired, not closed, not moderated away). */
+    Flux<NetworkAlert> findActiveWithinBox(UUID tenantId, double minLat, double minLng, double maxLat, double maxLng);
 }

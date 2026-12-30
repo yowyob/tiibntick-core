@@ -19,4 +19,7 @@ public interface AgencyBranchR2dbcRepository extends ReactiveCrudRepository<Agen
 
     /** D-224: a Kernel agency (site) backs at most one branch or relay point. */
     Mono<Boolean> existsByKernelAgencyId(UUID kernelAgencyId);
+
+    /** D-363: the caller's Kernel agency (token {@code aid}) is a site of this company. */
+    Mono<Boolean> existsByAgencyIdAndKernelAgencyId(UUID agencyId, UUID kernelAgencyId);
 }

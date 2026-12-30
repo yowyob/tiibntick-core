@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
+import jakarta.validation.Valid;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
 import com.yowyob.tiibntick.core.gofreelancer.application.service.DeliveryStatusApplicationService;
@@ -81,7 +82,7 @@ public class GofpDeliveryController {
         return deliveryUseCase.getDeliveriesByStatus(status);
     }
     @PutMapping("/{id}")
-    public Mono<ResponseEntity<DeliveryResponseDTO>> updateDelivery(@PathVariable UUID id, @RequestBody DeliveryUpdateDTO dto,
+    public Mono<ResponseEntity<DeliveryResponseDTO>> updateDelivery(@PathVariable UUID id, @Valid @RequestBody DeliveryUpdateDTO dto,
             @CurrentUser(required = false) TntSecurityContext ctx) {
         return deliveryStatusApplicationService.assertCallerCanUpdateDelivery(id, dto.getTarif() != null, ctx)
                 .then(Mono.defer(() -> deliveryUseCase.updateDelivery(id, dto)))
@@ -99,7 +100,7 @@ public class GofpDeliveryController {
     @PatchMapping("/{id}/status")
     public Mono<ResponseEntity<Delivery>> updateStatus(
             @PathVariable UUID id,
-            @RequestBody DeliveryStatusUpdateDTO dto,
+            @Valid @RequestBody DeliveryStatusUpdateDTO dto,
             @CurrentUser(required = false) TntSecurityContext ctx) {
         UUID callerActorId = callerId(ctx);
         if (callerActorId == null) {

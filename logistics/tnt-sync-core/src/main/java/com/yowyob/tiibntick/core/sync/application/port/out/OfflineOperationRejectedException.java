@@ -11,15 +11,26 @@ package com.yowyob.tiibntick.core.sync.application.port.out;
 public class OfflineOperationRejectedException extends RuntimeException {
 
     private final String code;
+    private final java.util.Map<String, String> details;
 
     public OfflineOperationRejectedException(String code, String reason) {
-        super(reason);
-        this.code = code;
+        this(code, reason, java.util.Map.of(), null);
     }
 
     public OfflineOperationRejectedException(String code, String reason, Throwable cause) {
+        this(code, reason, java.util.Map.of(), cause);
+    }
+
+    /** {@code details}: stable machine values the device needs next to the code, e.g. {@code scope} of IDENTITY_REQUIRED. */
+    public OfflineOperationRejectedException(String code, String reason, java.util.Map<String, String> details,
+                                             Throwable cause) {
         super(reason, cause);
         this.code = code;
+        this.details = details == null ? java.util.Map.of() : java.util.Map.copyOf(details);
+    }
+
+    public java.util.Map<String, String> details() {
+        return details;
     }
 
     /** Stable machine code of the refusal, e.g. {@code ROLE_FORBIDDEN}. */

@@ -32,6 +32,8 @@ public class EscrowAdminService {
 
     private static final Logger log = LoggerFactory.getLogger(EscrowAdminService.class);
     static final int MAX_PAGE_SIZE = 100;
+    /** A manual move of money is explained in a sentence, not a word (audit BIL-016). */
+    static final int MIN_REASON_LENGTH = 10;
 
     private final IEscrowUseCase escrow;
     private final IPaymentMirrorRepository mirrors;
@@ -62,6 +64,17 @@ public class EscrowAdminService {
         });
     }
 
+    /** Writes again the settlements the Kernel release left unrecorded (BIL-006); the action is journaled. */
+    public Mono<Map<String, Object>> reconcileSettlements(UUID admin) {
+        return escrow.reconcileSettlements(100, 10).flatMap(count -> {
+            Mono<Void> trace = journal == null ? Mono.empty()
+                    : journal.record(new IAdminActionRecorder.AdminAction(admin, "SETTLEMENT_RECONCILE", "SETTLEMENT",
+                            "all", null, "reconciliation of released escrows without settlement",
+                            Map.of("recorded", String.valueOf(count))));
+            return trace.thenReturn(Map.<String, Object>of("recorded", count));
+        });
+    }
+
     public Mono<Map<String, Object>> get(UUID deliveryId) {
         return mirrors.findEscrow(deliveryId, EscrowMirror.DELIVERY)
                 .switchIfEmpty(Mono.error(notFound(deliveryId)))
@@ -87,6 +100,16 @@ public class EscrowAdminService {
         if (reason == null || reason.isBlank()) {
             return Mono.error(new WalletSettlementException("ADMIN_REASON_REQUIRED", 400,
                     "A reason is mandatory to settle an escrow by hand"));
+        }
+        if (reason.trim().length() < MIN_REASON_LENGTH) {
+            return Mono.error(new WalletSettlementException("ADMIN_REASON_TOO_SHORT", 400,
+                    "The reason must hold at least " + MIN_REASON_LENGTH + " characters"));
+        }
+        if (journal == null) {
+            // no money moves without its trace: the action is refused when the immutable journal is not wired
+            log.error("ADMIN_JOURNAL_UNAVAILABLE a manual escrow settlement was refused, no journal is wired");
+            return Mono.error(new WalletSettlementException("ADMIN_JOURNAL_UNAVAILABLE", 503,
+                    "The administration journal is not available: the manual settlement is refused"));
         }
         return mirrors.findEscrow(deliveryId, EscrowMirror.DELIVERY)
                 .switchIfEmpty(Mono.error(notFound(deliveryId)))

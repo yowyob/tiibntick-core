@@ -23,9 +23,27 @@ public class KernelDisputeCompensationAdapter implements IDisputeCompensationPor
     public static final String BENEFICIARY_INVALID = "COMPENSATION_BENEFICIARY_INVALID";
 
     private final ICompensationUseCase compensations;
+    private com.yowyob.tiibntick.core.delivery.application.port.in.ParcelUseCase parcels;
 
     public KernelDisputeCompensationAdapter(ICompensationUseCase compensations) {
         this.compensations = compensations;
+    }
+
+    /** D-368: the declared value of the parcel under the dispute caps the indemnity. Optional (setter). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setParcels(com.yowyob.tiibntick.core.delivery.application.port.in.ParcelUseCase parcels) {
+        this.parcels = parcels;
+    }
+
+    /** The declared value of the parcel under this dispute; empty when there is none, or it cannot be read. */
+    private Mono<BigDecimal> declaredValueOf(String disputeId) {
+        UUID dispute = uuid(disputeId);
+        if (parcels == null || dispute == null) {
+            return Mono.empty();
+        }
+        return parcels.findParcelByOpenDispute(dispute)
+                .mapNotNull(p -> p.getSpecification() != null ? p.getSpecification().declaredValue() : null)
+                .onErrorResume(e -> Mono.empty());
     }
 
     @Override
@@ -37,8 +55,10 @@ public class KernelDisputeCompensationAdapter implements IDisputeCompensationPor
                     "The compensation beneficiary " + beneficiaryActorId + " is not a Core actor id"));
         }
         UUID tenant = uuid(tenantId);
-        return Mono.defer(() -> compensations.payDisputeCompensation(new PayCompensationCommand(
-                        tenant != null ? tenant : PlatformTenant.id(), disputeId, beneficiary, amount, currency)))
+        return declaredValueOf(disputeId).map(java.util.Optional::of).defaultIfEmpty(java.util.Optional.empty())
+                .flatMap(declared -> compensations.payDisputeCompensation(new PayCompensationCommand(
+                        tenant != null ? tenant : PlatformTenant.id(), disputeId, beneficiary, amount, currency,
+                        declared.orElse(null))))
                 .map(paid -> paid.kernelCompensationId().toString())
                 .onErrorMap(WalletSettlementException.class,
                         e -> new DisputeCompensationException(e.getCode(), e.getHttpStatus(), e.getMessage()));

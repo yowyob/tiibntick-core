@@ -109,6 +109,11 @@ class NetworkNodeR2dbcRepositoryIntegrationTest {
                     beacon_message VARCHAR(500),
                     beacon_expires_at TIMESTAMPTZ,
                     beacon_radius_km DOUBLE PRECISION,
+                    last_seen_at TIMESTAMPTZ,
+                    display_name VARCHAR(200),
+                    projected BOOLEAN NOT NULL DEFAULT FALSE,
+                    location_sharing VARCHAR(12) NOT NULL DEFAULT 'OFF',
+                    hidden_by_admin BOOLEAN NOT NULL DEFAULT FALSE,
                     created_at TIMESTAMPTZ NOT NULL,
                     updated_at TIMESTAMPTZ NOT NULL,
                     version BIGINT NOT NULL DEFAULT 0

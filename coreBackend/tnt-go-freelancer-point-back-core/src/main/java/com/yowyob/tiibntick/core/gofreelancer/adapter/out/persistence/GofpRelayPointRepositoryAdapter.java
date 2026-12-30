@@ -36,7 +36,7 @@ public class GofpRelayPointRepositoryAdapter implements GofpRelayPointRepository
         return r2dbcRepository.findAllByStatusAndIsActive(RelayPointStatus.APPROVED, true);
     }
 
-    @Override public Flux<GofpRelayPoint> findAll() { return r2dbcRepository.findAll(); }
+    @Override public Flux<GofpRelayPoint> findAll() { return r2dbcRepository.findAllOrdered(); }
 
     @Override public Mono<Void> deleteById(UUID id) { return r2dbcRepository.deleteById(id); }
 

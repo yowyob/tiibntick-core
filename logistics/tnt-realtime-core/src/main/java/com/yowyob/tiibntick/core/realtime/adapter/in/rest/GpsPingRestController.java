@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.realtime.adapter.in.rest;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
 import com.yowyob.tiibntick.core.realtime.application.port.in.IProcessGpsPingUseCase;
@@ -73,9 +75,14 @@ public class GpsPingRestController {
 
     /** A deliverer may only feed the mission they carry. */
     private Mono<Void> assertMissionBelongsToCaller(TntUserIdentity caller, String missionId) {
+        if (missionId == null || missionId.isBlank()) {
+            return Mono.empty(); // a plain position, attached to no mission
+        }
         IDeliveryAssignmentPort port = deliveryAssignment.get();
-        if (port == null || missionId == null || missionId.isBlank()) {
-            return Mono.empty();
+        if (port == null) {
+            // audit 2026-12-25 (LOG-023): never fail open — without the owner of deliveries, no mission is fed
+            return Mono.error(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Mission assignment cannot be checked right now"));
         }
         UUID mission;
         try {
@@ -113,7 +120,7 @@ public class GpsPingRestController {
     }
 
     public record GpsPingRestRequest(
-            String delivererId,      // optional; if present must equal JWT sub, else 403
+            @Size(max = TntInputLimits.SHORT_TEXT) String delivererId,      // optional; if present must equal JWT sub, else 403
             String missionId,
             @NotNull Double latitude,
             @NotNull Double longitude,

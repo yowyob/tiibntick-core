@@ -100,7 +100,9 @@ public class RedisPresenceRepository implements IPresenceRepository {
         // This method supplements for records that have not yet expired.
         //LocalDateTime threshold = LocalDateTime.now().minus(staleDuration);
 
-        return redisTemplate.keys(KEY_PREFIX + "*")
+        // SCAN, not KEYS: KEYS is O(N) and blocks the whole Redis shared with sessions and rate limits (audit SEC-023)
+        return redisTemplate.scan(org.springframework.data.redis.core.ScanOptions.scanOptions()
+                        .match(KEY_PREFIX + "*").count(500).build())
                 // KEY_PREFIX also matches INDEX_PREFIX keys (tnt:presence:idx:{tenantId}),
                 // which are Redis Sets, not Strings — reading them via opsForValue() throws
                 // WRONGTYPE. Exclude them so only actual presence value keys are scanned.

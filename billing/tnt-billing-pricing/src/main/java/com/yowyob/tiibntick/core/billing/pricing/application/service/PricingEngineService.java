@@ -123,7 +123,7 @@ public class PricingEngineService implements IPricingUseCase {
                 Money kgCharge = matchedRule.getPerKgRate().multiply(ctx.getWeightKg());
                 current = current.add(kgCharge);
                 breakdown.add(PriceLineItem.of(
-                        String.format("%.1f kg × %s/kg", ctx.getWeightKg(), matchedRule.getPerKgRate()),
+                        String.format(java.util.Locale.ROOT, "%.1f kg × %s/kg", ctx.getWeightKg(), matchedRule.getPerKgRate()),
                         LineItemType.PER_KG, kgCharge));
             }
 
@@ -131,7 +131,7 @@ public class PricingEngineService implements IPricingUseCase {
                 Money cbmCharge = matchedRule.getPerCbmRate().multiply(ctx.getVolumeCbm());
                 current = current.add(cbmCharge);
                 breakdown.add(PriceLineItem.of(
-                        String.format("%.2f m³ × %s/m³", ctx.getVolumeCbm(), matchedRule.getPerCbmRate()),
+                        String.format(java.util.Locale.ROOT, "%.2f m³ × %s/m³", ctx.getVolumeCbm(), matchedRule.getPerCbmRate()),
                         LineItemType.PER_CBM, cbmCharge));
             }
 
@@ -140,7 +140,7 @@ public class PricingEngineService implements IPricingUseCase {
                 Money waitCharge = matchedRule.getWaitingFeePerMinute().multiply(ctx.getWaitingMinutes());
                 current = current.add(waitCharge);
                 breakdown.add(PriceLineItem.of(
-                        String.format("%d min d'attente × %s/min", ctx.getWaitingMinutes(),
+                        String.format(java.util.Locale.ROOT, "%d min d'attente × %s/min", ctx.getWaitingMinutes(),
                                 matchedRule.getWaitingFeePerMinute()),
                         LineItemType.WAITING, waitCharge));
             }
@@ -200,7 +200,7 @@ public class PricingEngineService implements IPricingUseCase {
             if (policy.getLoyaltyRules() != null) {
                 for (LoyaltyRule lr : policy.getLoyaltyRules()) {
                     if (lr.isEligible(ctx)) {
-                        Money discount = lr.computeDiscount(current);
+                        Money discount = capAtPrice(lr.computeDiscount(current), current);
                         current = current.subtract(discount);
                         totalDiscount = totalDiscount.add(discount);
                         breakdown.add(PriceLineItem.discount(
@@ -219,7 +219,7 @@ public class PricingEngineService implements IPricingUseCase {
                         boolean conditionMet = promo.getConditionExpression() == null
                                 || evaluateCondition(promo.getConditionExpression(), ctx);
                         if (conditionMet) {
-                            Money discount = promo.computeDiscount(current);
+                            Money discount = capAtPrice(promo.computeDiscount(current), current);
                             totalDiscount = totalDiscount.add(discount);
                             current = current.subtract(discount);
                             breakdown.add(PriceLineItem.discount(
@@ -230,6 +230,10 @@ public class PricingEngineService implements IPricingUseCase {
                     }
                 }
             }
+
+            // the price a client pays never falls below the rule's minimum nor to zero after discounts: a price <= 0
+            // would be refused later by the escrow (audit 2026-12-25, BIL-010)
+            current = floorAfterDiscounts(matchedRule, current, currency);
 
             // ── Step 8: Platform fee ─────────────────────────────────────────
             Money platformFee = Money.of(BigDecimal.ZERO, currency);
@@ -403,6 +407,19 @@ public class PricingEngineService implements IPricingUseCase {
                     conditionExpression, e.getMessage());
             return false;
         }
+    }
+
+    /** A fixed discount larger than the price would make it negative: it is limited to the price. */
+    static Money capAtPrice(Money discount, Money price) {
+        return discount.getAmount().compareTo(price.getAmount()) > 0 ? price : discount;
+    }
+
+    static Money floorAfterDiscounts(PricingRule rule, Money current, String currency) {
+        Money floor = rule.getMinimumPrice() != null ? rule.getMinimumPrice() : Money.of(BigDecimal.ONE, currency);
+        if (floor.getAmount().signum() <= 0) {
+            floor = Money.of(BigDecimal.ONE, currency);
+        }
+        return current.getAmount().compareTo(floor.getAmount()) < 0 ? floor : current;
     }
 
     private Money applyMinMax(PricingRule rule, Money current) {

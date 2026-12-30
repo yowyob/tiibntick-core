@@ -180,4 +180,116 @@ class OfflineQueueDomainServiceTest {
                 .assertNext(result -> assertThat(result.applied()).isEqualTo(3))
                 .verifyComplete();
     }
+
+    // ── one refused operation never empties the rest of the queue (D-233, D-332) ───────────────────
+
+    private OfflineQueueDomainService serviceRefusing(java.util.function.Function<OfflineOperation, RuntimeException> refusal) {
+        com.yowyob.tiibntick.core.sync.application.port.out.IOfflineOperationApplier applier =
+                new com.yowyob.tiibntick.core.sync.application.port.out.IOfflineOperationApplier() {
+                    @Override public boolean supports(String aggregateType) { return "THING".equals(aggregateType); }
+                    @Override public Mono<String> apply(OfflineOperation op) {
+                        RuntimeException refused = refusal.apply(op);
+                        return refused == null ? Mono.just("{}") : Mono.error(refused);
+                    }
+                };
+        return new OfflineQueueDomainService(operationRepository, entityVersionRepository, conflictResolver,
+                eventPublisher, List.of(applier), new ObjectMapper());
+    }
+
+    private OfflineOperation thing(String id, long sequence) {
+        return new OfflineOperation(OfflineOpId.generate(), "user1", "tenant-A", "d1", OfflineOpType.FORM_SUBMISSION,
+                "THING", id, "{}", NOW.minusMinutes(1), sequence);
+    }
+
+    @Test
+    @DisplayName("an identity refusal on the second of three operations is reported by operation id with its scope; the others are applied")
+    void identityRefusalOnOneOperationKeepsTheRestOfTheQueue() {
+        when(entityVersionRepository.findCurrent(any(), any(), any())).thenReturn(Mono.empty());
+        when(entityVersionRepository.upsert(any())).thenReturn(Mono.empty());
+        when(operationRepository.isAlreadyApplied(any())).thenReturn(Mono.just(false));
+        OfflineOperation first = thing("T-1", 1), second = thing("T-2", 2), third = thing("T-3", 3);
+        var service = serviceRefusing(op -> op.getAggregateId().equals("T-2")
+                ? new com.yowyob.tiibntick.core.auth.domain.exception.IdentityRequiredException(
+                        com.yowyob.tiibntick.core.auth.domain.model.IdentityScope.DELIVERY) : null);
+
+        StepVerifier.create(service.processOperations(List.of(third, second, first), "s"))
+                .assertNext(result -> {
+                    assertThat(result.applied()).isEqualTo(2);
+                    assertThat(result.discarded()).isEqualTo(1);
+                    assertThat(result.rejections()).singleElement().satisfies(r -> {
+                        assertThat(r.operationId()).isEqualTo(second.getId().value());
+                        assertThat(r.aggregateId()).isEqualTo("T-2");
+                        assertThat(r.code()).isEqualTo("IDENTITY_REQUIRED");
+                        assertThat(r.details()).containsEntry("scope", "DELIVERY");
+                    });
+                }).verifyComplete();
+
+        assertThat(first.getStatus()).isEqualTo(OfflineOpStatus.APPLIED);
+        assertThat(third.getStatus()).isEqualTo(OfflineOpStatus.APPLIED);
+        assertThat(second.getStatus()).isNotEqualTo(OfflineOpStatus.APPLIED);
+    }
+
+    @Test
+    @DisplayName("a deliberate refusal carries its code and details; an accident is not reported as a refusal")
+    void refusalsAreReportedAccidentsAreNot() {
+        when(entityVersionRepository.findCurrent(any(), any(), any())).thenReturn(Mono.empty());
+        when(entityVersionRepository.upsert(any())).thenReturn(Mono.empty());
+        when(operationRepository.isAlreadyApplied(any())).thenReturn(Mono.just(false));
+        var service = serviceRefusing(op -> switch (op.getAggregateId()) {
+            case "T-1" -> new com.yowyob.tiibntick.core.sync.application.port.out.OfflineOperationRejectedException(
+                    "ROLE_FORBIDDEN", "not yours", java.util.Map.of("resource", "listing"), null);
+            case "T-2" -> new IllegalStateException("boom");
+            default -> null;
+        });
+
+        StepVerifier.create(service.processOperations(List.of(thing("T-1", 1), thing("T-2", 2), thing("T-3", 3)), "s"))
+                .assertNext(result -> {
+                    assertThat(result.applied()).isEqualTo(1);
+                    assertThat(result.discarded()).isEqualTo(2);
+                    assertThat(result.rejections()).singleElement().satisfies(r -> {
+                        assertThat(r.code()).isEqualTo("ROLE_FORBIDDEN");
+                        assertThat(r.details()).containsEntry("resource", "listing");
+                    });
+                }).verifyComplete();
+    }
+
+    private OfflineOperation opBy(String userId, String aggregateId, String payload) {
+        return new OfflineOperation(
+                OfflineOpId.generate(), userId, "tenant-A", "device1",
+                OfflineOpType.MISSION_STATUS_UPDATE,
+                "MISSION", aggregateId, payload, NOW.minusMinutes(5), 1L);
+    }
+
+    @Test
+    @DisplayName("D-362: the author of a pushed operation reads the row it creates")
+    void authorReadsTheRowItCreates() {
+        String author = java.util.UUID.randomUUID().toString();
+        when(entityVersionRepository.findCurrent("tenant-A", "MISSION", "M-NEW")).thenReturn(Mono.empty());
+        when(entityVersionRepository.upsert(any())).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.processOperations(List.of(opBy(author, "M-NEW", "{\"status\":\"X\"}")), "s"))
+                .expectNextCount(1).verifyComplete();
+
+        var captor = org.mockito.ArgumentCaptor.forClass(EntityVersionRecord.class);
+        verify(entityVersionRepository).upsert(captor.capture());
+        assertThat(captor.getValue().scopeKeys()).containsExactly("u:" + author);
+        assertThat(captor.getValue().mergeScope()).isTrue();
+    }
+
+    @Test
+    @DisplayName("D-362: a pushed operation on an existing aggregate does not open it to its author")
+    void authorDoesNotOpenSomeoneElsesRow() {
+        String author = java.util.UUID.randomUUID().toString();
+        EntityVersionRecord existing = new EntityVersionRecord("tenant-A", "MISSION", "M-OLD", 1L,
+                DeltaOperation.CREATED, "{}", NOW.minusDays(1), "x", List.of("u:owner"), false);
+        when(entityVersionRepository.findCurrent("tenant-A", "MISSION", "M-OLD")).thenReturn(Mono.just(existing));
+        when(entityVersionRepository.upsert(any())).thenReturn(Mono.empty());
+
+        StepVerifier.create(service.processOperations(List.of(opBy(author, "M-OLD", "{\"status\":\"X\"}")), "s"))
+                .expectNextCount(1).verifyComplete();
+
+        var captor = org.mockito.ArgumentCaptor.forClass(EntityVersionRecord.class);
+        verify(entityVersionRepository, org.mockito.Mockito.atLeastOnce()).upsert(captor.capture());
+        assertThat(captor.getValue().scopeKeys()).doesNotContain("u:" + author);
+    }
 }

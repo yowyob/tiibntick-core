@@ -1,6 +1,7 @@
 package com.yowyob.tiibntick.core.gofreelancer.application.port.in;
 
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.RelayDeposit;
+import com.yowyob.tiibntick.core.gofreelancer.domain.model.RelayDepositStorage;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -25,7 +26,15 @@ public interface RelayDepositUseCase {
 
     Flux<RelayDeposit> getDepositsByRelayPointId(UUID relayPointId);
     Flux<RelayDeposit> getDepositsByClientId(UUID clientId);
+
+    /** Deposits of a relay point with the end of their custody period and its reminders (counter view). */
+    Flux<RelayDepositStorage> getStorageViewsByRelayPointId(UUID relayPointId);
     Mono<RelayDeposit> markAsRetrieved(UUID id, String otpCode);
+
+    /** D-374: with the counter staff's reason to pass a closed relay (logged with {@code actor}). */
+    default Mono<RelayDeposit> markAsRetrieved(UUID id, String otpCode, String overrideReason, UUID actor) {
+        return markAsRetrieved(id, otpCode);
+    }
 
     /** One deposit by id (empty when unknown). */
     Mono<RelayDeposit> findById(UUID id);

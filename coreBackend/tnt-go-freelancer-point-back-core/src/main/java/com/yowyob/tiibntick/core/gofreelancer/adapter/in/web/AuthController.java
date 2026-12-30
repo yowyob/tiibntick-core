@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.in.web;
 
+import jakarta.validation.Valid;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntTokenPair;
 import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
@@ -33,7 +34,7 @@ public class AuthController {
     private final AuthUseCase authUseCase;
 
     @PostMapping("/login")
-    public Mono<AuthResponseDTO> login(@RequestBody AuthRequestDTO request) {
+    public Mono<AuthResponseDTO> login(@Valid @RequestBody AuthRequestDTO request) {
         return authUseCase.login(request);
     }
 
@@ -48,11 +49,18 @@ public class AuthController {
                 .onErrorResume(e -> Mono.just(ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()));
     }
 
+    /**
+     * Ends the session: the Kernel revokes it (the refresh token may be sent as {@code {"refreshToken": "..."}}) and the
+     * permission caches of the person are emptied (D-385). 400 without a Bearer header, 502 when the Kernel refuses.
+     */
     @PostMapping("/logout")
-    public Mono<ResponseEntity<Void>> logout(@RequestHeader("Authorization") String authHeader) {
-        if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            String token = authHeader.substring(7);
-            return authUseCase.logout(token)
+    public Mono<ResponseEntity<Void>> logout(
+            @CurrentUser TntUserIdentity currentUser,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestBody(required = false) Map<String, String> body) {
+        if (authHeader != null && authHeader.startsWith("Bearer ") && authHeader.length() > 7) {
+            String refreshToken = body == null ? null : body.get("refreshToken");
+            return authUseCase.logout(currentUser, authHeader.substring(7), refreshToken)
                     .then(Mono.just(ResponseEntity.ok().<Void>build()));
         }
         return Mono.just(ResponseEntity.status(HttpStatus.BAD_REQUEST).build());

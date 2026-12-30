@@ -39,6 +39,9 @@ public class AccountController {
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser,
             @RequestHeader("X-Organization-Id") UUID organizationId,
             @Valid @RequestBody CreateAccountRequest req) {
+        if (!currentUser.mayActOnOrganization(organizationId)) {
+            return Mono.error(com.yowyob.tiibntick.core.roles.domain.exception.TntRoleException.forbidden("accounting", "write"));
+        }
         CreateAccountCommand cmd = new CreateAccountCommand(currentUser.tenantId(), organizationId,
                 req.code(), req.name(), req.type(), req.currency(), req.parentAccountId());
         return service.createAccount(cmd)

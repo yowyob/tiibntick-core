@@ -14,7 +14,7 @@ import java.util.Objects;
 public record InvoiceLine(
         int lineNumber,
         String description,
-        double quantity,
+        BigDecimal quantity,
         Money unitPrice,
         Money lineTotal,
         BigDecimal taxRatePercent,
@@ -23,6 +23,7 @@ public record InvoiceLine(
 ) {
     public InvoiceLine {
         Objects.requireNonNull(description, "description is required");
+        Objects.requireNonNull(quantity, "quantity is required");
         Objects.requireNonNull(unitPrice, "unitPrice is required");
         Objects.requireNonNull(type, "type is required");
     }
@@ -32,6 +33,16 @@ public record InvoiceLine(
      */
     public static InvoiceLine of(
             int lineNumber, String description, double quantity,
+            Money unitPrice, BigDecimal taxRatePercent, LineItemType type) {
+        return of(lineNumber, description, BigDecimal.valueOf(quantity), unitPrice, taxRatePercent, type);
+    }
+
+    /**
+     * Same as above with an exact quantity. The line total and the line tax are rounded once each, to the unit of
+     * the currency, so that the sum of the lines is the legal total (audit BIL-015).
+     */
+    public static InvoiceLine of(
+            int lineNumber, String description, BigDecimal quantity,
             Money unitPrice, BigDecimal taxRatePercent, LineItemType type) {
         Money lineTotal = unitPrice.multiply(quantity);
         Money lineTax = taxRatePercent != null && taxRatePercent.compareTo(BigDecimal.ZERO) > 0
@@ -54,6 +65,6 @@ public record InvoiceLine(
      */
     public static InvoiceLine create(String description, LineItemType type,
                                      Money unitPrice, int quantity, BigDecimal taxRatePercent) {
-        return InvoiceLine.of(0, description, quantity, unitPrice, taxRatePercent, type);
+        return InvoiceLine.of(0, description, BigDecimal.valueOf(quantity), unitPrice, taxRatePercent, type);
     }
 }

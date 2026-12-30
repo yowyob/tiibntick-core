@@ -93,7 +93,7 @@ class EscrowAdminServiceTest {
     void anAlreadySettledEscrowAnswers409AndMovesNothing() {
         when(mirrors.findEscrow(delivery, EscrowMirror.DELIVERY)).thenReturn(Mono.just(mirror(EscrowMirror.Status.RELEASED)));
 
-        StepVerifier.create(service.settle(delivery, Action.REFUND, admin, "oops"))
+        StepVerifier.create(service.settle(delivery, Action.REFUND, admin, "payer already refunded"))
                 .expectErrorSatisfies(e -> assertThat(((WalletSettlementException) e).getHttpStatus()).isEqualTo(409))
                 .verify();
 
@@ -108,6 +108,31 @@ class EscrowAdminServiceTest {
                 .verify();
         StepVerifier.create(service.settle(delivery, Action.FREEZE, admin, "x"))
                 .expectError(IllegalArgumentException.class).verify();
+    }
+
+    @Test
+    void aOneWordReasonIsRefusedBeforeAnythingMoves() {
+        StepVerifier.create(service.settle(delivery, Action.RELEASE, admin, "oops"))
+                .expectErrorSatisfies(e -> {
+                    assertThat(((WalletSettlementException) e).getHttpStatus()).isEqualTo(400);
+                    assertThat(((WalletSettlementException) e).getCode()).isEqualTo("ADMIN_REASON_TOO_SHORT");
+                })
+                .verify();
+        verify(escrow, never()).apply(any(), any(), any());
+    }
+
+    @Test
+    void withoutTheJournalNoMoneyMoves() {
+        EscrowAdminService unjournaled = new EscrowAdminService(escrow, mirrors, gateway, "");
+
+        StepVerifier.create(unjournaled.settle(delivery, Action.RELEASE, admin, "courier delivered, app crashed"))
+                .expectErrorSatisfies(e -> {
+                    assertThat(((WalletSettlementException) e).getHttpStatus()).isEqualTo(503);
+                    assertThat(((WalletSettlementException) e).getCode()).isEqualTo("ADMIN_JOURNAL_UNAVAILABLE");
+                })
+                .verify();
+        verify(escrow, never()).apply(any(), any(), any());
+        verify(mirrors, never()).findEscrow(any(), any());
     }
 
     @Test

@@ -212,6 +212,62 @@ public class MarketOrderEntity implements Persistable<UUID> {
     @Column("special_instructions")
     private String specialInstructions;
 
+    // ---- Promo, money, refund and reception (D-360, D-372, D-383) ----
+
+    @Column("campaign_id")
+    private UUID campaignId;
+
+    @Column("promo_code")
+    private String promoCode;
+
+    @Column("discount_funded_by")
+    private String discountFundedBy;
+
+    @Column("commission_rate")
+    private java.math.BigDecimal commissionRate;
+
+    @Column("commission_amount")
+    private Long commissionAmount;
+
+    @Column("provider_amount")
+    private Long providerAmount;
+
+    @Column("escrow_intent_id")
+    private UUID escrowIntentId;
+
+    @Column("escrow_held_at")
+    private LocalDateTime escrowHeldAt;
+
+    @Column("funds_released_at")
+    private LocalDateTime fundsReleasedAt;
+
+    @Column("refunded_at")
+    private LocalDateTime refundedAt;
+
+    @Column("refund_reason")
+    private String refundReason;
+
+    @Column("refund_requested_at")
+    private LocalDateTime refundRequestedAt;
+
+    @Column("refund_previous_status")
+    private String refundPreviousStatus;
+
+    @Column("refund_decision")
+    private String refundDecision;
+
+    @Column("refund_decision_note")
+    private String refundDecisionNote;
+
+    @Column("dispute_id")
+    private UUID disputeId;
+
+    @Column("reception_confirmed_at")
+    private LocalDateTime receptionConfirmedAt;
+
+    @Column("reception_photo_ref")
+    private String receptionPhotoRef;
+
     @Column("created_at")
     private LocalDateTime createdAt;
 

@@ -39,7 +39,12 @@ public class KernelPublicKeyProvider {
     @Value("${tnt.auth.kernel.jwks-kid:}")
     private String expectedKeyId;
 
-    private PublicKey cachedPublicKey;
+    private volatile PublicKey cachedPublicKey;
+
+    /** Shortest delay between two reloads of the key set: a flood of forged tokens must not hammer the Kernel. */
+    static final Duration MIN_REFRESH_INTERVAL = Duration.ofSeconds(30);
+    private final java.util.concurrent.atomic.AtomicLong lastAttemptNanos = new java.util.concurrent.atomic.AtomicLong(
+            System.nanoTime() - MIN_REFRESH_INTERVAL.toNanos() - 1);
 
     @Value("${tnt.auth.kernel.jwks-required-on-startup:false}")
     private boolean jwksRequiredOnStartup;
@@ -77,6 +82,36 @@ public class KernelPublicKeyProvider {
 
     public PublicKey getPublicKey() {
         return cachedPublicKey;
+    }
+
+    /**
+     * Reloads the key set when the current key is missing (the Kernel was down at startup) or did not verify a token
+     * (the Kernel rotated its key), at most once per {@link #MIN_REFRESH_INTERVAL}. Emits the key to use, which may be
+     * the unchanged one; never fails (a Kernel that stays down simply leaves the situation as it was).
+     * Audit 2026-12-25, REA-006: the key used to be read once at startup and never again.
+     */
+    public Mono<PublicKey> refreshIfAllowed() {
+        return Mono.defer(() -> {
+            long now = System.nanoTime();
+            long last = lastAttemptNanos.get();
+            if (now - last < MIN_REFRESH_INTERVAL.toNanos() || !lastAttemptNanos.compareAndSet(last, now)) {
+                return Mono.justOrEmpty(cachedPublicKey);
+            }
+            return fetchPublicKey()
+                    .doOnNext(key -> {
+                        if (cachedPublicKey == null || !java.util.Arrays.equals(cachedPublicKey.getEncoded(), key.getEncoded())) {
+                            log.info("Kernel JWT public key {}", cachedPublicKey == null ? "loaded" : "rotated: reloaded");
+                        }
+                        this.cachedPublicKey = key;
+                    })
+                    .onErrorResume(e -> Mono.justOrEmpty(cachedPublicKey))
+                    .switchIfEmpty(Mono.defer(() -> Mono.justOrEmpty(cachedPublicKey)));
+        });
+    }
+
+    /** Test seam and health probe: the key currently held, if any. */
+    public boolean hasKey() {
+        return cachedPublicKey != null;
     }
 
     private Mono<PublicKey> fetchPublicKey() {

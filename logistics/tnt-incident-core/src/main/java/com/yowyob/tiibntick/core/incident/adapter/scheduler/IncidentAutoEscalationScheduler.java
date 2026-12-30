@@ -13,7 +13,11 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.time.Duration;
 import java.util.List;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import com.yowyob.tiibntick.common.kafka.ReactiveListenerSupport;
 import java.util.UUID;
 /**
  * Scheduled task (every 10 minutes) escalating incidents stagnant for 30+ minutes without resolution.
@@ -44,12 +48,13 @@ public class IncidentAutoEscalationScheduler {
         LockAssert.assertLocked();
         log.debug("Auto-escalation scheduler running at {}", Instant.now());
         Instant threshold = Instant.now().minus(30, ChronoUnit.MINUTES);
-        incidentRepository.findByStatusIn(
+        Flux<?> work = incidentRepository.findByStatusIn(
                 List.of(IncidentStatus.AUTO_RESOLUTION_FAILED,
                         IncidentStatus.PENDING_AGENCY_ASSIGNMENT),
                 null
         ).filter(inc -> inc.getReportedAt() != null && inc.getReportedAt().isBefore(threshold)
                 && inc.getSeverity().isAtLeast(IncidentSeverity.MEDIUM))
+        // an incident that fails is logged and skipped: it must not stop the others (audit 2026-12-25, REA-016)
         .flatMap(incident -> escalateUseCase.execute(EscalateIncidentCommand.builder()
                 .incidentId(incident.getId())
                 .escalatedByActorId(SYSTEM_ACTOR)
@@ -57,10 +62,24 @@ public class IncidentAutoEscalationScheduler {
                 .targetRole(ActorRole.ADMIN_TIIBNTICK)
                 .reason("Auto-escalation: incident stagnant for 30+ minutes without resolution")
                 .triggerDispute(false)
-                .build()))
-        .subscribe(
-                inc -> log.warn("Auto-escalated stagnant incident {}", inc.getReferenceCode()),
-                err -> log.error("Auto-escalation error: {}", err.getMessage())
-        );
+                .build())
+                .doOnNext(inc -> log.warn("Auto-escalated stagnant incident {}", inc.getReferenceCode()))
+                .onErrorResume(err -> {
+                    log.error("Auto-escalation of incident {} failed: {}", incident.getId(), err.toString());
+                    return Mono.empty();
+                }), MAX_CONCURRENCY);
+        runBounded(work);
+    }
+
+    static final int MAX_CONCURRENCY = 8;
+    static final Duration MAX_RUN = Duration.ofMinutes(8);
+
+    /** Waits for the end of the work while the lock is held, so the lock really covers the run. */
+    private void runBounded(Flux<?> work) {
+        try {
+            ReactiveListenerSupport.awaitBounded(work.then(), MAX_RUN);
+        } catch (RuntimeException e) {
+            log.error("Auto-escalation run failed: {}", e.toString());
+        }
     }
 }

@@ -24,4 +24,10 @@ public record SubmitReviewCommand(
         @Min(1) @Max(5) int value,
         String comment,
         List<ReviewTag> tags
-) {}
+) {
+
+    /** The same command for the tenant of the authenticated caller (audit 2026-12-25, LMA-002): the body's tenant is never trusted. */
+    public SubmitReviewCommand withTenantId(String tenantId) {
+        return new SubmitReviewCommand(tenantId, orderId, clientId, listingId, providerId, overall, punctuality, communication, packaging, value, comment, tags);
+    }
+}

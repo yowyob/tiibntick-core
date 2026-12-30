@@ -27,10 +27,10 @@ class DeliveryThresholdsDomainTest {
     private static final UUID ORG = UUID.randomUUID();
 
     @Test
-    @DisplayName("defaults are the user's decisions: [B.5] 3/7/J-1, QO-8 3 returns, QO-18 15/0/30/10/20 min, SLA 48/24/8 h")
+    @DisplayName("defaults are the user's decisions: [B.5] 2/7/J-1 (2 attempts since D-315), QO-8 3 returns, QO-18 15/0/30/10/20 min, SLA 48/24/8 h")
     void defaultsAreTheDecidedValues() {
         PlatformDeliveryThresholds p = PlatformDeliveryThresholds.defaults();
-        assertThat(p.get(MAX_DELIVERY_ATTEMPTS)).isEqualTo(3);
+        assertThat(p.get(MAX_DELIVERY_ATTEMPTS)).isEqualTo(2);
         assertThat(p.get(RELAY_STORAGE_DAYS)).isEqualTo(7);
         assertThat(p.get(RELAY_STORAGE_REMINDER_DAYS_BEFORE)).isEqualTo(1);
         assertThat(p.get(MAX_FAILED_RETURNS)).isEqualTo(3);

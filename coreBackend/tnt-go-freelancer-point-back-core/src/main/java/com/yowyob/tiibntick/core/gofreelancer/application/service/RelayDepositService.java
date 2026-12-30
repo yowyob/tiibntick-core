@@ -17,6 +17,7 @@ import com.yowyob.tiibntick.core.gofreelancer.application.port.out.RelayPointSub
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpRelayPoint;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpUser;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.RelayDeposit;
+import com.yowyob.tiibntick.core.gofreelancer.domain.model.RelayDepositStorage;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.enums.relaypoint.RelayPointSubscriptionType;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.IDeliveryLifecyclePort;
 import com.yowyob.tiibntick.core.gofreelancer.domain.exception.RelayRetrievalException;
@@ -74,6 +75,40 @@ public class RelayDepositService {
     private final IDeliveryLifecyclePort lifecycle;
 
     /**
+     * Audit 2026-12-25 (GOFPM-008): the storage fee of a deposit is the relay point's own tariff, never an amount typed
+     * by the courier. Optional (setter) so that older constructions keep working; absent, the fee is 0.
+     */
+    private RelayPointPricingApplicationService pricing;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPricing(RelayPointPricingApplicationService pricing) {
+        this.pricing = pricing;
+    }
+
+    /**
+     * D-367 — the custody fee and the late penalty of a retrieved deposit, from the relay's own tariff. Optional: absent,
+     * only the fee agreed at the deposit is settled.
+     */
+    private com.yowyob.tiibntick.core.billing.wallet.application.service.RelayFeeService relayFees;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setRelayFees(com.yowyob.tiibntick.core.billing.wallet.application.service.RelayFeeService relayFees) {
+        this.relayFees = relayFees;
+    }
+
+    /** The fee charged at the deposit: {@code baseFee} of the relay point's pricing policy, 0 without a policy. */
+    Mono<Double> depositFeeOf(GofpRelayPoint rp) {
+        if (pricing == null) {
+            return Mono.just(0.0);
+        }
+        return pricing.getPolicy(rp.getId())
+                .switchIfEmpty(Mono.defer(() -> rp.getCoreRelayPointId() == null ? Mono.empty()
+                        : pricing.getPolicy(rp.getCoreRelayPointId())))
+                .map(p -> p.getBaseFee() != null && p.getBaseFee() > 0 ? p.getBaseFee() : 0.0)
+                .defaultIfEmpty(0.0);
+    }
+
+    /**
      * D-189 — a deposit whose place is reserved in {@code tnt-geo-core} and whose inventory entry is written, not yet
      * confirmed by the delivery transition. {@code placeReserved} is false only on the "hub absent in geo-core
      * (migration)" branch, where no place was taken.
@@ -114,12 +149,15 @@ public class RelayDepositService {
         UUID tenantId = TenantContextHolder.PLATFORM_TENANT;
 
         return resolveRelayPoint(relayPointId)
-                .flatMap(rp -> {
+                .flatMap(rp -> depositFeeOf(rp).flatMap(fee -> {
                     UUID hubId = rp.getCoreRelayPointId();
-                    log.info("Depositing packet={} at hub={} for client={}", packetId, hubId, clientId);
+                    log.info("Depositing packet={} at hub={} for client={} (fee {} from the relay tariff; requested {} ignored)",
+                            packetId, hubId, clientId, fee, storageFee);
 
                     // Soft: geo hub may be missing during migration — warn, don't invent success occupancy
-                    Mono<Boolean> reservePlace = relayHubPort.reserveSlot(hubId, tenantId)
+                    // D-374: a closed relay refuses the deposit before any place is taken (409 RELAY_CLOSED + next opening)
+                    Mono<Boolean> reservePlace = requireOpen(hubId, "DEPOSIT", null, depositedByActorId)
+                            .then(Mono.defer(() -> relayHubPort.reserveSlot(hubId, tenantId)))
                             .doOnError(e -> log.warn(
                                     "Geo place reservation REFUSED/FAILED for hub={} — nothing written", hubId, e))
                             .thenReturn(Boolean.TRUE)
@@ -131,7 +169,7 @@ public class RelayDepositService {
                                     log.warn("RelayHub {} absent in geo-core — skipping occupancy (migration)", hubId);
                                     return Mono.just(Boolean.FALSE);
                                 }
-                                return Mono.error(e);
+                                return fullAsRelayFull(e, rp);
                             });
 
                     return reservePlace.flatMap(reserved -> depositHubPackageUseCase.depositPackage(
@@ -144,7 +182,7 @@ public class RelayDepositService {
                                             depositedByActorId,
                                             null,
                                             clientId,
-                                            java.math.BigDecimal.valueOf(storageFee != null ? storageFee : 0.0)
+                                            java.math.BigDecimal.valueOf(fee)
                                                     .setScale(2, java.math.RoundingMode.HALF_UP),
                                             "XAF"))
                             .doOnSuccess(e -> log.info("Inventory HubPackageEntry {} deposited at hub={}",
@@ -156,7 +194,7 @@ public class RelayDepositService {
                                 return (reserved ? releasePlace(hubId, "inventory deposit failed") : Mono.<Void>empty())
                                         .then(Mono.error(e));
                             }));
-                });
+                }));
     }
 
     /**
@@ -207,6 +245,58 @@ public class RelayDepositService {
                 .then();
     }
 
+    /** D-374: opening hours, closures and the log of the overrides. Optional (setter): absent, no hours are enforced. */
+    private com.yowyob.tiibntick.core.geo.application.service.RelayScheduleService schedules;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSchedules(com.yowyob.tiibntick.core.geo.application.service.RelayScheduleService schedules) {
+        this.schedules = schedules;
+    }
+
+    /** D-379: the nearby relay points with room proposed when a relay is full. Optional (setter). */
+    private RelayPointDirectoryService directory;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setDirectory(RelayPointDirectoryService directory) {
+        this.directory = directory;
+    }
+
+    private Mono<Void> requireOpen(UUID hubId, String operation, String overrideReason, UUID actor) {
+        return schedules == null ? Mono.empty() : schedules.requireOpen(hubId, operation, overrideReason, actor);
+    }
+
+    private static final java.util.regex.Pattern NO_SLOT = java.util.regex.Pattern.compile("occupancy=(\\d+)/(\\d+)");
+
+    /**
+     * D-379: the hub refused the place because its capacity is reached (not because it is unapproved or closed) →
+     * 409 {@code RELAY_FULL} with the relay points close to this one that still have room. Any other error is kept.
+     */
+    Mono<Boolean> fullAsRelayFull(Throwable e, GofpRelayPoint rp) {
+        if (!(e instanceof com.yowyob.tiibntick.core.geo.domain.exception.RelayHubStateException) || e.getMessage() == null) {
+            return Mono.error(e);
+        }
+        var m = NO_SLOT.matcher(e.getMessage());
+        if (!m.find() || Integer.parseInt(m.group(1)) < Integer.parseInt(m.group(2))) {
+            return Mono.error(e);
+        }
+        int capacity = Integer.parseInt(m.group(2));
+        Mono<java.util.List<com.yowyob.tiibntick.core.geo.domain.exception.RelayFullException.NearbyRelay>> nearby =
+                directory == null ? Mono.just(java.util.List.of()) : directory.publicView(rp)
+                        .flatMap(here -> here.latitude() == null || here.longitude() == null
+                                ? Mono.just(java.util.List.<com.yowyob.tiibntick.core.geo.domain.exception.RelayFullException.NearbyRelay>of())
+                                : directory.nearby(gofpRelayPointRepository.findAllActiveApproved()
+                                                .filter(o -> !o.getId().equals(rp.getId())), here.latitude(),
+                                        here.longitude(), 15, 5)
+                                        .map(n -> new com.yowyob.tiibntick.core.geo.domain.exception.RelayFullException.NearbyRelay(
+                                                n.relayPoint().coreRelayPointId(), n.relayPoint().name(), n.distanceKm(),
+                                                n.relayPoint().freePlaces() != null ? n.relayPoint().freePlaces().intValue() : 0,
+                                                n.relayPoint().latitude(), n.relayPoint().longitude()))
+                                        .collectList())
+                        .onErrorResume(x -> Mono.just(java.util.List.of()));
+        return nearby.flatMap(list -> Mono.error(new com.yowyob.tiibntick.core.geo.domain.exception.RelayFullException(
+                rp.getCoreRelayPointId(), capacity, list)));
+    }
+
     /** Lot C-59 — relay-full alerts (absent in narrow tests). */
     private RelayFullAlerts relayFullAlerts;
 
@@ -231,8 +321,97 @@ public class RelayDepositService {
         return relayDepositRepository.findById(id);
     }
 
+    /**
+     * The deposits of a relay point with the real end of their custody period and the reminders scheduled for it
+     * (read from delivery-core, which owns the deadline). A deposit whose delivery cannot be read is still listed,
+     * without storage data: one failing lookup never hides the counter's list.
+     */
+    public Flux<RelayDepositStorage> getStorageViewsByRelayPointId(UUID relayPointId) {
+        Instant now = Instant.now();
+        return relayDepositRepository.findByRelayPointId(relayPointId)
+                .concatMap(deposit -> storageOf(deposit, now));
+    }
+
+    private Mono<RelayDepositStorage> storageOf(RelayDeposit deposit, Instant now) {
+        if (deposit.getStatus() == com.yowyob.tiibntick.core.gofreelancer.domain.model.enums.logistics
+                .RelayDepositStatus.RETRIEVED) {
+            return Mono.just(RelayDepositStorage.withoutStorage(deposit, null));
+        }
+        // same keys as the retrieval: the parcel id (the need's packet), older deposits the need or the announcement
+        return deliveryRepository.findByDeliveryNeedId(deposit.getPacketId())
+                .switchIfEmpty(deliveryRepository.findByAnnouncementId(deposit.getPacketId()))
+                .switchIfEmpty(Mono.defer(() -> deliveryRepository.findByParcelId(deposit.getPacketId())))
+                .flatMap(delivery -> lifecycle.findStateAnyTenant(delivery.getId()))
+                .map(state -> storageView(deposit, state, now))
+                .onErrorResume(e -> {
+                    log.warn("Storage data of deposit {} unreadable: {}", deposit.getId(), e.toString());
+                    return Mono.just(RelayDepositStorage.withoutStorage(deposit, null));
+                })
+                .defaultIfEmpty(RelayDepositStorage.withoutStorage(deposit, null));
+    }
+
+    static RelayDepositStorage storageView(RelayDeposit deposit, IDeliveryLifecyclePort.CoreDeliveryState state,
+                                           Instant now) {
+        Instant ends = state.relayStorageExpiresAt();
+        if (ends == null) {
+            return RelayDepositStorage.withoutStorage(deposit, state.status());
+        }
+        java.util.List<RelayDepositStorage.Reminder> reminders = new java.util.ArrayList<>();
+        var due = state.reminders();
+        if (due != null) {
+            if (due.firstEarlyAt() != null) {
+                reminders.add(new RelayDepositStorage.Reminder(RelayDepositStorage.EARLY_1, due.firstEarlyAt(),
+                        due.earlyRaised() >= 1, null));
+            }
+            if (due.secondEarlyAt() != null) {
+                reminders.add(new RelayDepositStorage.Reminder(RelayDepositStorage.EARLY_2, due.secondEarlyAt(),
+                        due.earlyRaised() >= 2, null));
+            }
+            if (due.finalAt() != null) {
+                reminders.add(new RelayDepositStorage.Reminder(RelayDepositStorage.STORAGE_EXPIRING, due.finalAt(),
+                        due.finalSentAt() != null, due.finalSentAt()));
+            }
+        }
+        String stateName = ends.isAfter(now) ? RelayDepositStorage.RUNNING : RelayDepositStorage.EXPIRED;
+        return new RelayDepositStorage(deposit, state.status(), state.relayStorageDays(), ends, stateName, reminders);
+    }
+
     public Flux<RelayDeposit> getDepositsByClientId(UUID clientId) {
         return relayDepositRepository.findByClientId(clientId);
+    }
+
+    /** D-269 — wrong-code counting and block (absent in narrow tests: plain comparison). */
+    private HandoverCodeVerifier codeVerifier;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setCodeVerifier(HandoverCodeVerifier codeVerifier) {
+        this.codeVerifier = codeVerifier;
+    }
+
+    /**
+     * D-269 — the recipient's delivery code is accepted only at the relay point of destination. At a relay point on the
+     * way, the next courier takes the parcel with the exit code held by the counter, never with this code. Unknown
+     * state (narrow tests, core without a view): not refused here.
+     */
+    private Mono<Void> requireDestination(UUID tenantId, com.yowyob.tiibntick.core.gofreelancer.domain.model.Delivery delivery) {
+        Mono<IDeliveryLifecyclePort.CoreDeliveryState> state = lifecycle.findState(tenantId, delivery.getId());
+        if (state == null) {
+            return Mono.empty();
+        }
+        return state.flatMap(s -> "AT_RELAY_HUB".equals(s.status()) && !s.atDestinationRelay()
+                        ? Mono.<Void>error(RelayRetrievalException.conflict(RelayRetrievalException.NOT_DESTINATION_RELAY,
+                                "Ce point relais n'est pas la destination du colis : le code de livraison du destinataire "
+                                        + "n'y est pas accepté. Le livreur suivant reprend le colis avec le code de sortie.", null))
+                        : Mono.<Void>empty())
+                .onErrorResume(e -> e instanceof RelayRetrievalException ? Mono.error(e) : Mono.empty());
+    }
+
+    private Mono<Boolean> checkCode(UUID tenantId, UUID deliveryId, String code, String hash) {
+        if (codeVerifier == null) {
+            return Mono.fromCallable(() -> otpService.verifyOtp(code, hash)).subscribeOn(reactor.core.scheduler.Schedulers.boundedElastic());
+        }
+        return codeVerifier.verify(tenantId, deliveryId,
+                com.yowyob.tiibntick.core.gofreelancer.domain.model.HandoverStep.RELAY_RETRIEVAL, code, hash);
     }
 
     /** Lot C-36 — in-app notifications of the journey (absent in narrow tests). */
@@ -268,11 +447,21 @@ public class RelayDepositService {
      * loudly for manual reconciliation, never silently dropped.</p>
      */
     public Mono<RelayDeposit> markAsRetrieved(UUID id, String otpCode) {
+        return markAsRetrieved(id, otpCode, null, null);
+    }
+
+    /**
+     * D-374: as {@link #markAsRetrieved(UUID, String)}, refused with 409 {@code RELAY_CLOSED} (and the next opening)
+     * when the relay is closed, unless the counter staff gives an {@code overrideReason}, logged with {@code actor}.
+     */
+    public Mono<RelayDeposit> markAsRetrieved(UUID id, String otpCode, String overrideReason, UUID actor) {
         UUID hubTenantId = TenantContextHolder.PLATFORM_TENANT;
 
         return findHubPackagesUseCase.findEntry(id)
                 .switchIfEmpty(Mono.error(() -> RelayRetrievalException.notFound(
                         RelayRetrievalException.RELAY_DEPOSIT_NOT_FOUND, "Dépôt introuvable : " + id, null)))
+                .flatMap(entry -> requireOpen(RelayDepositViews.of(entry).getRelayPointId(), "WITHDRAWAL",
+                        overrideReason, actor).thenReturn(entry))
                 .flatMap(entry -> {
                     RelayDeposit deposit = RelayDepositViews.of(entry);
                     if (otpCode == null || otpCode.isBlank()) {
@@ -291,9 +480,12 @@ public class RelayDepositService {
                             .switchIfEmpty(Mono.error(() -> RelayRetrievalException.notFound(
                                     RelayRetrievalException.DELIVERY_NOT_FOUND,
                                     "Aucune livraison pour le colis " + deposit.getPacketId(), null)))
-                            .flatMap(delivery -> {
-                                // 1. the recipient's code
-                                if (!otpService.verifyOtp(otpCode, delivery.getDeliveryOtpHash())) {
+                            .flatMap(delivery -> requireDestination(hubTenantId, delivery)
+                                    // 1. the recipient's code (counted, blocked after too many wrong ones)
+                                    .then(Mono.defer(() -> checkCode(hubTenantId, delivery.getId(), otpCode,
+                                            delivery.getDeliveryOtpHash())))
+                                    .flatMap(codeOk -> {
+                                if (!codeOk) {
                                     return Mono.error(RelayRetrievalException.invalidCode(
                                             "Code OTP incorrect pour le retrait."));
                                 }
@@ -320,10 +512,13 @@ public class RelayDepositService {
                                                         ? delivery.getDeliveryNeedId() : saved.getPacketId(),
                                                 delivery.getFreelancerId(), saved.getRelayPointId()))
                                                 .thenReturn(saved));
-                            });
+                            }));
                 })
-                .onErrorMap(e -> !(e instanceof RelayRetrievalException)
-                                && !(e instanceof org.springframework.security.access.AccessDeniedException),
+                // typed refusals (RelayRetrievalException, the 429 of a blocked step) and access refusals stay as they are
+                .onErrorMap(e -> !(e instanceof com.yowyob.tiibntick.core.gofreelancer.domain.exception.CodedStatusException)
+                                && !(e instanceof org.springframework.security.access.AccessDeniedException)
+                                // D-374: a closed relay is a 409 RELAY_CLOSED with the next opening, not a failure
+                                && !(e instanceof com.yowyob.tiibntick.core.geo.domain.exception.RelayClosedException),
                         e -> {
                             log.error("Relay retrieval FAILED for deposit={} — answered 500", id, e);
                             return RelayRetrievalException.failed(e);
@@ -363,7 +558,10 @@ public class RelayDepositService {
                                       com.yowyob.tiibntick.core.gofreelancer.domain.model.Delivery delivery) {
         return deliveryLifecycleUseCase.completeDelivery(
                                 new CompleteDeliveryCommand(tenantId, delivery.getId(),
-                                        delivery.getFreelancerId(), null, null, null, null, null))
+                                        delivery.getFreelancerId(), null, null, null, null, null, null, null, null,
+                                        // D-371: the recipient's code at the counter is the proof, whatever the switch
+                                        com.yowyob.tiibntick.core.delivery.application.service
+                                                .CoreDeliveryProofService.SOURCE_RELAY_CODE))
                 .doOnSuccess(d -> log.info(
                         "delivery-core completeDelivery (relay retrieval) ok delivery={} tenant={}",
                         delivery.getId(), tenantId))
@@ -476,14 +674,14 @@ public class RelayDepositService {
      * </ul>
      */
     private Mono<Void> processRelayPayment(RelayDeposit deposit, String paymentMethod) {
-        if (deposit.getStorageFee() == null || deposit.getStorageFee() <= 0) {
-            return Mono.empty();
-        }
-
         return gofpRelayPointRepository.findByCoreRelayPointId(deposit.getRelayPointId())
                 .switchIfEmpty(gofpRelayPointRepository.findById(deposit.getRelayPointId()))
                 .flatMap(rp -> {
+                    boolean hasBase = deposit.getStorageFee() != null && deposit.getStorageFee() > 0;
                     if (rp.getCoreFreelancerId() == null) {
+                        if (!hasBase && relayFees == null) {
+                            return Mono.<Void>empty();
+                        }
                         log.error("Relay point {} has no freelancer owner — cannot record storage fee",
                                 rp.getId());
                         return Mono.error(new IllegalStateException(
@@ -493,33 +691,93 @@ public class RelayDepositService {
                     UUID ownerId = rp.getCoreFreelancerId();
                     boolean cash = "CASH".equalsIgnoreCase(paymentMethod);
 
-                    return relayPointSubscriptionRepository.findByRelayPointId(rp.getCoreRelayPointId())
-                            .map(sub -> sub.getSubscriptionType().getCommissionPercent() / 100.0)
-                            .defaultIfEmpty(RelayPointSubscriptionType.BASIC.getCommissionPercent() / 100.0)
-                            .flatMap(commissionRate -> settlements.record(new RecordSettlementCommand(
-                                            TenantContextHolder.PLATFORM_TENANT, "RELAY_DEPOSIT", deposit.getId(),
-                                            deposit.getClientId(), ownerId,
-                                            java.math.BigDecimal.valueOf(deposit.getStorageFee())
-                                                    .setScale(2, java.math.RoundingMode.HALF_UP),
-                                            deposit.getCurrency() != null ? deposit.getCurrency() : "XAF",
-                                            cash ? SettlementMethod.CASH : SettlementMethod.WALLET_TRANSFER,
-                                            cash ? SettlementStatus.CASH_COLLECTED : SettlementStatus.UNPAID,
-                                            null,
-                                            java.math.BigDecimal.valueOf(commissionRate)))
-                                    .doOnSuccess(st -> {
-                                        if (cash) {
-                                            log.info("Relay storage fee {} collected in cash by owner {} — "
-                                                    + "commission {} due", deposit.getId(), ownerId,
-                                                    st.getCommissionAmount());
-                                        } else {
-                                            log.warn("RELAY_FEE_NOT_TRANSFERRED deposit={} owner={} amount={} — "
-                                                    + "digital storage fee is not moved by the Core any more",
-                                                    deposit.getId(), ownerId, deposit.getStorageFee());
-                                        }
-                                    })
-                                    .doOnError(e -> log.error("Settlement recording FAILED for deposit {} — propagating",
-                                            deposit.getId(), e))
-                                    .then());
+                    return amountDue(deposit, rp, ownerId, paymentMethod).flatMap(due -> {
+                        if (due.signum() <= 0) {
+                            return Mono.<Void>empty();
+                        }
+                        return relayPointSubscriptionRepository.findByRelayPointId(rp.getCoreRelayPointId())
+                                .map(sub -> sub.getSubscriptionType().getCommissionPercent() / 100.0)
+                                .defaultIfEmpty(RelayPointSubscriptionType.BASIC.getCommissionPercent() / 100.0)
+                                .flatMap(commissionRate -> settlements.record(new RecordSettlementCommand(
+                                                TenantContextHolder.PLATFORM_TENANT, "RELAY_DEPOSIT", deposit.getId(),
+                                                deposit.getClientId(), ownerId, due,
+                                                deposit.getCurrency() != null ? deposit.getCurrency() : "XAF",
+                                                cash ? SettlementMethod.CASH : SettlementMethod.WALLET_TRANSFER,
+                                                cash ? SettlementStatus.CASH_COLLECTED : SettlementStatus.UNPAID,
+                                                null,
+                                                java.math.BigDecimal.valueOf(commissionRate)))
+                                        .doOnSuccess(st -> {
+                                            if (cash) {
+                                                log.info("Relay storage fee {} collected in cash by owner {} — "
+                                                        + "commission {} due", deposit.getId(), ownerId,
+                                                        st.getCommissionAmount());
+                                            } else {
+                                                log.warn("RELAY_FEE_NOT_TRANSFERRED deposit={} owner={} amount={} — "
+                                                        + "digital storage fee is not moved by the Core any more; "
+                                                        + "it is on the board of unpaid settlements",
+                                                        deposit.getId(), ownerId, due);
+                                            }
+                                        })
+                                        .doOnError(e -> log.error(
+                                                "Settlement recording FAILED for deposit {} — propagating",
+                                                deposit.getId(), e))
+                                        .then());
+                    });
+                });
+    }
+
+    /**
+     * D-367 — what the relay is owed for this deposit: the fee agreed at the deposit plus, from the relay's own tariff,
+     * the custody beyond the grace period and the penalty for the days kept past the end of the storage. The breakdown is
+     * kept by the wallet. Without the wallet bean, or when the tariff or the dates cannot be read, only the fee agreed
+     * at the deposit.
+     */
+    private Mono<java.math.BigDecimal> amountDue(RelayDeposit deposit, GofpRelayPoint rp, UUID ownerId,
+                                                 String paymentMethod) {
+        java.math.BigDecimal base = deposit.getStorageFee() == null || deposit.getStorageFee() <= 0
+                ? java.math.BigDecimal.ZERO
+                : java.math.BigDecimal.valueOf(deposit.getStorageFee()).setScale(2, java.math.RoundingMode.HALF_UP);
+        if (relayFees == null || pricing == null) {
+            return Mono.just(base);
+        }
+        Mono<com.yowyob.tiibntick.core.gofreelancer.domain.model.RelayPointPricingPolicy> policy =
+                pricing.getPolicy(rp.getId())
+                        .switchIfEmpty(Mono.defer(() -> rp.getCoreRelayPointId() == null ? Mono.empty()
+                                : pricing.getPolicy(rp.getCoreRelayPointId())));
+        Mono<java.util.Optional<IDeliveryLifecyclePort.CoreDeliveryState>> state = deliveryRepository
+                .findByDeliveryNeedId(deposit.getPacketId())
+                .switchIfEmpty(deliveryRepository.findByAnnouncementId(deposit.getPacketId()))
+                .switchIfEmpty(Mono.defer(() -> deliveryRepository.findByParcelId(deposit.getPacketId())))
+                .flatMap(d -> lifecycle.findStateAnyTenant(d.getId()))
+                .map(java.util.Optional::of)
+                .onErrorResume(e -> {
+                    log.warn("Storage end of deposit {} unreadable: {}", deposit.getId(), e.toString());
+                    return Mono.just(java.util.Optional.empty());
+                })
+                .defaultIfEmpty(java.util.Optional.empty());
+        return Mono.zip(policy.map(java.util.Optional::of).defaultIfEmpty(java.util.Optional.empty()), state)
+                .flatMap(t -> {
+                    var pol = t.getT1();
+                    Instant expires = t.getT2().map(IDeliveryLifecyclePort.CoreDeliveryState::relayStorageExpiresAt)
+                            .orElse(null);
+                    var tariff = pol.map(p -> new com.yowyob.tiibntick.core.billing.wallet.application.service
+                            .RelayFeeService.Tariff(
+                            p.getPricePerDay() == null ? null : java.math.BigDecimal.valueOf(p.getPricePerDay()),
+                            p.getGracePeriodDays() == null ? 0 : p.getGracePeriodDays(),
+                            p.getPenaltyPerDay() == null ? null : java.math.BigDecimal.valueOf(p.getPenaltyPerDay())))
+                            .orElse(null);
+                    Instant retrieved = deposit.getRetrievedAt() != null ? deposit.getRetrievedAt() : Instant.now();
+                    return relayFees.record(TenantContextHolder.PLATFORM_TENANT, deposit.getId(),
+                                    t.getT2().map(IDeliveryLifecyclePort.CoreDeliveryState::deliveryId).orElse(null),
+                                    rp.getCoreRelayPointId() != null ? rp.getCoreRelayPointId() : rp.getId(), ownerId,
+                                    deposit.getClientId(), deposit.getCreatedAt(), retrieved, expires, tariff, base,
+                                    deposit.getCurrency(), paymentMethod)
+                            .map(fee -> fee.total().setScale(2, java.math.RoundingMode.HALF_UP));
+                })
+                .onErrorResume(e -> {
+                    log.error("Custody fee of deposit {} could not be computed — only the fee agreed at the deposit is "
+                            + "settled: {}", deposit.getId(), e.toString());
+                    return Mono.just(base);
                 });
     }
 

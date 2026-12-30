@@ -121,9 +121,7 @@ public class InMemoryChatStore implements ChatStore {
         long[] n = {0};
         new ArrayList<>(messages.values()).forEach(m -> {
             if (m.conversationId().equals(conversationId) && !m.senderId().equals(reader) && m.readAt() == null) {
-                messages.put(m.id(), new Message(m.id(), m.conversationId(), m.senderId(), m.senderRole(),
-                        m.content(), m.createdAt(), at, m.removedAt(), m.kind(), m.replyToId(), m.editedAt(),
-                        m.pinnedAt()));
+                messages.put(m.id(), m.withReadAt(at));
                 n[0]++;
             }
         });
@@ -162,8 +160,7 @@ public class InMemoryChatStore implements ChatStore {
         if (m == null || m.isRemoved()) {
             return Mono.just(false);
         }
-        messages.put(id, new Message(m.id(), m.conversationId(), m.senderId(), m.senderRole(), m.content(),
-                m.createdAt(), m.readAt(), m.removedAt(), m.kind(), m.replyToId(), m.editedAt(), pinned ? at : null));
+        messages.put(id, m.withPinnedAt(pinned ? at : null));
         return Mono.just(true);
     }
 

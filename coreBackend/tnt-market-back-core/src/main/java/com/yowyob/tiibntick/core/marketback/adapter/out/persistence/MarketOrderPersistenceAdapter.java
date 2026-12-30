@@ -31,11 +31,19 @@ public class MarketOrderPersistenceAdapter implements IMarketOrderRepository {
     @Override
     public Mono<MarketOrder> save(MarketOrder order) {
         MarketOrderEntity entity = mapper.toEntity(order);
-        return r2dbcRepository.existsById(entity.getId())
-                .flatMap(exists -> {
-                    entity.setNew(!exists);
-                    return r2dbcRepository.save(entity);
+        // the stored version is carried over: the mapper builds a fresh entity (version 0) and Spring Data would update
+        // "WHERE version = 0" on a row already at version >= 1 (audit 2026-12-25, LMA-001)
+        return r2dbcRepository.findById(entity.getId())
+                .map(stored -> {
+                    entity.setNew(false);
+                    entity.setVersion(stored.getVersion());
+                    return entity;
                 })
+                .switchIfEmpty(Mono.fromSupplier(() -> {
+                    entity.setNew(true);
+                    return entity;
+                }))
+                .flatMap(r2dbcRepository::save)
                 .map(mapper::toDomain);
     }
 
@@ -57,6 +65,11 @@ public class MarketOrderPersistenceAdapter implements IMarketOrderRepository {
     @Override
     public Flux<MarketOrder> findByStatus(OrderStatus status, String tenantId) {
         return r2dbcRepository.findByStatusAndTenantId(status.name(), tenantId).map(mapper::toDomain);
+    }
+
+    @Override
+    public Mono<MarketOrder> findByDisputeId(UUID disputeId, String tenantId) {
+        return r2dbcRepository.findFirstByDisputeIdAndTenantId(disputeId, tenantId).map(mapper::toDomain);
     }
 
     @Override

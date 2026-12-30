@@ -13,6 +13,8 @@ public record LinkNotificationResponse(
         String content,
         String status,
         Instant createdAt,
-        Instant sentAt
+        Instant sentAt,
+        boolean read,
+        Instant readAt
 ) {
 }

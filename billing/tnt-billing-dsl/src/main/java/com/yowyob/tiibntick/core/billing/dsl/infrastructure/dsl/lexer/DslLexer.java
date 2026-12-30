@@ -53,11 +53,18 @@ public class DslLexer {
      * @return ordered list of tokens (the last element is always {@link TokenType#EOF})
      * @throws DslParseException if an unrecognised character is encountered
      */
+    /** Longest accepted expression, in characters. */
+    public static final int MAX_EXPRESSION_LENGTH = 2_000;
+
     public List<Token> tokenize(String expression) {
         List<Token> tokens = new ArrayList<>();
         if (expression == null || expression.isBlank()) {
             tokens.add(Token.of(TokenType.EOF, "", 0));
             return tokens;
+        }
+        // a rule is a few lines; a long text is an attack on the parser stack, not a rule (audit 2026-12-25, BIL-011)
+        if (expression.length() > MAX_EXPRESSION_LENGTH) {
+            throw new DslParseException("Expression too long (max " + MAX_EXPRESSION_LENGTH + " characters)", 0, "");
         }
 
         char[] chars = expression.toCharArray();

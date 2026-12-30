@@ -49,6 +49,8 @@ public class PlatformClientAuthenticationService {
     private final IClientPermissionRepository permissionRepository;
     private final ApiKeyHashingService hashingService;
     private final Cache<String, CachedClient> cache;
+    /** Client ids the registry does not know, remembered briefly: a flood of made-up ids must not cost a read each (IDF-006). */
+    private final Cache<String, Boolean> unknownClients;
 
     public PlatformClientAuthenticationService(
             IPlatformClientRepository clientRepository,
@@ -63,6 +65,10 @@ public class PlatformClientAuthenticationService {
         this.cache = Caffeine.newBuilder()
                 .expireAfterWrite(properties.getClientCacheTtl())
                 .maximumSize(2_000)
+                .build();
+        this.unknownClients = Caffeine.newBuilder()
+                .expireAfterWrite(properties.getRateLimit().getUnknownClientTtl())
+                .maximumSize(10_000)
                 .build();
     }
 
@@ -83,6 +89,7 @@ public class PlatformClientAuthenticationService {
     /** Invalidates the local cache entry for a client — called by the admin service after any mutation (key issue/rotate/revoke, scope change, status change) for same-instance immediacy; cross-instance consistency relies on the TTL (decided 2026-07-08). */
     public void invalidate(String clientId) {
         cache.invalidate(clientId);
+        unknownClients.invalidate(clientId);
     }
 
     private Mono<CachedClient> resolveCached(String clientId) {
@@ -90,7 +97,14 @@ public class PlatformClientAuthenticationService {
         if (hit != null) {
             return Mono.just(hit);
         }
+        if (unknownClients.getIfPresent(clientId) != null) {
+            return Mono.empty();
+        }
         return clientRepository.findByClientId(clientId)
+                .switchIfEmpty(Mono.defer(() -> {
+                    unknownClients.put(clientId, Boolean.TRUE);
+                    return Mono.empty();
+                }))
                 .flatMap(client -> apiKeyRepository.findAllByPlatformClientId(client.id())
                         .filter(key -> key.status() == ApiKeyStatus.ACTIVE || key.status() == ApiKeyStatus.ROTATING)
                         .collectList()

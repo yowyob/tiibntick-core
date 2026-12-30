@@ -31,6 +31,9 @@ public interface DeliveryLifecycleUseCase {
     /** Row D8: last leg towards the recipient. */
     Mono<Delivery> startFinalLeg(StartFinalLegCommand command);
 
+    /** Row D6 with another courier: the parcel waiting at a relay hub is taken on by a different courier (pooling). */
+    Mono<Delivery> handOverFromRelayHub(com.yowyob.tiibntick.core.delivery.application.port.in.command.HandOverFromRelayHubCommand command);
+
     /** Updates real-time GPS and refines ETA. No status change. */
     Mono<EtaEstimate> updateLocation(UpdateDeliveryLocationCommand command);
 
@@ -56,6 +59,9 @@ public interface DeliveryLifecycleUseCase {
      * rules for those terms.
      */
     Mono<Delivery> recordAgreedTerms(RecordAgreedTermsCommand command);
+
+    /** Moves the delivery address of a delivery still on its way (D-342); no status change, one {@code DeliveryRedirected}. */
+    Mono<Delivery> redirect(com.yowyob.tiibntick.core.delivery.application.port.in.command.RedirectDeliveryCommand command);
 
     // ── : FreelancerOrg integration ────────────────────────────────────
 

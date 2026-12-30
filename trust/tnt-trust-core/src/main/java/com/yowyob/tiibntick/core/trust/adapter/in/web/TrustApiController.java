@@ -215,7 +215,7 @@ public class TrustApiController {
             @Valid @RequestBody final DeliveryProofRequest request,
             @CurrentUser final TntUserIdentity currentUser) {
         log.info("POST /tnt/trust/delivery/proof — proofId={}, actor={}",
-                request.proofId(), currentUser.actorId());
+                request.proofId(), currentUser.userId());
         return recordDeliveryProof.record(request.toDomain(currentUser.tenantId().toString()))
                 .map(correlationId -> new CorrelationIdResponse(correlationId,
                         "Delivery proof submitted for blockchain anchoring."));
@@ -237,7 +237,7 @@ public class TrustApiController {
             @Valid @RequestBody final CustodyTransferRequest request,
             @CurrentUser final TntUserIdentity currentUser) {
         log.info("POST /tnt/trust/custody/transfer — transferId={}, actor={}",
-                request.transferId(), currentUser.actorId());
+                request.transferId(), currentUser.userId());
         return recordCustodyTransfer.record(request.toDomain(currentUser.tenantId().toString()))
                 .map(correlationId -> new CorrelationIdResponse(correlationId,
                         "Custody transfer submitted for blockchain anchoring."));

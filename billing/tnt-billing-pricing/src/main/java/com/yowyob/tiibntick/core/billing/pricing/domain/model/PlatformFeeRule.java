@@ -20,7 +20,7 @@ public class PlatformFeeRule {
     public Money compute(Money sellingPrice) {
         Money computed;
         if (FeeType.PERCENTAGE.equals(feeType)) {
-            computed = sellingPrice.percentage(feeValue.intValue());
+            computed = sellingPrice.percentage(feeValue);
         } else {
             computed = Money.of(feeValue, sellingPrice.getCurrency().getCurrencyCode());
         }

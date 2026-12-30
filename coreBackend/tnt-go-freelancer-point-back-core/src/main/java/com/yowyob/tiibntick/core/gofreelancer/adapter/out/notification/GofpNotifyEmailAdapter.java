@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.out.notification;
 
+import com.yowyob.tiibntick.common.logging.LogMasking;
 import com.yowyob.kernel.i18n.domain.enums.SupportedLanguage;
 import com.yowyob.tiibntick.core.gofreelancer.application.service.TenantContextHolder;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpNotificationTemplates;
@@ -82,7 +83,7 @@ public class GofpNotifyEmailAdapter implements EmailPort {
         String recipientId = recipientUserId != null ? recipientUserId.toString() : to;
         return sendNotificationUseCase
                 .send(defaultTenantId(), null, recipientId, to, model, NotificationChannel.EMAIL)
-                .doOnError(e -> log.warn("Localized e-mail {} to {} failed: {}", templateKey, to, e.getMessage()))
+                .doOnError(e -> log.warn("Localized e-mail {} to {} failed: {}", templateKey, LogMasking.email(to), LogMasking.scrubEmails(e.getMessage())))
                 .onErrorResume(e -> Mono.empty())
                 .then();
     }

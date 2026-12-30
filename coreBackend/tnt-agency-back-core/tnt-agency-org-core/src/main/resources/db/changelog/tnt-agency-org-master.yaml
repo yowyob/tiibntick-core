@@ -24,5 +24,8 @@ databaseChangeLog:
       file: db/changelog/changes/008_kernel_agency_id.sql
       relativeToChangelogFile: false
   - include:
+      file: db/changelog/changes/009_unique_hub_parcel_tracking_code.sql
+      relativeToChangelogFile: false
+  - include:
       file: db/changelog/changes/009_branch_hub_photo.sql
       relativeToChangelogFile: false

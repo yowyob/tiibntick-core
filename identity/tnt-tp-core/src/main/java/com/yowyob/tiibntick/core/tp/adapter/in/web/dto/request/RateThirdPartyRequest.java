@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.tp.adapter.in.web.dto.request;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.*;
 
 import java.util.UUID;
@@ -11,7 +13,7 @@ import java.util.UUID;
  */
 public record RateThirdPartyRequest(
         @NotNull UUID raterActorId,
-        @NotBlank String missionId,
+        @Size(max = TntInputLimits.SHORT_TEXT) @NotBlank String missionId,
         @Min(1) @Max(5) double score,
-        String comment
+        @Size(max = TntInputLimits.LONG_TEXT) String comment
 ) {}

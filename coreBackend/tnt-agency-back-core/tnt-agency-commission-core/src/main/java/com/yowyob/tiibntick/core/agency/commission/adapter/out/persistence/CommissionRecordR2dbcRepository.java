@@ -13,5 +13,8 @@ public interface CommissionRecordR2dbcRepository extends ReactiveCrudRepository<
 
     Flux<CommissionRecordEntity> findByDelivererIdAndTenantId(UUID delivererId, UUID tenantId);
 
+    /** The commission already recorded for a mission and a deliverer (LMA-026: a replayed delivery adds none). */
+    Flux<CommissionRecordEntity> findByMissionIdAndDelivererIdAndTenantId(UUID missionId, UUID delivererId, UUID tenantId);
+
     Flux<CommissionRecordEntity> findByAgencyIdAndTenantId(UUID agencyId, UUID tenantId);
 }

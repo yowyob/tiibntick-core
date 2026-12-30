@@ -159,8 +159,21 @@ class RelayDepositRetrievalFullStackIT {
         return new Account(user, appTenant, token(user, appTenant));
     }
 
+    /**
+     * Relay operations ask for a verified identity by default (D-262): the operator of the counter is a person whose
+     * identity the administration has verified.
+     */
+    private void verifiedIdentity(Account person) {
+        db.sql("INSERT INTO tnt_actor.tnt_user (user_id, first_seen_at, first_seen_tenant_id, last_seen_at, status_since, "
+                        + "identity_kyc_status, identity_verified_at, created_at, updated_at) "
+                        + "VALUES (:u, now(), :t, now(), now(), 'VERIFIED', now(), now(), now()) "
+                        + "ON CONFLICT (user_id) DO UPDATE SET identity_kyc_status = 'VERIFIED', identity_verified_at = now()")
+                .bind("u", person.user()).bind("t", person.tenant()).fetch().rowsUpdated().block(WAIT);
+    }
+
     /** A relay point of {@code capacity} parcels; returns {relay id the clients send, hub id}. */
     private UUID[] relay(Account owner, int capacity) {
+        verifiedIdentity(owner);
         web.post().uri("/api/v1/gofp/freelancer-profiles").headers(h -> h.setBearerAuth(owner.token()))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(Map.of("coreFreelancerId", UUID.randomUUID().toString()))
                 .exchange().expectStatus().isCreated();
@@ -263,6 +276,23 @@ class RelayDepositRetrievalFullStackIT {
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(body).exchange();
     }
 
+    /**
+     * D-269: the deposit needs the code held by the counter. The relay owner reads it on the counter route (the courier
+     * never does) and the courier types it in the status change.
+     */
+    private Map<String, Object> depositBody(Account owner, UUID need, UUID relayProfile, UUID hub) {
+        EntityExchangeResult<byte[]> raw = web.get().uri("/api/relay-handovers/codes?relayPointId=" + hub + "&packetId=" + need)
+                .headers(h -> h.setBearerAuth(owner.token())).exchange().expectBody().returnResult();
+        assertThat(raw.getStatus().value()).as("guichet codes: %s", new String(raw.getResponseBody() == null
+                ? new byte[0] : raw.getResponseBody(), java.nio.charset.StandardCharsets.UTF_8)).isEqualTo(200);
+        Map<String, Object> read = web.get().uri("/api/relay-handovers/codes?relayPointId=" + hub + "&packetId=" + need)
+                .headers(h -> h.setBearerAuth(owner.token())).exchange()
+                .expectStatus().isOk().expectBody(MAP).returnResult().getResponseBody();
+        assertThat(read.get("exitCode")).as("nothing to exit yet").isNull();
+        return Map.of("status", "AT_RELAY_HUB", "relayPointId", relayProfile.toString(),
+                "confirmationCode", String.valueOf(read.get("depositCode")));
+    }
+
     private WebTestClient.ResponseSpec retrieve(Account owner, UUID deposit, String code) {
         return web.patch().uri("/api/relay-deposits/" + deposit + "/retrieve?otpCode=" + code)
                 .headers(h -> h.setBearerAuth(owner.token())).exchange();
@@ -292,6 +322,64 @@ class RelayDepositRetrievalFullStackIT {
     // ── scenarios ─────────────────────────────────────────────────────────────────────────────
 
     @Test
+    @DisplayName("D-351 + D-352: a pure reading creates no code, POST issues it once, and each deposit-code attempt leaves "
+            + "an immutable journal line (who, step, outcome) without the code")
+    void readWithoutWriteAndAttemptJournal() {
+        Account owner = account();
+        Account sender = account();
+        Account c = account();
+        UUID[] relay = relay(owner, 1);
+        UUID relayProfile = relay[0];
+        UUID hub = relay[1];
+        UUID profileC = courier(c, Map.of());
+        Object[] ship = shipment(sender, relayProfile, c, profileC);
+        UUID need = (UUID) ship[0];
+        UUID delivery = (UUID) ship[1];
+        String uri = "/api/relay-handovers/codes?relayPointId=" + hub + "&packetId=" + need;
+
+        // pure reading: nothing is created
+        Map<String, Object> peek = web.get().uri(uri + "&issue=false").headers(h -> h.setBearerAuth(owner.token()))
+                .exchange().expectStatus().isOk().expectBody(MAP).returnResult().getResponseBody();
+        assertThat(peek.get("depositCode")).isNull();
+        assertThat(peek.get("issuedNow")).isEqualTo(false);
+        assertThat(count("SELECT count(*) FROM gofp_relay_step_codes WHERE delivery_id = :id", delivery)).isZero();
+
+        // explicit issuing: creates it once, the second call is idempotent
+        Map<String, Object> issued = web.post().uri(uri).headers(h -> h.setBearerAuth(owner.token()))
+                .exchange().expectStatus().isOk().expectBody(MAP).returnResult().getResponseBody();
+        String code = String.valueOf(issued.get("depositCode"));
+        assertThat(code).matches("\\d{6}");
+        assertThat(issued.get("issuedNow")).isEqualTo(true);
+        Map<String, Object> again = web.post().uri(uri).headers(h -> h.setBearerAuth(owner.token()))
+                .exchange().expectStatus().isOk().expectBody(MAP).returnResult().getResponseBody();
+        assertThat(again.get("depositCode")).isEqualTo(code);
+        assertThat(again.get("issuedNow")).isEqualTo(false);
+        assertThat(count("SELECT count(*) FROM gofp_relay_step_codes WHERE delivery_id = :id", delivery)).isEqualTo(1);
+        Map<String, Object> reread = web.get().uri(uri + "&issue=false").headers(h -> h.setBearerAuth(owner.token()))
+                .exchange().expectStatus().isOk().expectBody(MAP).returnResult().getResponseBody();
+        assertThat(reread.get("depositCode")).isEqualTo(code);
+
+        // the courier types a wrong deposit code, then the right one
+        String wrong = "000000".equals(code) ? "111111" : "000000";
+        status(c, delivery, Map.of("status", "AT_RELAY_HUB", "relayPointId", relayProfile.toString(),
+                "confirmationCode", wrong)).expectStatus().is4xxClientError();
+        status(c, delivery, Map.of("status", "AT_RELAY_HUB", "relayPointId", relayProfile.toString(),
+                "confirmationCode", code)).expectStatus().isOk();
+
+        var lines = db.sql("SELECT step, outcome, actor_user_id, tenant_id::text AS tenant FROM gofp_handover_attempt_journal "
+                        + "WHERE delivery_id = :id AND step = 'RELAY_DEPOSIT' ORDER BY occurred_at").bind("id", delivery).fetch().all()
+                .collectList().block(WAIT);
+        assertThat(count("SELECT count(*) FROM gofp_handover_attempt_journal WHERE delivery_id = :id AND step = 'PICKUP' "
+                + "AND outcome = 'OK'", delivery)).as("the pickup code typed earlier is journaled too").isEqualTo(1);
+        assertThat(lines).extracting(l -> l.get("outcome")).containsExactly("WRONG_CODE", "OK");
+        assertThat(lines).extracting(l -> l.get("step")).containsOnly("RELAY_DEPOSIT");
+        assertThat(lines).extracting(l -> String.valueOf(l.get("actor_user_id"))).containsOnly(c.user().toString());
+        assertThat(db.sql("SELECT count(*) AS n FROM gofp_handover_attempt_journal WHERE delivery_id = :id "
+                        + "AND row_to_json(gofp_handover_attempt_journal)::text LIKE :c").bind("id", delivery)
+                .bind("c", "%" + code + "%").fetch().one().block(WAIT).get("n")).isEqualTo(0L);
+    }
+
+    @Test
     @DisplayName("§2.4 + §3.4: relay of capacity 1 holding a parcel → deposit refused 409, delivery still IN_TRANSIT, "
             + "entries 1, occupancy 1/1; place freed by a retrieval at the right code (DELIVERED, −1) → 2nd deposit "
             + "succeeds; a wrong code is a 422 that changes nothing")
@@ -312,14 +400,14 @@ class RelayDepositRetrievalFullStackIT {
         UUID deliveryD = (UUID) shipD[1];
 
         // C deposits: the relay is full
-        status(c, deliveryC, Map.of("status", "AT_RELAY_HUB", "relayPointId", relayProfile.toString()))
+        status(c, deliveryC, depositBody(owner, (UUID) shipC[0], relayProfile, hub))
                 .expectStatus().isOk();
         assertThat(deliveryStatus(deliveryC)).isEqualTo("AT_RELAY_HUB");
         assertThat(occupancy(hub)).isEqualTo("1/1");
         assertThat(hubEntries(hub)).isEqualTo(1);
 
         // D deposits on the full relay: 409, and nothing written (defects A and C)
-        status(d, deliveryD, Map.of("status", "AT_RELAY_HUB", "relayPointId", relayProfile.toString()))
+        status(d, deliveryD, depositBody(owner, (UUID) shipD[0], relayProfile, hub))
                 .expectStatus().isEqualTo(409);
         assertThat(deliveryStatus(deliveryD)).as("defect A").isEqualTo("IN_TRANSIT");
         assertThat(hubEntries(hub)).as("defect C").isEqualTo(1);
@@ -342,7 +430,7 @@ class RelayDepositRetrievalFullStackIT {
         assertThat(occupancy(hub)).isEqualTo("0/1");
 
         // the place is free: D's 2nd deposit succeeds (no INVALID_STATE any more)
-        status(d, deliveryD, Map.of("status", "AT_RELAY_HUB", "relayPointId", relayProfile.toString()))
+        status(d, deliveryD, depositBody(owner, (UUID) shipD[0], relayProfile, hub))
                 .expectStatus().isOk();
         assertThat(deliveryStatus(deliveryD)).isEqualTo("AT_RELAY_HUB");
         assertThat(occupancy(hub)).isEqualTo("1/1");
@@ -365,13 +453,17 @@ class RelayDepositRetrievalFullStackIT {
         UUID[] relay = relay(owner, 1);
         UUID profileC = courier(c, Map.of());
         UUID profileD = courier(d, Map.of());
-        UUID deliveryC = (UUID) shipment(sender, relay[0], c, profileC)[1];
-        UUID deliveryD = (UUID) shipment(sender, relay[0], d, profileD)[1];
+        Object[] shipC = shipment(sender, relay[0], c, profileC);
+        Object[] shipD = shipment(sender, relay[0], d, profileD);
+        UUID deliveryC = (UUID) shipC[1];
+        UUID deliveryD = (UUID) shipD[1];
+        Map<String, Object> bodyC = depositBody(owner, (UUID) shipC[0], relay[0], relay[1]);
+        Map<String, Object> bodyD = depositBody(owner, (UUID) shipD[0], relay[0], relay[1]);
 
-        List<Integer> codes = Flux.just(new Object[] {c, deliveryC}, new Object[] {d, deliveryD})
+        List<Integer> codes = Flux.just(new Object[] {c, deliveryC, bodyC}, new Object[] {d, deliveryD, bodyD})
                 .flatMap(x -> Mono.fromCallable(() -> {
-                    EntityExchangeResult<byte[]> r = status((Account) x[0], (UUID) x[1],
-                            Map.of("status", "AT_RELAY_HUB", "relayPointId", relay[0].toString()))
+                    @SuppressWarnings("unchecked")
+                    EntityExchangeResult<byte[]> r = status((Account) x[0], (UUID) x[1], (Map<String, Object>) x[2])
                             .expectBody().returnResult();
                     return r.getStatus().value();
                 }).subscribeOn(Schedulers.boundedElastic()), 2)
@@ -410,11 +502,13 @@ class RelayDepositRetrievalFullStackIT {
         Account c = account();
         UUID[] relay = relay(owner, 2);
         UUID profile = courier(c, Map.of());
-        UUID delivery = (UUID) shipment(sender, relay[0], c, profile)[1];
+        Object[] ship = shipment(sender, relay[0], c, profile);
+        UUID delivery = (UUID) ship[1];
 
         status(c, delivery, Map.of("status", "TELEPORTED")).expectStatus().isBadRequest();
-        status(c, delivery, Map.of("status", "AT_RELAY_POINT", "relayPointId", relay[0].toString()))
-                .expectStatus().isOk();
+        Map<String, Object> alias = new HashMap<>(depositBody(owner, (UUID) ship[0], relay[0], relay[1]));
+        alias.put("status", "AT_RELAY_POINT");
+        status(c, delivery, alias).expectStatus().isOk();
         assertThat(deliveryStatus(delivery)).isEqualTo("AT_RELAY_HUB");
         assertThat(occupancy(relay[1])).isEqualTo("1/2");
     }
@@ -431,7 +525,7 @@ class RelayDepositRetrievalFullStackIT {
         UUID profileC = courier(c, Map.of());
         Object[] shipC = shipment(sender, relayProfile, c, profileC);
         UUID deliveryC = (UUID) shipC[1];
-        status(c, deliveryC, Map.of("status", "AT_RELAY_HUB", "relayPointId", relayProfile.toString()))
+        status(c, deliveryC, depositBody(owner, (UUID) shipC[0], relayProfile, hub))
                 .expectStatus().isOk();
         UUID depositC = depositIdOf(hub, (UUID) shipC[0]);
         assertThat(occupancy(hub)).isEqualTo("1/2");
@@ -448,6 +542,98 @@ class RelayDepositRetrievalFullStackIT {
         // and a third call is the usual "already retrieved"
         retrieve(owner, depositC, (String) shipC[2]).expectStatus().isEqualTo(409)
                 .expectBody(MAP).value(b -> assertThat(b.get("code")).isEqualTo("ALREADY_RETRIEVED"));
+    }
+
+    @Test
+    @DisplayName("counter view of a deposit: the real end of custody and the scheduled reminder (from delivery-core) "
+            + "are shown to the relay's owner only, without any contact; the plain deposit routes are unchanged")
+    void counterSeesTheEndOfCustodyAndTheReminders() {
+        Account owner = account();
+        Account stranger = account();
+        Account sender = account();
+        Account c = account();
+        UUID[] relay = relay(owner, 2);
+        UUID hub = relay[1];
+        UUID profileC = courier(c, Map.of());
+        Object[] shipC = shipment(sender, relay[0], c, profileC);
+        UUID deliveryC = (UUID) shipC[1];
+        // D-269: the courier types the deposit code the counter reads
+        Map<String, Object> read = web.get().uri("/api/relay-handovers/codes?relayPointId=" + hub + "&packetId=" + shipC[0])
+                .headers(h -> h.setBearerAuth(owner.token())).exchange()
+                .expectStatus().isOk().expectBody(MAP).returnResult().getResponseBody();
+        status(c, deliveryC, Map.of("status", "AT_RELAY_HUB", "relayPointId", relay[0].toString(),
+                "confirmationCode", String.valueOf(read.get("depositCode")))).expectStatus().isOk();
+        UUID depositC = depositIdOf(hub, (UUID) shipC[0]);
+
+        // what delivery-core holds: the deadline, then the reminders — fixed here so that the check does not depend on
+        // the thresholds the administrator set (early reminder 1 already raised, 2 and the last one not yet)
+        db.sql("UPDATE tnt_deliveries SET early_reminder_1_at = relay_storage_expires_at - interval '6 days', "
+                        + "early_reminder_2_at = relay_storage_expires_at - interval '3 days', "
+                        + "storage_reminder_at = relay_storage_expires_at - interval '1 day', "
+                        + "storage_reminder_sent_at = NULL, storage_early_reminders = 1 WHERE id = :id")
+                .bind("id", deliveryC).fetch().rowsUpdated().block(WAIT);
+        Map<String, Object> core = row("SELECT relay_storage_days, relay_storage_expires_at, early_reminder_1_at, "
+                + "early_reminder_2_at, storage_reminder_at FROM tnt_deliveries WHERE id = :id", deliveryC);
+        assertThat(core.get("relay_storage_expires_at")).as("the destination relay starts the custody").isNotNull();
+
+        String path = "/api/relay-deposits/relay-point/" + hub + "/storage";
+        // a stranger is refused, on both counter routes
+        web.get().uri(path).headers(h -> h.setBearerAuth(stranger.token())).exchange().expectStatus().isForbidden();
+
+        List<Map<String, Object>> views = web.get().uri(path).headers(h -> h.setBearerAuth(owner.token()))
+                .exchange().expectStatus().isOk().expectBody(LIST).returnResult().getResponseBody();
+        assertThat(views).hasSize(1);
+        Map<String, Object> view = views.get(0);
+        assertThat(((Map<?, ?>) view.get("deposit")).get("id")).isEqualTo(depositC.toString());
+        assertThat(view.get("deliveryStatus")).isEqualTo("AT_RELAY_HUB");
+        assertThat(view.get("storageState")).isEqualTo("RUNNING");
+        assertThat(((Number) view.get("storageDays")).intValue())
+                .isEqualTo(((Number) core.get("relay_storage_days")).intValue());
+        assertThat(epochSeconds(view.get("storageEndsAt")))
+                .isCloseTo(epoch(core.get("relay_storage_expires_at")), org.assertj.core.data.Offset.offset(1.0));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> reminders = (List<Map<String, Object>>) view.get("reminders");
+        assertThat(reminders).extracting(r -> String.valueOf(r.get("kind")))
+                .containsExactly("EARLY_1", "EARLY_2", "STORAGE_EXPIRING");
+        assertThat(reminders).extracting(r -> (Boolean) r.get("sent")).containsExactly(true, false, false);
+        String[] columns = {"early_reminder_1_at", "early_reminder_2_at", "storage_reminder_at"};
+        for (int i = 0; i < columns.length; i++) {
+            assertThat(epochSeconds(((Map<?, ?>) reminders.get(i)).get("scheduledAt")))
+                    .isCloseTo(epoch(core.get(columns[i])), org.assertj.core.data.Offset.offset(1.0));
+        }
+
+        // no contact in the view (the need carried a recipient name and phone)
+        String raw = new String(web.get().uri(path).headers(h -> h.setBearerAuth(owner.token())).exchange()
+                .expectStatus().isOk().expectBody().returnResult().getResponseBody());
+        assertThat(raw).doesNotContain("Marie").doesNotContain("+237677000001").doesNotContain("phone")
+                .doesNotContain("email");
+
+        // /mine/storage answers the same view; the plain routes keep their plain shape
+        web.get().uri("/api/relay-deposits/mine/storage").headers(h -> h.setBearerAuth(owner.token()))
+                .exchange().expectStatus().isOk().expectBody(LIST).value(l -> assertThat(l).hasSize(1));
+        web.get().uri("/api/relay-deposits/relay-point/" + hub).headers(h -> h.setBearerAuth(owner.token()))
+                .exchange().expectStatus().isOk().expectBody(LIST).value(l -> {
+                    assertThat(l).hasSize(1);
+                    assertThat(l.get(0)).doesNotContainKeys("storageEndsAt", "reminders", "deposit");
+                });
+
+        // once the parcel is handed over, the custody period is over: no deadline any more
+        retrieve(owner, depositC, (String) shipC[2]).expectStatus().isOk();
+        web.get().uri(path).headers(h -> h.setBearerAuth(owner.token())).exchange().expectStatus().isOk()
+                .expectBody(LIST).value(l -> {
+                    assertThat(l).hasSize(1);
+                    assertThat(l.get(0).get("storageState")).isEqualTo("NONE");
+                    assertThat(l.get(0).get("storageEndsAt")).isNull();
+                });
+    }
+
+    private static double epoch(Object dbInstant) {
+        return ((java.time.OffsetDateTime) dbInstant).toInstant().getEpochSecond();
+    }
+
+    private static double epochSeconds(Object json) {
+        return json instanceof Number n ? n.doubleValue()
+                : java.time.Instant.parse(String.valueOf(json)).getEpochSecond();
     }
 
     @Test

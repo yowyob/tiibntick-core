@@ -58,7 +58,7 @@ class EffectiveDeliveryThresholdsTest {
     void nonAgencyIgnored() {
         EffectiveDeliveryThresholds e = EffectiveDeliveryThresholds.of(PLATFORM, ORG, false, OVERRIDE);
         assertThat(e.agencyOrganization()).isFalse();
-        assertThat(e.get(MAX_DELIVERY_ATTEMPTS)).isEqualTo(new ResolvedThreshold(3, ThresholdSource.PLATFORM));
+        assertThat(e.get(MAX_DELIVERY_ATTEMPTS)).isEqualTo(new ResolvedThreshold(2, ThresholdSource.PLATFORM));
     }
 
     @Test

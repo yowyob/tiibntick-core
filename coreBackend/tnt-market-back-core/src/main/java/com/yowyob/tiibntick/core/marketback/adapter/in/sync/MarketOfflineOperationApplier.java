@@ -3,6 +3,8 @@ package com.yowyob.tiibntick.core.marketback.adapter.in.sync;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.yowyob.tiibntick.core.auth.application.port.in.ResolveCurrentUserUseCase;
 import com.yowyob.tiibntick.core.marketback.application.port.in.IManageMarketCampaignUseCase;
 import com.yowyob.tiibntick.core.marketback.application.port.in.IManageMarketListingUseCase;
 import com.yowyob.tiibntick.core.marketback.application.port.in.IManageMarketOrderUseCase;
@@ -143,6 +145,19 @@ import java.util.UUID;
  *   <li>{@code VALIDATE_PROMO_CODE} → {@code validatePromoCode}. {@code command} = {@code {code, orderId, tenantId}}.</li>
  * </ul>
  *
+ * <h2>Who and which tenant (audit 2026-12-25, LMA-002, LMA-028)</h2>
+ * The tenant and the acting person are those of the authenticated push, never those written in the client's JSON:
+ * <ul>
+ *   <li>the {@code tenantId} of every command is overwritten with the tenant of the operation (the token's tenant);</li>
+ *   <li>where the HTTP route takes the actor from the token (the client of a quote or of an order from a quote, the
+ *       signer of a contract, the creator of a campaign), the actor field is overwritten with the operation's user;</li>
+ *   <li>the operation is refused ({@code OFFLINE_CALLER_MISMATCH}) when the security context of the call does not carry
+ *       the operation's user: the Market guards let a call with no end user through (they trust the platform backend), so
+ *       the offline channel must never reach them without one.</li>
+ * </ul>
+ * Whether that person may do the operation (permission, ownership of the offer, order, quote, contract…) is decided by the
+ * use case itself, exactly as on the HTTP route.
+ *
  * <p>The returned {@code Mono<String>} is the use-case's response DTO serialized to JSON via the
  * shared {@code tntObjectMapper}; {@code tnt-sync-core} persists it as the {@code entity_version}
  * payload so subsequent delta-pulls reflect the authoritative server-side result. An unrecognized
@@ -182,6 +197,7 @@ public class MarketOfflineOperationApplier implements IOfflineOperationApplier {
     private final IManageMerchantContractUseCase contractUseCase;
     private final IManageMarketCampaignUseCase campaignUseCase;
     private final ObjectMapper objectMapper;
+    private final ResolveCurrentUserUseCase currentUsers;
 
     public MarketOfflineOperationApplier(IManageMarketListingUseCase listingUseCase,
                                           IManageServiceOfferUseCase offerUseCase,
@@ -190,7 +206,8 @@ public class MarketOfflineOperationApplier implements IOfflineOperationApplier {
                                           IManageProviderReviewUseCase reviewUseCase,
                                           IManageMerchantContractUseCase contractUseCase,
                                           IManageMarketCampaignUseCase campaignUseCase,
-                                          @Qualifier("tntObjectMapper") ObjectMapper objectMapper) {
+                                          @Qualifier("tntObjectMapper") ObjectMapper objectMapper,
+                                          ResolveCurrentUserUseCase currentUsers) {
         this.listingUseCase = listingUseCase;
         this.offerUseCase = offerUseCase;
         this.quoteUseCase = quoteUseCase;
@@ -199,6 +216,7 @@ public class MarketOfflineOperationApplier implements IOfflineOperationApplier {
         this.contractUseCase = contractUseCase;
         this.campaignUseCase = campaignUseCase;
         this.objectMapper = objectMapper;
+        this.currentUsers = currentUsers;
     }
 
     @Override
@@ -209,6 +227,24 @@ public class MarketOfflineOperationApplier implements IOfflineOperationApplier {
     @Override
     public Mono<String> apply(OfflineOperation op) {
         return Mono.defer(() -> {
+            UUID caller = parseUuid(op.getUserId());
+            String tenant = op.getTenantId();
+            if (caller == null || tenant == null || tenant.isBlank()) {
+                return Mono.<String>error(new OfflineOperationRejectedException("OFFLINE_CALLER_MISMATCH",
+                        "A Market offline operation needs the authenticated user and tenant of the push."));
+            }
+            return currentUsers.resolveCurrentContextOrAnonymous().flatMap(ctx -> {
+                if (!caller.equals(ctx.userId())) {
+                    return Mono.<String>error(new OfflineOperationRejectedException("OFFLINE_CALLER_MISMATCH",
+                            "The operation does not belong to the authenticated caller."));
+                }
+                return applyAs(op, caller, tenant);
+            });
+        });
+    }
+
+    private Mono<String> applyAs(OfflineOperation op, UUID caller, String tenant) {
+        return Mono.defer(() -> {
             try {
                 JsonNode envelope = objectMapper.readTree(op.getPayload());
                 String commandName = envelope.path("commandName").asText(null);
@@ -216,7 +252,7 @@ public class MarketOfflineOperationApplier implements IOfflineOperationApplier {
                     return Mono.error(new IllegalArgumentException(
                             "MARKET_COMMAND payload is missing required 'commandName' field: " + op.getId()));
                 }
-                JsonNode commandNode = envelope.path("command");
+                JsonNode commandNode = withCallerIdentity(commandName, envelope.path("command"), caller, tenant);
                 log.debug("Dispatching MARKET_COMMAND {} for aggregate {}/{}", commandName, op.getAggregateType(), op.getAggregateId());
                 return dispatch(commandName, commandNode, op.getUserId())
                         // A refusal by the Market guards (permission, ownership) is a decision, not a fault: report it to the
@@ -227,6 +263,36 @@ public class MarketOfflineOperationApplier implements IOfflineOperationApplier {
                         "Invalid MARKET_COMMAND payload JSON for op " + op.getId() + ": " + e.getMessage(), e));
             }
         });
+    }
+
+    /** Commands whose actor field is, on the HTTP route, the caller taken from the token: command name → field. */
+    private static final Map<String, String> CALLER_FIELD = Map.ofEntries(
+            Map.entry("CREATE_QUOTE_REQUEST", "clientId"),
+            Map.entry("SELECT_QUOTE_RESPONSE", "clientId"),
+            Map.entry("REJECT_QUOTE_RESPONSE", "clientId"),
+            Map.entry("CANCEL_QUOTE_REQUEST", "clientId"),
+            Map.entry("PLACE_ORDER_FROM_QUOTE", "clientId"),
+            Map.entry("SIGN_CONTRACT_BY_MERCHANT", "actorId"),
+            Map.entry("COUNTERSIGN_CONTRACT_BY_PROVIDER", "actorId"),
+            Map.entry("CREATE_CAMPAIGN", "adminId"));
+
+    /** The command with the tenant of the push and, where the route does so, the caller as the acting party. */
+    private JsonNode withCallerIdentity(String commandName, JsonNode command, UUID caller, String tenant) {
+        ObjectNode node = command != null && command.isObject() ? ((ObjectNode) command).deepCopy() : objectMapper.createObjectNode();
+        node.put("tenantId", tenant);
+        String callerField = CALLER_FIELD.get(commandName);
+        if (callerField != null) {
+            node.put(callerField, caller.toString());
+        }
+        return node;
+    }
+
+    private static UUID parseUuid(String value) {
+        try {
+            return value == null ? null : UUID.fromString(value);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     /**

@@ -49,7 +49,12 @@ public class OfflineQueueDomainService {
     }
 
     /** An operation refused on purpose by its business module (see {@code OfflineOperationRejectedException}). */
-    public record Rejection(String operationId, String aggregateType, String aggregateId, String code, String reason) {}
+    public record Rejection(String operationId, String aggregateType, String aggregateId, String code, String reason,
+                            java.util.Map<String, String> details) {
+        public Rejection(String operationId, String aggregateType, String aggregateId, String code, String reason) {
+            this(operationId, aggregateType, aggregateId, code, reason, java.util.Map.of());
+        }
+    }
 
     public record ProcessResult(
             int applied,
@@ -107,11 +112,13 @@ public class OfflineQueueDomainService {
                             return operationRepository.save(op);
                         })
                         .onErrorResume(ex -> {
-                            if (ex instanceof OfflineOperationRejectedException refused) {
-                                // A deliberate refusal (permission, ownership), not a fault: reported to the device by id.
+                            OfflineOperationRejectedException refused = asRefusal(ex);
+                            if (refused != null) {
+                                // A deliberate refusal (permission, ownership, identity), not a fault: reported to the device by
+                                // operation id, and the rest of the queue goes on.
                                 log.info("Operation {} refused ({}): {}", op.getId(), refused.code(), refused.reason());
                                 rejections.add(new Rejection(op.getId().value(), op.getAggregateType(), op.getAggregateId(),
-                                        refused.code(), refused.reason()));
+                                        refused.code(), refused.reason(), refused.details()));
                             } else {
                                 log.error("Failed to process operation {}: {}", op.getId(), ex.getMessage());
                             }
@@ -121,6 +128,21 @@ public class OfflineQueueDomainService {
                         })
                 )
                 .then(Mono.fromCallable(() -> new ProcessResult(stats[0], stats[1], stats[2], allConflicts, rejections)));
+    }
+
+    /**
+     * A refusal the business module made on purpose: an {@link OfflineOperationRejectedException}, or a missing verified
+     * identity ({@code IDENTITY_REQUIRED}, with its {@code scope}), whichever module raised it.
+     */
+    private static OfflineOperationRejectedException asRefusal(Throwable ex) {
+        if (ex instanceof OfflineOperationRejectedException refused) {
+            return refused;
+        }
+        if (ex instanceof com.yowyob.tiibntick.core.auth.domain.exception.IdentityRequiredException identity) {
+            return new OfflineOperationRejectedException("IDENTITY_REQUIRED", identity.getReason(),
+                    java.util.Map.of("scope", identity.scope().name()), identity);
+        }
+        return null;
     }
 
     private Mono<Optional<ConflictRecord>> processOneOperation(OfflineOperation op, String sessionId) {
@@ -217,17 +239,23 @@ public class OfflineQueueDomainService {
     }
 
     private Mono<Void> upsertEntityVersion(OfflineOperation op, String payloadJson) {
-        EntityVersionRecord newVersion = new EntityVersionRecord(
-                op.getTenantId(),
-                op.getAggregateType(),
-                op.getAggregateId(),
-                System.currentTimeMillis(),
-                toEntityOperation(op),
-                payloadJson,
-                LocalDateTime.now(),
-                op.getUserId()
-        );
-        return entityVersionRepository.upsert(newVersion);
+        // The author is a reader of a row it creates; it never becomes a reader of a row that already exists (a pushed
+        // operation on someone else's aggregate must not open it): the keys come from the stored payload, and the stored
+        // keys are kept (D-362).
+        return entityVersionRepository.findCurrent(op.getTenantId(), op.getAggregateType(), op.getAggregateId())
+                .hasElement()
+                .flatMap(exists -> entityVersionRepository.upsert(new EntityVersionRecord(
+                        op.getTenantId(),
+                        op.getAggregateType(),
+                        op.getAggregateId(),
+                        System.currentTimeMillis(),
+                        toEntityOperation(op),
+                        payloadJson,
+                        LocalDateTime.now(),
+                        op.getUserId(),
+                        SyncScopeKeys.keysForPayload(op.getAggregateType(), payloadJson,
+                                exists ? null : op.getUserId()),
+                        true)));
     }
 
     private Optional<IOfflineOperationApplier> findApplier(String aggregateType) {

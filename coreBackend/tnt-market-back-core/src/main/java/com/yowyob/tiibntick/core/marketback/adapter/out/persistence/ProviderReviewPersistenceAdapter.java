@@ -29,8 +29,11 @@ public class ProviderReviewPersistenceAdapter implements IProviderReviewReposito
 
     @Override
     public Mono<ProviderReview> save(ProviderReview review) {
-        return r2dbcRepository.existsById(review.getId().value())
-                .flatMap(exists -> r2dbcRepository.save(mapper.toEntity(review, !exists)))
+        // stored version carried over (LMA-001): a fresh entity at version 0 would never match a stored row
+        return r2dbcRepository.findById(review.getId().value())
+                .map(stored -> { var e = mapper.toEntity(review, false); e.setVersion(stored.getVersion()); return e; })
+                .switchIfEmpty(Mono.fromSupplier(() -> mapper.toEntity(review, true)))
+                .flatMap(r2dbcRepository::save)
                 .map(mapper::toDomain);
     }
 

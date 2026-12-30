@@ -22,4 +22,17 @@ public class StockEntryRepositoryAdapter implements StockEntryRepository {
     @Override public Mono<StockEntry> findById(UUID id) { return r2dbc.findById(id).map(StockEntryEntity::toDomain); }
     @Override public Flux<StockEntry> findByTenantId(UUID tenantId) { return r2dbc.findByTenantId(tenantId).map(StockEntryEntity::toDomain); }
     @Override public Flux<StockEntry> findNeedingReorder(UUID tenantId) { return r2dbc.findNeedingReorder(tenantId).map(StockEntryEntity::toDomain); }
+
+    @Override
+    public Mono<Boolean> applyDelta(UUID tenantId, UUID entryId, double quantityDelta, double reservedDelta) {
+        return r2dbc.applyDelta(entryId, tenantId, quantityDelta, reservedDelta).map(rows -> rows > 0);
+    }
+
+    @Override
+    public Mono<StockEntry> createIfAbsent(StockEntry empty) {
+        return r2dbc.insertIfAbsent(empty.id(), empty.tenantId(), empty.productId(), empty.warehouseId(),
+                        empty.kernelStockEntryId(), empty.unit(), empty.reorderThreshold())
+                .then(r2dbc.findByTenantIdAndProductIdAndWarehouseId(empty.tenantId(), empty.productId(), empty.warehouseId()))
+                .map(StockEntryEntity::toDomain);
+    }
 }

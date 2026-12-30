@@ -134,4 +134,15 @@ public interface DelivererSpringDataRepository
               AND tenant_id = :tenantId
             """)
     Mono<Void> incrementIncidentHistoryCount(UUID actorId, UUID tenantId);
+
+    /** Position only (IDF-011): a single targeted UPDATE, true when a row matched. */
+    @Modifying
+    @Query("""
+            UPDATE tnt_actor.deliverer_profiles
+            SET location_lat = :lat, location_lng = :lng, location_accuracy = :accuracy,
+                location_timestamp = :at, location_source = :source, updated_at = NOW()
+            WHERE tenant_id = :tenantId AND actor_id = :actorId
+            """)
+    Mono<Boolean> updateLocation(UUID tenantId, UUID actorId, Double lat, Double lng, Double accuracy,
+                                 java.time.Instant at, String source);
 }

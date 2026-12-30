@@ -2,6 +2,10 @@
 
 > Document établi le 2026-12-22 et mis à jour le 2026-12-23 pour Savio, au format demandé : **nom de la permission + description courte**, par exemple : **Les lignes marquées ⛔ NE PAS DÉCLARER ne se saisissent pas sur la plateforme technique Yowyob** (voir la remarque sous le total de la section 2).
 >
+> **Vérifié le 2026-12-24 :** depuis la déclaration du 2026-12-23 (99 permissions, 15 rôles), aucun rôle ni aucune permission n'a été ajouté, retiré ou renommé ; seules des routes ont été rattachées à des permissions déjà déclarées (`delivery:relay-handoff` : présence au relais, attentes du relais, dépôt et reprise ; `gofp-admin:manage`, réservée aux administrateurs : relais d'administration MAAS de Link). Rien de nouveau à saisir sur la plateforme technique.
+>
+> **Revérifié le 2026-12-25** (comparaison du catalogue régénéré avec l'état de la dernière saisie : 0 permission et 0 rôle à ajouter) : les nouvelles routes (changement de lieu après collecte, recherche du livreur suivant, vue d'administration des demandes de changement de lieu, règles `destination-change-rules`) réutilisent des permissions déjà déclarées (`platform-options:parcel-rules-manage` et `parcel-supplement:manage`, réservées aux administrateurs, non déclarées) ou ne demandent que l'identité de l'utilisateur ; la recherche de livreurs exige `delivery:relay-handoff` sur le point relais.
+>
 > `TiiBnTick : delivery : confirm` — pour confirmer la remise d'un colis
 
 Toutes les permissions sont écrites **`TiiBnTick : <ressource> : <action>`**. Dans le code et dans les jetons, la même permission s'écrit `ressource:action` (par exemple `delivery:confirm`) : le préfixe `TiiBnTick` n'est que le nom de l'application. Quelques permissions ont un niveau de plus (`administration:roles:read`, `tnt:platform:admin`, `organization:delivery-settings:read`) : le dernier mot est toujours l'action.

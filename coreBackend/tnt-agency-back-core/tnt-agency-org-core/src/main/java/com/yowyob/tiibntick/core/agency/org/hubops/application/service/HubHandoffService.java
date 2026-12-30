@@ -31,6 +31,14 @@ public class HubHandoffService {
     private final AgencyRelayHubR2dbcRepository hubRepo;
     private final HubParcelService hubParcelService;
 
+    /** The hub of a handoff request (404 when unknown), to check who may decide it (D-363). */
+    public Mono<UUID> hubOfHandoff(UUID tenantId, UUID handoffId) {
+        return handoffRepo.findByIdAndTenantId(handoffId, tenantId)
+                .switchIfEmpty(Mono.error(new com.yowyob.tiibntick.common.exception.TntNotFoundException(
+                        "HANDOFF_NOT_FOUND", "Handoff introuvable: " + handoffId)))
+                .map(HubHandoffRequestEntity::getHubId);
+    }
+
     public Flux<HubHandoffResponse> listPending(UUID tenantId, UUID hubId) {
         return handoffRepo.findByHubIdAndTenantIdAndStatus(hubId, tenantId, HandoffStatus.PENDING.name())
                 .concatWith(handoffRepo.findByHubIdAndTenantIdAndStatus(

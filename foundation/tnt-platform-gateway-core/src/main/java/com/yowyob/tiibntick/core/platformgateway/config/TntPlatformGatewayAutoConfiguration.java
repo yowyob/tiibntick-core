@@ -136,10 +136,13 @@ public class TntPlatformGatewayAutoConfiguration {
             IClientAuditLogRepository auditLogRepository,
             ApiKeyHashingService hashingService,
             PlatformScopeRegistry scopeRegistry,
-            PlatformClientAuthenticationService authenticationService) {
+            PlatformClientAuthenticationService authenticationService,
+            org.springframework.beans.factory.ObjectProvider<org.springframework.transaction.reactive.TransactionalOperator> transaction,
+            org.springframework.beans.factory.ObjectProvider<com.yowyob.tiibntick.common.audit.IAdminActionRecorder> adminActions) {
         return new PlatformClientAdminService(
                 clientRepository, apiKeyRepository, permissionRepository, rotationRepository, auditLogRepository,
-                hashingService, scopeRegistry, authenticationService);
+                hashingService, scopeRegistry, authenticationService, transaction.getIfAvailable(),
+                adminActions.getIfAvailable());
     }
 
     @Bean

@@ -64,4 +64,8 @@ public interface GofpRelayPointR2dbcRepository extends ReactiveCrudRepository<Go
     /** @param requiredVolumeM3 volume of the incoming parcel in m³ */
     @Query(SUFFICIENT_CAPACITY_SQL)
     Flux<GofpRelayPoint> findAllWithSufficientCapacity(double requiredVolumeM3);
+
+    /** Every row in a fixed order (newest first, then the identifier): a window of it never overlaps the next. */
+    @org.springframework.data.r2dbc.repository.Query("SELECT * FROM gofp_relay_points ORDER BY created_at DESC NULLS LAST, id")
+    Flux<GofpRelayPoint> findAllOrdered();
 }

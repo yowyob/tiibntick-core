@@ -8,6 +8,7 @@ import com.yowyob.tiibntick.core.inventory.domain.model.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import com.yowyob.tiibntick.core.inventory.domain.exception.InsufficientStockException;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -68,20 +69,18 @@ public class InventoryApplicationService implements
      * is created. The Kernel is queried asynchronously to attempt linking a
      * {@code kernelStockEntryId} before the first movement is recorded.</p>
      */
+    @Transactional
     @Override
     public Mono<Void> receiveStock(ReceiveStockCommand cmd) {
+        if (cmd.quantity() <= 0) {
+            return Mono.error(new IllegalArgumentException("amount must be positive"));
+        }
         return stockEntryRepository.findByProductAndWarehouse(
                         cmd.tenantId(), cmd.productId(), cmd.warehouseId())
-                .switchIfEmpty(resolveOrCreateStockEntry(cmd))
-                .flatMap(entry -> {
-                    StockEntry updated = entry.receive(cmd.quantity());
-                    InventoryMovement movement = InventoryMovement.record(
-                            cmd.tenantId(), entry.id(), cmd.productId(), cmd.warehouseId(),
-                            MovementType.ENTRY_PURCHASE, cmd.quantity(), cmd.reference(),
-                            cmd.notes(), cmd.performedBy());
-                    return stockEntryRepository.save(updated)
-                            .then(movementRepository.save(movement));
-                })
+                .switchIfEmpty(resolveOrCreateStockEntry(cmd)
+                        .flatMap(stockEntryRepository::createIfAbsent))
+                .flatMap(entry -> applyAndRecord(entry, cmd.quantity(), 0.0, MovementType.ENTRY_PURCHASE,
+                        cmd.reference(), cmd.notes(), cmd.performedBy()))
                 .then();
     }
 
@@ -91,37 +90,27 @@ public class InventoryApplicationService implements
      * <p>Locks the requested quantity for a future dispatch. Fails if insufficient
      * available stock (total − already reserved).</p>
      */
+    @Transactional
     @Override
     public Mono<Void> reserveStock(ReserveStockCommand cmd) {
         return stockEntryRepository.findByProductAndWarehouse(
                         cmd.tenantId(), cmd.productId(), cmd.warehouseId())
                 .switchIfEmpty(Mono.error(new StockEntryNotFoundException(
                         cmd.productId(), cmd.warehouseId())))
-                .flatMap(entry -> {
-                    StockEntry updated = entry.reserve(cmd.quantity());
-                    InventoryMovement movement = InventoryMovement.record(
-                            cmd.tenantId(), entry.id(), cmd.productId(), cmd.warehouseId(),
-                            MovementType.RESERVED, cmd.quantity(), cmd.reference(), null, null);
-                    return stockEntryRepository.save(updated)
-                            .then(movementRepository.save(movement));
-                })
+                .flatMap(entry -> applyAndRecord(entry, 0.0, requirePositive(cmd.quantity()),
+                        MovementType.RESERVED, cmd.reference(), null, null))
                 .then();
     }
 
     /** {@inheritDoc} */
+    @Transactional
     @Override
     public Mono<Void> releaseStock(UUID tenantId, UUID productId, UUID warehouseId,
                                     double quantity, String reference) {
         return stockEntryRepository.findByProductAndWarehouse(tenantId, productId, warehouseId)
                 .switchIfEmpty(Mono.error(new StockEntryNotFoundException(productId, warehouseId)))
-                .flatMap(entry -> {
-                    StockEntry updated = entry.releaseReservation(quantity);
-                    InventoryMovement movement = InventoryMovement.record(
-                            tenantId, entry.id(), productId, warehouseId,
-                            MovementType.RESERVATION_RELEASED, quantity, reference, null, null);
-                    return stockEntryRepository.save(updated)
-                            .then(movementRepository.save(movement));
-                })
+                .flatMap(entry -> applyAndRecord(entry, 0.0, -requirePositive(quantity),
+                        MovementType.RESERVATION_RELEASED, reference, null, null))
                 .then();
     }
 
@@ -132,16 +121,38 @@ public class InventoryApplicationService implements
                                     double quantity, String reference, UUID performedBy) {
         return stockEntryRepository.findByProductAndWarehouse(tenantId, productId, warehouseId)
                 .switchIfEmpty(Mono.error(new StockEntryNotFoundException(productId, warehouseId)))
-                .flatMap(entry -> {
-                    StockEntry updated = entry.consume(quantity);
-                    InventoryMovement movement = InventoryMovement.record(
-                            tenantId, entry.id(), productId, warehouseId,
-                            MovementType.EXIT_SALE, quantity, reference, null, performedBy);
-                    return stockEntryRepository.save(updated)
-                            .then(movementRepository.save(movement))
-                            .then(checkAndTriggerAlert(updated));
-                })
+                .flatMap(entry -> applyAndRecord(entry, -requirePositive(quantity), 0.0,
+                        MovementType.EXIT_SALE, reference, null, performedBy))
+                .flatMap(this::checkAndTriggerAlert)
                 .then();
+    }
+
+    private static double requirePositive(double amount) {
+        if (amount <= 0) throw new IllegalArgumentException("amount must be positive");
+        return amount;
+    }
+
+    /**
+     * Applies the change in one conditional statement, then records the movement and returns the line as stored
+     * (audit 2026-12-25, REA-007). A refused change is an {@link InsufficientStockException}.
+     */
+    private Mono<StockEntry> applyAndRecord(StockEntry entry, double quantityDelta, double reservedDelta,
+                                            MovementType type, String reference, String notes, UUID performedBy) {
+        double moved = quantityDelta != 0.0 ? Math.abs(quantityDelta) : Math.abs(reservedDelta);
+        return stockEntryRepository.applyDelta(entry.tenantId(), entry.id(), quantityDelta, reservedDelta)
+                .flatMap(applied -> {
+                    if (!applied) {
+                        return stockEntryRepository.findById(entry.id())
+                                .defaultIfEmpty(entry)
+                                .flatMap(now -> Mono.<StockEntry>error(new InsufficientStockException(
+                                        entry.productId(), entry.warehouseId(), moved, now.availableQuantity())));
+                    }
+                    InventoryMovement movement = InventoryMovement.record(
+                            entry.tenantId(), entry.id(), entry.productId(), entry.warehouseId(),
+                            type, moved, reference, notes, performedBy);
+                    return movementRepository.save(movement)
+                            .then(stockEntryRepository.findById(entry.id()));
+                });
     }
 
     /** {@inheritDoc} */

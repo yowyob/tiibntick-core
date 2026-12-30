@@ -37,7 +37,7 @@ final class DisputeTenantScope {
         if (isPlatformAdmin(user)) {
             return null;
         }
-        if (isPrivileged(user) || user.actorId() == null) {
+        if (isPrivileged(user) || user.userId() == null) {
             return user.tenantId().toString();
         }
         return null;

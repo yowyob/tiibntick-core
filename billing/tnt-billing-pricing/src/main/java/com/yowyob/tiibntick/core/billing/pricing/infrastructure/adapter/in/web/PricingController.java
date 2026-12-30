@@ -1,5 +1,7 @@
 package com.yowyob.tiibntick.core.billing.pricing.infrastructure.adapter.in.web;
 
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntUserIdentity;
 import com.yowyob.tiibntick.core.billing.pricing.application.service.CommissionCalculatorService;
@@ -245,7 +247,7 @@ public class PricingController {
     public record CommissionSplitRequest(
             @NotNull UUID policyId,
             @NotNull BigDecimal sellingPriceAmount,
-            String currencyCode,
+            @Size(max = TntInputLimits.SHORT_TEXT) String currencyCode,
             BigDecimal subDelivererPct) {}
 
     public record CommissionSplitResponse(

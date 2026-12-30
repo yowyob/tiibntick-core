@@ -54,3 +54,28 @@ databaseChangeLog:
   - include:
       file: db/changelog/changes/i18n-013-seed-admin-broadcast.sql
       relativeToChangelogFile: false
+  # Link: courier near, pooling reminders, challenge completed.
+  - include:
+      file: db/changelog/changes/i18n-014-seed-link-notifications.sql
+      relativeToChangelogFile: false
+  # Notification engine: digest of a burst.
+  - include:
+      file: db/changelog/changes/i18n-015-seed-notify-engine.sql
+      relativeToChangelogFile: false
+  # Notification matrix: Go inbox events, generic account welcome, sanctions / identity of a person, wallet withdrawal.
+  - include:
+      file: db/changelog/changes/i18n-016-seed-notify-matrix.sql
+  # Messages to a person whose standing or identity verification changed.
+  - include:
+      file: db/changelog/changes/i18n-017-seed-user-standing.sql
+      relativeToChangelogFile: false
+  # Recipient of a parcel: modes, failed-delivery chain (D-314, D-315).
+  - include:
+      file: db/changelog/changes/i18n-030-seed-recipient-scenarios.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/changes/i18n-031-seed-recipient-reveal.sql
+      relativeToChangelogFile: false
+  - include:
+      file: db/changelog/changes/i18n-032-seed-destination-change.sql
+      relativeToChangelogFile: false

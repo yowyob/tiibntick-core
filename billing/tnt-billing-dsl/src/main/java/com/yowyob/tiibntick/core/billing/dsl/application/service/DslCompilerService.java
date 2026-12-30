@@ -65,13 +65,10 @@ public class DslCompilerService {
      */
     public AstNode compileCondition(String conditionExpression) {
         List<Token> tokens = lexer.tokenize(conditionExpression);
-        // Lot C-56 — DslParser keeps its cursor (tokens, pos) in fields and is a shared singleton:
-        // concurrent pricing (candidates priced in parallel) corrupted each other's parse, a surcharge
-        // condition then "failed" and the surcharge was silently skipped — the same courier and parcel
-        // got 1050 or 1550 from one call to the next. Parsing a short expression is cheap: serialise it.
-        synchronized (parser) {
-            return parser.parseCondition(tokens);
-        }
+        // Lot C-56 — DslParser keeps its cursor (tokens, pos) in fields: a shared instance corrupted concurrent
+        // parses. A parser is a small object, so each call gets its own instead of serialising every pricing of every
+        // tenant behind one lock (audit 2026-12-25, BIL-012).
+        return new DslParser().parseCondition(tokens);
     }
 
     /**
@@ -83,9 +80,7 @@ public class DslCompilerService {
      */
     public List<DslAction> compileActions(String actionExpression) {
         List<Token> tokens = lexer.tokenize(actionExpression);
-        synchronized (parser) { // same shared cursor as compileCondition (lot C-56)
-            return parser.parseActions(tokens);
-        }
+        return new DslParser().parseActions(tokens); // own cursor per call, as compileCondition (lot C-56, BIL-012)
     }
 
     /**

@@ -116,6 +116,47 @@ Citations exactes des messages de l'utilisateur qui fixent une règle ou une dé
 | 2026-12-21 | « Nous devons intégrer pleinement les services cartographiques (Yowyob Location & Maps Platform, swagger: https://map.yowyob.com/swagger-ui/index.html, un guide se trouve dans /home/nk/Documents/4GI/STAGE-4GI/LOCATION-MAP/GUIDE_MAAS […]) dans le frontend de Go et de POINT partout où c'est nécessaire ou partout où c'est demandé. Analyes aussi Yowyob Location & Maps Platform pour voir ce qu'il en récupérer pour le frontend Go d'abord on analysera éfficacement afin de voir si dans la mesure où on doit utiliser un SDK c'est celui typescript ou celui en java on devra utiliser sachant que Yowyob Location & Maps Platform est un service Yowyob et que c'est le client-id kernel « tibntick-backend » de tiibntick-core qui est autorisé a utilisé ce service on analysera aussi dans quel module unique de la couche coreBackend devra t on mettre ce qu'il faut mettre dans le core pour que tout soit fonctionnel suite au choix entre LE sdk JAVA OU TYPESCRIPT. » · « On utilise pas le compte de service mais celui de l'utilisateur connecté !! » → analyse : [architecture/chantiers/cartographie-maas-analyse.md](../architecture/chantiers/cartographie-maas-analyse.md) |
 | 2026-12-21 | « Expliques bien les questions suivantes: Tuiles relayées par le Core (le quota de 1000 requêtes par minute devient partagé) ou sessions de tuiles (le navigateur appelle MAAS avec un jeton de 5 minutes lié à l'origine) ? - Publier le SDK Java dans le registre GitLab, ou prendre un adaptateur WebClient ? Et pour le quota comme je l'ai dit c'est un service Yowyob, donc c'est savio qui modifie les quotas !! » → explications données ; quotas et confirmations à demander à Savio : [architecture/chantiers/cartographie-maas-analyse.md](../architecture/chantiers/cartographie-maas-analyse.md) § 6 |
 | 2026-12-21 | « Dans la même branche de depuis là !! » · « Pour POINT je veux que tu retraivailles même le design de l'interface complète et de la landing page avec animations(caractérisant la logique méyier fourni par la plateforme POINT, animations de transition et de changements d'états de différente entité) avec Motion, informations descriptives et tous les reste comme pour le frontend de Go. Utiliser le skill d'interface de console construit en se basant sur Entry Frontend TiiBnTick pour éffectuer une refonte complète du Frontend de POINT afin que tout soit uniformiser même au niveau des couleurs de TiiBnTick pas de couleurs par plateforme mais un lot de couleurs unique pour TiiBnTick et toutes ces plateformes donc aligner aussi le frontend de POINT avec celui de Go côté couleur et ajouter ce manque ou corriger ce qui n'est pas compatible acr un veux aussi un très bon effet visuel. » | Pas de nouvelle branche : tout reste sur la branche en cours (Core `feat/unique-tenant-no-system-tenant`, frontends Go et POINT sur `main`), commits locaux, rien poussé. Refonte complète du frontend POINT sur le jeu de couleurs et les composants uniques de TiiBnTick (mêmes jetons que Go et Entry, clair et sombre, plus aucune couleur propre à une plateforme), landing animée avec Motion (états du colis, de la candidature et du point), console et états animés, textes descriptifs, français et anglais. Aucun besoin côté Core ni côté administration créé par cette directive. Détail : commit `4fb4e79` du dépôt TiiBnTick-RelayPoint-Frontend. |
+| 2026-12-24 | « Je viens de lancer le frontend de POINT je je vois que en cliquant sur l'un des onglets de la sidebar de gauche la page correspondante ne s'ouvre pas et de plus tu n'as pas fais ceci: Un boutton de toggle pour les sidebar de gauche afin que l'on puisse tout masqué et ne voir que les icônes ou tout déroulé et voir aussi les noms des onglets pour tous les frontend sur lesquels je travaille(Go, POINT, Market, Link). Vérifies et arranges cela pour tous les frontend sauf LINK. » | D-255 : onglets de POINT réparés ; menu latéral repliable dans Go, POINT et Market. |
+| 2026-12-24 | « Aussi assures ttoi d'abord réelement terminé tous les lots sans rien laisser !! » · « On continues toutes les modifications sur les mêmes branches !! » · « Sur la même branche de mise à jour !! » | Aucun nouvel écart laissé ouvert sans être écrit ; Core sur `feat/maj-reseau-link-covoiturage-hors-ligne`, frontends sur `main`. |
+| 2026-12-24 | « Puis mets aussi à jour les deux fichiers des permissions et rôles avec les nouveaux suites aux mises à jour puis affiches aussi les scripts pour ajouter ajouter cela sur la plateforme technique comme nous avons fais hier !! » | D-255 : comparaison code ↔ 99 permissions / 15 rôles déclarés : rien de nouveau à saisir ; catalogue régénéré (routes seulement). |
+| 2026-12-24 | « Si ce n'est pas déjà le cas, fais ceci: Pour LINK construire aussi des couches de vu par organisation kernel et par agence kernel ici tout le monde peut voir tout(les utilisateurs de ce contexte d'organisation où d'agences) le monde dans l'organisation ou l'agence kernel sur la carte !! » | D-255 : deux couches « Mon organisation » / « Mon agence » (Core + Link). |
+| 2026-12-24 | « Les adresses de retour de LINK sont déjà sur le serveur. Traitons aussi le cas du chiffrement des preuves hors ligne poses moi les questions qu'il faut !! Et aussi concernant les onglets de la sidebar de gauche quand je clique dessus la page correspondante ne s'ouvre toujours pas !! » | D-256 : trois questions posées sur le chiffrement des preuves ; adresses de retour de Link considérées comme déclarées ; onglets de POINT : cas du compte sans point relais corrigé. |
+| 2026-12-24 | « Pour les permissions et rôles je veux les scripts qui vont me permettre d'ajouter uniquement les nouvelles permissions et nouveaux rôles !! » | D-256 : générateur de delta `generer-delta.py` (hors dépôt, dossier `saisie-yowyob/`) ; delta du jour : vide. |
+| 2026-12-24 | « Comment est représenter et identifier(par quoi ? et où ?) un utilisateur dans tiibntick-core et comment est il relié à ces différentes instances dans les plateformes de TiiBnTick ? » puis « …tout utilisateur kernel présent sur TiiBnTick doit avoir un identifiant unique indépendant de ces profils TiiBnTick ou bien le userId suffit ? » | D-257 : constat d'identité (clé de personne = `sub`, ambiguïté avec le claim `actor`). |
+| 2026-12-24 | « Je veux que l'on pense et analyses éfficecement ceci et son impact dans le code pour une mise en place complète et fonctionnelle : […] une sorte de tnt_user pour centraliser tout cela avec user_id comme clé primaire. Tout ceci est a analysé, architecturé et bien structuré. Il y a aussi ceci que nous devons traiter et trancher si nécessaire : actorId […] Pas de modification de code pour le moment juste un étude et analyse !! » | D-257 : étude sans code ; document `tnt-user-architecture-cible.md`. |
+| 2026-12-24 | « Bien penser tout cela afin que ce soit bien structuré et architecturé autour de tnt_user !! » | D-257 : architecture cible complète rédigée (modèle, données, hexagonal, éligibilité, événements, API, lots). |
+| 2026-12-24 | « Utilises le mot de pase pour te connecter et tout voir directement !! » (après la remise d'un compte de test du Kernel de dev ; le mot de passe et le code MFA ne sont enregistrés nulle part) | D-258 : connexion réelle au Kernel de dev par le BFF de Go, lecture de la forme du jeton (noms de claims et égalités seulement, jamais de valeur). |
+| 2026-12-24 | « Pour ceci dans le lot 1 : A2 — Environ 40 sites lisent l'id du claim actor […] Étape A (actorId = sub), puis étape B (remplacer par userId(), règle ArchUnit). L1 — je veux que tu remplaces directement par userId() quand on commenceras le travail. Qu'en penses tu ? » | D-259 : Q12 répondue dans le sens « étape B directement » ; avis de l'assistant donné (voir l'entrée). |
+| 2026-12-24 | « Oui, ajoute kernel_actor_id dans tnt_user dès le départ. Pas de modification pour le moment. » | D-260 : `kernel_actor_id` inscrit dans le modèle de `tnt_user` dès la première version ; aucun code modifié. |
+| 2026-12-24 | « Que reste t il décider ? » | D-261 : liste des décisions restantes de l'étude `tnt_user` (Q2, Q3, Q4, Q6, Q7, Q8, Q9 ; Q13 externe). |
+| 2026-12-24 | « Q1 et Q5 oui, Q10 non, Q11 oui. Pour le reste je veux que l'on décide de tout tout de suite, poses moi les questions avec propositions de réponses et recommendations afin que je choisisse. Je veux des propositions bien détaillées. » | D-261 : Q1, Q5, Q10, Q11 tranchées ; les autres questions posées avec options détaillées. |
+| 2026-12-24 | « Analyses bien ceci: Pour la demande de validation d'identité pour les livreurs avant de pouvoir commencer à faire des livraisons, fais cela de telle sorte que l'obligation activer(pour tous les profils livreurs d'un coup pas par livreur) par l'administrateur depuis la plateforme d'administration par contre je veux que l'obligation de validation d'identité pour pouvoir livrer ne soit pas obligatoire par défaut sur la plateforme pour tous les livreurs dès la première connexion avec profils livreurs. » (réponse libre à Q15, reçue aussi en cours de tour) | D-263 : l'identité pour livrer devient un interrupteur d'administration global, désactivé par défaut. |
+| 2026-12-24 | « Vérifier le bon fonctionnement des notifications et tout le cablage qu'il faut autour de plus savio m'a confirmé que certains endpoints de notifications ne demandent pas d'organisation ni d'espace spécifique pour envoyer les notifications détermine les afin que l'on les utilise où c'est nécessaire car je veux que l'envoie de notifications dans TiiBnTick via les différents canaux retenus soit pleinement fonctionnnel. De plus pour les notifications automatique envoyer par TiiBnTick fais tout ce qui est nécessaire pour que ce soit fonctionnel. Aussi il faut savoir que tous les workflow métier de TiiBnTick qui nécessitent l'envoie de notification doivent réelement envoyer la notification. » | D-264 : chantier notifications ouvert (vérification, endpoints Kernel sans organisation ni espace, notifications automatiques, workflows métier). |
+| 2026-12-24 | « je veux aussi que tu mettes en place un très bon et puissant système pour l'envoie de notifications automatique de TiiBnTick. Ajoutes ceci dans le travail à faire. Pas de modifications pour le moment !! » | D-265 : le système d'envoi automatique est ajouté au plan de travail ; aucun code modifié. |
+| 2026-12-24 | « Maintenant concernant le nom de tnt_user quand dis tu ? » | D-265 : avis rendu sur le nom (Q5 déjà répondue « oui »). |
+| 2026-12-24 | « Bon laissons d'abord ce problème de notifications de côté et avancons plus tôt sur ceci : Maintenant fais en sorte que pour les codes de retraits et dépôts d'un colis que l'utilisateur concerné par le colis et disposant de l'un des deux codes(un utilisateur qui intervient soit à un dépôt soit à un retrait) qui doit l'envoyer à l'autre personnes qui doit l'utiliser pour vérifier puisse ce faire(l'envoie du code d'un acteur à l'autre) directement dans la plateforme concerné par le système de chat et les codes de retraits, dépôts des colis. Il me semble que ceci concerne à la fois GO et POINT » puis « Ajpoutes cela dans les lots de travail en réaliser en attente !! » | D-266 : lot LA-1 ajouté à la liste des lots en attente ; notifications (LA-2) mises de côté ; aucun code modifié. |
+| 2026-12-24 | « je ne demande pas d'asouplir les règles. En fait revenons plus en profondeur dans ce concept de code de retrait et de dépôt et dis moi ce que c'est concrètement et ce que cela fait !! » | D-267 : aucun assouplissement des règles de lecture des codes ; explication du concept donnée au mainteneur avant toute conception de LA-1. |
+| 2026-12-24 | « Il faudra aussi  décider de la création d'un code de dépôt et de retrait au relais. » | D-268 : décision ajoutée aux lots en attente (LA-1bis), à trancher avant LA-1 ; aucun code modifié. |
+| 2026-12-24 | « Peut on faire de telle sorte que le code de livraison soit uniquement pour le récepteur final qui doit récupérer le colis tant dis qu'un système  de code(retrait, dépôt) est mis en place pour les points relais où passe le colis. » (réponse libre à la question « Retrait relais ») | D-269 : code de livraison réservé au récepteur final ; codes de dépôt et de sortie pour les relais traversés (confirmé en D-271). |
+| 2026-12-24 | « Non pour le moment ne pousse rien, le moment venu je te dirai quoi faire !! » (réponse à la question « Poussée ») | D-271 : rien n'est poussé ; le mainteneur donnera l'ordre. |
+| 2026-12-24 | « On ne travaille qu'avec les personnes qui utilisent TiiBnTick et qui s'y sont donc déjà connecté de plus on c'est que lorsque quelqu'un utilise TiiBnTick, TiiBnTick garde son identifiant kernel donc on peux gérer cela côté TiiBnTick sans problème fais les analyses qu'il faut afin que tous les mécanismes nécessaires soient mis sur pieds quand on commencera l'implémentation. » (réponse libre à « Kernel Q13 ») | D-272 : pas de demande au Kernel ; l'identifiant d'acteur est géré côté TiiBnTick ; mécanismes analysés dans l'étude `tnt_user` (section 16). |
+| 2026-12-24 | « Pour le notifications penses aussi aux notifications PUSH et IN_APP » | D-273 : PUSH et IN_APP explicitement dans le périmètre du chantier notifications (plan, section 4.6). |
+| 2026-12-25 | « le frais de changement n'est pas statique mais dynamique en fonction de la distance augmenté et de l'etat de la route pour aller au nouveau lieu !! » | D-342 : le frais d'un changement de lieu (adresse ou point relais) après la collecte est calculé sur le détour réel (kilomètres en plus, état de la route), pas un montant fixe. |
+| 2026-12-25 | « Garde Link en authentifié suffit, continue le reste » | D-347 : les routes Link (hors administration `gofp-admin:manage` et `delivery:relay-handoff`) restent protégées par l'authentification seule ; aucune permission ni aucun rôle propre à Link n'est créé. |
+| 2026-12-25 | « Silence jusqu'à la révélation (Recommandé) » / « Oui, 30 par minute et par utilisateur (Recommandé) » | D-348 et D-349 : surprise discrète silencieuse pour le destinataire jusqu'à la révélation ; plafond de 30 devis et renvois de code par minute et par utilisateur. |
+| 2026-12-25 | « je valide tout D-280 à D-352 » | D-353 : toutes les décisions par défaut de l'assistant des entrées D-280 à D-352 sont confirmées par le mainteneur. |
+| 2026-12-25 | « Maintenant je veux en fait que tu fasses quelque chose, je veux que tu analyses tout le dépôt du core en profondeur afin d'en resortir tous les problème d'architecture, d'ingénieurie logicielle, de qualité de code car je veux que ce dépôt soit de très bonne qualité, mais aussi de fonctions métiers manquantes. Mais ne commences pas encore fais d'abord des recherches sur internet afin de déterminer ce que tu dois chercher plus tard dan le dépôt côté architecture, ingénieurie logicielle et fonction métiers manquantes. Soit éfficace dans les recherches puis fais moi le rapport ici ensuite je te donnerai le feu very si c'est bon. Penses aussi à cherher des technique comme celle de chez google via le livre «Software engineering at Google» » | Audit complet du Core (architecture, ingénierie logicielle, qualité, fonctions métiers manquantes) : d'abord recherches web et rapport de grille d'audit dans la conversation ; l'analyse du dépôt ne commence qu'après le feu vert du mainteneur. |
+| 2026-12-25 | « Oui, lance l'analyse sur tout le Core avec les agents » | D-354 : feu vert à l'analyse complète du Core par agents en lecture seule ; rapport dans `docs/architecture/chantiers/audit-core-2026-12-25/`. |
+| 2026-12-25 | « Traites toutes les vagues maintenant jusqu'à la fin totale d'elle toutes sans exception on reste sur les même branche de travail. Pour la CI dans la vague 2 laisse de côté pour le moment car tout ce qui est déploiement est à la charge du devops Savio. » | D-355 : exécution des vagues 0 à 4 de l'audit sur la branche en cours ; la CI et tout le déploiement sont exclus (DevOps Savio). |
+| 2026-12-25 | « Ne peux t on pas pour la vérification d'identité la mettre au niveau de la personne (tnt_user) et faire que pour les profils TiiBnTick qui nécessite une vérification d'identité qu'on lui demande cela si ce n'est pas déjà le cas et que pour les profils qui ne nécessitent pas une vérification d'identité pour une meilleure expérience mettre cela juste dans les paramètres pour que l'utilisateur puisse quand même véirifier son identité. Tout en intégrant au mieux ce flux avec les décision déjà prises. » (réponse libre à la question KYC, vague 4) | D-364 : l'identité est portée par la personne (`tnt_user`), exigée par profil selon les interrupteurs D-263, volontaire dans les paramètres sinon. |
+| 2026-12-25 | « Lances des agents pour terminer ce qui reste encore sur les vagues 0 à 3 et toi passes à la vague 4 - Vague 4 : fonctions manquantes et conformité, qui demanderont vos décisions. afin que l'on traite ici les manquants et que tu me poses d'abord toutes les questions concernant ces manques nécessitant mon intervention afin de pourvoir continuer une fois que tu auras tous les éléments et départager le travail afin de lancer d'autres agents pour aller plus vite !! » | D-366 : agents autorisés pour le reste des vagues 0 à 3 (worktrees isolés) ; je pose d'abord toutes les questions de la vague 4, puis je répartis l'implémentation entre agents. |
+| 2026-12-25 | « Le petit problème est que TiiBnTick est à vocation Afrique minimum pas juste Cameroun donc tout figer sur le cameroun est problématique du point de vue de la vision du produit TiiBnTick !! » (réponse libre, question facture et stock) | D-381 : profil légal par pays réglable, rien de figé sur le Cameroun. |
+| 2026-12-25 | « Je  voulais choisir la proposition 1 mais j'ai une incompréhension, hrm est fournie et géré par le kernel du coup crée des permissions hrm dans TiiBnTick ne serait il pas redondant ? » (réponse libre, question jeton Kernel et proxys RH) | D-382 : pas de permissions `hrm:*`, durcissement du relais. |
+| 2026-12-25 | « Expliques bien ceci et repose la question parce que je ne comprends !! Et quel problème veux t on résoudre ? » (réponse libre, question déconnexion et clés de backend) | D-385 : explication donnée, question reposée. |
+| 2026-12-25 | « Et mets aussi à jour le fichier à l'endroit du dev responsable du mobile puis crée aussi le fichier à l'endroit du dev responsable de agency avec absolument tout ce qu'il a besoin de savoir !! » | D-387 : mise à jour du message pour le dev mobile/BFF (`echanges-mobile-bff/`) et création d'un dossier `echanges-agency/` avec tout ce que le dev Agency doit savoir ; rédigés après la fusion des lots en cours pour ne rien omettre. |
+| 2026-12-25 | « Aussi tu dois t'assurer que les frontend de GO, POINT, Entry Frontend, Market sont à jour avec le travail qui viens d'être fais concernant les vagues 0 à 4. Si non le faire toi même sans lancer des agents !! Ne lances plus d'agents !! » | D-389 : les quatre frontends (Go, POINT, Entry, Market) sont alignés sur les contrats des vagues 0 à 4 par l'assistant seul ; **plus aucun agent** (fin de l'exception D-366) : le reste de la vague 4 est fait directement par l'assistant. |
+| 2026-12-25 | « Je veux que tu t'occupes toi même entièrement jusqu'à la fin complète de ceci sans agent : — Hypothèses sur le Core : une commande doit être CONFIRMED pour retenir le prix, [...] le code de séquestre fait 4 à 8 chiffres, ce que j'ai supposé sans le vérifier. — Restes frontends : preuve de livraison côté Go, saisie du code promo côté Market, relevés côté Entry, etc. — Core : les ITs full-stack hors Market n'ont pas été relancés depuis les fusions, et le grep de contrôle sur l'historique n'est pas fait. — Vague 4 : six fonctions restent à construire (D-381, D-384, D-375, D-376, D-359, D-380). Les vagues ne sont donc pas terminées. » | D-390 : l'assistant seul, sans agent, mène à leur fin complète : vérification des deux hypothèses sur le Core, restes des frontends, ITs full-stack du Core et contrôle de l'historique, six fonctions restantes de la vague 4. |
+| 2026-12-30 | « Ne lances plus d'agent pour le moment, termines tout ce qui restais toi même !! avec priorité sur le core puis le frontend de Go puis de POINT puis le reste !! » | D-391 : confirme D-389/D-390 ; ordre d'exécution Core → Go → POINT → le reste. |
 
 Les règles permanentes de travail (commits en anglais sans co-auteur, jamais de push, jamais de publication en ligne,
 ne jamais lire `tiibntick-platforms`, changesets Liquibase jamais modifiés, tests d'intégration exécutés avant de dire
@@ -3030,3 +3071,1430 @@ Réponse recommandée donnée à l'utilisateur : annuler le retrait. Il ne sert 
 **Décision prise (correction d'un défaut) :** la requête de tuile envoie `Accept: */*` et garde le `Content-Type` de la réponse de MAAS. Une réponse 404 portant l'enveloppe d'erreur de MAAS (`errorCode`) signifie « pas de tuile ici » : le Core répond `204` (tuile vide) au lieu d'une erreur ; un 404 sans enveloppe (page de proxy, service absent) reste une erreur. Le relais générique de Link envoyait déjà `Accept: */*`.
 
 **Vérifié :** tests unitaires (`MaasMapsAdapterTest` 13, module 795) et `MapsFullStackIT` 9/9. **Non vérifié :** l'affichage de la carte sur le Core de dev redéployé (à constater après redéploiement).
+
+### D-239 · Link : périmètre fonctionnel — origine des nœuds, BFF, DAO, confidentialité de la position · 2026-12-24
+
+**Demande du mainteneur :** réaliser entièrement la plateforme Link (front + `tnt-link-back-core`) et la tester complètement ; fixer d'abord le périmètre fonctionnel après analyse du code, des dépôts Link (BFF Java, front) et des documents de conception (fonctionnalités, diagramme de classes du domaine).
+
+**Constat (lecture du code, rien exécuté) :** les nœuds sont déclarés à la main (5 types de référence au Core, 7 types au front) et ne sont pas alimentés par les acteurs existants ni par le GPS des livreurs ; le réseau n'a pas de liens routiers entre nœuds ; une proposition DAO approuvée n'a aucun effet ; toutes les routes de Link sont `isAuthenticated()` sans droit propre ni modération ; deux BFF couvrent les mêmes routes (BFF Java sans test, routes Next.js du front) ; les alertes n'ont pas de date d'expiration dans le schéma ; Link n'a aucun test de bout en bout.
+
+**Question 1 : d'où viennent les nœuds du réseau ?**
+- **Projection automatique (Recommandé)** — Les livreurs, points relais, agences, antennes et hubs existants deviennent des nœuds, avec position et statut dérivés ; déclaration manuelle seulement pour les acteurs externes.
+- Déclaration manuelle seulement — Chaque acteur déclare son nœud, comme aujourd'hui.
+
+**Réponse : Projection automatique (Recommandé).**
+
+**Question 2 : quel BFF garder pour le front Link ?**
+- **Routes Next.js (Recommandé)** — Les routes `app/api/v1` du front (authentification, carte anonyme, pseudonymisation) ; le BFF Java est retiré.
+- BFF Java — On garde `TiiBnTick-Link-Backend` et on y ajoute les routes manquantes.
+- Les deux — Travail doublé et incohérences.
+
+**Réponse : Routes Next.js (Recommandé).**
+
+**Question 3 : quelle ambition pour le DAO de zone ?**
+- **Règles typées appliquées (Recommandé)** — Une proposition approuvée devient une règle (véhicule, horaire, poids) vérifiée à la publication ou à l'affectation, d'abord en avertissement.
+- Vote consultatif seulement — Aucun effet sur les livraisons.
+
+**Réponse : Règles typées appliquées (Recommandé).**
+
+**Question 4 : quelle confidentialité pour la position des acteurs ?**
+- **Opt-in + position approximative (Recommandé)** — La position précise n'est partagée qu'avec accord ; les visiteurs anonymes voient une position arrondie ou seulement les lieux fixes (relais, agences, hubs).
+- Position précise visible de tous — Comme la conception initiale.
+
+**Réponse : Opt-in + position approximative (Recommandé).**
+
+**Conséquences retenues :** (1) le service de nœuds du Core dérive les nœuds, positions et statuts des modules acteurs, organisation, relais/hubs et livraisons ; les types de nœuds sont alignés entre Core et front ; (2) le dépôt `TiiBnTick-Link-Backend` n'est plus la cible de développement, le front porte toutes les routes Link ; (3) le DAO gagne des règles structurées et un contrôle à la publication/affectation, d'abord en avertissement ; (4) des droits propres à Link, de la modération, des limites d'écriture et une règle de confidentialité de la position sont à définir. La preuve de position cryptographique et l'identité vérifiable restent hors périmètre (blockchain mise de côté). **Non fait :** aucun code modifié ; la liste ordonnée des lots reste à valider.
+
+### D-240 · Mise à jour massive : bilan en lots, branche Core unique, fronts sur `main` · 2026-12-24
+
+**Directive du mainteneur (texte libre) :** noter dans un fichier tout le travail à faire (Link, covoiturage de colis, hors ligne, navigation, suivi de colis vers Link, barre du haut de POINT, cache dynamique des frontends), analyser le covoiturage de colis dans Go et POINT, ajouter dès maintenant le mode hors ligne de Link, traiter en tout dernier l'offline-first de Go et POINT (DuckDB-WASM, synchronisation automatique), faire d'abord le bilan découpé en lots. Aucune question posée.
+
+**Règles retenues :** une seule branche dédiée dans le Core pour toute cette mise à jour ; les frontends (Go, POINT, Market, Link, Entry) se modifient directement sur `main`, sans push sans demande ; l'interface de Link suit le skill `console-interface-design` ; chaque onglet de menu latéral doit ouvrir sa page ; les boutons de suivi de colis de Go, POINT et Market ouvrent Link et lancent le suivi ; POINT reçoit l'icône de notifications et l'ordre de barre de Go.
+
+**Bilan :** `PLAN-MAJ-MASSIVE-LINK-ET-PLATEFORMES.md` (racine du monorepo) : lots C0 à C7 (Core), F1 à F9 (fronts), T (tests), Z (offline-first Go et POINT, en dernier). Constats utiles : cinq onglets du menu de Link pointent vers des pages inexistantes ; le covoiturage de colis n'existe pas dans le code ; Market a déjà DuckDB-WASM, pas Go ni POINT ; POINT est en Next 14.
+
+**Non fait :** aucun code ; points à trancher listés à la section 10 du plan.
+
+### D-241 · Mise à jour massive : droits Link, covoiturage, version de POINT, hors ligne, identité de Link, catalogue d'applications · 2026-12-24
+
+**Questions posées et réponses (toutes les recommandations retenues) :**
+1. **Matrice de droits de Link** — Matrice proposée (**Recommandé**) · plus stricte · plus ouverte. **Réponse : matrice proposée.**
+2. **Covoiturage : rémunération et garde** — Prorata des kilomètres + garde chaînée (**Recommandé**) · 50/50 · convenu entre livreurs. **Réponse : prorata des km, le premier livreur reste responsable jusqu'à la confirmation de réception par le second.**
+3. **Covoiturage : seuils** — Prudent ajustable par zone (**Recommandé**) · prudent fixe · souple. **Réponse : détour max 2 km ou 15 %, validité 30 minutes, colis sensibles ou de forte valeur exclus, ajustable par règle de zone DAO.**
+4. **Version de POINT** — Monter en Next 16 (**Recommandé**) · rester en Next 14. **Réponse : monter en Next 16, en lot séparé avant le cache.**
+5. **Périmètre hors ligne de Go et POINT** — Périmètre proposé (**Recommandé**) · lecture seule · élargi. **Réponse : périmètre proposé.**
+6. **Conflits de synchronisation** — Règle par type de donnée (**Recommandé**) · le serveur gagne toujours · dernier écrit gagne. **Réponse : règle par type de donnée.**
+7. **Données locales** — 7 jours chiffrées purgées à la déconnexion (**Recommandé**) · 30 jours · 24 heures. **Réponse : 7 jours, chiffrées, purge à la déconnexion.**
+8. **Identité visuelle de Link** — Suivre l'existante (**Recommandé**) · trois directions à choisir. **Réponse : suivre l'identité existante.**
+
+**Directive du mainteneur (texte libre, sans question) :** ajouter Link au catalogue des applications Yowyob à l'adresse `tiilink-dev.yowyob.com` ; toutes les plateformes doivent avoir le catalogue d'applications et y figurer. Constat : Link est listé (sans connexion unique) dans Go, POINT, Market et Entry, mais n'a ni lanceur ni connexion Yowyob ; le front Agency n'est pas dans le dossier de travail. Nouveau lot F10 dans `PLAN-MAJ-MASSIVE-LINK-ET-PLATEFORMES.md`.
+
+**Non fait :** aucun code.
+
+**Précision au point 8 de D-241 (mainteneur, 2026-12-24, texte libre) :** « l'orange est la couleur vitrine de TiiBnTick ». L'identité de Link garde l'orange `#f29200` comme couleur de marque et d'action principale ; l'orange des livreurs sur la carte doit être distingué de l'accent de marque, et son contraste vérifié.
+
+### D-242 · Ports de développement des frontends et en-tête commun (logo, menu utilisateur) · 2026-12-24
+
+**Directives du mainteneur (texte libre, sans question) :** (1) régler les ports par défaut de chaque frontend ; réponse validée : Entry 3010, Go 3020, POINT 3030, Agency 3040 (réservé), Market 3050, Link 3060, 3070 libre ; `package.json` et `.env.local` alignés (commits locaux sur `main`, rien de poussé). (2) Tous les frontends : photo de profil de la personne connectée en haut à droite, avec un menu déroulant (Mon profil, Paramètres, Changer de compte, Se déconnecter, thème clair/sombre, langue) ; logo de TiiBnTick (`logo-tiibntick-1.png`) en haut à gauche, qui ramène à la page d'entrée de la plateforme courante. Nouveau lot F11 dans le plan.
+
+**Constats :** le logo est une image 1254 × 1254 à fond blanc opaque (version transparente à produire pour le thème sombre) ; aucun frontend n'a de logo dans `public/` ; Link n'a pas de barre du haut.
+
+**Non fait :** aucun code pour F11.
+
+### D-243 · Link C1/C2 : réseau projeté, droits, vie privée, modération, expiration · 2026-12-24
+
+**Contexte :** exécution des lots C1 et C2 du plan de mise à jour massive, sur la branche unique `feat/maj-reseau-link-covoiturage-hors-ligne`.
+
+**Réalisé et testé (108 tests unitaires, 10 d'intégration PostgreSQL/PostGIS avec les vrais fichiers de migration 001 à 009) :**
+- C1 : les livreurs, indépendants, clients, opérateurs de relais et les hubs (points relais et hubs d'agence, lus depuis le catalogue géographique) apparaissent sur le réseau sans inscription ; événements de position, de statut, GPS en direct et de hub ; un nœud mobile silencieux depuis 15 minutes est affiché hors ligne ; rapprochement des hubs au plus une fois toutes les 10 minutes quand la carte est lue, et point d'accès administrateur pour le refaire.
+- C2 : personne n'est sur la carte par défaut (partage `OFF`) ; la personne choisit `APPROXIMATE` (grille d'environ 330 m) ou `EXACT` ; un visiteur voit les lieux fixes exacts et les personnes qui partagent à environ 1 km près ; seul le propriétaire modifie son nœud (statut, position, balise) ; on ne s'inscrit que soi-même et jamais un lieu du catalogue ; téléphone, e-mail et zones d'un profil réservés au propriétaire ; le flux temps réel de la carte applique les mêmes règles ; modération par un administrateur (masquer un nœud, archiver une alerte avec motif) ; alertes qui expirent vraiment (durée selon le type : 2 h embouteillage, 4 h accident, 12 h inondation, 24 h autre, 3 j route coupée, 30 j nid-de-poule) ; une seule confirmation par personne, jamais sur son propre signalement ; seul l'auteur ferme son alerte ; balises expirées éteintes par un balayage toutes les 5 minutes ; limites de débit (10 signalements/h, 60 confirmations/h, 5 balises/h, 120 positions/min, 60 lectures/min par adresse pour la carte publique).
+- Carte publique `GET /api/v1/platform/link/public/**` : sans jeton utilisateur, sans identifiant d'acteur ni auteur dans la réponse ; désactivée (503) tant que `tnt.link-back.public.tenant-id` (variable `TNT_LINK_BACK_PUBLIC_TENANT_ID`) n'est pas renseigné.
+
+**Défaut préexistant corrigé (trouvé par les tests d'intégration) :** les adaptateurs de persistance des nœuds, alertes, propositions DAO et zones DAO réécrivaient la version 0 sur des lignes déjà en version 1 ou plus ; toute deuxième modification d'un même objet échouait (conflit de version). La version stockée est maintenant relue.
+
+**Choix d'implémentation à connaître :** les droits de modération réutilisent la permission `gofp-admin:manage` (administrateur de la plateforme) au lieu de créer de nouvelles permissions `link:*` : aucune nouvelle déclaration à refaire côté Yowyob. Les droits « connecté / propriétaire » sont des contrôles de propriété dans les services, pas des codes de rôle. Gestionnaires d'agence ou de relais : leurs lieux viennent du catalogue et se modifient dans leurs consoles, pas par Link.
+
+**Reste à faire pour la carte publique :** renseigner l'identifiant du tenant servi aux visiteurs sur chaque environnement.
+
+### D-244 · Link C3 : recherche, couches de carte, routes réelles entre nœuds · 2026-12-24
+
+**Contexte :** lot C3 du plan de mise à jour massive, sur la branche unique `feat/maj-reseau-link-covoiturage-hors-ligne`.
+
+**Réalisé et testé (127 tests unitaires, 6 d'intégration PostgreSQL/PostGIS dont la recherche) :**
+- `GET /nodes/search?q=&kinds=&limit=` : recherche sur le nom, la ville, la zone et la description (2 caractères minimum, 50 résultats au plus, `%` et `_` pris littéralement) ; ce que la personne n'a pas le droit de voir est retiré.
+- `GET /map/layers?minLat&minLng&maxLat&maxLng&layers=nodes,alerts,beacons&kinds=` : nœuds, alertes et balises d'une zone en un seul appel, limité en fréquence par personne.
+- `GET /nodes/{a}/road-link/{b}?mode=` et `GET /nodes/{id}/links?mode=&limit=` : la vraie route entre deux nœuds (ou vers les 5 voisins les plus proches) dessinée par MAAS `POST /routing/route` avec le jeton de l'appelant ; modes PEDESTRIAN, BICYCLE, MOTORCYCLE, CAR ; conservée 10 minutes ; une route introuvable répond 502, jamais une route inventée ; pour les voisins, le voisin reste listé sans route.
+- Une route vers un nœud que la personne ne peut pas voir, ou qui n'a pas de position, est refusée.
+
+**Choix :** la fiche d'un nœud reste servie par `/{nodeId}/profile` (déjà expurgée selon le lecteur en C2). Aucune nouvelle permission.
+
+### D-245 · Link C4 : tableau d'annonces complet, règles DAO typées, accusés de lecture · 2026-12-24
+
+**Contexte :** lot C4 du plan de mise à jour massive, sur la branche unique `feat/maj-reseau-link-covoiturage-hors-ligne`.
+
+**Réalisé et testé (161 tests unitaires, 7 d'intégration PostgreSQL/PostGIS avec les migrations 001 à 011) :**
+- **Tableau d'annonces :** une entrée est un transport (annonce du module livraison, réutilisée) ou un stockage (tenu par Link), avec un prix, un mode d'attribution (`AUCTION` : le propriétaire choisit parmi les offres ; `FIRST_COME` : le premier preneur l'emporte, de façon atomique en base), une durée de vie (15 minutes à 30 jours ; 24 h par défaut pour un transport, 7 jours pour un stockage) et un rayon de visibilité (0,5 à 200 km, 10 par défaut). `POST /board/listings`, `GET /board/listings/nearby?lat&lng&kinds=`, `/mine`, `/{id}`, `/{id}/claim`, `/{id}/offers`, `/{id}/accept/{offerId}`, `DELETE /{id}`. L'ancien `POST /board` continue de fonctionner (enchère, 24 h, 10 km). Sur un transport en premier arrivé, la première offre est choisie tout de suite ; si le choix échoue, l'entrée redevient ouverte. Personne ne répond à sa propre entrée ni à une entrée expirée, annulée ou prise. Le balayage de 5 minutes expire les entrées échues et retire l'annonce du module livraison.
+- **Règles DAO typées :** une proposition peut porter une règle (types de véhicule autorisés, poids maximal, heures autorisées, certification requise), dont la valeur est validée avant le vote. Une règle approuvée gouverne la zone **en avertissement** ; un administrateur peut faire appliquer la zone (`PUT /dao/zones/{id}/enforcement`). Les règles sont vérifiées **à la publication** (les avertissements reviennent avec la réponse, un refus renvoie 422 avant qu'une annonce soit créée). `POST /dao/rules/check` permet de prévisualiser. Les heures sont lues dans le fuseau `tnt.link-back.dao.time-zone` (Africa/Douala par défaut).
+- **Droits DAO (défaut corrigé) :** créer ou archiver une zone, faire appliquer les règles et lever une règle sont réservés aux administrateurs (`gofp-admin:manage`) ; auparavant n'importe quelle personne connectée pouvait créer ou archiver une zone. Un vote ne peut plus être clos par n'importe qui avant son échéance : après l'échéance chacun peut le clore, avant il faut un administrateur (`/close-now`), et le balayage clôt seul les votes échus.
+- **Accusés de lecture :** table propre à Link (le moteur de notification n'a pas d'état « lu »), `GET /notifications/me` avec `read`/`readAt`, `/me/unread`, `/me/unread-count`, `POST /{id}/read` (404 si la notification n'est pas à la personne), `POST /me/read` (liste d'identifiants, ou tout si vide).
+
+**Limites assumées :** (1) à l'**affectation**, les règles de véhicule et de certification ne sont pas vérifiées : le Core n'a pas de source fiable du véhicule ni des certifications d'un livreur ; la règle de certification n'est donc évaluée que quand l'appelant la fournit. (2) Le rayon de visibilité filtre l'affichage, il n'interdit pas de répondre à une annonce dont on connaît l'identifiant. (3) Aucun contrôle d'appartenance à la zone pour voter (aucune notion de résidence dans le Core). (4) Aucune nouvelle permission `link:*` : aucune nouvelle déclaration Yowyob.
+
+### D-246 · Link C5 : covoiturage de colis par point relais · 2026-12-24
+
+**Contexte :** Link doit proposer à deux livreurs dont les trajets se croisent de se passer un colis par un point relais, sans que personne soit forcé et sans perte de responsabilité.
+
+**Décisions :**
+- **Une suggestion, jamais un ordre.** `POST /pooling/scan` cherche, pour la personne qui appelle (en livreur qui donne ou en livreur qui prend), les points relais où un transfert fait gagner des kilomètres ; au plus **3 nouvelles suggestions** par recherche, une seule suggestion en cours par livraison (garantie par un index unique partiel en base). Les deux livreurs doivent accepter ; un refus clôt la suggestion ; sans réponse elle expire (30 minutes, balayage de 5 minutes).
+- **Seuils prudents (D-241) :** détour du second livreur au plus **2 km ou 15 % de son propre trajet** (le plus petit des deux), gain du premier d'au moins 1 km, gain net positif. Une zone DAO peut changer ces trois nombres par des règles « paramètre » (`POOLING_MAX_DETOUR_KM`, `POOLING_MAX_DETOUR_PERCENT`, `POOLING_VALIDITY_MINUTES`) ; le plus strict gagne quand des zones se chevauchent. Ces règles ne rendent jamais une annonce « en infraction ».
+- **Exclusions :** colis fragile, périssable, sous froid ou avec contrôle d'identité ; colis dont le montant convenu atteint `tnt.link-back.pooling.high-value-amount` (100 000 par défaut). Le Core n'a pas de valeur déclarée de colis : le montant convenu en tient lieu.
+- **Responsabilité :** le premier livreur reste responsable jusqu'à ce que le second confirme avoir reçu le colis (`/receive`). Le dépôt (`/deposited`) est vérifié contre la livraison (elle doit attendre à ce relais) ; la réception appelle le module livraison, qui change de livreur (ligne D6 de la machine à états, déclencheur `RELAY_HANDOVER`) ; si la livraison refuse, rien n'est enregistré et le premier livreur reste responsable.
+- **Facturation :** la livraison émet les kilomètres de chaque tronçon (`replacedCourierId`, `replacementCourierId`, `replacedLegKm`, `remainingKm`), que le portefeuille paie déjà au prorata (QO-11/D-153) : aucune facturation nouvelle.
+- **Vie privée :** les positions des livreurs servent au calcul et ne sont jamais renvoyées ; les réponses ne portent que les identifiants des deux parties, le point relais et les kilomètres. Seules les deux parties lisent ou agissent ; le personnel du relais voit les transferts attendus (`GET /pooling/hubs/{id}/expected`, permission `delivery:relay-handoff`).
+- **Évènements :** topic `tnt.link.pooling.events` (clé = identifiant de la suggestion), évènements `PoolingSuggested/Answered/Accepted/Declined/Deposited/Completed/Cancelled/Expired`, publiés au mieux (sans boîte d'envoi : la suggestion enregistrée reste la source de vérité).
+- **Module livraison étendu (sans doublon) :** `DeliveryLifecycleUseCase.handOverFromRelayHub`, qui vérifie que la livraison attend à ce relais.
+
+**Limites assumées :** (1) distances à vol d'oiseau pour la sélection (la route réelle n'est pas interrogée pour chaque couple), d'où des seuils prudents ; (2) seul le transfert par point relais est géré, pas la remise main à main avec code ; (3) pas de vérification que le second livreur a la capacité (poids/volume) de prendre le colis ; (4) le gain de kilomètres est une estimation, la facturation réelle suit les kilomètres de la livraison ; (5) aucune nouvelle permission : aucune nouvelle déclaration Yowyob.
+
+### D-247 · Link C6 : géorepérage, alertes de proximité, réputation et défis par zone · 2026-12-24
+
+**Directive libre du même jour (citée telle quelle) :** « Et n'oublie pas pour les services cartographique on utilise MAAS_Yowyob !! Et utiliser au maximum tous les endpoints fournies par celui ci !! » → MAAS reste le seul fournisseur cartographique ; un passage dédié (voir ci-dessous « Suite MAAS ») exploite ses endpoints au-delà du calcul d'itinéraire déjà branché.
+
+**Décisions :**
+- **Relais surveillés par le géorepérage du module temps réel :** à chaque rapprochement des relais (toutes les 10 minutes et par locataire au plus), Link enregistre une zone `RELAY_HUB` par point relais (identifiant dérivé du relais : ré-enregistrer ne fait que rafraîchir ; rayon `tnt.link-back.geofence.hub-radius-meters`, 150 m). Les entrées et sorties arrivent sur `tnt.realtime.geofence.triggered` : Link tient la présence au relais (`GET /hubs/{id}/presence`, permission `delivery:relay-handoff`) et, à l'entrée, rappelle au livreur qui donne de confirmer le dépôt, ou à celui qui prend de réceptionner le colis qui l'attend (lien avec D-246).
+- **Alertes de proximité aux expéditeurs :** sur chaque position d'un livreur en mission, Link compare à l'adresse de livraison et prévient l'expéditeur **une fois à 500 m, une fois à 150 m** (seul le seuil le plus proche atteint est annoncé). Aucune position n'est renvoyée à l'expéditeur ni stockée pour cela.
+- **Validation de la remise par zone :** une livraison ne compte pour la réputation que si le livreur était à moins de `tnt.link-back.reputation.validation-radius-meters` (500 m) de l'adresse, avec une position de moins de 30 minutes. Sinon elle est livrée pour le colis mais ne rapporte rien (« non vérifiée »). La zone DAO la plus petite contenant l'adresse est enregistrée avec la livraison.
+- **Réputation :** `DeliveryDelivered` (topic des livraisons) → +0,2 de confiance, +10 points, +1 livraison vérifiée ; une livraison n'est comptée qu'une fois (clé = identifiant de livraison).
+- **Une seule source de badges :** la règle NEW / CONFIRMED / LOYAL vit dans `tnt-common-core` (`CourierTier`) ; la fiche livreur de Go et les badges du nœud Link l'appellent toutes deux. Le catalogue des autres badges de Link (TRUSTED_REPORTER, COMMUNITY_PILLAR, SUPER_DELIVERER, VETERAN, EXPLORER) reste celui du nœud ; les badges ancrés en chaîne du module de confiance restent mis de côté (blockchain, directive du 2026-11-26).
+- **Défis géographiques :** un administrateur (`gofp-admin:manage`) crée un défi par zone DAO (cible de livraisons vérifiées, points de récompense, fenêtre d'au plus un an) ; la progression est **comptée** à partir des livraisons vérifiées de la zone dans la fenêtre (jamais stockée) ; la victoire est enregistrée une seule fois par livreur, donne les points et une notification. Endpoints : `GET /challenges`, `/challenges/mine`, `/challenges/{id}/ranking`, `POST /challenges`, `POST /challenges/{id}/cancel`, `GET /leaderboard/zones/{zoneId}?days=&limit=`.
+- **Notifications :** modèles `notify.link.*` ajoutés à l'i18n (fr/en), dans la langue du destinataire.
+
+**Limites assumées :** (1) le classement par zone ne donne pas de nom (comme le classement existant) : le nœud se lit par `/nodes/{id}`, avec ses règles de confidentialité ; (2) les seuils d'expérience de Link utilisent les valeurs par défaut de Go (5/5/50/6 mois) ; si Go les change dans sa configuration, la règle commune est la même mais les seuils de Link ne suivent pas ; (3) un colis déjà livré avant cette version n'est pas rétro-compté ; (4) la preuve de position (PoL) reste hors périmètre ; (5) aucune nouvelle permission : aucune nouvelle déclaration Yowyob ; (6) côté administration : création et annulation des défis, à reporter dans la spécification de la plateforme d'administration.
+
+**Suite MAAS (directive ci-dessus) :** inventaire fait sur `maas/maas-endpoints.json` (~70 opérations, passerelle `LinkMaasController` déjà ouverte à toutes) ; à brancher en priorité dans Link : `/routing/matrix` (affiner les distances du covoiturage au lieu du vol d'oiseau), `/traffic/incidents` et `/safety-zones` (couches de la carte), `/places/search` (recherche), `/routing/isochrone` (zone atteignable), `/routing/map-match` et `/routing/reroute` (suivi), `/offline/packages` (mode hors ligne), `/tiles/*` et `/geocode/*` côté frontends.
+
+### D-248 · Link : les routes de MAAS confirment le covoiturage de colis · 2026-12-24
+
+**Suite de la directive du 2026-12-24 (MAAS, maximum d'endpoints) :** la sélection du covoiturage (D-246) se fait toujours à vol d'oiseau (peu coûteuse), puis chaque suggestion retenue (trois au plus par recherche) est **recalculée sur les routes réelles** du service de routage (MAAS `POST /routing/route`, avec le jeton de la personne, mode `tnt.link-back.pooling.road-mode`, moto par défaut) : six tronçons (livreur→destination, livreur→relais, relais→destination, trajet propre du second livreur, second livreur→relais, destination→fin de son trajet), avec le cache de 10 minutes des routes.
+- Si la route montre que le détour du second livreur dépasse la règle, ou que le gain n'est plus positif, la suggestion est **abandonnée**.
+- Si le service de routage ne répond pas, l'estimation à vol d'oiseau est gardée et la suggestion porte `roadChecked = false` (l'interface peut l'indiquer) ; `roadChecked = true` quand les routes l'ont confirmée.
+- Migration `014` : colonne `road_checked`.
+- Le reste des opérations de MAAS (trafic, zones de sécurité, lieux, tuiles, géocodage, isochrones, terrain, paquets hors ligne, positions) est déjà servi à tous les frontends par la passerelle `/api/v1/platform/link/maas/**` (D-236) avec le jeton de la personne : les frontends les appellent directement (couches de trafic et de sécurité de la carte, recherche de lieux, tuiles, hors ligne), sans les recopier dans le Core.
+
+### D-249 · Link (frontend) : menu épuré, écrans du réseau, relais du BFF et connexion Yowyob · 2026-12-24
+
+Décisions prises par le chantier, dans le cadre du mandat « traiter les lots dans l'ordre, sans s'arrêter » (pas de question posée) :
+- **Menu :** les entrées mortes sont retirées ; `/pol` (preuve par blockchain) est retiré du menu — la blockchain reste mise de côté. Nouveaux écrans : alertes, DAO, covoiturage de colis, classement, paramètres.
+- **BFF de Link :** un relais générique à liste blanche vers les routes `/api/v1/platform/link/**` du Core (tableau d'annonces, DAO, classement, défis, présence des relais, covoiturage, notifications, couches de carte, nœuds). Les écritures refusent toute origine étrangère. Aucun jeton ni clé n'atteint le navigateur.
+- **Français/anglais :** Link a sa propre couche de traduction (clés plates, langue mémorisée dans l'interface), sans chaîne en dur dans les nouveaux écrans.
+- **Suivi d'un colis :** `?track=<code>` ouvre Link sur le colis ; Go et Point affichent « Suivre sur la carte » à côté de chaque code de suivi (adresse de Link : `NEXT_PUBLIC_LINK_URL`, sinon l'environnement de test en ligne).
+- **Connexion Yowyob One ID dans Link :** même parcours que Go, Point et Market (code + PKCE, retour sur `/auth/callback`) avec le client Kernel du Core ; les jetons restent dans les cookies httpOnly de Link, le renouvellement et la déconnexion passent par le Kernel avec la clé de l'application (les jetons SSO sont refusés par la passerelle « plateforme »). L'adresse `http://localhost:3060/auth/callback` (et celle de l'environnement en ligne) **reste à déclarer au Kernel** pour ce client.
+- **Lanceur d'applications :** présent dans Link ; Link passe en `sso: true` dans le catalogue de Go, Point, Market et du lanceur d'administration d'Entry (qui marque aussi Point et Market).
+
+**Limites assumées :** le classement n'affiche pas de noms (identifiants raccourcis) ; la page `/profile` ne permet pas encore de changer la photo ; le temps réel (WebSocket du Core) n'est pas encore branché dans Link.
+
+### D-250 · Frontends : couches MAAS de la carte, hors ligne de Link, covoiturage dans Go/Point, Next 16 pour Point, cache des lectures · 2026-12-24
+
+Décisions prises par le chantier (mandat « traiter les lots dans l'ordre, sans s'arrêter », aucune question posée) :
+- **Carte de Link (MAAS, directive D-247) :** nouvelles couches « Incidents de circulation », « Fluidité du trafic » (les routes fluides ne sont pas dessinées), « Zones de sécurité » (indice de risque, jamais une accusation) et outil « Zone atteignable » (isochrone 10/20/30 min à moto). Elles passent par le relais `/api/maas/**` du BFF (liste blanche étendue à `safety-zones` et `routing/isochrone`), ne sont chargées que si la couche est active et au-dessus d'un zoom minimal (MAAS limite la zone à 2° de côté), requête annulée dès qu'une plus récente part. Les faux boutons (« Beacon activé », classement fictif) sont retirés ; « Classement » ouvre la vraie page.
+- **Hors ligne de Link (F9) :** file d'envois différés pour les alertes (signalement), rejouée une seule fois au retour du réseau ; un envoi interrompu devient « incertain » et la personne choisit (le Core n'a pas de clé d'idempotence, un renvoi automatique pourrait créer un doublon). Dernières lectures (nœuds, alertes) gardées par personne dans IndexedDB (7 jours au plus, purgées à la déconnexion). Service worker limité à ce qui n'est pas personnel (tuiles, style, images, page de repli). **Reste à faire :** confirmer/résoudre une alerte et couper une balise hors ligne (le type de file les prévoit, l'interface pas encore), annonces et colis suivi hors ligne, paquets hors ligne MAAS.
+- **Covoiturage dans Go et Point (F7) :** simple lien vers la page `/pooling` de Link (missions du livreur ; colis attendus du point). Un écran natif exigerait des routes du Core accessibles avec le client plateforme de Go/Point (aujourd'hui `/api/v1/platform/link/**` exige un client avec le droit `LINK:*`) : **point ouvert côté Core** (façade pooling sous les routes GOFP).
+- **Point passe en Next 16 / React 19** (API de requête asynchrones, `next lint` remplacé par `tsc --noEmit`). Serveur de développement de Point sur le port 3030 : à relancer.
+- **Cache des lectures (F8) :** Go et Point reçoivent un cache « périmé pendant revalidation » en mémoire (clé explicite, 20 s par défaut, requêtes identiques dédupliquées, vidé à chaque changement de personne ou d'espace et à la déconnexion, jamais écrit sur disque). Link vide son cache TanStack quand la personne change. **Market** lit déjà une base locale (pas de cache réseau à ajouter) et **Entry** (administration) garde la lecture exacte par choix explicite : pas de cache partagé. Service worker de fichiers statiques et page de repli ajouté à Go, Point, Market. Non fait : cache persistant en IndexedDB pour Go/Point (viendra avec le lot hors ligne Z), invalidation par évènements temps réel du Core.
+- **Connexion Yowyob dans Link (F10) :** voir D-249 ; adresse de retour de Link à déclarer au Kernel.
+
+### D-251 · Link : flux temps réel de la carte (SSE) relayé par le BFF · 2026-12-24
+
+Décision prise par le chantier (mandat « traiter les lots dans l'ordre, sans s'arrêter », aucune question posée) :
+- **Problème :** le navigateur ne peut pas ouvrir le WebSocket STOMP du Core (impossible d'y joindre le jeton du Kernel ni la clé de plateforme à la poignée de main), et Link ne garde aucun jeton côté navigateur. Le client WebSocket de Link visait un BFF inexistant (`ws://localhost:8100`) et échouait en boucle.
+- **Core :** nouvelle route `GET /api/v1/platform/link/live?tiles=<geohash,…>` (flux d'évènements serveur, clé de plateforme `LINK:*` + jeton de la personne). Elle reprend les canaux de tuiles que le moteur temps réel alimente déjà (`/topic/link/tile/{geohash}`) : rien n'est publié deux fois. Seuls les évènements du **tenant de l'appelant** sont transmis ; ce que contient chaque évènement a déjà été filtré à la publication (une personne qui ne partage pas sa position ne produit aucun évènement). Évènements nommés `node` ou `alert`, battement `heartbeat` toutes les 15 s. Au plus 24 tuiles, alphabet geohash strict, sinon 400.
+- **Link (BFF) :** la route du BFF ouvre ce flux côté serveur et le relaie au navigateur ; le navigateur ne voit jamais de jeton. Le client WebSocket est remplacé par ce flux ; sans flux (Core injoignable), la carte reste utilisable : après chaque déplacement ou zoom, les nœuds et alertes autour du nouveau centre sont relus (zoom 9 et plus). Le flux se rouvre quand les tuiles de la vue changent et reprend avec un délai croissant s'il est refusé.
+- Aucune action d'administrateur n'est créée par cette décision.
+
+### D-252 · Link : noms du classement, photo de profil, hors ligne des alertes, carte regroupée, vie privée de la liste · 2026-12-24
+
+Décisions prises par le chantier (mandat « traiter les lots dans l'ordre, sans s'arrêter », aucune question posée) :
+- **Classement par zone (Core) :** `ZoneRankResponse` porte un `displayName`, calculé par les règles de visibilité existantes (`NodeVisibility.forViewer`) : absent quand l'acteur est masqué par un administrateur, ne partage pas sa présence ou n'a pas de nom ; jamais de téléphone ni d'e-mail. Link affiche ce nom, sinon « Actor xxxxxx » (lève la limite assumée de D-249).
+- **Photo de profil (Link) :** la page `/profile` envoie/supprime la photo par le BFF (`/api/me/photo`, JPEG/PNG/WebP, 5 Mo max, requête inter-sites refusée) vers les routes `…/actors/me/photo` du Core ; le Kernel reste seul à stocker l'image. Le lanceur d'administration d'Entry affiche la même photo dans son menu de compte.
+- **Hors ligne des alertes (Link) :** confirmer ou résoudre une alerte sans réseau met l'action en file (une seule fois, sans doublon sur le même couple type/identifiant) ; même sémantique « exactement une fois » que D-250.
+- **Carte :** acteurs regroupés (supercluster, en dessous du zoom 16, clic = zoom) ; les marqueurs sont reconstruits seulement quand leur aspect change ; les puces « Livreurs » et « Hubs & relais » commandent réellement les couches. Premier lancement : les couches par défaut restent actives (avant, tout démarrait éteint faute d'état mémorisé).
+- **Vie privée de la liste de la carte :** la liste `nodes/nearby` du BFF ne transmet plus ni téléphone ni e-mail ; le contact d'un acteur n'est chargé qu'avec son profil, à la sélection.
+- **Français/anglais :** il ne reste plus de chaîne française en dur côté navigateur dans Link (modale de connexion, échecs de carte, géolocalisation, erreurs des stores) ; `tNow()` sert le code hors composants. Les messages d'erreur des routes du BFF (serveur) restent en français : le serveur ne connaît pas la langue de la personne.
+- **Entry :** premiers tests (vitest) : garde inter-sites du relais admin et lanceur d'applications.
+- Aucune action d'administrateur n'est créée par cette décision.
+
+### D-253 · Lot Z : périmètre et politique de conflit du hors ligne d'abord de Go et POINT · 2026-12-24
+
+**Question 1 — Périmètre local de la première version.** Contexte montré : `/api/v1/sync/{push,pull,bootstrap,schema/duckdb}` existe déjà dans `tnt-sync-core`, idempotent par identifiant d'opération ; un applicateur Go couvre statut de livraison + preuves ; rien n'existe pour POINT.
+Options présentées :
+- « Go lecture+écriture, POINT lecture seule (Recommandé) » — Go : missions en lecture locale, statut/GPS/preuve en file (le Core sait déjà les appliquer). POINT : colis présents, retraits attendus et annonces en lecture locale seulement ; réception/remise restent en ligne tant que l'applicateur Core POINT n'existe pas.
+- « Go et POINT complets » — ajoute au Core un applicateur POINT (réception, remise contre code, mouvements de stock) puis la file locale côté POINT.
+- « Go seulement » — seul le livreur travaille hors ligne ; POINT reste en ligne avec le cache de lecture déjà livré.
+**Réponse : « Go lecture+écriture, POINT lecture seule (Recommandé) ».**
+
+**Question 2 — Conflits et données locales.**
+Options présentées :
+- « Serveur gagne + refus expliqués (Recommandé) » — statut officiel d'une mission : le serveur gagne (un statut déjà atteint est ignoré, comme l'applicateur Core) ; une opération refusée reste visible avec sa raison, jamais perdue ; données locales conservées 7 jours, purgées à la déconnexion ; preuves (photo/signature) chiffrées avec une clé de session.
+- « Demander à la personne en cas de doute » — même base, mais toute divergence ouvre un écran de choix.
+- « Fusion automatique » — le client gagne pour les champs qu'il a seul modifiés, le serveur pour le reste.
+**Réponse : « Serveur gagne + refus expliqués (Recommandé) ».**
+
+Conséquences : pas de nouvel applicateur POINT dans le Core (C7 se limite à l'inventaire : l'API et l'applicateur Go existent) ; POINT reçoit un instantané local en lecture et un indicateur d'état ; Go reçoit la file locale d'opérations (statut, position, preuve) rejouée par `/api/v1/sync/push`. Aucune action d'administrateur créée.
+
+### D-254 · Lot Z livré (première version) et écarts assumés · 2026-12-24
+
+Décisions prises par le chantier en application de D-253 (aucune question posée) :
+- **C7 (inventaire) :** `tnt-sync-core` expose déjà `POST /api/v1/sync/push`, `GET /api/v1/sync/{pull,bootstrap,schema/duckdb}`, idempotent par identifiant d'opération ; types d'opération : `GPS_UPDATE`, `MISSION_STATUS_UPDATE`, `PACKAGE_SCAN`, `HUB_DEPOSIT`, `DELIVERY_CONFIRMATION`, `ANOMALY_REPORT`, `FORM_SUBMISSION`, `MARKET_COMMAND` ; règles de conflit `SERVER_WINS`, `CLIENT_WINS`, `MANUAL_MERGE`, `DISCARDED`. Applicateurs existants : Go (statut de livraison + preuves, un statut déjà atteint est ignoré), Market, Agency (missions, GPS). Aucun pour POINT, conformément à D-253 : aucun code Core ajouté.
+- **Go :** la file d'envoi (statut, preuves, code de remise, bandeau, actions refusées visibles) existait déjà ; ajouté : copie locale de la liste des missions du livreur (7 jours, par personne, datée, jamais utilisée pour masquer un refus du serveur, purgée quand la session se termine ; la file d'envoi, elle, est conservée : des actions non envoyées ne sont pas perdues à la déconnexion).
+- **POINT :** option `offline` de `useQuery` : colis présents, retraits attendus, horaires et tarifs gardés (7 jours, par personne et espace), montrés avec leur date sans réseau, bandeau « consultation seulement » ; purge à la déconnexion. Réception et remise restent en ligne.
+- **Écart 1 — DuckDB-WASM non adopté :** les lectures à garder sont des listes simples ; IndexedDB suffit (déjà utilisé par la file de Go) et évite un binaire WebAssembly de plusieurs Mo dans deux fronts. À reprendre si des requêtes locales (filtres, jointures) deviennent nécessaires.
+- **Écart 2 — chiffrement des preuves non fait :** D-253 prévoyait « preuves chiffrées avec une clé de session ». Une clé gardée à côté des données ne protège pas ; une clé seulement en mémoire rendrait les preuves en file illisibles après un redémarrage du navigateur, donc perdues. Décision à reprendre (clé dérivée d'un code de l'appareil ou preuves non conservées après N heures).
+- **Écart 3 — position GPS en file (Go) non faite :** la file de Go ne porte pas encore `GPS_UPDATE`.
+- Aucune action d'administrateur n'est créée par cette décision.
+
+### D-255 · Link : vues par organisation et par agence Kernel ; correctif du hors ligne ; menus repliables · 2026-12-24
+
+Décisions prises par le chantier (mandat « sans s'arrêter », aucune question posée) :
+- **Vues par contexte Kernel (Core + Link) :** tout le monde voit tout le monde dans sa propre organisation Kernel (couche « Mon organisation ») ou sa propre agence Kernel (couche « Mon agence »), à leur position **exacte**, quel que soit leur choix de partage public (`OFF`/approximatif). Seule la modération d'un administrateur (`hiddenByAdmin`) masque un membre ; un nœud sans position ne peut pas être placé.
+  - **D'où vient le contexte :** de l'identité (jeton) de la personne, jamais d'un paramètre de requête : `GET /api/v1/platform/link/nodes/kernel-members?scope=ORGANIZATION|AGENCY&minLat…` lit l'organisation/l'agence de l'appelant ; un `contextId` passé en paramètre est ignoré (test `kernelMembersUseTheCallersOwnContext`). Personne ne peut regarder dans une organisation à laquelle il n'appartient pas.
+  - **Comment le Core l'apprend :** à l'ouverture de Link (`GET /nodes/me`), `claimKernelContext` retient l'organisation et l'agence du jeton dans le nœud (colonnes `kernel_organization_id`, `kernel_agency_id`, changeset `015-link-node-kernel-context.sql`, idempotent, avec index partiels). Seul un identifiant non nul remplace l'ancien : une session sans agence n'efface pas l'agence connue.
+  - **Limite assumée :** un acteur qui n'a jamais ouvert Link depuis qu'il porte ce contexte n'apparaît pas dans la vue (le Core n'a pas son contexte : les événements Kafka d'acteur ne portent pas l'organisation). Il apparaît dès sa première ouverture de Link.
+  - **Aucune nouvelle permission :** route en `isAuthenticated()` comme `/nodes/nearby` (limite de débit commune) ; le catalogue des rôles et les 99 permissions / 15 rôles déclarés chez Yowyob restent inchangés (comparaison code ↔ fichiers faite le 2026-12-24 : rien à ajouter, retirer ni renommer).
+  - **Link :** deux couches (`KERNEL_ORGANIZATION`, `KERNEL_AGENCY`), éteintes par défaut, proposées (puces et panneau des couches) **seulement** si la session porte l'organisation / l'agence ; anneau bleu nuit (organisation) ou orange (agence), une personne dans les deux est dessinée une fois (anneau de l'agence). États : erreur annoncée (la dernière liste reste à l'écran), « personne d'autre dans cette zone » annoncé une fois par activation. **Jamais copiée sur l'appareil** pour le hors ligne : ce sont les positions d'autrui à l'instant présent.
+  - **Vérifié :** tests unitaires domaine/service/contrôleur Link ; 28 tests d'intégration PostGIS (dont `LinkKernelContextPersistenceIntegrationTest`, 2) ; barrière Liquibase `LiquibaseMasterChangelogIntegrationTest` (3) ; navigateur (puces absentes sans contexte, présentes avec, anneaux, bascule, état vide) avec un faux Core. **Non vérifié :** contre le Core en ligne avec un vrai jeton portant organisation et agence.
+- **Correctif de D-254 (écart 3) :** la position GPS **est** désormais mise en file dans Go (trace ≤ 120 points, ≥ 15 s d'écart, ≤ 24 h, envoyée avec l'identifiant d'opération au retour du réseau ; l'applicateur Core la journalise en `GPS_UPDATE`). L'écart 1 (DuckDB-WASM non adopté) et l'écart 2 (chiffrement des preuves, décision en attente) restent valables.
+- **POINT :** les onglets de la barre latérale ouvrent leur page (le routeur Next change l'ancre par `pushState`, qui ne déclenche jamais `hashchange` ; un événement explicite `tnt-manager-view` relaie le changement).
+- **Menus latéraux repliables (Go, POINT, Market ; pas Link, pas Entry) :** bouton replier/déplier (icônes seules avec info-bulle ↔ icônes et libellés), état gardé par appareil (`tnt-sidebar-collapsed`).
+- **Link :** publication d'une annonce depuis la carte (lieux choisis dans les suggestions MAAS car le Core exige des coordonnées ; saisies conservées en cas d'erreur, jamais rejouée automatiquement) ; points du profil lus sur le nœud ; la messagerie libre avec un acteur est dite non proposée (le Core ne connaît que les discussions d'une livraison ou d'une annonce).
+- Aucune action d'administrateur n'est créée par cette décision.
+
+### D-256 · Chiffrement des preuves hors ligne de Go ; onglets de POINT sans point relais ; delta des permissions · 2026-12-24
+
+**Question 1 — Protection des preuves en file d'envoi.** Contexte montré : « Aujourd'hui les photos et signatures de livraison en attente d'envoi (Go, hors ligne) sont gardées lisibles dans l'appareil, et elles restent même après déconnexion. Une clé gardée à côté des données ne protégerait rien. Comment les protéger ? »
+Options présentées :
+- « Code d'appareil (Recommandé) » — Le livreur choisit un code (4 à 6 chiffres) à la première mise en file. Les preuves sont chiffrées avec une clé dérivée de ce code, qui n'est jamais stockée : sans le code, les fichiers copiés depuis l'appareil sont illisibles. Le code est redemandé après un redémarrage de l'application, pas à chaque photo. Code oublié : la file n'est plus lisible, la personne est avertie et les preuves sont perdues.
+- « Pas de chiffrement, durée courte » — Aucune clé : les preuves restent lisibles mais sont supprimées après la durée choisie (question suivante), avec avertissement avant. Le plus simple, aucun code à retenir, mais quiconque ouvre l'appareil déverrouillé peut les voir.
+- « Clé non exportable du navigateur » — Chiffrement automatique, sans code, avec une clé que le navigateur garde sans pouvoir la copier. Protège contre la copie brute des fichiers de l'appareil, mais pas contre quelqu'un qui utilise l'application ouverte, ni contre un script de la page.
+- « Clé en mémoire seulement » — Les preuves sont chiffrées avec une clé qui disparaît quand l'application est fermée. La meilleure protection, mais une preuve non envoyée avant la fermeture est perdue : déconseillé pour des preuves de livraison.
+**Réponse : « Code d'appareil (Recommandé) ».**
+
+**Question 2 — Durée de conservation.** « Combien de temps une preuve non envoyée peut-elle rester sur l'appareil ? »
+Options présentées :
+- « 72 heures (Recommandé) » — Assez pour une zone sans réseau pendant un week-end. Une alerte s'affiche à 24 h restantes. Au-delà, la preuve est supprimée et l'opération marquée refusée avec explication (le serveur reste la référence).
+- « 24 heures » — Exposition minimale, mais une livraison faite le vendredi soir sans réseau perdrait sa preuve avant lundi.
+- « 7 jours » — Même durée que les copies de lecture (D-253), le moins de preuves perdues, mais la plus longue exposition de photos et signatures de clients.
+**Réponse : « 72 heures (Recommandé) ».**
+
+**Question 3 — Déconnexion avec des preuves en file.** « À la déconnexion, que fait-on des preuves encore en file d'envoi ? »
+Options présentées :
+- « Prévenir et les garder pour la même personne (Recommandé) » — Un message dit combien de preuves ne sont pas parties et propose d'attendre le réseau ; si la personne se déconnecte quand même, elles restent (chiffrées si vous choisissez le code) et ne sont visibles qu'après sa reconnexion. Une autre personne sur le même appareil n'y a pas accès.
+- « Bloquer la déconnexion tant qu'il en reste » — On ne peut pas quitter la session avec des preuves non envoyées, sauf en les supprimant explicitement. Aucune perte silencieuse, mais gênant sur un téléphone partagé sans réseau.
+- « Supprimer avec confirmation » — La déconnexion efface la file après confirmation. Plus de données sur l'appareil, mais des livraisons peuvent rester sans preuve envoyée.
+**Réponse : « Prévenir et les garder pour la même personne (Recommandé) ».**
+
+**Conséquences (livrées dans Go, commit `7267b39`) :**
+- Coffre `lib/proofVault.ts` : AES-GCM 256, clé dérivée par PBKDF2-SHA-256 (600 000 itérations) d'un code de 4 à 6 chiffres, clé non exportable gardée **en mémoire seulement** ; on n'écrit que le sel et une vérification. Fichiers chiffrés précédés de `TNTV1` ; les fichiers d'avant le coffre restent lisibles et sont chiffrés au premier déverrouillage. Les opérations (statut, code…) restent en clair : elles ne contiennent ni photo ni signature.
+- **Limite assumée :** un code de 4 à 6 chiffres arrête la copie brute des fichiers de l'appareil, pas un attaquant qui dispose des fichiers et du temps d'essayer les 10^6 codes (d'où le coût de dérivation élevé).
+- Sans code, **aucune preuve n'est gardée** (l'action n'est pas mise en file et la personne en est informée) ; un statut sans preuve ne demande jamais de code. Redémarrage : bandeau « des preuves attendent votre code » ; verrouillé, seules partent les opérations antérieures à la première opération portant des preuves (l'ordre des étapes compte). Code oublié : bouton « Code oublié ? » qui supprime les preuves chiffrées (avertissement du nombre) et le coffre ; les statuts en file partent.
+- **72 h :** les fichiers de preuve de plus de 72 h sont supprimés (à l'envoi et au décompte de la file) ; l'**interprétation retenue** de « opération marquée refusée » est de **garder l'étape de statut** (la remise a bien eu lieu) et de signaler la preuve perdue par le message de synchronisation existant (« preuve(s) perdue(s) sur l'appareil ») : supprimer l'étape elle-même ferait perdre une transition de livraison légitime. Alerte quand il reste moins de 24 h.
+- **Déconnexion / changement de compte :** fenêtre « N preuve(s) ne sont pas encore parties » (Attendre le réseau / Me déconnecter quand même) ; si la personne part, les preuves restent chiffrées pour elle seule, la clé quitte la mémoire. La file reste par personne (base IndexedDB propre à l'utilisateur).
+- **Vérifié :** 407 tests unitaires Go (dont 13 pour le coffre, la file chiffrée, l'expiration et l'envoi verrouillé) ; navigateur (Chromium, faux Core, réseau coupé) : fenêtre de création du code (codes différents refusés), preuve en file **chiffrée dans IndexedDB** (`TNTV1`, `application/octet-stream`, aucun octet d'image lisible), sel et vérification seuls dans le stockage local, redémarrage → bandeau et bouton « Saisir le code », mauvais code refusé, bon code → file envoyée, preuve supprimée. **Non vérifié :** appareil mobile réel ; envoi contre le Core en ligne ; fenêtre de déconnexion dans le navigateur (couverte seulement par typage et par la logique).
+- Corrigés au passage (existaient avant) : date non remplacée dans « liste enregistrée … le {date} » ; libellé « action(s) en attente d'envoi » codé en français dans l'interface anglaise.
+- **POINT, onglets du menu sans point relais :** sans point rattaché au compte, la zone centrale restait sur « Mes points » et le clic ne changeait que l'adresse. Chaque onglet affiche maintenant sa page avec l'explication (« cette section a besoin d'un point relais ») et les boutons Candidater / Mes points (commit `e4f71d2`).
+- **Permissions et rôles :** `generer-delta.py` compare le catalogue généré du Core à l'état saisi (`saisie.json`) et n'écrit que `delta-permissions.js` / `delta-roles.js` pour les nouveautés ; les rôles déjà déclarés dont la liste change sont listés dans le rapport (un script ne modifie pas un rôle existant) ; il exige un libellé (`descriptions-nouvelles.json`) pour chaque nouvelle permission et `--valider` enregistre l'état après la saisie. Delta du 2026-12-24 : **vide**.
+- Les adresses de retour de Link sont déclarées côté Kernel (information du mainteneur, non vérifiée par le Core).
+- Aucune action d'administrateur n'est créée par cette décision.
+
+### D-257 · Étude `tnt_user` (la personne TiiBnTick) et clé canonique `sub` / `actor` · 2026-12-24
+
+**Nature :** étude, **aucun code modifié**. Document : `docs/architecture/chantiers/tnt-user-architecture-cible.md`.
+
+**Constats vérifiés** (détail et sources dans le document, section 2) :
+- La clé de personne dans les données est le `sub` du jeton Kernel (colonne `actor_id` des profils, langue, droits d'administrateur).
+- Le contexte de sécurité lit pourtant le claim `actor` (`TntSecurityConfig`) ; sur un jeton réel (2026-10-02, `docs/e2e/c20`) `sub` ≠ `actor`, sans `oid` ni `aid`. Environ 21 sites font `actorId() ?: userId()` et environ 19 lisent `actorId()` seul (livraison, litiges, incidents, Market, Link, facturation, trust).
+- Il n'existe aucune table représentant la personne : statut et KYC sont par profil, seule la langue est portée par le compte.
+
+**Questions posées au mainteneur** (sans options à cocher : liste numérotée avec recommandation, dans la réponse et dans la section 14 du document). **Réponse : en attente** pour chacune.
+
+| # | Question | Recommandation affichée |
+|---|---|---|
+| Q1 | Clé canonique : `sub`, claim `actor` conservé à part (`kernelActorId`) ? | Oui |
+| Q2 | Sanction globale à la personne, ou aussi par espace ? | Globale seulement ; le profil garde sa sanction locale |
+| Q3 | Panne du registre : laisser passer ou bloquer ; cache 60 s ou Redis ? | Laisser passer, cache 60 s |
+| Q4 | Exigences d'éligibilité (statut, KYC identité, KYC rôle) par action | À valider ligne par ligne |
+| Q5 | Nom : `tnt_user` (schéma `tnt_actor`) ou `tnt_account` ? | `tnt_user` |
+| Q6 | La bienvenue reste liée au profil ? | Oui |
+| Q7 | Une personne sanctionnée peut-elle contester (endpoint toujours ouvert) ? | Oui |
+| Q8 | `FLAGGED` (fraude) : au profil ou sanction de personne ? | Sanction de personne (`RESTRICTED`) |
+| Q9 | Statut visible hors ligne (copie de lecture) ? | Oui, lecture seule datée |
+| Q10 | Un profil `VERIFIED` donne-t-il `identity = VERIFIED` à la migration ? | Non |
+| Q11 | CGU dans la table dès la première version ? | Oui si une version de CGU existe, sinon colonnes prévues |
+| Q12 | Étape A (`actorId` = `sub`) puis B (renommage), ou B directement ? | A puis B |
+
+**Non vérifié à ce jour :** les claims d'un jeton d'aujourd'hui ; l'existence de lignes déjà écrites avec l'id du claim `actor` (lot L0, lecture seule).
+**Rien n'est tranché** : aucune règle ne change tant qu'une réponse n'a pas été enregistrée dans une entrée D-NNN suivante.
+
+### D-258 · Vérification réelle du jeton Kernel (lot L0, partie jeton) · 2026-12-24
+
+**Méthode :** connexion avec le compte de test fourni par le mainteneur, par le BFF du frontend Go (`/api/auth/discover-contexts` → `select-context` → `mfa-confirm`), script hors dépôt, identifiants uniquement en variables d'environnement. Seuls des noms de claims et des booléens ont été affichés.
+
+**Résultats (Kernel de dev, 2026-12-24) :**
+- Claims du jeton : `actor, sub, aud, permissions, iss, mfa, adm, exp, iat, jti, tid`. **`sub` ≠ `actor`** (confirme A1). **Pas de `oid` ni `aid`** (non levé pour D-255 : le compte n'a aucun contexte d'organisation). Pas de `roles` ; `permissions` **présent** (différence avec octobre).
+- Liste de contextes du Kernel : `userId` = `sub` et `actorId` = claim `actor`, jamais égaux, pour les trois contextes (un `PLATFORM`, deux `SHARED_SPACE`).
+- `/freelancers/me` et `/clients/me` : 200, le corps contient le `sub` et le claim `actor` ; le `sub` est la valeur de `actorId` du profil, le claim `actor` celle de `identity.actorId` (déduction du code). **Les profils sont enregistrés avec le `sub`** ; `TntUserIdentity.actorId()` lit pourtant le claim `actor`.
+- Le Kernel répond 401 à `/api/users/me` et `/api/actors/me` appelés directement avec ce jeton depuis l'extérieur.
+
+**Conséquences :** A1 et A6 confirmés ; Q1 (clé `sub`, claim `actor` à part) est appuyée par les faits. À faire encore : audit SQL (A3), test d'un compte en contexte d'organisation (D1), test Link avec `sub` ≠ `actor` (A4).
+
+### D-259 · Lot L1 : remplacer directement `actorId()` par `userId()` (Q12) · 2026-12-24
+
+**Question Q12 (D-257)** : étape A (`actorId` = `sub`) puis B (renommage), ou B directement ? Recommandation affichée alors : A puis B.
+**Réponse du mainteneur (texte libre, voir section 1) : B directement** — remplacer les usages par `userId()` quand le travail commencera. Le mainteneur a demandé l'avis de l'assistant.
+
+**Avis rendu (pas encore appliqué, aucun code modifié) :** d'accord, avec la méthode suivante.
+- Supprimer l'accesseur `actorId()` de `TntUserIdentity` et de `TntSecurityContext` (et ce qui n'a plus de sens : `isFullyLinked`, `hasActorProfile`, `requireActorId`, le drapeau `freelancer`), ajouter `kernelActorId()`. Le compilateur désigne alors chaque site, tests compris (34 constructions de `TntUserIdentity` dans les tests, 91 fichiers de test touchant l'identité) : aucun oubli possible, ce que ni un `grep` ni l'étape A ne garantissent.
+- Un commit par module, pour relire et annuler module par module. Les ternaires `actorId() != null ? actorId() : userId()` deviennent `userId()`.
+- Ne sont **pas** concernés : `profile.actorId()` (déjà le `sub`) et `ActorIdentitySummary.actorId` (id de l'acteur Kernel).
+- **Point à traiter en même temps :** la résolution du nom ou du téléphone d'*une autre personne* appelle `GET /api/actors/{id}` du Kernel avec le `actor_id` du profil, c'est-à-dire le `sub`, alors que cette route attend l'id d'acteur du Kernel (`ActorIdentityController` de Link, `KernelActorAdapter.findById`). Défaut déjà présent aujourd'hui (non vérifié en réel). La correction demande de **mémoriser la correspondance** `sub → id d'acteur Kernel` : colonne `kernel_actor_id` dans `tnt_user` (renseignée depuis le claim `actor` à la première requête). Elle ajoute une dépendance entre L1 et L2.
+
+### D-260 · `kernel_actor_id` dans `tnt_user` dès la première version · 2026-12-24
+
+**Question posée (D-259, texte libre, sans options à cocher)** : la colonne `kernel_actor_id` (correspondance `sub` → id d'acteur Kernel, nécessaire pour lire l'identité d'une autre personne au Kernel) entre-t-elle dans `tnt_user` dès le départ ? Recommandation donnée : oui, au risque d'un lien entre L1 et L2.
+**Réponse : « Oui, ajoute kernel_actor_id dans tnt_user dès le départ. Pas de modification pour le moment. »**
+
+**Effets sur l'étude** (`tnt-user-architecture-cible.md`, mise à jour) :
+- Colonne `kernel_actor_id UUID` (unique quand non nulle) ; remplie par `touch()` depuis le claim `actor` ; jamais écrasée par une valeur nulle ; changement de valeur journalisé.
+- Identité d'une autre personne résolue par cette colonne ; **identité dégradée** (identifiant seul) tant qu'elle est inconnue ; métrique `tnt.user.kernel_actor.missing`.
+- Ordre des lots : **L2a (table avec `kernel_actor_id`) avant L1** (suppression de `actorId()`), car L1 corrige aussi la résolution d'identité d'un tiers.
+- Nouvelles questions ouvertes : **Q13** (le Kernel offre-t-il une lecture de l'id d'acteur par id de compte ?) ; Q12 et Q14 répondues.
+
+**Aucun code n'est modifié** (consigne du mainteneur).
+
+### D-261 · Réponses Q1, Q5, Q10, Q11 de l'étude `tnt_user` · 2026-12-24
+
+Questions posées en texte libre dans D-257 (liste numérotée avec recommandation). Réponse du mainteneur : « Q1 et Q5 oui, Q10 non, Q11 oui. »
+
+| # | Question (D-257) | Recommandation affichée | **Réponse** |
+|---|---|---|---|
+| Q1 | Clé canonique : `sub`, claim `actor` conservé à part (`kernelActorId`) ? | Oui | **Oui** |
+| Q5 | Nom : `tnt_user` (schéma `tnt_actor`) ou `tnt_account` ? | `tnt_user` | **Oui** (`tnt_user`) |
+| Q10 | Un profil `VERIFIED` donne-t-il `identity = VERIFIED` à la migration ? | Non | **Non** : toute personne démarre à `PENDING` et passe une fois la vérification d'identité |
+| Q11 | CGU dans la table dès la première version ? | Oui si une version de CGU existe, sinon colonnes prévues | **Oui** (colonnes utilisées ; la valeur de version de CGU à enregistrer reste à fixer avec le texte légal en vigueur) |
+
+**Restent à décider :** Q2, Q3 (+ portée du cache), Q4 (exigences d'éligibilité), Q6, Q7, Q8, Q9. **Q13** est une question à l'équipe du Kernel, pas au mainteneur. Les questions sont posées avec options détaillées dans la même session ; chaque question, ses options et la réponse seront consignées dans les entrées suivantes.
+
+### D-262 · Décisions de l'étude `tnt_user` : sanction, panne, support, fraude, exigences, bienvenue, hors ligne, missions en cours · 2026-12-24
+
+Questions posées par `AskUserQuestion` (options exactement comme affichées, fautes de frappe d'origine comprises : « oprer », « datee », « a partir »). Contexte : étude `docs/architecture/chantiers/tnt-user-architecture-cible.md`.
+
+**Q2** — Une sanction (restriction, suspension, bannissement) décidée par l'administration doit-elle s'appliquer à toute la personne, ou seulement dans l'espace (tenant) où elle a été décidée ?
+- « Globale à la personne (Recommandé) » — Une seule sanction dans tnt_user, valable dans tous les espaces et pour tous les profils (client, livreur, relais). Le profil garde en plus sa propre sanction locale (ex. un livreur suspendu reste client si la personne n'est pas sanctionnée). Avantage : on ne contourne pas un bannissement en changeant d'espace ou de profil ; une seule ligne à lire. Inconvénient : une sanction décidée pour un incident de livraison touche aussi ses commandes de client, sauf si l'administrateur choisit plutôt la sanction du profil.
+- « Par espace (tenant) » — La sanction est enregistrée avec l'espace où elle est décidée et ne vaut que là. Plus fin si plusieurs espaces ont des règles différentes. Mais la personne bannie d'un espace peut continuer dans un autre (aujourd'hui le Core évolue vers un tenant unique : la distinction perdrait son sens), et la lecture exige (user_id, tenant_id) à chaque requête.
+- « Globale + portée choisie » — Par défaut la sanction est globale, mais l'administrateur peut la limiter à un espace ou à un seul profil au moment de la décision (champ 'portée'). Le plus souple, mais il ajoute un cas à gérer partout (règle d'éligibilité, écrans d'admin, messages à l'utilisateur) et une décision de plus à chaque sanction.
+**Réponse : « Globale à la personne (Recommandé) »**
+
+**Q3** — Si le registre tnt_user est illisible (base ou cache en panne), que fait le Core d'une requête d'une personne sanctionnée ou non ?
+- « Laisser passer (Recommandé) » — On sert la requête avec le dernier statut connu en cache, sinon sans contrôle, et on journalise + compte l'incident (métrique). Priorité à la disponibilité : une panne du registre ne bloque pas toute la plateforme. Risque : une personne bannie peut agir pendant la panne. Contraste voulu avec le registre des administrateurs, qui bloque, car il protège des droits d'administration.
+- « Bloquer tout » — Tant que le statut ne peut pas être lu, toute requête authentifiée est refusée (503). Sécurité maximale : aucune action d'un compte sanctionné. Mais une panne de base (ou un redémarrage) rend la plateforme inutilisable pour tout le monde, livreurs en mission compris.
+- « Lecture oui, écriture non » — Pendant la panne : on laisse passer les lectures (GET : carte, listes, notifications) et on refuse les actions qui modifient (publier, accepter une mission, payer, retirer). Compromis : la plateforme reste consultable et aucun acte important n'est fait par quelqu'un dont le statut est inconnu. Inconvénient : un livreur en route ne peut plus mettre à jour le statut de sa livraison pendant la panne.
+**Réponse : « Laisser passer (Recommandé) »**
+
+**Q7** — Une personne sanctionnée doit pouvoir comprendre pourquoi et réagir. Quel dispositif de contestation mettre en place ?
+- « Message au support (Recommandé) » — Les écrans affichent le motif et un bouton 'Contacter le support' qui reste actif même suspendu/banni (endpoint exempté du blocage). Le message arrive dans la boîte de l'administration (support). Simple, rapide à livrer, aucune file nouvelle à développer ; le suivi de la réponse passe par le canal de support existant.
+- « Contestation avec suivi » — Un formulaire de contestation crée une demande (statut : reçue, en examen, acceptée, refusée) que la personne suit dans l'application, avec un délai et un historique ; l'administrateur traite une file dédiée et sa décision lève ou confirme la sanction. Plus transparent et traçable (utile juridiquement), mais ajoute un agrégat, des écrans d'administration, des notifications et un délai de traitement à surveiller.
+- « Hors application » — On affiche seulement le motif et une adresse e-mail / un numéro de contact. Aucune contestation dans le produit. Le moins de travail, mais aucune trace dans la plateforme, pas de lien avec le statut de la personne, et expérience pauvre pour quelqu'un dont le compte est bloqué.
+**Réponse : « Message au support (Recommandé) »**
+
+**Q8** — Aujourd'hui l'état FLAGGED (fraude suspectée) existe seulement sur le profil et bloque son activité jusqu'à examen. Une fraude vise une personne, pas un rôle. Où le placer ?
+- « Sanction de personne (Recommandé) » — Un signalement de fraude devient une sanction de personne RESTRICTED (lecture seule) avec le motif 'fraude suspectée', levée par un administrateur après enquête (comme aujourd'hui pour FLAGGED → VERIFIED). La personne ne peut pas continuer à frauder avec un autre profil. Le statut FLAGGED du profil est conservé en lecture pour l'existant mais n'est plus la source de vérité.
+- « Reste sur le profil » — On ne change rien : FLAGGED reste un état du profil concerné. Aucune migration ni nouveau code. Mais une personne signalée sur son profil livreur garde son profil client pleinement actif et peut recommencer ailleurs ; l'enquête ne protège que le rôle visé.
+- « Nouvel état 'en examen' » — On ajoute à tnt_user un statut distinct UNDER_REVIEW (en plus de RESTRICTED/SUSPENDED/BANNED) pour dire 'enquête en cours' sans sanction décidée ; il restreint comme RESTRICTED mais s'affiche autrement et se clôt par une décision (ACTIVE ou sanction). Plus précis pour la communication à la personne et l'audit, au prix d'un statut de plus à gérer partout.
+**Réponse : « Sanction de personne (Recommandé) »**
+
+**Q4a** — Pour agir comme livreur (répondre à une annonce, prendre une mission, mettre à jour une livraison), que doit-on exiger à la personne ? (Rappel : 'identité vérifiée' = pièce d'identité validée une fois pour la personne ; 'agrément du rôle' = KYC du profil livreur/freelancer, véhicule, etc.)
+- « Actif + identité + agrément (Recommandé) » — Compte non sanctionné (ACTIVE), identité vérifiée (VERIFIED) ET agrément du rôle vérifié. C'est le plus sûr pour des colis de clients (on sait qui livre). Conséquence : tant que la personne n'a pas passé la vérification d'identité (Q10 : tout le monde part à PENDING), les livreurs existants ne peuvent plus prendre de mission — il faut prévoir une période de grâce (mode OBSERVE d'abord, puis exigence appliquée à une date annoncée).
+- « Actif + agrément seulement » — On exige le statut ACTIVE et l'agrément du rôle (comme aujourd'hui avec le KYC du profil), mais pas encore l'identité de la personne. Aucune coupure pour les livreurs existants, l'identité est collectée en parallèle et pourra être exigée plus tard sans changer le modèle. Inconvénient : le KYC par profil continue à être redemandé par rôle tant que l'identité n'est pas exigée.
+- « Actif seulement » — On bloque uniquement les personnes sanctionnées ; ni identité ni agrément ne sont exigés par cette règle (l'agrément reste contrôlé là où il l'est déjà dans les services). Le plus permissif et le plus rapide à déployer, mais la vérification d'identité n'a alors aucun effet concret sur ce que le livreur peut faire.
+**Réponse : « Actif + identité + agrément (Recommandé) » — **précisée ensuite par la réponse libre à Q15 (D-263) : l'exigence d'identité est un interrupteur d'administration désactivé par défaut****
+
+**Q4b** — Pour agir comme client (publier une annonce, commander, payer), que doit-on exiger ?
+- « Actif seulement (Recommandé) » — Seul un compte non sanctionné (ACTIVE) peut publier ou commander ; RESTRICTED garde la lecture. L'identité n'est pas exigée pour demander une livraison, ce qui garde l'inscription fluide (le frein à l'entrée est le principal risque pour un marché à deux faces). Le livreur, lui, est vérifié (Q4a).
+- « Identité au-delà d'un seuil » — ACTIVE suffit pour les petits envois ; au-delà d'un seuil (valeur déclarée du colis ou montant, à fixer en paramètre d'administration) l'identité vérifiée est exigée. Protège les livreurs et la plateforme sur les envois sensibles sans freiner les usages courants. Coût : un seuil à définir, à expliquer à l'écran et à faire évoluer par l'administrateur.
+- « Identité toujours » — Aucune annonce ni commande sans identité vérifiée. Le plus strict (traçabilité complète des deux côtés), mais l'inscription devient un parcours en deux temps avec attente de validation par un agent KYC avant la première demande : risque de perdre des clients avant leur premier envoi.
+**Réponse : « Actif seulement (Recommandé) »**
+
+**Q4c** — Pour les actions les plus sensibles (retirer de l'argent du portefeuille, oprer un point relais : recevoir, remettre un colis, gérer son équipe, gérer une organisation), que doit-on exiger ? (faute de frappe « oprer » d'origine conservée)
+- « Identité pour argent et relais (Recommandé) » — Statut ACTIVE + identité vérifiée + agrément du rôle pour les retraits d'argent et pour tout ce qui engage un point relais ou une organisation (le relais garde des colis de tiers, l'argent est le premier vecteur de fraude). Le reste de l'application ne demande pas l'identité (selon Q4a/Q4b). Le choix qui sert le mieux la confiance là où le risque est réel.
+- « Identité pour l'argent seulement » — L'identité vérifiée n'est exigée que pour les retraits du portefeuille ; l'opération d'un relais ou d'une organisation reste soumise au seul statut ACTIVE + agrément du rôle (l'agrément relais passe déjà par un processus d'approbation). Moins de friction pour les relais, mais moins de garantie sur qui tient les colis.
+- « Jamais exigée pour l'instant » — Ni l'argent ni le relais n'exigent l'identité de la personne dans cette règle : seulement ACTIVE + agrément du rôle là où il existe. On pourra durcir plus tard sans changer le modèle (la table des exigences est de la configuration). Le plus rapide à livrer, mais la vérification d'identité reste purement informative.
+**Réponse : « Identité pour argent et relais (Recommandé) »**
+
+**Q3b** — Combien de temps faut-il pour qu'une sanction décidée par un administrateur prenne effet sur toutes les instances du Core ?
+- « Jusqu'à 60 s, cache local (Recommandé) » — Chaque instance garde le statut en mémoire 60 secondes ; l'instance qui enregistre la sanction l'invalide tout de suite, les autres au plus tard 60 s après. Aucune infrastructure supplémentaire, performant. Acceptable pour des sanctions administratives (pas de gestion d'urgence à la seconde).
+- « Immédiat via Redis » — Le statut est dans un cache Redis partagé avec invalidation par message : une sanction prend effet partout en moins d'une seconde. Utile si un bannissement doit couper une action en cours (fraude active). Coût : une dépendance de plus sur le chemin de chaque requête (un Redis lent ralentit tout), et un cas de panne à gérer (voir Q3).
+- « Sans cache » — Lecture en base à chaque requête : effet immédiat, aucun cache à invalider, le plus simple à raisonner. Mais une requête SQL de plus pour chaque appel de l'API (charge et latence), ce que le cache évite.
+**Réponse : « Jusqu'à 60 s, cache local (Recommandé) »**
+
+**Q6** — Aujourd'hui le message de bienvenue (notification + e-mail) part à la création d'un profil et diffère selon le rôle (client / livreur / relais). Avec tnt_user, on connaît aussi la toute première venue de la personne. Que fait-on ?
+- « Reste liée au profil (Recommandé) » — On ne change rien : un message par profil créé, adapté au rôle (ce qu'attend un client n'est pas ce qu'attend un livreur). tnt_user publie bien l'événement user.registered pour l'administration et les statistiques, mais il n'envoie pas de message. Une personne qui crée plus tard un second profil reçoit le message de ce second rôle, ce qui est voulu.
+- « Une seule fois par personne » — La bienvenue est envoyée à la première venue (création de la ligne tnt_user), générique, une seule fois pour toute la vie du compte. Moins de messages, jamais de doublon. Mais le message ne peut plus parler du rôle choisi, et une personne qui ne crée aucun profil (elle consulte seulement) en reçoit un quand même.
+- « Deux messages distincts » — Un message générique de bienvenue à la première venue (une fois), plus le message spécifique à chaque nouveau profil. Complet, mais une personne qui s'inscrit comme livreur reçoit deux messages presque simultanément : à éviter sauf si le premier est très court.
+**Réponse : « Deux messages distincts » (choix différent de la recommandation ; l'étude prévoit un message générique très court et distinct du message de profil)**
+
+**Q9** — Go et POINT gardent des copies de lecture hors ligne. Faut-il y inclure le statut du compte (sanctionné ou non, identité vérifiée) pour l'afficher sans réseau ?
+- « Oui, lecture seule datee (Recommandé) » — Le dernier statut connu est gardé avec sa date et affiché hors ligne ('statut du compte au 24/12 à 14 h'), uniquement pour informer ; il ne donne jamais de droit : toute action est revalidée par le serveur au retour du réseau (une sanction ou une exigence d'identité qui est apparue entre-temps refuse l'action avec son explication). Évite que la personne ignore pourquoi elle est bloquée quand elle revient en ligne.
+- « Non » — Le statut du compte n'est pas copié sur l'appareil ; hors ligne rien n'est affiché à ce sujet, et au retour du réseau le serveur applique la règle. Moins de données personnelles gardées sur le téléphone, moins de code, mais l'explication n'arrive qu'après le refus.
+- « Oui, et il bloque hors ligne » — Le statut est copié et l'application refuse dès l'appareil les actions d'une personne sanctionnée, même sans réseau. Plus strict, mais une copie locale peut être périmée (sanction levée entre-temps : la personne reste bloquée à tort) et un appareil modifié peut contourner le blocage ; le serveur reste de toute façon la vérité.
+**Réponse : « Oui, lecture seule datee (Recommandé) »**
+
+**Q15** — Q4a exige l'identité vérifiée pour agir comme livreur, et Q10 fait partir tout le monde à PENDING. Comment éviter de couper les livreurs déjà actifs le jour où l'exigence est appliquée ?
+- « Observation puis date annoncée (Recommandé) » — Phase 1 : mode OBSERVE (rien n'est bloqué, on compte combien de livreurs seraient refusés) pendant que la vérification d'identité est ouverte ; les livreurs voient un bandeau 'vérifiez votre identité avant le JJ/MM'. Phase 2 : à la date annoncée (délai à fixer, par exemple 30 jours) l'exigence est appliquée. Aucune coupure surprise, mesure réelle de l'impact avant d'appliquer.
+- « Application immédiate » — L'exigence s'applique dès l'activation du blocage ; les livreurs sans identité vérifiée sont arrêtés jusqu'à validation. Le plus net, mais coupe d'un coup tous les livreurs existants et sature la file de vérification de l'équipe KYC le premier jour.
+- « Exiger seulement les nouveaux livreurs » — Les livreurs déjà inscrits avant la date de mise en service gardent leur droit sans identité vérifiée (marqués 'antérieur') ; seuls les nouveaux inscrits doivent l'avoir. Aucune coupure, mais deux catégories de livreurs durablement, dont une jamais vérifiée : règle plus difficile à expliquer et à auditer.
+**Réponse : **réponse libre (« Autre »)**, voir section 1 de ce fichier (ligne du 2026-12-24 « Analyses bien ceci… ») et D-263**
+
+**Q16** — Quand une personne est suspendue ou bannie alors qu'elle a des missions de livraison en cours (colis déjà récupéré, en transit), que doit-il se passer pour ces missions ?
+- « Terminer les missions en cours (Recommandé) » — La sanction interdit toute nouvelle mission ou annonce, mais la personne peut terminer (et seulement terminer) les livraisons déjà commencées, pour ne pas laisser un colis de client coincé ou perdu. Exception : un bannissement pour fraude peut être marqué 'immédiat' par l'administrateur, et l'administration déclenche alors la réaffectation manuelle. Le colis du client reste protégé.
+- « Blocage immédiat et réaffectation » — Dès la sanction toutes les missions de la personne sont arrêtées et signalées à l'administration pour réaffectation. Coupe net toute activité d'un compte suspect, mais un colis peut rester chez un livreur qui ne peut plus agir, et le client attend ; nécessite un processus de récupération du colis.
+- « L'administrateur choisit » — Le formulaire de sanction demande, pour chaque sanction, si les missions en cours sont terminées ou stoppées (case à cocher, avec un choix par défaut 'terminer'). Le plus flexible : adapté à chaque cas, mais une décision de plus à prendre (et à documenter) pour chaque sanction.
+**Réponse : « Terminer les missions en cours (Recommandé) »**
+
+### D-263 · L'identité des livreurs devient un interrupteur d'administration (réponse libre à Q15 + Q17 à Q19) · 2026-12-24
+
+**Réponse libre à Q15** (texte intégral en section 1) : l'obligation de validation d'identité pour livrer doit être **activée par l'administrateur depuis la plateforme d'administration, pour tous les profils livreurs d'un coup (pas par livreur)**, et **ne doit pas être obligatoire par défaut**, dès la première connexion avec un profil livreur. Elle **remplace** la proposition « observation puis date annoncée » et **précise Q4a** (l'identité devient conditionnelle à l'interrupteur).
+
+Questions de suivi posées à la suite :
+
+**Q17** — Vous voulez que l'identité obligatoire des livreurs soit un interrupteur d'administration, désactivé par défaut, pour tous les profils livreurs d'un coup. Les deux autres exigences que vous aviez choisies en Q4c (retraits d'argent, opération d'un point relais / d'une organisation) suivent-elles le même modèle ?
+- « 3 interrupteurs, défauts différents (Recommandé) » — Trois réglages indépendants dans les options de la plateforme : 'identité obligatoire pour livrer' (défaut : DÉSACTIVÉ, comme vous le demandez), 'identité obligatoire pour retirer de l'argent' et 'identité obligatoire pour opérer un relais ou une organisation' (défaut : ACTIVÉ, conformément à votre choix Q4c, car l'argent et les colis de tiers sont les risques réels). L'administrateur peut relcher ou durcir chacun séparément, sans déploiement. (« relcher » : faute d'origine)
+- « 3 interrupteurs, tous désactivés » — Même principe, mais les trois partent désactivés : la plateforme démarre sans aucune exigence d'identité et l'administrateur active chacune quand il le décide. Cohérent avec 'pas obligatoire par défaut', et aucune coupure au démarrage. Risque : les retraits d'argent et les relais fonctionnent sans identité vérifiée tant que personne n'a pensé à activer l'interrupteur.
+- « Livreur seul, le reste fixe » — Seule l'exigence 'livrer' est un interrupteur (défaut désactivé). Retraits d'argent et opération de relais/organisation exigent toujours l'identité, sans réglage possible. Le plus simple à construire et le plus strict là où le risque est élevé, mais pas de souplesse si l'exigence doit être suspendue (par exemple pendant une période de rattrapage de la vérification).
+**Réponse : « 3 interrupteurs, défauts différents (Recommandé) »**
+
+**Q18** — Quand l'administrateur active l'interrupteur 'identité obligatoire pour livrer', comment la mesure prend-elle effet pour les livreurs qui n'ont pas encore leur identité vérifiée ?
+- « Immédiat ou date d'effet, au choix (Recommandé) » — À l'activation, l'administrateur voit combien de livreurs seraient concernés (aperçu), puis choisit : 'immédiatement' ou 'a partir du JJ/MM' (préavis). Avec une date, les livreurs concernés reçoivent une notification et un bandeau dans l'application ('vérifiez votre identité avant le JJ/MM') ; avant la date rien n'est bloqué, ensuite ils ne peuvent plus prendre de nouvelle mission (les missions en cours se terminent, Q16). Souple : utilisable pour un démarrage progressif comme pour une urgence.
+- « Toujours immédiat » — Activer l'interrupteur applique la règle tout de suite : les livreurs sans identité vérifiée ne prennent plus de nouvelle mission. Le plus simple, mais l'administrateur doit prévenir par ses propres moyens avant d'activer, sinon des livreurs sont bloqués par surprise.
+- « Toujours avec date d'effet » — L'activation exige une date d'effet (minimum de quelques jours imposé, par exemple 7) ; pas d'application immédiate possible. Protège les livreurs de toute surprise, mais interdit de réagir vite en cas de fraude ou de contrôle réglementaire.
+**Réponse : « Immédiat ou date d'effet, au choix (Recommandé) »**
+
+**Q19** — Tant que l'interrupteur est désactivé, un livreur peut-il quand même faire vérifier son identité volontairement, et cela se voit-il ?
+- « Oui, avec badge visible (Recommandé) » — La vérification d'identité est ouverte à tous les livreurs dès maintenant (sans obligation). Une fois validée, un badge 'Identité vérifiée' apparaît sur le profil du livreur, visible des clients (confiance, et argument pour être choisi). Cela construit le stock de personnes vérifiées avant une éventuelle activation obligatoire et l'adoucit. La file de revue KYC fonctionne dès le départ.
+- « Oui, sans badge » — Ouverte à tous, mais l'information reste interne (administration et personne concernée) : le client ne voit rien. Moins d'incitation à se faire vérifier, mais aucune différence de traitement visible entre livreurs tant que l'obligation n'existe pas.
+- « Non, seulement si activé » — Le parcours de vérification n'est visible que lorsque l'interrupteur est activé (ou la date d'effet annoncée). Rien à développer ou à surveiller avant ; mais le jour de l'activation tout le monde arrive en même temps dans la file de revue.
+**Réponse : « Oui, avec badge visible (Recommandé) »**
+
+**Effets (étude mise à jour, sections 8 et 8.1) :** trois colonnes d'interrupteur dans `administration.tnt_platform_options` (`require_identity_for_delivery` **FALSE**, `require_identity_for_withdrawal` **TRUE**, `require_identity_for_relay_ops` **TRUE**) et une date d'effet pour « livrer » ; aperçu du nombre de livreurs concernés ; journal immuable de chaque changement ; badge « Identité vérifiée » visible des clients ; vérification ouverte à tous les livreurs dès le départ. **Interprétation à signaler :** le défaut « activé » pour l'argent et les relais découle de votre choix Q4c ; la formule « pas obligatoire par défaut » du message libre vise explicitement « pour pouvoir livrer ».
+
+### D-264 · Chantier notifications : vérification, endpoints Kernel sans organisation ni espace, notifications automatiques et workflows métier · 2026-12-24
+
+**Directive (texte intégral en section 1)** : vérifier le bon fonctionnement des notifications et tout le câblage ; déterminer, avec la confirmation de Savio, quels endpoints de notification du Kernel ne demandent ni organisation ni espace spécifique et les utiliser là où c'est nécessaire ; rendre pleinement fonctionnel l'envoi via les canaux retenus, y compris les notifications automatiques ; **tous les workflows métier qui nécessitent une notification doivent réellement l'envoyer**.
+**Rattaché à :** D-202 et à `docs/architecture/chantiers/canaux-notification-kernel.md`. L'inventaire et le plan seront consignés dans l'entrée suivante.
+
+### D-265 · Système d'envoi automatique de notifications ajouté au travail à faire ; avis sur le nom `tnt_user` · 2026-12-24
+
+- **Directive (texte intégral en section 1)** : mettre en place un système d'envoi automatique de notifications « très bon et puissant » ; l'ajouter au travail à faire ; **pas de modification pour le moment**. Plan : `docs/architecture/chantiers/notifications-automatiques-plan.md` (vérification, inventaire des workflows, endpoints sans organisation ni espace, système d'envoi : règles d'événements, outbox, reprises, gabarits, sobriété, repli, suivi, observabilité). Dépend de D-264.
+- **Question du mainteneur sur le nom `tnt_user`** (Q5 déjà répondue « oui » en D-261) : l'assistant donne son avis ; le nom reste `tnt_user` sauf nouvelle décision (voir la réponse donnée dans la conversation).
+
+### D-266 · Lot LA-1 « envoi d'un code de dépôt/retrait d'un acteur à l'autre par le chat » ajouté aux lots en attente · 2026-12-24
+
+- **Directives (texte intégral en section 1)** : laisser de côté le problème des notifications (bloqué côté Kernel) ; permettre à celui qui détient un code de dépôt ou de retrait de l'envoyer à l'autre personne qui doit le vérifier, depuis la plateforme, via le chat et les codes ; concerne Go et POINT ; **ajouter ce travail aux lots en attente** (pas de réalisation immédiate).
+- **Suite donnée** : création de `docs/architecture/chantiers/lots-en-attente.md` (LA-1 ce lot, LA-2 notifications, LA-3 `tnt_user`, restes connus). État du code relevé en lecture seule, consigné dans LA-1. Les questions de conception seront posées au démarrage du lot.
+
+### D-267 · Codes de retrait et de dépôt : pas d'assouplissement des règles ; concept expliqué avant conception · 2026-12-24
+
+- **Directive (texte intégral en section 1)** : ne pas assouplir les règles de lecture des codes ; revenir en profondeur sur ce que sont concrètement les codes de retrait et de dépôt et ce qu'ils font.
+- **Suite** : LA-1 corrigé (aucun assouplissement) ; explication fondée sur le code lu (`DeliveryOtpService`, `HandoverCodeService`, `DeliveryStatusApplicationService.pickUp/deliverDirect`, `RelayDepositService.markAsRetrieved`, `HandoverDialog` de POINT, `HandoverCodesCard` de Go), donnée dans la conversation. La conception de LA-1 reste en attente de la réponse du mainteneur sur le sens de « dépôt ».
+
+### D-268 · Décision à prendre : code de dépôt et code de retrait au point relais · 2026-12-24
+
+- **Directive (texte intégral en section 1)** : il faudra décider de la création d'un code de dépôt et d'un code de retrait au relais. Réponse à la question posée en D-267 (sens de « dépôt » et « retrait »).
+- **Suite** : lot LA-1bis ajouté à `lots-en-attente.md`, à trancher avant LA-1. Aucune option posée pour l'instant ; elles seront présentées au démarrage, avec recommandations, et consignées ici.
+
+### D-269 · Codes du point relais : dépôt, retrait/sortie, limite d'essais (série 1 de 5) · 2026-12-24
+
+Questions posées par `AskUserQuestion` (options exactement comme affichées).
+
+**Dépôt relais** — Aujourd'hui le livreur déclare lui-même avoir déposé le colis au point relais, sans aucun code, et quand le relais est la destination ce dépôt déclenche son paiement. Faut-il créer un code de dépôt ?
+- « Code détenu par le guichet (Recommandé) » — Pour un colis attendu, le guichet voit dans POINT un code de dépôt à 6 chiffres lié à ce colis ; le livreur le saisit dans Go pour valider son dépôt. Le guichet ne le donne qu'après avoir vérifié le colis. Le paiement du livreur ne part donc plus sur sa seule déclaration : le relais a confirmé. Le livreur ne lit aucun code (vos règles de lecture restent intactes). Coût : un code de plus (même mécanisme que les deux actuels), un écran dans POINT, un champ dans Go ; si le guichet est absent, le dépôt attend.
+- « Confirmation du guichet sans code » — Le guichet clique « Colis reçu » dans POINT ; le Core enregistre qui a confirmé (compte connecté) et à quelle heure. Rien à saisir ni à transmettre, parcours le plus fluide. Mais aucune preuve partageable de vive voix ou hors ligne, et une confirmation par bouton se fait sans que le livreur soit présent.
+- « Code détenu par le livreur » — Le livreur reçoit un code de dépôt qu'il montre au guichet, qui le saisit dans POINT. Le guichet confirme, le livreur n'a rien à saisir. Mais le livreur lit un code dans son application, ce qui change la règle actuelle « le livreur ne lit jamais les codes ».
+- « Aucun code (état actuel) » — Le dépôt reste une déclaration du livreur, contrôlée seulement par le relais choisi, son approbation et la place disponible. Aucun développement, mais le paiement dépend d'une déclaration non confirmée par le relais.
+**Réponse : « Code détenu par le guichet (Recommandé) »**
+
+**Retrait relais** — Le retrait d'un colis au point relais utilise aujourd'hui le code de livraison du destinataire (le même que pour une livraison directe). Que faire ?
+- « Garder le code de livraison (Recommandé) » — Un seul code par destinataire pour toute la vie de la livraison, que le colis soit remis par le livreur ou retiré au relais. Le client le possède déjà (carte « Codes de remise » de Go), rien de nouveau à apprendre ni à notifier. Limite : le même code sert avant et après le dépôt ; il reste sans risque tant qu'il est gardé secret.
+- « Code de retrait distinct, créé au dépôt » — Quand le dépôt est confirmé, un nouveau code de retrait est créé et envoyé au client ; le code de livraison est alors invalidé pour ce colis. Plus net : le code n'existe que lorsque le colis est réellement au relais. Coût : un nouveau code à transmettre au client (dépend des notifications, aujourd'hui bloquées côté Kernel) et un second cycle de vie à gérer.
+- « Code + pièce d'identité au guichet » — On garde le code de livraison, et le guichet contrôle en plus la pièce d'identité du retirant (enregistrée dans le journal du guichet) pour les colis au-dessus d'un seuil de valeur fixé par l'administrateur. Le plus protecteur pour les colis de valeur, mais plus lent au guichet et un seuil à régler.
+**Réponse : réponse libre (« Autre ») : « Peut on faire de telle sorte que le code de livraison soit uniquement pour le récepteur final qui doit récupérer le colis tant dis qu'un système  de code(retrait, dépôt) est mis en place pour les points relais où passe le colis. »**
+
+**Sortie relais** — Quand un autre livreur reprend le colis depuis un point relais (changement de livreur), il n'y a aujourd'hui aucun code. Faut-il en créer un ?
+- « Code de sortie détenu par le guichet (Recommandé) » — Symétrique du dépôt : le guichet détient un code de sortie lié au colis, donné au nouveau livreur après contrôle, que ce dernier saisit dans Go pour prendre en charge. Garantit que le colis a bien quitté le relais entre ses mains avant que sa mission et sa rémunération commencent. Cohérent avec la réponse recommandée au dépôt.
+- « Confirmation du guichet sans code » — Le guichet clique « Colis remis au livreur X » dans POINT, tracé avec le compte connecté. Plus simple, mais la reprise ne peut pas être prouvée par le livreur lui-même.
+- « Aucun code (état actuel) » — Le changement de livreur reste géré par le Core sans preuve de remise physique au guichet.
+**Réponse : « Code de sortie détenu par le guichet (Recommandé) »**
+
+**Essais** — Aucune limite n'existe aujourd'hui sur la saisie d'un code : une saisie fausse renvoie une erreur 400 sans compteur. Un code à 6 chiffres compte un million de possibilités. Faut-il limiter les essais ?
+- « 5 essais puis blocage temporaire (Recommandé) » — Après 5 saisies fausses sur un même colis, la saisie est bloquée 15 minutes, l'administration est alertée dès 10 échecs cumulés, et chaque échec est journalisé (qui, quand, quel colis, jamais le code saisi). Protège contre la devinette sans gêner une erreur de frappe. Les durées et seuils sont des réglages d'administration.
+- « 3 essais puis blocage jusqu'à intervention » — Après 3 échecs le colis est verrouillé et seul un administrateur peut le débloquer. Le plus sûr, mais un livreur honnête qui se trompe de chiffres attend une intervention humaine, et la file de déblocage grossit.
+- « Aucune limite (état actuel) » — On ne change rien. Aucun développement, mais un livreur connecté peut tenter des codes sans fin sur un colis qui lui est assigné.
+**Réponse : « 5 essais puis blocage temporaire (Recommandé) »**
+
+
+### D-270 · Envoi d'un code d'un acteur à l'autre par le chat (série 2 de 5) · 2026-12-24
+
+Questions posées par `AskUserQuestion` (options exactement comme affichées).
+
+**Canal** — Par quel moyen un acteur envoie-t-il son code à l'autre, dans la plateforme ?
+- « Fil de chat par colis, message « code » (Recommandé) » — Le chat commun reçoit un nouveau contexte « colis » : un fil entre les personnes concernées par ce colis (propriétaire, livreur, destinataire, guichet du relais). Le code est un type de message spécial : affiché masqué, révélé au toucher, copiable, visible des seuls participants, jamais recopié dans un aperçu de notification ni dans les journaux. On réutilise le non-lu, le temps réel et la file hors ligne du chat. Coût : un type de contexte, une règle de participation et un type de message dans le module de chat, plus l'affichage dans Go et POINT.
+- « Bouton « Envoyer le code », sans discussion » — Un envoi sécurisé d'un seul message vers la boîte de l'autre personne, sans fil de conversation. Interface plus simple et plus courte à construire, mais ce n'est pas le chat que vous avez demandé et les deux personnes ne peuvent pas échanger autour du colis.
+- « Réutiliser le chat de négociation » — On envoie le code dans le fil de négociation de l'annonce, qui existe déjà dans Go. Aucun nouveau contexte, mais il n'existe que pour Go (pas pour POINT ni pour le destinataire), et il mélange un secret avec une négociation de prix.
+**Réponse : « Fil de chat par colis, message « code » (Recommandé) »**
+
+**Qui → qui** — Entre quelles personnes l'envoi d'un code doit-il être possible ? (plusieurs choix)
+- « Propriétaire → livreur : code de retrait (Recommandé) » — L'expéditeur envoie au livreur le code qu'il saisira pour confirmer la prise en charge du colis.
+- « Propriétaire → destinataire : code de livraison (Recommandé) » — Le propriétaire, seul à lire ce code, le transmet au destinataire final (s'il a un compte) pour qu'il puisse le donner à la remise.
+- « Destinataire → livreur ou guichet final : code de livraison (Recommandé) » — Le destinataire, devenu détenteur du code, l'envoie au livreur (livraison directe) ou au guichet du relais de destination (retrait).
+- « Guichet → livreur : codes de dépôt et de sortie (Recommandé) » — Le guichet du relais envoie au livreur qui dépose, ou au nouveau livreur qui reprend, le code qu'il saisira dans Go (décisions de la série précédente).
+**Réponse : les quatre : « Propriétaire → livreur : code de retrait (Recommandé), Propriétaire → destinataire : code de livraison (Recommandé), Destinataire → livreur ou guichet final : code de livraison (Recommandé), Guichet → livreur : codes de dépôt et de sortie (Recommandé) »**
+
+**À distance** — Un code prouve que deux personnes se sont rencontrées. Envoyé par la plateforme, il peut être saisi sans que l'autre soit là (par exemple un livreur qui confirme la prise en charge sans être chez l'expéditeur). Comment gérer ce risque ?
+- « Autorisé, avec avertissement et trace (Recommandé) » — Le détenteur décide. Avant l'envoi, un avertissement lui rappelle de n'envoyer le code qu'à la personne présente devant lui. La plateforme enregistre qui a transmis quel code à qui et quand (jamais le code lui-même) et marque l'étape « code transmis par la plateforme » dans l'historique de la livraison, ce qui aide à trancher un litige. Souple, aucune dépendance de position.
+- « Seulement si les deux sont à proximité » — L'envoi n'est possible que si les positions des deux personnes sont à moins d'une distance réglable (par exemple 200 m). Preuve de présence réelle. Mais exige la position des deux (consentement, GPS, réseau) : sans position, l'envoi est impossible, y compris pour un expéditeur honnête.
+- « Autorisé sans restriction » — On n'ajoute ni avertissement ni marque : le code circule comme un message. Le plus simple, mais l'historique ne distingue plus une remise en main propre d'un code envoyé à distance.
+**Réponse : « Autorisé, avec avertissement et trace (Recommandé) »**
+
+**Sans compte** — Un destinataire n'a pas toujours de compte TiiBnTick (l'annonce ne contient que son nom et son téléphone). Comment lui faire parvenir son code de livraison ?
+- « Réservé aux comptes ; sinon dicter ou copier (Recommandé) » — L'envoi dans la plateforme ne concerne que les personnes qui ont un compte. Pour les autres, le propriétaire copie le code et le transmet lui-même (appel, message personnel), comme aujourd'hui. Rien à construire de plus ; l'envoi automatique par WhatsApp ou SMS reste dans le lot notifications, bloqué côté Kernel.
+- « Lien sécurisé à usage unique par SMS ou WhatsApp » — Le destinataire reçoit un lien qui affiche son code une seule fois, sans compte. Meilleure expérience, mais dépend du Kernel (notifications bloquées), du coût des SMS, et d'une page publique à protéger contre le partage du lien.
+- « Compte invité léger » — Le destinataire crée en quelques secondes un accès limité à ce colis (téléphone + code reçu). Plus complet, mais introduit un nouveau type de personne dans la plateforme, à coordonner avec le registre `tnt_user` et le Kernel.
+**Réponse : « Réservé aux comptes ; sinon dicter ou copier (Recommandé) »**
+
+
+### D-271 · Confirmation du retrait, validité des codes, ordre des lots, poussée (série 3 de 5) · 2026-12-24
+
+Questions posées par `AskUserQuestion` (options exactement comme affichées).
+
+**Confirmer** — Votre réponse sur le retrait : le code de livraison est réservé au récepteur final, et les relais où le colis passe ont leur propre système (dépôt, retrait). Je la comprends ainsi. Est-ce exact ?
+- « Oui, c'est cela (Recommandé) » — Relais intermédiaire : code de dépôt (le livreur le saisit, détenu par le guichet) puis code de sortie (le livreur suivant le saisit, détenu par le guichet). Relais de destination : code de dépôt à l'arrivée du livreur, puis le destinataire final retire le colis avec SON code de livraison, valable seulement à cet endroit et en livraison directe. Le code de livraison n'est jamais accepté à un relais intermédiaire.
+- « Oui, mais le retrait final a aussi un code du relais » — Comme ci-dessus, et en plus le destinataire doit présenter un code de retrait propre au relais de destination, en plus de son code de livraison (deux codes pour retirer). Plus de garanties, mais deux codes à communiquer au destinataire.
+- « Non, ce n'est pas cela » — Choisissez « Autre » et décrivez la règle que vous voulez.
+**Réponse : « Oui, c'est cela (Recommandé) »**
+
+**Validité** — Combien de temps un code envoyé dans le chat reste-t-il visible et utilisable ?
+- « Jusqu'à l'étape accomplie (Recommandé) » — Le message code reste lisible tant que l'étape qu'il débloque n'est pas faite (prise en charge, dépôt, sortie, remise). Dès que l'étape est validée, le code est masqué définitivement dans le fil et il ne reste que la trace « code transmis le … ». Un code inutile ne traîne jamais dans l'historique.
+- « 24 heures puis masqué » — Le code s'efface du fil 24 h après l'envoi, même si l'étape n'est pas faite ; le détenteur doit le renvoyer. Limite l'exposition si un téléphone est perdu, mais gêne une livraison qui dure plus d'une journée.
+- « Visible tant que le fil existe » — Le code reste affiché dans la conversation. Le plus simple, mais un secret reste lisible après usage, ce qui n'a aucune utilité et augmente l'exposition en cas de fuite.
+**Réponse : « Jusqu'à l'étape accomplie (Recommandé) »**
+
+**Ordre** — Quel lot démarre en premier ?
+- « Codes du relais puis envoi par le chat (Recommandé) » — LA-1bis (codes de dépôt, sortie, limite d'essais) puis LA-1 (envoi par le chat dans Go et POINT). Toutes les décisions sont prises, rien ne dépend d'une équipe externe, et le paiement du livreur au relais gagne une vérification réelle.
+- « Registre des personnes `tnt_user` » — LA-3 : L0, L2a et L1 (l'identifiant canonique unique). Plus lourd (une quarantaine de fichiers touchés) mais il corrige l'ambiguïté sub / actor et prépare les sanctions. Ne dépend pas du Kernel.
+- « Notifications, dès que le Kernel est réglé » — LA-2. Bloqué tant que l'organisation par défaut n'est pas abonnée au service NOTIFICATION côté Kernel. Je ne peux avancer que sur la conception et le câblage interne.
+**Réponse : « Registre des personnes `tnt_user` »**
+
+**Poussée** — Rien n'est poussé : tous les commits sont locaux, sur la branche unique du Core et sur `main` pour les frontaux. Voulez-vous que je pousse ?
+- « Non, je pousse moi-même (Recommandé) » — Vous gardez la main sur ce qui part en ligne et sur le moment. Je continue à committer en local et je vous donne les commandes exactes quand vous le demandez. C'est ce que vous aviez annoncé plus tôt.
+- « Oui, dépôt par dépôt avec votre accord à chaque fois » — Avant chaque poussée, je vous montre ce qui part (commits, dépôt, branche), je vérifie qu'aucune mention interdite n'est présente, et j'attends votre accord pour ce dépôt seulement. Aucune fusion ni suppression distante sans annonce.
+- « Oui, tous les dépôts maintenant » — Je pousse le Core et les cinq frontaux d'une traite, après vérification des mentions interdites. Le plus rapide, mais le moins contrôlé : un seul accord vaut pour tout.
+**Réponse : réponse libre (« Autre ») : « Non pour le moment ne pousse rien, le moment venu je te dirai quoi faire !! »**
+
+
+### D-272 · Derniers points de l'étude `tnt_user` (série 4 de 5) · 2026-12-24
+
+Questions posées par `AskUserQuestion` (options exactement comme affichées).
+
+**CGU** — `tnt_user` garde la version des conditions d'utilisation que la personne a acceptées (`terms_version`). Quelle valeur de départ ?
+- « « 2026-12 », à remplacer par le juridique (Recommandé) » — Une étiquette de version datant de la mise en service sert de valeur initiale ; l'acceptation est enregistrée dès maintenant et chaque nouvelle version des CGU redemande l'accord. Quand le juridique fixe la version officielle, on change la valeur en configuration, sans migration.
+- « Vide tant que le juridique n'a pas fixé » — La colonne existe mais reste nulle ; aucune acceptation enregistrée pour l'instant. Rien n'est inventé, mais on perd la trace de qui a accepté quoi pendant la période de transition.
+- « Je donne la valeur » — Choisissez « Autre » et écrivez la version à utiliser.
+**Réponse : « « 2026-12 », à remplacer par le juridique (Recommandé) »**
+
+**Kernel Q13** — Le Core a besoin de l'identifiant d'acteur Kernel d'une autre personne (pour la retrouver dans le Kernel). Le Kernel ne le donne aujourd'hui qu'à la personne connectée. Que faire ?
+- « Demander un endpoint à l'équipe Kernel (Recommandé) » — Je rédige la demande (lire l'acteur d'un compte par son identifiant de compte, avec une permission dédiée) pour Savio. En attendant, le Core enregistre l'identifiant d'acteur de chaque personne au moment où elle se connecte, ce qui couvre les personnes actives sans rien attendre.
+- « Se contenter de l'enregistrement à la connexion » — Aucune demande au Kernel. L'identifiant d'acteur n'est connu que pour les personnes qui se sont connectées depuis la mise en service ; les autres restent sans lien Kernel tant qu'elles ne reviennent pas. Plus rapide, mais la résolution d'une personne tierce jamais connectée reste impossible.
+**Réponse : réponse libre (« Autre ») : « On ne travaille qu'avec les personnes qui utilisent TiiBnTick et qui s'y sont donc déjà connecté de plus on c'est que lorsque quelqu'un utilise TiiBnTick, TiiBnTick garde son identifiant kernel donc on peux gérer cela côté TiiBnTick sans problème fais les analyses qu'il faut afin que tous les mécanismes nécessaires soient mis sur pieds quand on commencera l'implémentation. »**
+
+**Audit SQL** — Pour savoir si des lignes existantes sont rattachées à l'ancien identifiant (claim `actor`) au lieu du compte (`sub`), il faut interroger la base. Comment procéder ?
+- « Je vous donne les requêtes, vous les lancez (Recommandé) » — Je prépare un script SQL en lecture seule (comptages seulement, aucune donnée personnelle) que vous exécutez sur votre base, et vous me donnez les chiffres. Je n'ai ni accès ni mot de passe à manipuler.
+- « Le contrôle est intégré à la migration » — La migration de `tnt_user` calcule elle-même ces écarts et les consigne dans un rapport au premier démarrage, sans rien corriger. Rien à exécuter à la main, mais on découvre les écarts après le déploiement.
+- « Pas d'audit » — On suppose que les lignes sont déjà rattachées au compte, comme le montre le code. Risque : des lignes orphelines passent inaperçues.
+**Réponse : « Pas d'audit »**
+
+**Org. réelle** — Les identifiants d'organisation et d'agence (`oid`, `aid`) du jeton n'ont jamais été vérifiés avec un vrai compte en contexte d'organisation (le compte de test n'en a pas). Comment fermer ce point ?
+- « Test d'intégration avec faux Kernel, vérification réelle plus tard (Recommandé) » — Je prouve la lecture de ces identifiants avec des jetons fabriqués au format Kernel, et le point reste marque« non vérifié en réel » dans le document jusqu'à ce qu'un compte en organisation soit disponible. Aucun blocage.
+- « J'indiquerai un compte d'organisation » — Vous me donnez un compte de test appartenant à une organisation ; je vérifie le jeton réel, comme pour le compte précédent (code MFA à écrire par vous). Preuve réelle, mais dépend de votre disponibilité.
+**Réponse : « Test d'intégration avec faux Kernel, vérification réelle plus tard (Recommandé) »**
+
+
+### D-273 · Notifications : essais réels, premier lot, sobriété (série 5 de 5) · 2026-12-24
+
+Questions posées par `AskUserQuestion` (options exactement comme affichées).
+
+**Test SMS** — Quand le Kernel sera réglé et que je relancerai la sonde, quels envois réels de test autorisez-vous au-delà de l'e-mail ?
+- « Un SMS et un WhatsApp, numéro donné ensuite (Recommandé) » — Un seul message par canal, vers un numéro de test que vous m'indiquerez dans un message à part. Le SMS est payant mais un seul envoi ; WhatsApp exige un compte WhatsApp et un gabarit approuvé côté Kernel, ce qui sera lui aussi vérifié.
+- « Un SMS seulement » — Un seul SMS de test vers votre numéro ; WhatsApp reste non éprouvé.
+- « Aucun envoi payant » — Seulement l'e-mail, la boîte intégrée, le temps réel et la notification mobile, sans coût. SMS et WhatsApp resteront « non vérifiés en réel » dans l'étude.
+**Réponse : « Un SMS et un WhatsApp, numéro donné ensuite (Recommandé) »**
+
+**Premier lot** — Que doit contenir le premier lot de notifications, une fois le Kernel débloqué ?
+- « Combler les trous puis la fiabilité (Recommandé) » — Étape 1 : fermer les lignes « à faire » de la matrice (candidature, livreur assigné, invitation), rendre l'e-mail en ligne fonctionnel et prouver chaque workflow par un test d'intégration. Étape 2 : boîte d'envoi transactionnelle avec reprises et file des échecs. Étape 3 : règles modifiables, gabarits multilingues, suivi de livraison, messages programmés, tableau de bord d'administration. Chaque étape est livrable seule.
+- « Tout le système d'envoi d'un coup » — On construit directement les dix briques du plan (règles, boîte d'envoi, reprises, gabarits, sobriété, repli, suivi, programmés, métriques, garde-fous). Cible la plus complète, mais un seul gros lot difficile à valider et sans résultat visible avant la fin.
+- « Seulement les trous de la matrice » — On ferme les lignes manquantes et le courriel en ligne, sans nouvelle architecture. Rapide, mais ce n'est pas le « système très bon et puissant » demandé.
+**Réponse : « Tout le système d'envoi d'un coup »**
+
+**Sobriété** — Quelles limites par défaut pour ne pas inonder les personnes de messages ? (modifiables ensuite par l'administrateur)
+- « Plages calmes + plafond + regroupement (Recommandé) » — Entre 22 h et 6 h (heure de la personne) seuls les messages critiques sont envoyés, les autres attendent le matin ; plafond de 20 messages par heure et par personne hors critiques ; les messages en rafale du même type (par exemple dix nouvelles courses) sont regroupés en un résumé. Les messages secrets (codes) et critiques ne sont jamais retardés ni regroupés.
+- « Dossiers critiques seulement hors plage » — Comme ci-dessus, sans regroupement : plages calmes et plafond uniquement. Plus simple, mais une rafale de courses reste une rafale de messages.
+- « Dédoublonnage actuel seulement » — On garde la règle déjà en place (même message ignoré pendant 30 secondes), sans plage calme ni plafond. Aucun développement, mais rien n'empêche l'inondation.
+**Réponse : « Plages calmes + plafond + regroupement (Recommandé) »**
+
+
+**Interprétations et suites (D-269 à D-273).**
+- D-269 : le code de livraison est réservé au destinataire final (livraison directe ou retrait au relais de destination) ; les relais traversés utilisent un code de **dépôt** et un code de **sortie**, tous deux détenus par le guichet ; limite de **5 essais** puis blocage de 15 min, alerte d'administration dès 10 échecs cumulés (réglages d'administration).
+- D-270 : fil de chat par colis, quatre sens d'envoi, avertissement + trace, réservé aux comptes.
+- D-271 : confirmation donnée (« Oui, c'est cela ») ; validité jusqu'à l'étape accomplie ; **ordre : `tnt_user` d'abord** (LA-3), puis codes du relais (LA-1bis), puis LA-1 ; **rien n'est poussé**.
+- D-272 : CGU `2026-12` ; identifiant d'acteur géré côté TiiBnTick (pas de demande au Kernel) ; pas d'audit SQL (risque accepté) ; `oid`/`aid` par faux Kernel.
+- D-273 : PUSH et IN_APP dans le périmètre des notifications ; premier lot = tout le système ; sobriété par défaut recommandée ; test réel : un SMS et un WhatsApp, numéro à donner.
+
+### D-274 · Agents autorisés pour ce chantier uniquement ; tout le travail, sans exception · 2026-12-24
+
+Directives libres du mainteneur (citées telles quelles, hors `AskUserQuestion`).
+
+> « Lances plusieurs agents pour aller plus vite et faire tout le travail dans le plus grand respect de mes règles. Si tu penses à utiliser des worktree nommes les comme ceci: worktree-{nom-fonctionnalité-traité} »
+
+> « Je veux que absolument tout le travail soit fais sans exception !! »
+
+> « Uniquement pour ce cas si non la consigne du 26/11 reste toujours valable !! »
+
+**Interprétation.** Le lancement d'agents est autorisé pour l'achèvement des lots en attente (LA-1, LA-2, frontends) et pour ce cas seulement : la consigne du 26/11 (ne plus lancer d'agents) redevient la règle ensuite. Tout worktree créé porte le nom `worktree-<fonctionnalité>`. Aucun lot n'est laissé de côté.
+
+### D-275 · Agents autorisés pour tous les lots restants (Core et notifications compris) et vérification des fronts par le Core · 2026-12-24
+
+Directive libre du mainteneur (citée telle quelle, hors `AskUserQuestion`).
+
+> « Tu vérifies aussi ce qu'on fais les agents de frontend et corriges tout problème découvert. Tu peux maintenant lancer des agents pour les tâches restantes afin de prendre tout ce qui reste sur tous les lots même si cela concerne le core ou les notifications !! »
+
+**Interprétation.** Étend D-274 : des agents peuvent prendre tout lot restant, y compris côté Core et notifications (la consigne du 2026-12-26 de ne plus lancer d'agents reste la règle en dehors de ce chantier). Le travail des agents de frontend est revérifié et les défauts trouvés sont corrigés. Agents du Core : un worktree `worktree-<fonctionnalité>` chacun, sur branche temporaire, ramené ensuite sur la branche de travail unique ; aucun `mvn install` vers `~/.m2` depuis un worktree (builds en réacteur `-am`) pour ne pas écraser les jars des autres. Rien n'est poussé (D-271).
+
+### D-310 · Le destinataire retrouve ses colis : route `GET /api/v1/parcel-codes/incoming` · 2026-12-24
+
+Décision par défaut de l'agent, à valider par le mainteneur (aucune question posée).
+
+**Contexte.** Le chat de colis reconnaît un destinataire qui a un compte, mais aucune route ne lui permettait de lister les colis qui lui sont destinés ni d'ouvrir leur messagerie (lot LA-1ter).
+
+**Choix.**
+- Route : `GET /api/v1/parcel-codes/incoming?page&size`, dans la famille `/api/v1/parcel-codes/*` que le front Go consomme déjà (`/{parcelId}/parties`), plutôt qu'un nouveau préfixe `/incoming-parcels`. Port entrant `IncomingParcelsUseCase`, service `IncomingParcelsService`, port sortant `IncomingParcelQueryPort` (SQL `R2dbcIncomingParcelQuery`), contrôleur `IncomingParcelsController`.
+- Contrat : identifiant de livraison, du besoin, état simplifié en 7 valeurs, titre, code de suivi, point d'arrivée (relais ou adresse en texte), date prévue, nom de l'expéditeur, drapeau `deliveryCode` (`TO_EXPECT` / `USED` / `NOT_NEEDED`). Jamais de code, téléphone ni e-mail (un test le prouve : champs en liste blanche + le service ne dépend d'aucun service de codes).
+- Pagination : 20 par défaut, 50 au plus, ligne de plus lue pour `hasMore`, page plafonnée à 10 000 ; hors bornes ramené, pas d'erreur.
+- Espace : filtré en relisant chaque livraison dans le Core dans l'espace du jeton (les tables Go n'ont pas de colonne d'espace) ; une livraison inconnue du Core dans cet espace est écartée.
+- Compte sans colis, sans profil Go ou sans e-mail : `200` et liste vide. Index SQL : expression `lower(btrim(...))` sur `delivery_needs.recipient_email` et `gofp_users.email`, et `deliveries(delivery_need_id)` (changeset `la1ter-001`, migration additive et rejouable).
+- Aucune permission de rôle ajoutée (la personne du jeton suffit) : le catalogue des rôles est inchangé. Aucun besoin d'administrateur : la spécification de la plateforme d'administration est inchangée.
+
+### D-311 · L'e-mail du destinataire est enfin conservé sur le besoin · 2026-12-24
+
+Décision par défaut de l'agent, à valider par le mainteneur.
+
+**Défaut.** `DeliveryNeed.recipientEmail` était `@Transient` et absent de la requête de création : le chat de colis (D-270) ne trouvait donc jamais de destinataire avec compte en production (les tests moquaient le besoin avec l'e-mail). **Correction** : colonne `delivery_needs.recipient_email`, champ `recipientEmail` accepté par `POST /api/delivery-needs` (rogné, ignoré s'il n'a pas la forme d'une adresse), recherche du compte sans casse ni espaces (`findByEmailIgnoreCase`, aussi pour le chat). **Non exposé** : ni dans les vues du besoin (relues par le livreur élu), ni dans l'annonce du Core (visible des livreurs candidats). Le front Go doit envoyer `recipientEmail` en mode Go (il ne l'envoie aujourd'hui que pour une annonce).
+
+### D-312 · Règle D-269 « code de livraison réservé au destinataire final » : le propriétaire le lit encore — QUESTION OUVERTE · 2026-12-24
+
+Décision par défaut de l'agent : **comportement actuel conservé**, à trancher par le mainteneur (question non posée par l'agent).
+
+**Constat** (détail dans `lots-en-attente.md`, LA-1ter) : `GET /api/delivery-needs/{id}/handover-codes` et la notification d'élection donnent au propriétaire les deux codes ; le code de livraison part aussi au téléphone du destinataire ; l'envoi par le chat est fait par le serveur. La règle est tenue pour le livreur et les relais traversés, pas pour le propriétaire.
+
+**Options à proposer au mainteneur** (non affichées, à poser) :
+- « Garder (défaut) » — le propriétaire lit encore le code de livraison ; aucun développement.
+- « Masquer au propriétaire quand un destinataire avec compte existe » — `handover-codes` sans code de livraison + drapeau, notification d'élection sans ce code, envoi par le chat conservé ; exige une lecture du code par le destinataire lui-même (route réservée ou envoi automatique dans son fil) et une mise à jour de l'écran du propriétaire.
+
+
+
+### D-290 · Consommateur notify des événements `tnt.user.*` : décision par défaut de l'agent, à valider par le mainteneur · 2026-12-24
+
+Aucune question posée (mission d'agent). Choix ouverts tranchés par l'option la plus sobre :
+- **Qui est prévenu** : la personne seule (jamais l'administrateur ni un tiers). Ban et suspension : `CRITICAL` ; restriction et levée : `IMPORTANT` ; identité vérifiée : `INFO` ; identité refusée : `IMPORTANT`. `UNDER_REVIEW` et `PENDING` ne produisent rien (étapes de la revue, pas des décisions).
+- **Contenu** : le motif saisi par l'administrateur est envoyé à la personne concernée (motif borné à 500 caractères), jamais journalisé ; le motif d'une **levée** est une note interne et n'est pas envoyé ; l'identité du décideur ne quitte jamais l'événement. La date de fin est donnée en date ISO UTC (`2026-12-31`), lisible telle quelle en français et en anglais ; deux gabarits (avec et sans fin) pour restriction et suspension.
+- **Canaux** : le consommateur n'a ni courriel ni téléphone (le Kernel ne les donne qu'à l'appelant) : boîte + live + push ; le courriel d'un banni reste à faire (lecture de l'adresse par compte de service).
+- **Étiquette de boîte** : `tiibntick-account` (message de compte, commun aux applications).
+- **Idempotence** : le moteur ne dédoublonne que pendant 30 s (réglable jusqu'à 3600 s) ; pour qu'un rejeu tardif (reprise d'un message de la file d'échec) n'envoie pas deux fois, une table `notify_consumed_events` (migration notify `005`) garde l'identifiant de l'événement une fois le message remis (lecture avant l'envoi, inscription après : au pire un doublon, jamais une perte).
+- Gabarits `notify.user.standing.*` et `notify.user.identity.*` en français et en anglais (migration i18n `i18n-017`, cinq paquets de langue).
+
+### D-291 · Événement « compte » poussé aux sessions ouvertes (temps réel) : décision par défaut de l'agent, à valider par le mainteneur · 2026-12-24
+
+Le module temps réel consomme les mêmes deux rubriques et pousse, sur le flux personnel de la personne (`GET /api/v1/realtime/sse/notifications`, événement `notification`), un document `{type, state, previousState, reason, until, occurredAt}` avec `type` = `ACCOUNT_STANDING` (state : ACTIVE, RESTRICTED, SUSPENDED, BANNED) ou `ACCOUNT_IDENTITY` (PENDING, UNDER_REVIEW, VERIFIED, REJECTED). Le motif et la fin ne sont présents que pour une sanction (jamais pour une levée) ; jamais l'auteur de la décision. Le flux n'est pas rejoué à une session absente : l'application relit `GET /api/v1/users/me` à l'ouverture. Pas de table d'idempotence : le message énonce un état, le rejouer le répète.
+
+### D-292 · Link : une personne suspendue ou bannie quitte la carte : décision par défaut de l'agent, à valider par le mainteneur · 2026-12-24
+
+- **Fait (sûr)** : un drapeau propre `hidden_by_standing` sur les nœuds (migration Link `016`), distinct de `hidden_by_admin` : lever une sanction ne ré-affiche jamais un nœud masqué par modération, et inversement. `SUSPENDED` et `BANNED` masquent la personne aux autres (carte, recherche, membres d'organisation ou d'agence, diffusion par tuile) ; elle se voit toujours elle-même. `RESTRICTED` et `ACTIVE` ne masquent rien (restreint garde la lecture). Le drapeau n'est écrit que par les événements de sanction : un enregistrement complet d'un nœud (position GPS) ne le réécrit pas.
+- **Non fait, proposé** (aucune règle métier inventée) : cesser de proposer à la personne des annonces du tableau et des suggestions de covoiturage, la retirer des classements, retirer ses annonces publiées et ses alertes en cours, retirer son marqueur des tuiles déjà ouvertes (aucun événement de retrait n'existe). Voir `lots-en-attente.md` (LA-3).
+- **Limite** : les nœuds sont rattachés à l'identifiant de la personne quand elle les crée elle-même ; les nœuds projetés à partir des événements d'acteur portent l'identifiant du profil, et ne sont atteints qu'une fois l'identité unifiée (étude `tnt_user`).
+
+### D-293 · Passage du filtre de compte en `ENFORCE` : aucun changement, constat · 2026-12-24
+
+`AccountGateWebFilter` reste en mode `OBSERVE` par défaut. Constat : le mode se règle par la propriété `tnt.user.gate.mode` (variable d'environnement `TNT_USER_GATE_MODE`), lue au démarrage : **il faut redémarrer l'application**, il n'existe ni interrupteur d'administration ni rechargement à chaud. Besoin d'administrateur inscrit dans `docs/plateforme-administration/specifications.md` (interrupteur du mode du filtre, avec compteur des refus qui auraient eu lieu). Décision de mise en service laissée au mainteneur.
+
+### D-280 à D-287 · Matrice des notifications : décisions par défaut de l'agent, à valider par le mainteneur · 2026-12-24
+
+Aucune question n'a été posée (consigne : prendre l'option recommandée la plus sobre). Chaque ligne est une **décision par défaut de l'agent, à valider par le mainteneur** ; l'option écartée est indiquée.
+
+- **D-280 — Bienvenue du profil par règle seedée.** `notify.profile.created.*` = `INFO`, canaux `IN_APP, WEBSOCKET, EMAIL` (migration `006-seed-matrix-rules.sql`, modifiable par l'administrateur via `/api/v1/admin/notification-engine`). Remplace les deux envois directs. *Écarté : garder deux envois hors moteur.*
+- **D-281 — Genres des événements de la boîte Go.** `IMPORTANT` pour ce qui attend une action (candidature, course proposée, élection, invitation déclinée/expirée, relais attendu/plein/reçu) ; `INFO` pour les états déjà poussés par `DeliveryEventNotifier` (récupéré, remis, au relais côté expéditeur) afin d'éviter un double push. *Écarté : tout en `IMPORTANT`.*
+- **D-282 — Bienvenue générique (message 1 de Q6/D-262).** `INFO`, sans courriel, application `tiibntick-go`, envoyé par la requête qui **crée** la ligne `tnt_user` (une seule parmi des requêtes simultanées). Non envoyé à une personne qui détient déjà un profil (compte antérieur au registre) ni quand le registre ne peut pas être lu. Limite : filtre `AccountGateWebFilter` en mode `OFF` = pas de bienvenue générique. *Écarté : message à tous les comptes existants au démarrage.*
+- **D-283 — Retrait d'argent.** `CRITICAL` au compte de la personne seulement ; jamais au numéro mobile-money saisi (risque de message à un tiers) ; numéro masqué `••••123` dans le texte.
+- **D-284 — Sanctions.** Sanction = `CRITICAL` (motif et date de fin) ; levée = `IMPORTANT` ; fin de suspension automatique = `IMPORTANT` sans motif.
+- **D-285 — Identité décidée** (vérifiée, refusée, remise à zéro) = `IMPORTANT` ; seul un vrai changement de statut de la personne prévient (un refus de profil n'annule pas une identité vérifiée).
+- **D-286 — Market.** Clés historiques conservées ; devis, demande de devis, confirmation, annonce approuvée/refusée = `IMPORTANT` ; commande payée = `CRITICAL` ; commande terminée, avis publié = `INFO` ; plus de WebSocket seul (rien n'était gardé si personne n'écoutait).
+- **D-287 — Clés `notify.link.*`** ajoutées aux cinq packs JSON de repli (texte repris de `i18n-014`) : corrige l'échec préexistant de `TemplateKeyI18nRegressionTest`. **Écarts signalés, non modifiés** : `FreelancerOrgKafkaEventConsumer` (envoi direct PUSH+SMS+EMAIL à un identifiant d'organisation), courriel d'accès d'agence (Agency en lecture seule), diffusion d'administration ; fin de recharge et virement reçu non notifiables (rien d'exposé par le Kernel).
+
+### D-276 · Un seul chemin de notification pour les sanctions et l'identité · 2026-12-24
+
+Décision de relecture (assistant, à valider). Deux agents avaient construit, chacun de son côté, l'avertissement de la personne lors d'une sanction ou d'une décision d'identité : un écouteur direct (matrice, D-284/D-285) et un consommateur de l'événement Kafka (D-290). Les deux auraient envoyé deux messages. **Gardé : le consommateur d'événement** (idempotent, relu en cas de panne, découplé) ; **retirés** : l'écouteur direct, le port `IPersonNotificationPort` et son adaptateur. Le consommateur reprend les deux cas que seul l'écouteur couvrait : fin automatique d'une suspension (`SUSPENDED → ACTIVE` sans décideur : texte propre, sans motif) et identité remise en attente (`VERIFIED/REJECTED → PENDING`). Perte assumée : le motif de refus d'identité (absent de l'événement ; à ajouter à l'événement si le mainteneur le veut). Textes : un seul jeu `notify.user.standing.*` / `notify.user.identity.*` (i18n-017), `i18n-016` ne garde que `suspension_ended` et `identity.reset`. Migration de règles renumérotée `notify-006`.
+
+### D-300 · Régression de l'application assemblée : méthode et résultats · 2026-12-24
+
+Décision par défaut (aucune question posée au mainteneur ; lot « régression de l'application assemblée », D-275).
+
+**Méthode.** Les 38 tests d'intégration de `tnt-bootstrap` sont lancés sur l'application assemblée (conteneurs `l7-*`), **une JVM par classe, l'une après l'autre**
+(`-DreuseForks=false`, réacteur `-am`, jamais `mvn install`) : une construction du réacteur coûte ~4 minutes, la répéter pour chaque classe aurait pris
+des heures, et une JVM par classe garde l'isolation voulue (pas de contexte Spring ni de consommateur Kafka partagé entre classes).
+
+**Résultat avant correction** : 35 classes vertes sur 38 ; `TntApplicationFullStackIT` (1 échec) et `CourierReplacementFullStackIT` (1 échec) = régression des lots
+récents (D-301) ; `PublicPathsSecurityIntegrationTest` (1 échec + 1 délai) = **préexistant**, non lié aux lots tnt_user/codes : le profil `test` a
+`allow-anonymous-context=true`, qui injecte un administrateur de développement, donc `GET /api/v1/tenants/{id}/deliveries` répond 405 et non 401
+(test écrit le 2026-12-14, `fc458f6c`), et le délai de 30 s vient de `/actuator/health` sans infrastructure. **Après correction** : les deux classes en régression sont vertes.
+
+### D-301 · Réputation Link : un livreur dont l'acteur est inconnu ne met plus les événements en file morte · 2026-12-24
+
+Décision par défaut. `DeliveryModuleReputationAdapter` (lot C6, 2026-12-24) comptait sur `defaultIfEmpty`, mais la recherche de l'acteur d'un livreur répond par
+une erreur `DeliveryNotFoundException` (pas par un résultat vide) quand le livreur n'a pas de ligne ou pas d'acteur : tous les événements de la livraison partaient
+alors dans `tnt.dlq` (groupe `tnt-link-back-core-reputation`). Le livreur est désormais noté sous son identifiant de livreur, comme le `defaultIfEmpty` le prévoyait ;
+toute autre erreur reste remontée. Correctif `d3e24903`, test unitaire (3).
+
+### D-302 · E-mail du destinataire conservé sur le besoin de livraison (LA-1) · 2026-12-24
+
+Décision par défaut. Le flux « code de livraison au destinataire » retrouve le compte par l'e-mail du besoin ; ce champ était transitoire et aucune route ne le
+renseignait (défaut révélé par `ParcelCodeChatFullStackIT`). Le besoin accepte `recipientEmail`, stocké dans `delivery_needs.recipient_email` (nouveau changeset
+`la1-002`, aucun changeset fusionné modifié). Il n'est pas ajouté à la réponse du besoin. Sans e-mail ou sans compte : 409 `RECIPIENT_HAS_NO_ACCOUNT` (inchangé).
+Correctif `1ae8d78f`.
+
+### D-303 · Tests de l'application assemblée ajoutés · 2026-12-24
+
+Décision par défaut. `ParcelCodeChatFullStackIT` (3) prouve le flux des codes par la messagerie du colis (voir `lots-en-attente.md`, LA-1). `AdminRoutesFullStackIT` (2)
+prouve sur l'application assemblée : sans jeton 401, compte ordinaire 403, administrateur 200 pour `/api/v1/admin/persons` et `/api/v1/admin/notification-engine/*`
+(`settings`, `rules`, `outbox`, `stats`), `/api/v1/users/me` (vue de la personne, sans nom ni e-mail), et la sanction qui ferme les routes de la personne (403
+`ACCOUNT_BANNED`) tout en laissant le message au support ouvert. **Le blocage des personnes n'agit qu'en mode `ENFORCE`** : le défaut de l'application reste
+`OBSERVE` (`tnt.user.gate.mode`, interrupteur de déploiement D-262) ; le test active `ENFORCE` lui-même. À l'activation en production, passer
+`tnt.user.gate.mode=ENFORCE` est une décision de déploiement, pas encore prise ici.
+
+### D-304 · Recherche d'une livraison par identifiant de colis : trois appelants autorisés · 2026-12-24
+
+Décision par défaut. `DeliveryRepository.findByParcelId` (gofp) traverse les locataires et était réservé à `RelayDepositService` (règle d'architecture
+`ParcelLookupCallersArchitectureTest`). Les lots LA-1 et LA-1bis l'appellent depuis `ParcelParties` (messagerie du colis et envoi de codes) et
+`RelayStepCodeService` (codes lus au guichet) : la règle était rouge depuis. Ces deux services partent d'un identifiant de colis tenu par les applications **et**
+vérifient, avant tout usage, que l'appelant est partie du colis (propriétaire, livreur, destinataire, équipe d'un guichet du colis) ; la règle est donc élargie à
+ces trois appelants, nommément, au lieu d'être supprimée. Tout autre appelant reste refusé.
+
+
+### D-277 · Reprise des trois points de clôture (2026-12-24)
+
+Directive du mainteneur (verbatim) : « Traites d'abord ceci puis: » suivi des trois points du bilan : copies de travail modifiées par mon script, contrat cassé sur les codes de dépôt et de sortie, route `/api/v1/admin/persons`.
+Fait : (1) les 10 fichiers modifiés par mon script ont été restaurés dans les quatre anciennes copies de travail d'agents (hors dépôt versionné) (`git checkout -- <fichier>`, les diffs ne contenaient que mes lignes) ; les autres fichiers modifiés de ces copies n'ont pas été touchés. (2) l'impact sur le mobile et son BFF est écrit dans `docs/audits/remediation/gofp-dedup/mobile-bff.md` ; le dépôt de l'application mobile n'est pas dans cet espace de travail, rien n'y est modifié. (3) aucun front n'appelle encore `/api/v1/admin/persons` (les écrans d'administration n'existent pas ; `/api/v1/admin/users` reste la liste de sélection) : spécification et documents déjà à jour.
+
+### D-313 · Vague de questions de clôture du 2026-12-24 (questions et réponses)
+
+Directive du mainteneur (verbatim) : « Continues avec tout ce qui reste à faire sans t'arrêter jusqu'à ce qui n'en reste plus rien, traîtes absolument tout. On reste sur les mêmes branches et vérifie  tout toi-même. Pour tout ce qui demane mon intervention en terme de décisions poses moi les questions avec propositions et recommendations !! »
+
+**Q1 — D-312 : le propriétaire peut encore lire le code de livraison (route handover-codes, notification d'élection, envoi par chat), même quand le destinataire est une autre personne avec un compte. Que faire ?**
+Options : « B. Masquer au propriétaire (Recommandé) » — quand un destinataire avec compte existe, seul lui lit et transfère le code ; le propriétaire garde l'accès s'il est lui-même le destinataire ou si personne n'a de compte. / « A. Garder tel quel » — le propriétaire lit toujours le code.
+**Réponse : « B. Masquer au propriétaire (Recommandé) ».** Clôt D-312.
+
+**Q2 — Filtre de comptes sanctionnés : OBSERVE aujourd'hui. Quel mode et faut-il un interrupteur d'administration ?**
+Options : « Interrupteur admin, ENFORCE au déploiement (Recommandé) » — réglage d'administration journalisé, sans redémarrage, défaut OBSERVE / « ENFORCE par défaut, sans interrupteur » / « Rester en OBSERVE ».
+**Réponse : « Interrupteur admin, ENFORCE au déploiement (Recommandé) ».** À ajouter aussi à la spécification d'administration.
+
+**Q3 — E-mail du destinataire en mode Go : le rendre obligatoire ?**
+Options : « Obligatoire + modifiable (Recommandé) » / « Facultatif, modifiable » / « Facultatif, inchangé ».
+**Réponse (libre, verbatim) : « Ici je pense que nous ne devons pas tout figer comme ça, on dois faire de telle sorte que si le destinataire est un client TiiBnTick  que soit compte TiiBnTick soit clairement spécifié lors des étapes de création de l'annonce d'envoie du colis comme cela on pourra le notifier du fait qu'il a un colis à recevoir via chat(de tnt-chat-core), notification IN_APP et emails par contre si il n'a pas de compte TiiBnTick l'expéditeur pourra spécifier une ardesse mail valide via laquelle sera informer le destinataire de l'arrivé d'un colis avec directement dan le message le code de livraison et autres ou bien le destinataire n'est pas particulièrement spécifié et c'est l'expéditeur qui gère tout concernant le colis lui même(un peu comme le scénario où quelqu'un veut faire expédier un cadeau surprise à quelqu'un sans prévenir la personne à l'avance), si le destinataire est en réalité l'expéditeur celui-ci devra pouvoir le spécifier et juster mettre les informations du lieu de destination. Aussi il faudra gérer pleinement le cas où le detinataire n'est pas sur TiiBnTick et sans adresse mail fonctionnelle. Analyse tout ceci puis pose une nouvelle vague de questions sur tous les différents scénarios possible. Sache que tout ces scénarios lorsque retenu et bien circoncris devront être totalement intégrer dans TiiBnTick et les plateformes concernées même au niveau des frontend concernés pour que tout soit fluide. Donc analyses tout ceci et si nécessaire fais des recherhces sur internet sur les différents mécanismes et comment font les autres plateformes de grande rénomé de livraison quant à ces scénarios et d'autres scénarios possible que ne n'ai pas mentionné ici puis reviens moi avec tout ce qu'il faut. »**
+→ aucune des trois options retenue ; analyse + recherche + nouvelle vague de questions (D-314 et suivants).
+
+**Q4 — Link : ne pas proposer annonces ni covoiturage dans les suggestions, les retirer des classements, gérer l'événement de retrait de tuile. Les appliquer ?**
+Options : « Tout appliquer (Recommandé) » / « Appliquer seulement le retrait de tuile » / « Ne rien changer ».
+**Réponse : « Tout appliquer (Recommandé) ».**
+
+### D-314 · Scénarios du destinataire — première série de questions (2026-12-24)
+
+Suite de D-313 Q3 (analyse + recherche web : FedEx — le suivi destinataire est activé par l'expéditeur et part par SMS ou e-mail avec lien sécurisé ; Uber Direct et Bolt — code de remise personnel remis au livreur à l'arrivée ; cadeaux — suivi sans contenu, numéro alternatif, appel seulement à l'arrivée, « gift teaser » ; échecs — 2 tentatives puis conservation 5 à 8 jours en point de retrait puis retour ; Cameroun — SMS sortant seulement).
+
+**Q1 — Comment l'expéditeur désigne-t-il le destinataire ?** Options : « 5 modes explicites (Recommandé) » (1 moi-même, 2 compte TiiBnTick choisi dans une liste, 3 personne sans compte avec e-mail et/ou téléphone, 4 surprise, 5 sans aucun contact ; un mode par envoi, modifiable avant la collecte) / « 3 modes simples ». **Réponse : « 5 modes explicites (Recommandé) ».**
+
+**Q2 — Qui détient le code de livraison selon le mode ?** Options : « Selon le mode (Recommandé) » (compte : le destinataire seul ; sans compte avec contact : le code part dans le message au destinataire, l'expéditeur ne le voit pas ; moi-même, surprise, sans contact : l'expéditeur) / « Toujours l'expéditeur en plus » / « Toujours le destinataire seul si joignable ». **Réponse : « Selon le mode (Recommandé) ».**
+
+**Q3 — Destinataire sans compte : canaux et page de suivi.** Options : « E-mail + SMS + lien de suivi (Recommandé) » (lien à jeton sans connexion, ni adresse de l'expéditeur ni contenu ; au moins un contact valide exigé dans ce mode) / « E-mail seulement » / « SMS seulement ». **Réponse : « E-mail + SMS + lien de suivi (Recommandé) ».**
+
+**Q4 — Mode surprise.** Options : « Discret + prévenu à l'arrivée (Recommandé) » / « Totalement silencieux ». **Réponse (verbatim) : « Je veux que tu fasses les deux scénarios 1 et 2 que tu proposes »** → les deux variantes existent, au choix de l'expéditeur : (1) discret, prévenu à l'arrivée (aucune notification avant l'arrivée, suivi sans contenu ni prix, livreur « appeler seulement à l'arrivée », code lu par l'expéditeur, date de révélation et message cadeau facultatifs) ; (2) totalement silencieux (le destinataire n'est jamais prévenu, le livreur appelle l'expéditeur).
+
+### D-315 · Scénarios du destinataire — deuxième série (2026-12-24)
+
+**Q5 — Destinataire injoignable ou absent : chaîne de repli ?** Options : « 2 tentatives, relais 7 jours, retour (Recommandé) » / « Retour immédiat après 1 tentative » / « Mise en attente illimitée chez l'expéditeur ». **Réponse : « 2 tentatives, relais 7 jours, retour (Recommandé) ».**
+
+**Q6 — Quand le colis est-il rattaché à un compte créé plus tard ?** Options : « Seulement contact vérifié (Recommandé) » / « Dès que l'e-mail ou le téléphone correspond ». **Réponse : « Dès que l'e-mail ou le téléphone correspond ».** (Risque noté : un faux compte portant l'e-mail d'un autre peut lire le code ; à atténuer si le Kernel vérifie l'e-mail à l'inscription — à confirmer.)
+
+**Q7 — L'expéditeur peut-il changer le destinataire après la création ?** Options : « Oui jusqu'à la remise, tracé (Recommandé) » / « Seulement avant la collecte ». **Réponse (verbatim) : « Ici je veux que tu prennes les deux propositions 1 et 2 très au sérieux sachant que pour 1. Oui jusqu'à la remise, tracé (Recommandé) des frais supplémentaires sont calculés et ajouter au prix de la livraison et pour le 2. Seulement avant la collecte c'est possible sans problème et aucun frais supplémentaires. »** → les deux régimes coexistent : avant la collecte, modification libre et gratuite ; après la collecte et jusqu'à la remise, modification possible avec frais supplémentaires ajoutés au prix de la livraison, journalisée, ancien code invalidé, nouveau code au nouveau destinataire, ancien destinataire prévenu (sauf surprise), changement d'adresse soumis à l'accord du livreur.
+
+**Q8 — Le livreur voit-il le téléphone du destinataire ?** Options : « Appel par la plateforme (Recommandé) » / « Numéro visible dès la prise en charge ». **Réponse : « Appel par la plateforme (Recommandé) ».**
+
+**Décisions par défaut de l'assistant à valider** (non posées) : frais de modification après collecte = frais fixe réglable par l'administrateur + écart de prix recalculé de l'itinéraire ; délai de conservation (7 jours) et nombre de tentatives (2) réglables par l'administrateur ; rappels au destinataire à J+1, J+4, J+6 ; lien de suivi valable 30 jours après la remise.
+
+### D-320 à D-325 · Link : appliquer les propositions de D-292 (D-313 Q4 « Tout appliquer ») : décisions par défaut de l'agent, à valider par le mainteneur · 2026-12-25
+
+Mise en œuvre de D-313 Q4 sur la branche `wt/link-proposals` (Core, migration Link `017`) et sur le front Link. Aucune question posée.
+
+- **D-320 · Ce que « suggestions » et « classements » recouvrent, et lecture de la règle.** Constaté dans le code : Link possède son propre tableau d'annonces (D-245, `BoardListing`, entrées de transport ou de stockage) et son propre covoiturage de colis (D-246, `PoolingSuggestion` : deux livreurs se passent un colis par un point relais). Les « suggestions » de Link sont les suggestions de covoiturage ; les « classements » sont le classement général (`/leaderboard`), par zone (`/leaderboard/zones/{id}`) et par défi (`/challenges/{id}/ranking`), tous sur des nœuds : aucun ne contient d'annonces. La phrase « les annonces et le covoiturage vivent dans Go et Market » ne correspond donc pas au code de Link ; rien n'a été retiré de Link. **Décision par défaut** : la règle de D-292 (« cesser de proposer à la personne des annonces du tableau et des suggestions de covoiturage, la retirer des classements ») s'applique à la personne suspendue ou bannie, telle que D-292 la formule. Si le mainteneur voulait réellement retirer le tableau et le covoiturage de Link, c'est un autre chantier (Link perd deux fonctionnalités livrées).
+- **D-321 · Mécanisme : une table de retenue lue par jointure, pas de colonne sur chaque objet.** `tnt_link.person_standing_hold(user_id, standing, since)` : une ligne tant que la personne est suspendue ou bannie, supprimée à la levée. Les lectures de Link sautent ce que possède une personne retenue (`NOT EXISTS` sur `owner_id` des entrées, `reporter_id` des alertes). Choisi plutôt qu'un drapeau par entrée et par alerte : rien à réécrire à la sanction ni à la levée, rejouer un événement ne change rien, et ce qui est publié pendant la sanction est masqué aussi. « Masquées, pas supprimées, remises à la levée » est tenu par construction. Les nœuds gardent le drapeau `hidden_by_standing` de D-292 (ils sont lus par des chemins qui l'utilisent déjà). Conséquences : le tableau ne montre plus ses entrées (proches, prise, offres, enchères sur transport : « entrée introuvable »), une alerte retenue n'est plus lue ni confirmable, le propriétaire garde sa vue (`/listings/mine`).
+- **D-322 · Rien n'est proposé à une personne retenue, et elle n'est proposée à personne.** Tableau : `nearby` renvoie une liste vide à une personne retenue. Covoiturage : `scan` renvoie une liste vide à une personne retenue, et les couples dont l'un des deux livreurs est retenu sont écartés. Classements : le classement général exclut les nœuds au drapeau ; les classements par zone et par défi les écartent avant de numéroter (les rangs restent consécutifs ; la liste peut contenir moins que `limit`). Un nœud masqué par un administrateur n'est **pas** touché par ce chantier (il reste dans les classements, sans nom, comme avant).
+- **D-323 · Événements de retrait et de remise sur les tuiles.** Même canal que l'existant (`/topic/link/tile/{geohash}`, moteur temps réel du Core), nouvelle charge `TileStandingEvent` : `kind` = `NODE_REMOVED` | `NODE_RESTORED` | `ALERT_REMOVED` | `ALERT_RESTORED`, `tenantId`, `nodeId` ou `alertId`, `entityType` (type de nœud ou d'alerte), `latitude`, `longitude`, `occurredAt`, `ownerId`. Le flux en direct (`GET /api/v1/platform/link/live`) les relaie sous les noms `removed` et `restored`, après filtre par tenant, **sans** `ownerId` et **jamais** à la personne concernée (son nœud reste sur sa propre carte). Aucun motif ni niveau de sanction n'y figure. La position est celle que les autres avaient le droit de voir (arrondie pour un partage approximatif) : jamais la position exacte. Un nœud que personne ne voyait (partage coupé, masqué par administrateur) n'émet rien. Retrait : au début d'une retenue (rejoué à chaque événement de sanction, c'est idempotent pour les cartes) ; remise : seulement quand une retenue existait. Publication au mieux : un échec est journalisé et n'annule pas la sanction (les lectures sont toujours justes).
+- **D-324 · Front Link.** Retrait : le nœud sort de la carte ouverte et des listes de membres d'organisation et d'agence sans rechargement, la fiche ouverte sur ce nœud se ferme, l'alerte quitte la carte. Remise : l'événement ne porte pas la fiche entière ; la carte relit sa dernière zone (nœuds, alertes), une seule fois pour une rafale (400 ms). Aucun texte d'interface nouveau.
+- **D-325 · Limites assumées.** (1) L'identifiant porté par l'événement de sanction est celui de la personne : les nœuds projetés par identifiant de profil et les livreurs d'une livraison (identifiés par le profil) ne sont atteints qu'après l'unification d'identité (étude `tnt_user`, inchangé depuis D-292). (2) L'annonce du module livraison derrière une entrée de transport n'est pas touchée (elle vit côté Go ; seule l'entrée de Link est masquée, et on ne peut plus y répondre par Link). (3) Un covoiturage déjà accepté ou en cours avec une personne sanctionnée n'est pas annulé (une suggestion non répondue expire en 30 minutes). (4) Besoin d'administration non construit, inscrit dans la spécification : vue « Retenues dans Link ». (5) Preuves : tests unitaires et d'intégration du module Link (voir le rapport de la branche) ; non vérifié avec un vrai flux de navigateur ni avec un vrai événement Kafka de bout en bout.
+### D-330 · Interrupteur d'administration du filtre de comptes — décisions par défaut (2026-12-24)
+
+Suite de D-313 Q2 (« Interrupteur admin, ENFORCE au déploiement »). Aucune question posée ; choix par défaut de l'assistant :
+
+- **Réglage global au déploiement**, pas par organisation : la propriété `tnt.user.gate.mode` est déjà globale et le filtre agit avant toute résolution d'organisation. Stockage dans une table propre à une seule ligne (`administration.tnt_account_gate_setting`, migration 009 de `tnt-administration-core`), sans toucher à `tnt_platform_options` (par organisation).
+- **Défaut** = la propriété `tnt.user.gate.mode` (OBSERVE) tant qu'aucune ligne n'existe ; la mise en ENFORCE au déploiement (D-313) se fait donc soit par la propriété, soit par `PUT /api/v1/admin/account-gate`.
+- **Lecture sans accès base par requête** : le filtre lit une valeur en mémoire (port `IAccountGateMode`) ; un rafraîchissement en arrière-plan relit la base au plus toutes les 15 secondes ; base illisible = dernier mode connu. Une autre instance suit donc un changement en 15 secondes au plus.
+- **Permission** `platform-options:account-gate-manage`, accordée à aucun rôle (seul le `*` de TNT_ADMIN la satisfait), comme `platform-options:handover-manage`.
+- **Journal immuable** `PLATFORM_ACCOUNT_GATE_MODE_CHANGED` (qui, quand, avant/après, motif de 3 à 500 caractères obligatoire) ; redemander le mode déjà en vigueur ne journalise rien.
+- La confirmation avant ENFORCE/OFF est demandée par l'écran, pas imposée par la route (le motif obligatoire suffit côté serveur).
+
+### D-331 · Trace « code transmis » structurée dans le chat du colis — décisions par défaut (2026-12-25)
+
+Reprise de revue (`lots-en-attente.md`, « trace SYSTEM en français en dur »). Aucune question posée ; choix par défaut de l'assistant :
+
+- Un message `SYSTEM` peut porter un **code stable** (`systemCode`, majuscules/chiffres/`_`, 2 à 60) et des **paramètres** (`systemParams`, 10 entrées au plus, clé ≤ 40, valeur ≤ 200 caractères, texte seulement). La trace d'envoi de code du colis est `CODE_SENT` avec `{kind: PICKUP|DELIVERY|DEPOSIT|EXIT}` ; les fronts la traduisent dans la langue de la personne.
+- **Compatibilité** : `content` garde la phrase française (« Code de livraison transmis par la plateforme. ») ; les champs sont `null` / `{}` pour tout autre message, et exposés par les routes de lecture, le flux temps réel et la boîte de réception (même forme `MessageResponse`).
+- Stockage : deux colonnes nullables ajoutées à `tnt_chat_messages` (migration 003 du chat), paramètres en JSON texte. Nouvelle surcharge `ChatUseCase.postSystem(contextType, contextId, threadId, code, params, fallbackText)` ; l'ancienne reste.
+- Seules les lignes de la trace ont été modifiées dans le module des livreurs et points (`ParcelCodeService` et son test).
+
+### D-332 · `IDENTITY_REQUIRED` uniforme et file hors ligne qui ne se vide pas — décisions par défaut (2026-12-25)
+
+Reprises de revue (`lots-en-attente.md`). Aucune question posée ; choix par défaut de l'assistant :
+
+- **Un seul gestionnaire dans l'authentification** (`IdentityRequiredExceptionHandler`, ordre 5, devant les gestionnaires de modules qui avalent les `ResponseStatusException`) : `403` avec `code` et `scope` à la racine du corps (`status`, `error`, `message`, `path`, `timestamp` aussi). L'ancien emplacement `properties.{code,scope}` est conservé. Le gestionnaire du module des livreurs et points (qui répondait déjà `scope` à la racine) n'est pas modifié ; il reste utilisé par ses propres tests et l'assemblage prend le gestionnaire central.
+- **Producteurs trouvés** : seulement les contrôleurs du module des livreurs et points et le portefeuille Kernel (`IdentityGuard`). Market et Link ne posent aucune exigence d'identité aujourd'hui : rien à y changer côté route, mais la file hors ligne de Market est prête (point suivant).
+- **`/sync/push`** (déjà par opération depuis D-233 : un refus ne vide pas la file, `rejected[]` donne `operationId`, `aggregateType`, `aggregateId`, `code`, `reason`) : complété par (1) la reconnaissance d'`IDENTITY_REQUIRED` levé par n'importe quel module d'application comme refus délibéré, (2) un champ `details` (ex. `{scope: "DELIVERY"}`) dans `rejected[]` ; un incident imprévu n'est toujours pas un refus (il compte dans `discarded`, journalisé).
+
+### D-333 · Sens du 404 de `GET /api/v1/users/me` — décision par défaut (2026-12-25)
+
+Avec l'interrupteur du filtre (D-330) et le mode OFF, personne n'était inscrit avant la route et la première lecture répondait 404 : défaut corrigé. `me` inscrit la personne par le même appel que le filtre (`ITntAccountDirectory.touch`) puis répond 200. Le 404 ne subsiste que pour un jeton sans tenant, avec le corps `{status: "ERROR", error: {code: "PERSON_NOT_REGISTERED"}}` ; il est documenté dans la spécification d'administration.
+
+### D-334 · Émetteurs hors moteur ramenés dans le moteur de notification — décisions par défaut (2026-12-25)
+
+Reprises de revue (`lots-en-attente.md`, LA-2). Aucune question posée ; choix par défaut de l'assistant :
+
+- **`FreelancerOrgKafkaEventConsumer`** n'envoie plus PUSH + SMS + EMAIL en direct (`ISendNotificationUseCase`) : il construit un `UserNotification` et appelle `INotifyUserUseCase` (le moteur `NotificationEngine` quand il tourne, sinon le notificateur simple). Les genres : `IMPORTANT` (vérifiée, levée de suspension, livraison attribuée), `CRITICAL` (refus KYC, suspension), `INFO` (modèle tarifaire appliqué). Les canaux suivent le genre ; une règle `notify_rules` peut les changer.
+- **Destinataire** : les événements d'administration ne portent que l'identifiant de l'organisation. Un nouveau port `IOrgRecipientPort` (notify-core) le résout : profil OWNER de l'organisation (`IFreelancerRepository.findOwnerByOrgId`) → identifiant d'acteur Kernel → personne du registre `tnt_user` (`findByKernelActorId`, ajouté, index déjà existant ; un identifiant déjà égal à un compte est accepté tel quel). Sans propriétaire trouvé, rien n'est envoyé et le consommateur journalise : ce n'est pas une erreur (une relance Kafka n'y changerait rien).
+- **Gabarits** : aucune clé nouvelle ni migration `i18n-018` ; les clés `notify.freelancer_org.*`, `notify.sub_deliverer.delivery_assigned`, `notify.billing.template_applied` existent en `fr` et `en` (`i18n-002`, `i18n-006`) et dans les packs de repli. Aucune règle amorcée non plus : le genre porté par l'appel suffit (le `CRITICAL` passe déjà la nuit).
+- **Limite assumée** : l'appel ne donne pas de numéro ni d'e-mail ; avec le genre `CRITICAL`, les canaux sans adresse (e-mail, SMS, WhatsApp) ne sont tentés que si le notificateur retrouve l'adresse du compte. L'ancien envoi direct visait l'identifiant d'organisation, jamais une personne.
+- **`AdminBroadcastService`** : déjà dans le moteur (le port appelle `INotifyUserUseCase` dès qu'il existe) ; seule la documentation était périmée. Un test traverse le vrai moteur. Module des livreurs et points non modifié hors ce test.
+- **`AgencyCredentialsProvisioningService`** inchangé (consigne).
+
+### D-335 · Convention `documentUrl = evidence:<fileId>` du dépôt KYC — constat et décision par défaut (2026-12-25)
+
+Relu dans `ActorKycController` / `ActorKycService` / `PersonIdentityService` : `documentUrl` et `documentType` sont exigés (non vides) mais ni lus, ni validés, ni stockés ; seul le statut bouge. Aucune occurrence d'`evidence:` n'existe dans le code du Core. Décision par défaut : **documenter l'état réel** dans la spécification d'administration (§7.y), sans inventer de contrôle ni de stockage ; le préfixe `evidence:` reste une convention d'appelant. Besoin signalé, non construit : conserver la référence du fichier et la rendre à l'écran de revue (nouvelle colonne et route de lecture, à ouvrir sur demande).
+
+### D-340 · Scénarios du destinataire : mise en œuvre — décisions par défaut de l'assistant, à valider (2026-12-25)
+
+Reprises des réponses D-313 à D-315 ; aucune question nouvelle posée. Choix faits en construisant (voir `docs/architecture/chantiers/destinataire-scenarios.md`) :
+
+- **Frais de changement après la collecte = frais fixe réglable, sans « écart de prix recalculé »** (écart avec la proposition de D-315). Raison : le prix convenu est celui du livreur élu (offre acceptée) ; le recalculer exigerait un nouveau devis de distance et un second séquestre Kernel, non vérifiables sans le Kernel. Le frais fixe vaut **500 XAF par défaut**, réglable par l'administrateur (`GET|PUT /api/v1/admin/parcel-rules`, permission `platform-options:parcel-rules-manage`, motif obligatoire, journal immuable). L'expéditeur voit le montant (`GET …/recipient-change/quote`) et doit l'accepter (`acceptSupplement`), sinon `409 SUPPLEMENT_NOT_ACCEPTED`.
+- **Règlement du frais** : enregistré comme supplément `DUE` dans `gofp_recipient_changes` ; l'administrateur le marque `PAID` (encaissé hors plateforme) ou `WAIVED` (abandonné), motif obligatoire, journal d'administration (`GET /api/v1/admin/recipient-change-supplements`, `POST …/{id}/settle`, permission `parcel-supplement:manage`). Aucun séquestre supplémentaire n'est créé.
+- **Changement d'adresse de livraison ou de point relais cible après la collecte : NON construit.** Il demande l'accord du livreur et un nouveau tronçon dans le cœur des livraisons. Le changement de personne, de contacts et de mode après collecte est construit. À décider : voulez-vous ce chantier (accord du livreur, nouvel itinéraire, devis) ?
+- **Sens du changement** : l'ancien code de remise cesse de valoir (nouveau code, nouveau condensat), l'ancien destinataire est prévenu sauf mode surprise, SELF ou sans contact, une ligne est journalisée (contacts masqués), `409 RECIPIENT_NOTHING_CHANGED` si rien ne change, `409 PARCEL_CLOSED` si le colis est livré, annulé ou en échec.
+- **Tentatives : 2 par défaut** (au lieu de 3) : défaut du seuil plateforme (`MAX_DELIVERY_ATTEMPTS`) et de `Delivery.DEFAULT_MAX_ATTEMPTS` ; la ligne plateforme existante passe à 2 seulement si aucun administrateur ne l'a jamais modifiée (migration admin 010). Conservation au relais : **7 jours**, valeur déjà par défaut du seuil `RELAY_STORAGE_DAYS`.
+- **Téléphone partagé par deux comptes = personne** : la recherche par téléphone (sur les 9 derniers chiffres) ne désigne un compte que s'il est le seul ; sinon aucun (un code ne part jamais sur une supposition).
+- **Lien de suivi** : activé seulement si `tnt.gofp.recipient.tracking-base-url` est renseigné ; sinon le message sans lien. Validité du lien 30 jours après la livraison : non appliquée (la page publique existante garde sa propre règle).
+- **Annonces publiques** (colis sans besoin d'envoi) : comportement d'avant conservé (code remis au propriétaire).
+
+- **Numéro du destinataire non publié avec l'annonce (D-315 Q8, suite)** : une annonce née d'un besoin d'envoi ne porte plus le numéro du destinataire (« — ») : elle est lisible de tous les livreurs. Le livreur élu lit le contact **au dernier tronçon seulement** (`GET /api/v1/parcel-codes/{id}/last-leg-contact`, colis « en livraison » ou « tentative échouée », livreur élu seul) : le destinataire (numéro du compte ou saisi) pour un compte ou un contact, **l'expéditeur** pour SELF, les surprises et SANS CONTACT ; `409 NOT_LAST_LEG` avant, `404 NO_PHONE` sans numéro. Écart avec le lot C-56 (« contacts visibles du livreur ») : test adapté.
+- **Date de révélation d'une surprise discrète** : une tâche toutes les 5 minutes (`tnt.gofp.recipient.reveal-cron`) prévient une seule fois le destinataire (message cadeau compris) quand la date est venue ; jamais pour une surprise silencieuse ; un colis déjà clos est seulement marqué.
+
+### D-341 · Chaîne d'échec de remise : rappels précoces et messages au relais — mise en œuvre, décisions par défaut (2026-12-25)
+
+Reprise de D-315 Q5 ; aucune question nouvelle. Choix faits en construisant (détail dans `docs/architecture/chantiers/destinataire-scenarios.md` §6) :
+
+- **Rappels J+1 et J+4** levés par le cœur des livraisons (alerte `RELAY_STORAGE_EXPIRING`, numéro de rappel dans le détail), à partir du dépôt au relais de destination, une fois chacun, seulement avant le rappel de fin de garde : une garde courte (ex. 2 jours) ne reçoit pas de rappel qui tomberait après le rappel final ou l'échéance.
+- **Messages** : arrivée au relais, rappels, retour à l'expéditeur, via les gabarits déjà amorcés (`notify.parcel.held_at_relay`, `…storage_reminder`, `…returned`). Destinataire et expéditeur prévenus ; SELF, SANS CONTACT et surprise silencieuse : expéditeur seul.
+- **Réglage par l'administrateur** : les jours des deux rappels (défaut 1 et 4 ; 0 = aucun ; 0 à 59, le premier avant le second) sont deux champs de plus de `GET|PUT /api/v1/admin/parcel-rules` (`firstEarlyReminderDay`, `secondEarlyReminderDay`, absents = inchangés), **par plateforme** (pas de surcharge par organisation : le rappel de la veille et la durée de garde, eux, ont la leur). Les moments sont figés au dépôt (colonnes `early_reminder_1_at/2_at`) : changer le réglage ne déplace pas un rappel déjà planifié. Un rappel qui tomberait au même moment ou après le rappel de fin de garde, ou après l'échéance, n'est pas planifié ; si le premier est supprimé, le second devient le seul.
+- **Vérifié** : requête des rappels précoces et migrations `la1q-001/002` sur PostGIS (`ParcelDeliveryStatesPostgisIntegrationTest`, test Liquibase maître) ; réglage admin (`ParcelRulesServiceIntegrationTest`) ; consommateur dans l'application assemblée (`ParcelCodeChatFullStackIT#leftAtTheRelay` : arrivée, doublon Kafka ignoré, rappel, retour). **Non vérifié** : un vrai Kafka (l'enregistrement est passé directement au consommateur) et l'arrivée réelle des messages chez un destinataire (le moteur de notification est espionné, pas le Kernel).
+
+### D-342 · Changement d'adresse ou de point relais après la collecte : accord du livreur et frais dynamique (2026-12-25)
+
+**Question posée** : « Changer l'adresse de livraison ou le point relais cible APRÈS la collecte du colis (le changement de destinataire, lui, est déjà fait) : on le construit ? »
+
+Options présentées :
+- **Oui, avec accord du livreur (Recommandé)** — L'expéditeur demande ; le livreur élu accepte ou refuse dans un délai (réglable, 30 min par défaut) ; si accord : nouvelle adresse, frais de changement (le même frais fixe), ancien code invalidé. Si refus ou silence : l'adresse reste, l'expéditeur peut annuler la demande.
+- **Oui, sans accord, avant le dernier tronçon seulement** — Changement libre tant que le colis n'est pas « en livraison » ; le livreur est prévenu. Plus simple mais peut défavoriser le livreur (trajet plus long non payé).
+- **Non, pas dans ce périmètre** — Après la collecte, seul le destinataire peut changer ; pour une autre adresse, annuler et recréer. Rien à construire.
+
+**Réponse** : « Oui, avec accord du livreur (Recommandé) ».
+
+**Correction du mainteneur (directive libre, section 1, 2026-12-25)** : « le frais de changement n'est pas statique mais dynamique en fonction de la distance augmenté et de l'etat de la route pour aller au nouveau lieu !! » — elle remplace la mention « le même frais fixe » de l'option choisie.
+
+Décisions par défaut de l'assistant en construisant, à valider (détail : `docs/architecture/chantiers/destinataire-scenarios.md` §7bis) :
+- **Calcul** : kilomètres en plus = distance par la route (MAAS Yowyob, seul fournisseur) de la position du livreur (dernière position connue, sinon l'adresse de collecte) vers le **nouveau** lieu, moins celle vers l'**ancien** lieu, jamais négative. Prix de ces kilomètres = la grille de tarification **du livreur élu** (même moteur que le prix initial : prix(km en plus) − prix(0 km), la part fixe de la grille n'est pas refacturée), multiplié par un **coefficient d'état de la route** = durée donnée par MAAS ÷ durée à vitesse de référence, bornée entre 1 et un plafond. Frais minimum dès qu'il y a des kilomètres en plus ; 0 sinon. Arrondi à 10 XAF.
+- **Réglages de l'administrateur** (`GET|PUT /api/v1/admin/destination-change-rules`) : vitesse de référence (30 km/h), plafond du coefficient (2,0), frais minimum (200 XAF), délai de réponse du livreur (30 min).
+- **Changement de destinataire seul** (même lieu) : le frais fixe de `parcel-rules` reste (aucun trajet en plus) — à confirmer.
+- **Limite** : l'état de la route n'est que ce que MAAS donne dans la durée de l'itinéraire (le guide de MAAS note un trafic vide sans flotte) ; sans MAAS joignable, la demande est refusée (`503 ROUTE_UNAVAILABLE`), jamais chiffrée au hasard.
+- **Demande en attente** : le frais est figé à la demande (le montant vu par l'expéditeur est celui payé), expire sans réponse du livreur (la destination reste), l'expéditeur peut annuler tant que le livreur n'a pas répondu.
+- **Règlement** : même circuit que D-340 (supplément `DUE`, décision manuelle de l'administrateur, pas de séquestre Kernel).
+- **Pourquoi pas `tnt-route-core`** (question du mainteneur, 2026-12-25) : son plus court chemin (A* + OR-Tools) travaille sur un graphe interne de nœuds et d'arcs (identifiants de nœuds, pas d'adresses) ; aucun chargeur du réseau routier réel n'a été trouvé. La distance et la durée viennent donc de MAAS par un port de `tnt-geo-core` (`IRoadRouteEstimator`, adapteur dans le module Link, comme le géocodage). `tnt-route-core` garde l'ETA. **Piste** : si le graphe interne est alimenté un jour, le `trafficFactor` de ses arcs peut remplacer le coefficient déduit de la durée MAAS.
+
+**Vérifié (2026-12-25)** : `ParcelCodeChatFullStackIT#changingThePlace` (conteneurs l7, route simulée : devis avant/après la collecte, 409 sans acceptation du supplément, 503 sans route, demande unique en attente, annulation, refus, expiration, acceptation → besoin déplacé + ligne `DUE` + liste admin + historique, rejeu refusé) ; `DestinationChangePricingTest` (6) ; `ParcelRulesServiceIntegrationTest` (5) ; `LiquibaseMasterChangelogIntegrationTest` (3, avec admin 013 et gofp `la1r-001`) ; delivery-core 833 tests. **Non vérifié** : MAAS réel, trafic réel, Kernel réel. Conception : `destinataire-scenarios.md` §7bis ; réglages : spécification d'administration.
+
+### D-343 · Code à 6 chiffres tapé dans un message texte du chat du colis (2026-12-25)
+
+**Question posée** : « Un code à 6 chiffres tapé dans un message TEXTE du chat du colis (au lieu d'être envoyé par la fonction « code ») : que fait le Core ? »
+
+Options présentées :
+- **Masquer et avertir (Recommandé)** — Le message est gardé mais les 6 chiffres sont masqués (•••••• ) pour les lecteurs autres que l'expéditeur, et l'expéditeur reçoit un avertissement « utilisez Envoyer le code ». Le code n'est jamais accepté depuis le texte.
+- **Refuser le message** — 400 CODE_IN_TEXT : le message n'est pas envoyé. Plus strict mais peut bloquer un numéro de rue ou un montant à 6 chiffres.
+- **Ne rien faire** — Comportement actuel : le front avertit seulement.
+
+**Réponse** : « Masquer et avertir (Recommandé) ».
+
+### D-344 · Désigner le livreur suivant pour un code de sortie du point relais (2026-12-25)
+
+**Question posée** : « Code de sortie du point relais : comment le point relais désigne-t-il le livreur suivant (aucun endpoint ne liste les livreurs) ? »
+
+Options présentées :
+- **Recherche par nom/téléphone parmi les livreurs approuvés (Recommandé)** — Nouvel endpoint de recherche limité (min. 3 caractères, résultats réduits : nom, photo, véhicule, zone, pas de téléphone en clair), réservé aux comptes ayant un point relais approuvé.
+- **Le livreur est celui de la livraison suivante** — Le Core déduit le livreur de l'élection en cours ; aucun choix manuel. Ne marche pas si aucun livreur n'est encore élu.
+- **Saisie de l'identifiant du livreur** — Pas de recherche ; le livreur donne son identifiant au guichet. Simple mais peu pratique.
+
+**Réponse** : « Recherche par nom/téléphone parmi les livreurs approuvés (Recommandé) ».
+
+### D-345 · Frais d'un changement de destinataire seul après la collecte (2026-12-25)
+
+**Question posée** : « Changement de destinataire seul (même lieu) après la collecte : le frais reste-t-il le montant fixe réglable (500 XAF) alors que le changement de lieu est dynamique ? »
+
+Options présentées :
+- **Oui, garder le fixe (Recommandé)** — Aucun trajet en plus : un frais administratif fixe réglable dans parcel-rules suffit.
+- **Gratuit** — Un simple changement de destinataire sans nouveau trajet ne coûte rien.
+- **Aussi dynamique** — Calculé comme le changement de lieu, ce qui donne 0 (aucun km en plus) donc revient à « gratuit ».
+
+**Réponse** : « Oui, garder le fixe (Recommandé) ». Confirme le point « à confirmer » de D-342 : rien à changer dans le code.
+
+### D-346 · Lancer les agents pour les écrans des plateformes (2026-12-25)
+
+**Question posée** : « Les écrans (Go, POINT, Market, Entry) pour tous ces contrats Core : je lance les agents frontend maintenant, par lots, dans des worktrees, sur main ? »
+
+Options présentées :
+- **Oui, lancer les agents (Recommandé)** — Exception D-274/D-275 : un agent par front (Go, POINT, Entry admin, Market), chacun dans son worktree, je vérifie leur travail. Rien n'est poussé.
+- **Non, le Core d'abord seulement** — Je termine les restes du Core et je rédige le contrat consolidé pour vos équipes front.
+- **Seulement Go et Entry** — Ce qui concerne le destinataire et l'administration ; POINT et Market plus tard.
+
+**Réponse** : « Oui, lancer les agents (Recommandé) ».
+
+**Construit et vérifié (2026-12-25, D-343 et D-344)** : (a) `ParcelCodeInTextFilter` masque les six chiffres isolés dans les conversations `PARCEL` (montants et distances suivis d'une unité conservés) ; la réponse au POST du message porte `warning: "CONTENT_MASKED"` pour l'auteur seulement (jamais diffusée ni relue) ; tests `ParcelCodeInTextFilterTest` (3), `ChatServiceTest` (37), `ParcelCodeChatFullStackIT#pickupCodeThroughTheChat`. (b) `GET /api/v1/parcel-codes/couriers/search?relayPointId=&q=` : réservé aux comptoirs ayant `delivery:relay-handoff` sur ce point relais, 3 caractères minimum (`SEARCH_TOO_SHORT`) ou numéro complet, 10 résultats au plus, vue réduite (`userId`, `displayName` avec initiale du nom, `photoUrl`, `availability`) ; livreurs approuvés et actifs seulement ; test `ParcelCodeChatFullStackIT#searchingTheNextCourier`. **Écart** : la note du livreur n'est pas stockée côté gofp (lue de l'acteur), elle n'est donc pas fournie. D-346 : trois agents lancés (Go, POINT, Entry) dans des worktrees `wt/go-recipient-place`, `wt/point-next-courier`, `wt/entry-parcel-rules` ; Market n'a pas de nouveau contrat.
+
+### D-347 · Permissions propres à Link : oui ou non (2026-12-25)
+
+**Question posée** (message libre, après la comparaison avec la page de la plateforme technique) : « Faut-il garder Link en "authentifié suffit" avec la seule administration protégée, ou définir des permissions Link par rôle ? »
+
+Options présentées :
+- **Garder « authentifié suffit » (Recommandé)** — Seules l'administration (`gofp-admin:manage`, réservée aux administrateurs) et `delivery:relay-handoff` (déjà déclarée) sont des permissions ; pas de nouvelle validation côté Yowyob ; les données Link (nœuds, annonces) sont déjà publiques dans le réseau.
+- **Permissions Link par rôle** — Créer des permissions du type `link-node:read` ou `link-pooling:write`, les déclarer à Yowyob et choisir les rôles porteurs.
+
+**Réponse** : « Garde Link en authentifié suffit, continue le reste ».
+
+**Effet** : aucune permission ni aucun rôle ajouté pour Link ; comparaison du 2026-12-25 avec la page de la plateforme technique : 99 permissions et 15 rôles déjà validés, identiques au catalogue du code, aucun delta à saisir.
+
+### D-348 · Surprise discrète : notifier le destinataire avant la révélation ? (2026-12-25)
+
+**Question posée** : « Mode destinataire "surprise discrète" : le destinataire doit-il être prévenu qu'un colis est arrivé au point relais, ou que le lieu a changé, avant la date de révélation ? »
+
+Options présentées :
+- **Silence jusqu'à la révélation (Recommandé)** — Aucune notification au destinataire avant la date de révélation : seuls l'expéditeur et le relais sont informés. C'est le sens d'une surprise ; l'actuel test fait l'inverse et serait corrigé.
+- **Prévenir sans détails** — Le destinataire reçoit un message neutre (« un colis vous attend ») sans expéditeur ni contenu : risque de gâcher la surprise.
+- **Garder le comportement actuel** — Le destinataire est prévenu comme les autres modes, sauf s'il est marqué silencieux.
+
+**Réponse** : « Silence jusqu'à la révélation (Recommandé) ».
+
+**Construit et vérifié (2026-12-25)** : `RecipientNotificationService.tellSenderAndRecipient` (arrivée au relais, rappels de garde, changement de lieu) n'écrit au destinataire d'une surprise discrète que si `recipientInformedAt` est renseigné ; test `RecipientNotificationServiceTest` corrigé (caché : aucun message ; révélé : un message).
+
+### D-349 · Plafond des devis et renvois de code (2026-12-25)
+
+**Question posée** : « Limiter le nombre de devis de changement de lieu et de renvois de code par utilisateur (chaque devis crée une adresse en base) ? »
+
+Options présentées :
+- **Oui, 30 par minute et par utilisateur (Recommandé)** — Même plafond que la recherche de livreur ; au-delà, réponse 429 `RATE_LIMITED`. Évite de remplir la base d'adresses.
+- **Oui, plus strict (10 par minute)** — Plus protecteur, mais peut gêner un expéditeur qui essaie plusieurs adresses.
+- **Non, pas de limite** — On laisse tel quel ; le risque d'abus reste ouvert.
+
+**Réponse** : « Oui, 30 par minute et par utilisateur (Recommandé) ».
+
+**Construit et vérifié (2026-12-25)** : `PerUserRateLimiter` (fenêtre glissante d'une minute, en mémoire par instance) appliqué à `DestinationChangeService.quote`, `RecipientChangeService.quote` et `RecipientNotificationService.resendDeliveryCode` ; test `PerUserRateLimiterTest` ; 951 tests du module gofp verts.
+
+### D-350 · Comptoir du point relais : fin de garde réelle et rappels programmés par colis déposé · 2026-12-25
+
+**Demande (directive du coordinateur, agent Core) :** le comptoir doit voir, pour chaque colis déposé chez lui, la date de fin de garde réelle et les rappels programmés, sans casser le contrat existant, réservé au propriétaire et au personnel du point, sans contact.
+
+**Décisions prises (aucune question posée, choix techniques à faible risque) :**
+1. **Route nouvelle plutôt que champs ajoutés** : `GET /api/relay-deposits/relay-point/{id}/storage` et `GET /api/relay-deposits/mine/storage`. Les routes existantes renvoient le même JSON qu'avant (un front déjà branché qui lit `id`, `status`… ne voit aucune différence) ; la vue enrichie porte le dépôt inchangé dans `deposit` et ajoute les données de garde.
+2. **Même garde que la liste des dépôts** : `RelayPointAccessGuard.requireOnPoint(…, relay-point:read)` (propriétaire ou personnel) ; `/mine/storage` ne lit que les points de la personne.
+3. **La vérité reste dans delivery-core** : le port gofp `IDeliveryLifecyclePort.CoreDeliveryState` reçoit un composant `reminders` (`firstEarlyReminderAt`, `secondEarlyReminderAt`, nombre de rappels précoces déclenchés, rappel de fin de garde et son envoi), rempli par `DeliveryLifecyclePortAdapter` ; gofp ne dépend pas directement de delivery-core pour cette lecture. La livraison d'un dépôt est retrouvée avec les mêmes clés que le retrait (besoin, annonce, colis).
+4. **Un dépôt déjà retiré, ou dont la livraison est illisible, reste listé** avec `storageState = NONE` : une panne du Core ne vide pas la liste du comptoir. Les rappels précoces n'ont pas d'heure d'envoi dans le Core : `sent` seulement.
+5. **Aucune opération d'administration nouvelle** (lecture seule du comptoir) : rien à ajouter à la spécification de la plateforme d'administration.
+
+**Vérifié :** voir le commit ; tests unitaires `RelayDepositServiceTest`, `RelayPointAccessControllerTest` et `RelayDepositRetrievalFullStackIT#counterSeesTheEndOfCustodyAndTheReminders`.
+
+### D-351 · Lecture des codes du guichet (`GET /api/relay-handovers/codes`) : effet de bord déclaré, lecture pure, émission explicite (2026-12-25)
+
+Aucune question posée au mainteneur : choix faits en construisant, à confirmer. **Constat** : la lecture créait le code de dépôt ou de sortie à la première demande (`RelayStepCodeService.read` : `INSERT` du code, `DELETE` d'un code ouvert pour un autre relais, remplacement d'une copie illisible). Elle est appelée par le comptoir POINT (`GET`) et par l'envoi d'un code dans le chat (`ParcelCodeService.send`, un `POST`, où l'écriture est normale). **Pourquoi la création est paresseuse** : l'arrivée « attendue » d'un colis à un relais est un état du cœur de livraison (statut + relais choisi), sans événement du module gofp qui pourrait créer le code plus tôt sans nouveau consommateur Kafka ; créer le code à la lecture évite aussi de produire des codes pour des colis qui n'arrivent jamais. **Verdict** : sans fuite (garde `delivery:relay-handoff` sur le point + identité vérifiée, et seulement si l'étape s'applique à ce relais), idempotent (index unique partiel, deux guichets obtiennent le même code), mais un `GET` qui écrit sans le dire est un piège (préchargement, rejeu de proxy). **Correction la moins risquante, contrat des apps conservé** : (a) le `GET` garde par défaut son comportement historique mais le **déclare** (`issuedNow: true` dans la réponse quand l'appel vient de créer un code ; champ ajouté, rien de retiré) ; (b) `GET …&issue=false` est une **lecture pure** (aucune écriture : un code qui n'existe pas encore vaut `null`) ; (c) `POST /api/relay-handovers/codes?relayPointId=&packetId=` est l'**émission explicite**, idempotente, mêmes gardes. Les fronts migrent vers « `POST` pour obtenir/créer, `GET issue=false` pour relire » ; le défaut du `GET` ne sera inversé (`issue=false` par défaut) qu'une fois POINT migré. Écart avec l'option « génération à l'arrivée du colis » : non retenue (voir ci-dessus). Tests : `RelayHandoverControllerWebTest` (8), `RelayHandoverCodesIntegrationTest#peekNeverWrites`, `#peekOfAnotherRelayDeletesNothing`.
+
+### D-352 · Journal détaillé, immuable, de chaque tentative de code de remise (2026-12-25)
+
+Aucune question posée : suite de la limite « ce qui n'est PAS construit » de D-269 (journal par essai). Choix faits en construisant : table `gofp_handover_attempt_journal` (changeset `la1s-001`, déclencheur qui refuse `UPDATE` et `DELETE`, comme le journal des actions d'administration) ; une ligne par vérification passée par `HandoverCodeVerifier` (point unique des cinq étapes) : `occurred_at`, `delivery_id`, `tenant_id`, `step` (`PICKUP`, `DELIVERY`, `RELAY_DEPOSIT`, `RELAY_EXIT`, `RELAY_RETRIEVAL`), `outcome` (`OK`, `WRONG_CODE`, `BLOCKED`), `actor_user_id` (le `sub` de l'appelant, vide s'il n'est pas identifié). **Jamais** le code saisi ni le code attendu. Un code absent n'est pas une tentative : rien n'est écrit (comme pour les compteurs). L'écriture est au mieux (une panne du journal est consignée au serveur et ne change pas le résultat de la vérification). Les noms d'étape sont ceux de `HandoverStep` (dépôt = `RELAY_DEPOSIT`, sortie = `RELAY_EXIT`, retrait du destinataire = `RELAY_RETRIEVAL`). Lecture : `GET /api/v1/admin/handover-alerts/journal` (filtres colis, étape, résultat, personne, période ; permission **existante** `handover:supervise`, aucun rôle : même sujet que les alertes et le déblocage, donc pas de nouvelle permission). Tests : `HandoverCodeVerifierJournalTest` (5), `HandoverAdminControllerWebTest`, `RelayHandoverCodesIntegrationTest#everyCheckIsJournaled`, `#theJournalIsImmutable`.
+
+### D-353 · Validation des décisions par défaut D-280 à D-352 (2026-12-25)
+
+**Question posée** (message libre, après l'explication des décisions prises par défaut) : « Voulez-vous valider les décisions par défaut de l'assistant, de D-280 à D-352 ? » (tout valider, ou donner la liste de celles à changer).
+
+**Réponse** : « je valide tout D-280 à D-352 ».
+
+**Effet** : toutes les entrées D-280 à D-352 marquées « décisions par défaut de l'assistant, à valider » deviennent des décisions confirmées, sans modification de code. Parmi elles : modes de destinataire, 2 tentatives par défaut et 7 jours de conservation, frais dynamique du changement de lieu (D-342) et son réglage administrateur, rappels J+1 et J+4 par plateforme, frais fixe du changement de destinataire seul (D-345), surprise discrète silencieuse jusqu'à la révélation (D-348), plafond de 30 devis par minute (D-349), Link sans permission propre (D-347), routes de fin de garde (D-350), émission explicite des codes et journal des tentatives (D-351, D-352). Tout changement futur sera une nouvelle entrée citant l'ancienne.
+
+### D-354 · Audit complet du Core : périmètre, agents, livrable (2026-12-25)
+
+**Question posée** (après le rapport de recherche préalable) : « Voulez-vous que je lance l'analyse sur tout le Core, avec des agents en parallèle en lecture seule, et que je dépose le rapport dans `docs/architecture/chantiers/` ? » (périmètre : tout le Core ou les modules critiques ; agents en parallèle, dérogation assouplie en décembre ; livrable : fichier versionné en plus de la réponse).
+
+**Réponse** : « Oui, lance l'analyse sur tout le Core avec les agents ».
+
+**Effet** : dix lecteurs en lecture seule (gofp ×2, logistics, identité/fondations, facturation/métier, Link/Market/Agency, assemblage, sécurité transverse, réactif/événements, métier/conformité), rapport de synthèse et annexes dans `docs/architecture/chantiers/audit-core-2026-12-25/`. Aucune correction n'est faite : chaque vague de correction et chaque choix de produit seront soumis au mainteneur (nouvelles entrées). Plan par vagues proposé dans la synthèse §7.
+
+### D-355 · Exécution de toutes les vagues de correction de l'audit (2026-12-25)
+
+**Question posée** : « Voulez-vous que je démarre la vague 0 (fermeture des routes ouvertes) sur la branche en cours, avec des tests d'accès par rôle écrits et exécutés pour chaque route corrigée ? »
+
+**Réponse** : « Traites toutes les vagues maintenant jusqu'à la fin totale d'elle toutes sans exception on reste sur les même branche de travail. Pour la CI dans la vague 2 laisse de côté pour le moment car tout ce qui est déploiement est à la charge du devops Savio. »
+
+**Effet** : les vagues 0 à 4 de `docs/architecture/chantiers/audit-core-2026-12-25/README.md` §7 sont exécutées sur la branche unique `feat/maj-reseau-link-covoiturage-hors-ligne`, sans rien pousser. **Exclus** : la CI (pipeline, `-DskipTests` du build) et tout ce qui relève du déploiement (profil Spring de production, variables d'environnement), laissés au DevOps Savio ; ces points sont consignés pour lui dans la spécification d'administration. Les choix de produit de la vague 4 (durées de conservation, rémunération des relais, rapprochement de caisse, assurance, mobile money…) sont soumis au mainteneur avec propositions et recommandations avant implémentation.
+
+
+### D-356 · TVA des factures automatiques : le prix convenu est TTC (2026-12-25)
+
+**Question posée** (vague 1 de l'audit, BIL-003) : le prix convenu d'une livraison (celui que le client voit et qui part en séquestre) est-il hors taxe (TVA ajoutée) ou toutes taxes comprises ? Options : prix TTC avec TVA extraite (recommandé), prix HT avec TVA ajoutée, réglage par organisation émettrice. Première réponse du mainteneur : « Expliques bien parce que je ne comprends pas et à ma connaissance même les taxes sont payés par l'utilisateur final (donc le client ici ou simplement celui qui paie pour la livraison). » Explication donnée : la TVA est bien supportée par le client final ; la question porte seulement sur le chiffre affiché, car le Core ajoutait 19,25 % à un prix déjà payé, ce qui faisait une facture supérieure au montant réellement séquestré.
+
+**Réponse** (deuxième question, reformulée) : « Oui, prix TTC (Recommandé) ».
+
+**Effet** : le montant séquestré/encaissé est TTC ; la facture en déduit le HT et la TVA (10 000 = 8 386 HT + 1 614 TVA au taux de 19,25 %), le total de la facture égale le montant payé ; un émetteur non assujetti (livreur indépendant par défaut) n'ajoute aucune TVA. Les rapports lisent la TVA portée par l'événement de facture au lieu de la recalculer.
+
+### D-357 · PDF des factures : produit dans le Core (OpenPDF), stocké par le module média (2026-12-25)
+
+**Question posée** (vague 1 de l'audit, BIL-002) : qui produit le PDF d'une facture, la route appelée aujourd'hui n'existant nulle part ? Options : générer dans le Core avec OpenPDF et stocker via le module média (recommandé), passer par les documents légaux du Kernel, reporter.
+
+**Réponse** : « Générer dans le Core (OpenPDF), stocker via le module média (Recommandé) ».
+
+**Effet** : le PDF (émetteur, NIU, lignes, ventilation de TVA, mentions légales) est produit dans le Core ; la clé n'est enregistrée qu'en cas de succès ; un état « PDF en attente » et une reprise planifiée couvrent l'échec. Aucune opération d'administration nouvelle.
+
+### D-358 · Avoirs et remboursements (vague 4, BIL-007, SEC-018, LMA-M-001) · 2026-12-25
+
+**Question posée** : un avoir peut aujourd'hui être émis sans contrôle d'état, plusieurs fois, sans numéro ni écriture comptable. Quelle règle appliquer ?
+- « Un avoir par facture, admin (Recommandé) » — avoir lié à une facture payée, un seul par facture et par motif, plafonné au net de la facture, numéroté en séquence, déclenché par l'administrateur (motif obligatoire, journalisé), écriture comptable de contrepassation ; remboursement du client par le séquestre/portefeuille Kernel quand il y en a un.
+- « Avoirs partiels cumulables » — plusieurs avoirs par facture tant que leur total reste ≤ au net ; même numérotation et validation administrateur.
+- « Pas d'avoir pour l'instant » — émission bloquée (410) ; seule l'annulation de facture existe.
+
+**Réponse** : « Un avoir par facture, admin (Recommandé) ».
+
+### D-359 · Durées de conservation des données (vague 4, loi 2024/017, MET-M-015, MET-013) · 2026-12-25
+
+**Question posée** : quelles durées retenir (aujourd'hui KYC supprimé 5 ans et photo de profil 2 ans après l'envoi) ?
+- « Selon la nature (Recommandé) » — factures et pièces comptables 10 ans ; preuves de livraison et signatures 7 ans ; KYC tant que le compte est actif puis 5 ans après la clôture ; photo de profil jusqu'à l'effacement du compte ; journal d'administration 5 ans ; purge automatique, export et effacement à la demande par l'administrateur.
+- « Durées courtes » — tout ramené à 3 ans après la fin de la relation, sauf factures (10 ans).
+- « Je les fournis moi-même » — durées données par le juriste ; entre-temps suppression automatique des pièces d'identité et photos désactivée.
+
+**Réponse** : « Selon la nature (Recommandé) ».
+
+### D-360 · Codes promotionnels (vague 4, BIL-010, LMA-M-007) · 2026-12-25
+
+**Question posée** : qui crée les campagnes et comment le code s'applique-t-il ?
+- « Admin seulement, 1 usage/client (Recommandé) » — seul l'administrateur crée ; code saisi à la commande Market ; compteur atomique ; un usage par client ; remise plafonnée ; `market-campaign:write` retiré aux prestataires.
+- « Admin + prestataires sur leurs offres » — les prestataires créent aussi des campagnes, limitées à leurs offres et à leur charge.
+- « Désactiver le code promo » — champ accepté mais ignoré.
+
+**Réponse** : « Admin + prestataires sur leurs offres » (**écart avec la recommandation**).
+
+**Effet attendu** : la remise d'une campagne de prestataire est à la charge du prestataire (la commission de la plateforme n'est pas réduite) ; un prestataire ne crée de campagne que sur ses propres offres ; l'administrateur crée des campagnes de plateforme.
+
+### D-361 · Écarts de caisse et reversement des espèces (vague 4, BIL-M-001, MET-M-010) · 2026-12-25
+
+**Question posée** : quelle règle pour la clôture de caisse d'un livreur ou d'un relais ?
+- « Seuil + délai réglables (Recommandé) » — écart = attendu − remis ; sous un seuil réglable (500 XAF par défaut) l'écart est noté ; au-delà, un cas d'argent est ouvert et une dette est créée au nom du livreur ; délai de reversement réglable (48 h par défaut) avec alerte à l'administrateur.
+- « Toujours une dette » — tout écart devient une dette.
+- « Reporter ».
+
+**Réponse** : « Seuil + délai réglables (Recommandé) ».
+
+### D-362 · Delta de synchronisation hors ligne (vague 4, LOG-018) · 2026-12-25
+
+**Question posée** : comment restreindre le delta, aujourd'hui large à tout le locataire ?
+- « Filtrer par périmètre (Recommandé) » — le delta ne renvoie que ce que l'utilisateur peut voir (ses missions, celles de son organisation ou agence, ses profils ; litiges et incidents pour leurs parties ou le personnel habilité) ; permission dédiée.
+- « Retirer les types sensibles » ; « Ne pas changer ».
+
+**Réponse** : « Filtrer par périmètre (Recommandé) ».
+
+### D-363 · Agency : gardes et appartenance (vague 4, LMA-021, LMA-022) · 2026-12-25
+
+**Question posée** : que faire des routes Agency sans permission et des litiges/incidents lisibles par identifiant seul (gouvernance Agency intacte) ?
+- « Garde + appartenance (Recommandé) » — permission explicite par route, vérification d'appartenance à l'agence dans le service, litiges et incidents filtrés par (locataire, agence, id).
+- « Appartenance seulement » ; « Laisser à l'équipe Agency ».
+
+**Réponse** : « Garde + appartenance (Recommandé) ».
+
+### D-364 · Vérification d'identité : portée par la personne (vague 4, IDF-M-004, IDF-001, SEC-009) · 2026-12-25
+
+**Question posée** : trois flux KYC coexistent (profil acteur, identité de la personne, tiers) sans séparation demandeur/valideur. Options : « Séparation + source unique (Recommandé) », « Séparation seulement », « Ne pas changer ».
+
+**Réponse libre** (texte intégral en section 1) : l'identité se vérifie au niveau de la personne (`tnt_user`) ; pour les profils TiiBnTick qui exigent une vérification, on la demande si elle n'est pas déjà faite ; pour les profils qui n'en exigent pas, elle est proposée dans les paramètres pour que la personne puisse quand même se faire vérifier ; à intégrer au mieux avec les décisions déjà prises.
+
+**Interprétation et effet** : cela prolonge D-263 (trois interrupteurs d'administration, vérification volontaire ouverte avec badge) et D-332 (`IDENTITY_REQUIRED` uniforme). La source unique est `tnt_user` ; les dépôts de profil (acteur, tiers) alimentent et consultent cette identité (`PersonIdentityService`) au lieu d'avoir un état propre ; le valideur doit différer de la personne. Pas de nouvelle permission dédiée décidée : le choix « permissions dédiées catalogue/KYC » reste ouvert.
+
+### D-365 · Clés plateforme portant `*` (vague 4, IDF-004) · 2026-12-25
+
+**Première réponse** (texte libre) : « Ici je ne comprends pas quel est le problème qu'on veux résoudre, expliques moi bien ceci et repose ta question. » Explication donnée : les portées d'une clé de backend sont lues comme des permissions d'utilisateur ; `*` passe donc tous les contrôles `@RequirePermission` des chaînes plateforme sans utilisateur transmis.
+
+**Question reposée** : « Garder `*`, cantonner (Recommandé) » ; « Retirer `*` du défaut » ; « Ne pas changer ».
+
+**Réponse** : « Ne pas changer ».
+
+**Effet** : aucun changement de code ; le risque (une clé `*` satisfait tout `@RequirePermission` des chaînes plateforme) est documenté comme accepté dans la spécification d'administration.
+
+### D-366 · Agents pour le reste des vagues 0 à 3, questions de la vague 4 posées d'abord (2026-12-25)
+
+Directive libre du mainteneur (texte intégral en section 1) : des agents terminent ce qui reste des vagues 0 à 3 pendant que l'assistant traite la vague 4. Exception à la règle « pas d'agents » du 2026-11-26, limitée à ce lot (comme D-274/D-275). Conditions retenues : un worktree isolé et une branche temporaire par agent, aucun `mvn install` (les jars de `~/.m2` sont partagés avec le dépôt principal), commits en anglais sans co-auteur, rien poussé, fusion par cherry-pick sur la branche de travail par l'assistant. Ordre pour la vague 4 : toutes les questions d'abord, puis répartition de l'implémentation entre agents.
+
+### D-367 · Rémunération du relais et de l'agence (vague 4, MET-M-004, GOFPM-M-002, MET-010, D-114) · 2026-12-25
+
+**Question posée** : le séquestre ne verse rien aux relais ni aux agences et la pénalité de retard n'est jamais calculée ; quelle règle ?
+- « Tarif du relais + part d'agence en % (Recommandé) » — frais de garde = tarif du relais (prix/jour/kg, déjà configuré) après le délai de grâce ; pénalité de retard = pénalité/jour du relais calculée au retrait ; prélevés sur le séquestre et versés au portefeuille de l'organisation du relais ; part d'agence = % réglable par l'administrateur (défaut 10 %) de la course, versée à l'agence ; tableau administrateur des règlements non payés.
+- « Garde seulement, pas de part d'agence » — seuls le frais de garde et la pénalité du relais ; l'agence est rémunérée hors Core.
+- « Rien pour l'instant » — paramètres sans effet, rémunération hors plateforme, documenté.
+
+**Réponse** : « Tarif du relais + part d'agence en % (Recommandé) »
+
+**Effet** : parts `MERCHANT` du séquestre alimentées (relais, agence), pénalité calculée, réglage administrateur du % d'agence, tableau des règlements non payés ; spécification d'administration mise à jour.
+
+### D-368 · Valeur déclarée, assurance et plafond d'indemnisation (vague 4, MET-M-003) · 2026-12-25
+
+**Question posée** : que construire face à une indemnité fixée librement et un fonds qu'un seul litige peut vider ?
+- « Valeur déclarée + plafond (Recommandé) » — champ optionnel `declaredValue` sur le colis ; indemnité plafonnée à min(valeur déclarée, plafond plateforme réglable, 50 000 XAF par défaut) ; au-delà d'un seuil réglable (100 000 XAF par défaut) l'identité vérifiée est exigée (D-262) ; pas de frais d'assurance.
+- « Idem + frais d'assurance optionnel » — pourcentage de la valeur déclarée (1 % par défaut) ajouté au prix, levant le plafond jusqu'à la valeur déclarée.
+- « Plafond seulement, sans valeur déclarée » — plafond plateforme et solde du fonds, sans nouveau champ.
+
+**Réponse** : « Valeur déclarée + plafond (Recommandé) »
+
+**Effet** : `declaredValue` sur le colis, plafond d'indemnité vérifié dans `CompensationService`, deux seuils réglables par l'administrateur.
+
+### D-369 · Rapprochement Core ↔ Kernel et relevés périodiques (vague 4, BIL-M-005, MET-M-002, BIL-M-004, REA-M-001, GOFP-M-001) · 2026-12-25
+
+**Question posée** : quel niveau de contrôle et de relevé ?
+- « Contrôle quotidien + relevé mensuel (Recommandé) » — contrôle quotidien des séquestres, règlements et recharges, un cas d'argent par écart, alerte à l'administrateur ; relevé mensuel par relais/agence/livreur construit sur les règlements, export CSV/PDF, consultable par l'intéressé ; relance automatique des règlements non payés après 7 jours.
+- « Contrôle quotidien seulement » — contrôle et alerte, sans relevé ni lot de paiement.
+- « Reporter » — pas de rapprochement automatique.
+
+**Réponse** : « Contrôle quotidien + relevé mensuel (Recommandé) »
+
+**Effet** : tâche planifiée verrouillée, relevés, relance des règlements non payés ; écrans d'administration à prévoir.
+
+### D-370 · Mobile money MTN/Orange (vague 4, BIL-M-002, MET-M-008) · 2026-12-25
+
+**Question posée** : le Core ne suit pas les recharges de bout en bout ; que faire ?
+- « Suivi d'état des recharges (Recommandé) » — états initiée, en attente, réussie, échouée, expirée (30 min), visibles de l'utilisateur et de l'administrateur, cas d'argent si une recharge reste en attente trop longtemps ; comparaison opérateur hors Core.
+- « Laisser entièrement au Kernel » — aucun suivi dans le Core (décision actuelle).
+- « Suivi + rapprochement opérateur » — plus l'import d'un relevé opérateur CSV par l'administrateur.
+
+**Réponse** : « Laisser entièrement au Kernel »
+
+**Effet** : **écart avec la recommandation** : rien à construire ; les recharges restent entièrement gérées par le Kernel.
+
+### D-371 · Preuve de livraison (vague 4, MET-M-001, GOFPM-M-004, LOG-M-001, LOG-M-003) · 2026-12-25
+
+**Question posée** : la photo/signature/GPS ne sont pas conservées dans le Core ; que construire ?
+- « Table de preuves + lecture élargie (Recommandé) » — preuves conservées dans le Core (photo, signature, empreinte, position GPS du livreur à la remise, auteur, heure), lisibles par l'expéditeur, le destinataire, le livreur et le personnel de litige/support ; gel automatique tant qu'un litige est ouvert ; preuve non obligatoire par défaut, interrupteur administrateur pour l'exiger (défaut désactivé).
+- « Idem et preuve obligatoire » — photo OU signature obligatoire pour clôturer, pour tous dès maintenant.
+- « Ne pas changer » — meilleur effort ancré, pas de conservation dans le Core.
+
+**Réponse** : « Table de preuves + lecture élargie (Recommandé) »
+
+**Effet** : table `delivery_proofs`, lecture élargie, gel lié aux litiges (voir D-359 pour la durée : 7 ans), interrupteur administrateur.
+
+### D-372 · Market : argent d'une commande (vague 4, LMA-M-001, LMA-M-002, LMA-M-004, LMA-M-008) · 2026-12-25
+
+**Question posée** : jusqu'où aller (aucun remboursement, séquestre, commission ni résolution de litige aujourd'hui) ?
+- « Séquestre + commission + remboursement (Recommandé) » — séquestre à la validation du devis ; à la réception confirmée, commission de plateforme (taux réglable, 10 % par défaut) retenue et reste versé au prestataire ; remboursement demandé avant livraison, décidé par le prestataire puis par l'administrateur en cas de désaccord (litige dans le module commun) ; retour/réexpédition non construits.
+- « Commission seulement » — pas de séquestre ; commission calculée et facturée.
+- « Reporter le Market argent » — commandes sans argent géré par le Core.
+
+**Réponse** : « Séquestre + commission + remboursement (Recommandé) »
+
+**Effet** : saga séquestre/versement/remboursement avec le portefeuille Kernel ; taux de commission réglable ; retour/réexpédition (LMA-M-008) hors périmètre.
+
+### D-373 · Contre-remboursement et frais d'annulation (vague 4, MET-M-011, MET-M-005) · 2026-12-25
+
+**Question posée** : aucun encaissement du prix de la marchandise ; annulation tout ou rien ; que faire ?
+- « Contre-remboursement plafonné + frais d'annulation (Recommandé) » — montant à collecter sur la livraison (plafond réglable 200 000 XAF, identité vérifiée exigée), reversé à l'expéditeur après la clôture de caisse ; annulation après collecte : frais réglable (20 % du prix par défaut, jamais plus que le dû au livreur).
+- « Contre-remboursement seulement » — sans plafond propre ; annulation tout ou rien.
+- « Reporter » — ni l'un ni l'autre.
+
+**Réponse** : « Contre-remboursement plafonné + frais d'annulation (Recommandé) »
+
+**Effet** : montant à collecter sur la livraison, part `MERCHANT` = expéditeur, plafond et frais réglables par l'administrateur.
+
+### D-374 · Horaires des relais et plafond de notifications de matching (vague 4, MET-M-007, GOFP-M-003) · 2026-12-25
+
+**Question posée** : horaires non appliqués, notifications de matching non plafonnées ; que faire ?
+- « Appliquer les deux (Recommandé) » — dépôt/retrait hors horaires ou un jour de fermeture refusé avec la prochaine ouverture, le personnel peut passer outre avec motif ; matching : au plus 10 livreurs (réglable) par offre, les mieux classés d'abord.
+- « Horaires seulement » — pas de plafond de notifications.
+- « Ne pas changer » — horaires informatifs, tous les candidats notifiés.
+
+**Réponse** : « Appliquer les deux (Recommandé) »
+
+**Effet** : horaires et fermetures appliqués, plafond de notifications réglable.
+
+### D-375 · Droits des personnes, loi 2024/017 : export et effacement (vague 4, MET-M-016, MET-M-017, BOOT-M-001, IDF-M-001) · 2026-12-25
+
+**Question posée** : qui déclenche l'export et l'effacement ?
+- « Demande de la personne, validation admin (Recommandé) » — la personne demande dans ses paramètres un export (JSON : profil, livraisons, factures, adresses, consentements) ou l'effacement ; l'administrateur valide ou refuse avec motif (obligation de conservation, litige ouvert) ; l'effacement anonymise ce qui doit être conservé (factures, journal) et supprime le reste ; délai de 30 jours suivi avec alerte.
+- « Administrateur seulement » — pas de libre-service ; l'administrateur lance l'export ou l'effacement.
+- « Export seulement » — export en libre-service, effacement manuel documenté.
+
+**Réponse** : « Demande de la personne, validation admin (Recommandé) »
+
+**Effet** : demandes de droits dans les paramètres, file d'administration, délai de 30 jours ; durées de conservation : D-359.
+
+### D-376 · Traçabilité des accès aux données sensibles et registre des traitements (vague 4, MET-M-014, MET-M-018, SEC-M-002) · 2026-12-25
+
+**Question posée** : aucune trace de qui lit les pièces d'identité, contacts, preuves ; aucun registre ; que faire ?
+- « Journal des lectures sensibles + registre (Recommandé) » — chaque lecture par le personnel d'une pièce d'identité, d'un contact de destinataire ou d'une preuve écrit une ligne dans un journal d'accès immuable consultable par l'administrateur ; registre des traitements rédigé dans les docs pour le DPO.
+- « Registre documenté seulement » — pas de journal des lectures.
+- « Ne pas changer » — ni journal ni registre.
+
+**Réponse** : « Journal des lectures sensibles + registre (Recommandé) »
+
+**Effet** : journal d'accès immuable (même mécanisme que le journal d'administration), registre des traitements dans `docs/`.
+
+### D-377 · Conditions d'utilisation : version exigée (vague 4, MET-011, MET-M-019) · 2026-12-25
+
+**Question posée** : faut-il obliger à accepter la dernière version avant d'agir ?
+- « Dernière version exigée à la 1re action sensible (Recommandé) » — l'administrateur publie la version courante ; avant de créer un colis, prendre une livraison, retirer de l'argent ou exploiter un relais, la personne doit avoir accepté cette version (403 `TERMS_REQUIRED` avec la version attendue) ; consulter et se connecter restent libres.
+- « Enregistrer seulement » — version et date sans blocage ; l'administrateur voit combien sont à jour.
+- « Exiger à la connexion » — toute action refusée tant que la dernière version n'est pas acceptée.
+
+**Réponse** : « Dernière version exigée à la 1re action sensible (Recommandé) »
+
+**Effet** : réglage administrateur de la version courante, contrôle `TERMS_REQUIRED` sur les actions sensibles ; route d'acceptation déjà construite (`POST /api/v1/users/me/terms`).
+
+### D-378 · Journal d'administration en cas de panne (vague 4, IDF-010) · 2026-12-25
+
+**Question posée** : l'action d'administration doit-elle aboutir si le journal ne peut pas être écrit ?
+- « Refuser l'action (Recommandé) » — les actions sensibles (sanction, résolution de cas d'argent, avoir, décision d'identité) échouent en 503 si la ligne de journal ne peut pas être écrite ; les actions anodines restent tolérantes.
+- « Continuer et alerter » — l'action aboutit, erreur journalisée, alerte à l'administrateur.
+- « Ne pas changer » — l'action aboutit, erreur journalisée.
+
+**Réponse** : « Refuser l'action (Recommandé) »
+
+**Effet** : contrôle d'écriture du journal avant effet pour les actions sensibles.
+
+### D-379 · Point relais plein (vague 4, REA-009) · 2026-12-25
+
+**Question posée** : que faire quand la capacité déclarée est atteinte ?
+- « Refuser avec un relais voisin proposé (Recommandé) » — au-delà de 100 %, dépôt refusé (409 `RELAY_FULL`) avec les relais proches ayant de la place ; le personnel peut forcer avec motif (journalisé) ; alerte à 90 %.
+- « Accepter mais alerter » — dépôt possible, alertes à 90 % et 100 %.
+- « Ne pas changer » — taux affiché seulement.
+
+**Réponse** : « Refuser avec un relais voisin proposé (Recommandé) »
+
+**Effet** : refus `RELAY_FULL`, suggestion de relais voisins, forçage avec motif.
+
+### D-380 · Publication des événements critiques (vague 4, REA-004) · 2026-12-25
+
+**Question posée** : quelle stratégie contre les événements publiés avant la validation en base ?
+- « Boîte d'envoi transactionnelle (Recommandé) » — événement écrit dans la même transaction que le changement (outbox) et envoyé ensuite, pour colis, livraison, séquestre, facture ; chantier module par module.
+- « Publier après validation » — publication après commit ; plus simple, perte possible si arrêt entre-temps.
+- « Ne pas changer » — comportement actuel documenté.
+
+**Réponse** : « Boîte d'envoi transactionnelle (Recommandé) »
+
+**Effet** : outbox transactionnelle pour les agrégats critiques, avec tests ; chantier long à répartir.
+
+### D-381 · Facture multi-pays et quantités du stock (vague 4, BIL-M-006, BIL-024) · 2026-12-25
+
+**Première réponse** (texte libre, section 1) : TiiBnTick vise l'Afrique au minimum, figer le Cameroun est un problème de vision du produit. Constat vérifié : `TaxLine` code en dur la TVA du Cameroun (19,25 %).
+
+**Question reposée** : comment gérer mentions légales, TVA et arrondi sans figer le Cameroun ?
+- « Profil légal par pays, réglable (Recommandé) » — table de profils par pays (code pays, intitulé de l'identifiant fiscal NIU/IFU/NIF…, taux de TVA et libellés, décimales de la devise, mentions de pied de facture, devise par défaut), modifiable par l'administrateur sans déploiement ; amorcée avec le Cameroun (19,25 %, XAF) et les autres pays XAF/XOF à valeurs à confirmer ; un pays sans profil facture sans TVA et le signale ; PDF lit le profil du pays de l'émetteur ; arrondi au total selon les décimales de la devise ; quantités du stock en NUMERIC (changeset additif).
+- « Profil légal par pays, sans amorçage » — même mécanisme, aucune valeur préremplie.
+- « Ne rien changer pour l'instant » — `TaxLine` garde son calcul (Cameroun seulement).
+
+**Réponse** : « Profil légal par pays, réglable (Recommandé) ».
+
+**Effet** : table de profils légaux administrable (écran d'administration à prévoir), `TaxLine` et le PDF lisent le profil au lieu de constantes, valeurs d'amorçage à faire confirmer par la comptabilité de chaque pays avant production, quantités du stock en NUMERIC.
+
+### D-382 · Proxy RH et documents hérités du Kernel (vague 4, BOOT-011, BIL-025, SEC-012) · 2026-12-25
+
+**Première réponse** (texte libre, section 1) : le mainteneur voulait la première proposition mais objecte que les RH sont fournies et gérées par le Kernel, donc que créer des permissions `hrm` dans TiiBnTick serait redondant.
+
+**Question reposée** : l'autorisation vivant dans le Kernel, que faire côté Core ?
+- « Pas de permissions hrm:*, durcir le relais (Recommandé) » — aucune permission TiiBnTick ; le Core refuse toute requête sans jeton utilisateur (jamais d'appel avec la seule identité de service), valide les identifiants de chemin (UUID, pas de `..`), plafonne taille et délai ; un test avec faux Kernel prouve la propagation du jeton ; demande à Savio de confirmer la matrice d'accès RH du Kernel.
+- « Permissions hrm:* quand même » — double verrou local, script Yowyob régénéré.
+- « Désactiver le relais RH » — routes fermées (410).
+
+**Réponse** : « Pas de permissions hrm:*, durcir le relais (Recommandé) ».
+
+**Effet** : aucune nouvelle permission. Pour la vérification de l'émetteur et de l'audience du jeton (SEC-012), décision par défaut de l'assistant, non posée séparément : contrôle piloté par la configuration, livré désactivé, à activer par le DevOps après confirmation des valeurs par Savio.
+
+### D-383 · Market : trois petits manques (vague 4, LMA-M-003, LMA-M-005, LMA-M-006) · 2026-12-25
+
+**Question posée** : lesquels construire ?
+- « Les trois (Recommandé) » — confirmation de réception par le client (photo optionnelle) qui déclenche le versement ; recherche d'offres par service, zone, prix, note, tri stable et pagination ; expiration automatique des devis (tâche planifiée verrouillée, 7 jours par défaut) avec notifications.
+- « Expiration des devis seulement » ; « Aucun des trois ».
+
+**Réponse** : « Les trois (Recommandé) ».
+
+### D-384 · Pilotage de la plateforme (vague 4, MET-M-009, MET-M-020, MET-M-013) · 2026-12-25
+
+**Question posée** : que construire côté Core pour la plateforme d'administration ?
+- « Indicateurs + exports CSV (Recommandé) » — route d'indicateurs (ponctualité, taux d'échec, volume, chiffre d'affaires, espèces dues, cas d'argent ouverts, demandes d'effacement en attente) par période et organisation ; exports CSV des factures, avoirs et règlements ; support : boîte de réception existante sans nouveau flux de médiation.
+- « Indicateurs seulement » ; « Reporter ».
+
+**Réponse** : « Indicateurs + exports CSV (Recommandé) ».
+
+### D-385 · Déconnexion réelle et clés de backend (vague 4, IDF-M-002, IDF-M-003) · 2026-12-25
+
+**Première réponse** (texte libre, section 1) : « Expliques bien ceci et repose la question parce que je ne comprends !! Et quel problème veux t on résoudre ? ». Explication donnée : aujourd'hui la déconnexion Go ne fait que valider le jeton, qui reste utilisable jusqu'à son expiration si le téléphone ou le jeton fuit ; une clé de backend vaut pour tous les locataires et ressources, sans expiration ni adresse imposée.
+
+**Question reposée** :
+- « Déconnexion réelle seulement (Recommandé) » — la déconnexion annule la session auprès du Kernel et vide les droits en cache de la personne ; les clés ne changent pas.
+- « Déconnexion + durcissement des clés » — expiration par défaut de 1 an, adresses IP autorisées optionnelles, alerte sur clé inutilisée depuis 90 jours.
+- « Ne pas changer ».
+
+**Réponse** : « Déconnexion réelle seulement (Recommandé) ».
+
+### D-387 · Messages à jour pour le dev mobile/BFF et nouveau dossier pour le dev Agency (2026-12-25)
+
+Directive libre du mainteneur (texte intégral en section 1). Choix de l'assistant : les deux documents sont rédigés **après** la fusion des lots en cours (agents des vagues 0 à 4), car les changements de contrat (routes, champs, codes HTTP, refus) ne sont connus qu'à ce moment ; ils sont alimentés par les rapports des agents (points (a) besoins d'administration, (b) changements de contrat, (c) décisions par défaut). Emplacements : `echanges-mobile-bff/` (existant, un message daté de plus) et `echanges-agency/` (nouveau dossier au même niveau, à côté de `echanges-core-admin/`). Aucun secret, aucun nom de personne hors des fichiers existants.
+
+### D-388 · Décisions par défaut prises par les agents des vagues 0 à 4 (2026-12-25)
+
+Aucune question posée : ce sont des choix par défaut faits pendant l'implémentation (rapports des huit agents du lot D-366), consignés ici pour que le mainteneur puisse les contredire. Un renversement serait une nouvelle entrée citant celle-ci.
+
+**Argent (D-361, D-367, D-369, D-373)**
+- Les six réglages d'argent (seuil d'écart de caisse, délai de remise, part d'agence, plafond du contre-remboursement, frais d'annulation, rappel des impayés) sont dans `administration.tnt_platform_options` (cache 20 s ; défauts si la lecture échoue). Route `GET|PUT /api/v1/admin/money-rules`, journal `PLATFORM_MONEY_RULES_CHANGED`.
+- Le contre-remboursement a sa propre table (`delivery_id` est unique dans `wallet_cash_collections`).
+- Annulation après collecte : le séquestre est remboursé **en entier** (limite du Kernel) ; l'expéditeur reçoit une **dette** `CANCELLATION_FEE` (20 % du prix, jamais plus que la part du livreur) et un cas d'argent `CANCELLATION_FEE_PAYOUT` pour que l'administrateur paie le livreur à la main.
+- Frais de garde et pénalité de retard du relais : réglés **au retrait** (espèces → collecté, sinon règlement impayé), non prélevés sur le séquestre (le Kernel ne permet pas d'ajouter une part après la retenue).
+- Part d'agence fixée à la création de l'intention de paiement ; sans agence ou sans portefeuille → pas de part, jamais de refus de livraison. Hypothèse à confirmer : `agency_hr.deliverers.agency_id` est l'organisation Kernel propriétaire du portefeuille.
+- Relances d'impayés et alertes de caisse : **pas de notification utilisateur** (cas d'argent + journaux) tant que les gabarits `notify.wallet.*` n'ont pas leurs graines i18n.
+- Une facture ne se marque payée qu'avec une référence et le montant exact du net. Actions manuelles d'argent (règlement de séquestre, affectation/passage en perte de dette) : motif d'au moins 10 caractères ; sans journal disponible, refus 503.
+- Montants arrondis à l'unité de la devise (XAF sans décimale). Rapports comptables locaux (`/trial-balance`, `/income-statement`, `/balance-sheet`) : 410, le Kernel n'a pas d'endpoint de balance.
+
+**Livraison, relais, colis (D-368, D-371, D-374, D-379)**
+- Table des preuves nommée `tnt_delivery_proofs` (une preuve par livraison, la première clôture gagne). Retrait au comptoir par code du destinataire : exempté de l'interrupteur « preuve obligatoire » ; rétention 7 ans (`tnt.delivery.proof.retention-days`).
+- Réglages d'exploitation (preuve obligatoire, plafond de notifications, plafond d'indemnité, seuil d'identité, devise `XAF`) dans `tnt_platform_options` ; route `GET|PUT /api/v1/admin/delivery-ops-rules` (permission existante `platform-options:parcel-rules-manage`).
+- Un relais sans horaires déclarés est toujours ouvert ; un jour férié de plateforme ne ferme que les relais qui ont déclaré des horaires ; fuseau obligatoire avec des horaires (aucun défaut camerounais). Les anciens horaires descriptifs de Go ne sont pas migrés.
+- Capacité de relais nulle ou non déclarée : non limitée. Forçage d'un relais plein : Agency seulement (Go : non fait, risque de dérive du compteur). Alerte à 90 % : Agency seulement.
+
+**Accès, identité, sécurité (D-362, D-363, D-364, D-378, D-382, D-385)**
+- Clés de portée de la synchronisation : `u:`, `o:`, `a:`, `s:<TYPE>:o|a:<id>`, `perm:announcement:respond`, `*` ; une ligne sans clé n'est visible que du personnel habilité.
+- Agency : garde au contrôleur quand la méthode est aussi appelée par un consommateur Kafka ; permissions par route listées dans l'annexe `v4-acces-identite-securite.md` ; `getByReference` (suivi d'une demande) reste public avec une vue masquée.
+- KYC : une personne déjà vérifiée n'est jamais dé-vérifiée par un profil ; pas de validation automatique d'un profil quand la personne est déjà vérifiée ; la vérification volontaire passe par le dépôt existant.
+- Relais RH/documents hérités : alphabet de chemin restreint plutôt que typage UUID des 164 variables de chemin ; corps ≤ 1 Mio (413), délai 20 s (504). Contrôle `iss`/`aud` livré désactivé.
+- Journal d'administration obligatoire (503 sinon) pour sanctions, décisions d'identité, avoirs et résolution de cas d'argent ; le journal est écrit avant l'effet (pas de ligne compensatoire en cas d'échec de l'effet).
+- Déconnexion Go : caches vidés d'abord, puis révocation Kernel ; refus du Kernel → 502.
+
+**Produits (Link, Market, Go, Agency)**
+- Campagne Market : le créateur est l'appelant ; balayage d'expiration des devis toutes les 10 min (`tnt.market.quote-expiry.*`).
+- Canal hors-ligne : opération rejetée (`OFFLINE_CALLER_MISMATCH`) si l'utilisateur de l'opération diffère du contexte de sécurité.
+- Limiteur unique (Redis avec repli mémoire, `tnt.rate-limit.store`) : 30/min inchangé pour Link et Go ; ouvert en cas de panne Redis, avec un log ERROR. Passerelle plateforme : 20/min routes sensibles, 60/min routes à identifiants, 20 rejets de clé/min → 429 (`tnt.platform-gateway.rate-limit.*`).
+- Client Agency : 3 s de connexion, 30 s de réponse, pas de coupe-circuit ; politique sans jumeau Core activée localement ; index uniques facture/commission créés seulement s'il n'existe aucun doublon.
+- WebSocket : trame > 64 Kio ou > 50 trames/s ou invalide → fermeture.
+
+**Qualité**
+- Règles d'architecture « application ↛ adapter.out » et « pas de blocage en production » figées par baseline ; règles « domaine ↛ adapters » et « pas de cycle entre modules » démarrent à zéro violation.
+- Surcharges de versions contredisant le BOM Boot 4.0.6 supprimées ; `spring-boot-starter-aop`, `spring-security-test`, Testcontainers gardés hors BOM (indisponibles hors ligne / API 1.x).
+
+### D-389 · Alignement des frontends sur les vagues 0 à 4, fin des agents (2026-12-25)
+
+Directive libre du mainteneur (texte intégral en section 1). Elle révoque l'exception D-366 : **plus aucun agent** n'est lancé ; les huit lots d'agents étaient tous fusionnés et leurs worktrees supprimés. Le reste de la vague 4 (D-359, D-375, D-376, D-380, D-381, D-384) et le suivi du test instable `MarketMoneyFullStackIT` sont faits directement par l'assistant. Les frontends Go (`TiiBnTick-Go-Freelance-Frontend`), POINT (`TiiBnTick-RelayPoint-Frontend`), Entry (`TiiBnTick-Entry-Frontend`) et Market (`TiiBnTick-Market-Frontend`) sont relus contre les ruptures de contrat des messages `echanges-mobile-bff/message-core-2026-12-25-vagues-audit-et-vague-4.md` et `echanges-agency/…` puis corrigés sur `main`, sans rien pousser (D-271).
+
+### D-390 · Fin complète des restes, par l'assistant seul (2026-12-25)
+
+Directive libre du mainteneur (citée en §1) : tout mener à terme sans agent. Ordre suivi : (1) vérifier dans le Core les deux hypothèses faites côté Market (état `CONFIRMED` requis pour retenir le prix ; forme du code de séquestre) ; (2) restes des frontends ; (3) relance des ITs full-stack du Core et contrôle des mots interdits dans les fichiers suivis et l'historique ; (4) les six fonctions de la vague 4 — D-381, D-384, D-375, D-376, D-359, puis D-380 (outbox) seul à la fin. Aucune question posée pour l'instant : les choix de conception déjà validés (D-358 à D-385) s'appliquent.
+
+### D-391 · Ordre d'exécution des restes : Core, puis Go, puis POINT, puis le reste (2026-12-30)
+
+Directive libre du mainteneur (citée en §1) : aucun agent pour le moment ; l'assistant termine seul tout ce qui restait, avec la priorité suivante : (1) le Core (fonctions de la vague 4 restantes, route `from-quote` avec code promo, relance des ITs full-stack, vérifications) ; (2) le frontend Go ; (3) le frontend POINT ; (4) le reste (Entry, Market, Link). Confirme D-389 et D-390, ne les remplace pas. Aucune question posée au mainteneur.
+
+### D-392 · D-381 construit : profils légaux par pays et stock en NUMERIC (2026-12-30)
+
+Application de D-381 (réponse « Profil légal par pays, réglable ») : table `tnt_legal_profiles` amorcée (Cameroun confirmé 19,25 %, autres pays `confirmed = false`), routes d'administration `/api/v1/admin/legal-profiles` (permission existante `admin:settings`, motif obligatoire, aucune nouvelle permission), `TaxLine` et facture lisant le profil, PDF avec le pied du pays, pays sans profil facturé sans TVA et signalé (code `NO-PROFILE`, avertissement dans les journaux), quantités du stock en `NUMERIC(18,3)` (changeset additif 003 de l'inventaire). Les anciennes fabriques `TaxLine.vatCameroon/vatNigeria/vatKenya/forCountry` sont conservées pour les appelants sans profil. Aucune question posée au mainteneur.
+
+### D-393 · D-384 construit : indicateurs et exports CSV (2026-12-30)
+
+Application de D-384 (réponse « Indicateurs + exports CSV ») dans `tnt-billing-report` : `GET /api/v1/admin/indicators` (`report:read`) et `GET /api/v1/admin/exports/{invoices,credit-notes,settlements}.csv` (`report:export`), permissions existantes, aucune nouvelle. Les demandes d'effacement en attente seront ajoutées aux indicateurs avec D-375. Aucune question posée au mainteneur.
+
+### D-394 · D-375 construit : demandes d'export et d'effacement (2026-12-30)
+
+Application de D-375 (réponse « Demande de la personne, validation admin ») dans `tnt-actor-core` : file de demandes avec échéance de 30 jours, décision de l'administrateur avec motif, export JSON de ce que le Core détient, effacement de ce que le Core peut supprimer (le reste est dit dans le résultat). Permissions existantes `user:read` et `user:sanction` (aucune nouvelle). **Limite assumée** : seuls le registre des personnes, les messages au support, la langue, les appareils et les fichiers sont parcourus ; les profils des produits (Go, Agency, Point relais), les adresses et le compte du Kernel restent à traiter module par module. Aucune question posée au mainteneur.
+
+### D-395 · D-376 construit : journal des lectures sensibles et registre des traitements (2026-12-30)
+
+Application de D-376 (réponse « Journal des lectures sensibles + registre ») : les lectures sensibles du personnel sont écrites dans le journal d'administration immuable existant (aucun second journal, aucune nouvelle permission) ; registre des traitements dans `docs/registre-des-traitements.md`. Trois lectures tracées ; le téléphone du destinataire et les profils métier restent à tracer. Aucune question posée au mainteneur.
+
+### D-396 · D-359 construit : purges de rétention (2026-12-30)
+
+Application de D-359 : `RetentionPurgeService` (module d'administration) supprime chaque jour (04:15, un seul nœud grâce à ShedLock) les avoirs et factures émis il y a plus de 10 ans (une facture citée par un avoir plus jeune est gardée) et les pièces d'identité décidées il y a plus de 5 ans ; chaque passage qui supprime quelque chose écrit une ligne `RETENTION_PURGE` dans le journal d'administration sous l'identité système. Les preuves de livraison gardent leur propre tâche (7 ans, preuves gelées gardées). Le journal d'administration n'est **jamais** purgé par l'application (déclencheur d'immuabilité) : ses 5 ans sont un minimum, l'archivage est une opération de base de données. Interprétation du KYC « actif + 5 ans » : 5 ans après la dernière décision. Durées réglables : `tnt.retention.invoices-years`, `tnt.retention.kyc-years`, `tnt.retention.cron`. Aucune question posée.
+
+### D-397 · Autorisation de pousser et de fusionner le Core dans main (2026-12-30)
+
+Directives du mainteneur : « Fais tout ce qu'il faut sur les différents dépôts avant D-380 du core puis fais les push en ligne afin que les déploiement automatique se lance pour les dépôt qui l'ont […] » puis « Fais ce qu'il faut afin de pouvoir déployer une version fonctionnelle du core avant de continuer avec D-380. Le dépôt du core a le déploiement automatique donc il suffira de faire le merge sur la branche main pour que le déploiement reparte !! ». Levée de D-271 pour cette opération : fusion de la branche de travail dans `main` et poussée sur GitHub, sans forçage ; les frontends sont poussés sur leur `main`.
+

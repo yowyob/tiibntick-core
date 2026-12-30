@@ -5,3 +5,6 @@ databaseChangeLog:
   - include:
       file: db/changelog/changes/002_create_commission_records.sql
       relativeToChangelogFile: false
+  - include:
+      file: db/changelog/changes/003_unique_commission_per_mission.sql
+      relativeToChangelogFile: false

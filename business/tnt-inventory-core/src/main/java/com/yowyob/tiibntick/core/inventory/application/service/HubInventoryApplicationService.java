@@ -79,9 +79,16 @@ public class HubInventoryApplicationService implements
     @Transactional
     @Override
     public Mono<Void> pickupPackage(String trackingCode, UUID pickedUpByActorId) {
+        return pickupPackage(null, trackingCode, pickedUpByActorId);
+    }
+
+    @Transactional
+    @Override
+    public Mono<Void> pickupPackage(UUID tenantId, String trackingCode, UUID pickedUpByActorId) {
         // Tracking codes are stored upper-cased (HubPackageEntry): look them up the same way.
         String normalized = trackingCode == null ? null : trackingCode.strip().toUpperCase();
         return hubPackageRepository.findByTrackingCode(normalized)
+                .filter(entry -> tenantId == null || tenantId.equals(entry.tenantId()))
                 .switchIfEmpty(Mono.error(new HubPackageNotFoundException(trackingCode)))
                 .flatMap(entry -> {
                     HubPackageEntry updated = entry.markPickedUp(pickedUpByActorId);

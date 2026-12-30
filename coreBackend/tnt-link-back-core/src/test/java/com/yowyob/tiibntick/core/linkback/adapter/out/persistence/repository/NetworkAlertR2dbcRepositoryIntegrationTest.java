@@ -89,7 +89,17 @@ class NetworkAlertR2dbcRepositoryIntegrationTest {
                     created_at TIMESTAMPTZ NOT NULL,
                     updated_at TIMESTAMPTZ NOT NULL,
                     resolved_at TIMESTAMPTZ,
+                    expires_at TIMESTAMPTZ,
+                    moderation_reason VARCHAR(500),
+                    moderated_by UUID,
                     version BIGINT NOT NULL DEFAULT 0
+                )
+                """).then().block();
+        databaseClient.sql("""
+                CREATE TABLE IF NOT EXISTS tnt_link.person_standing_hold (
+                    user_id UUID PRIMARY KEY,
+                    standing VARCHAR(16) NOT NULL,
+                    since TIMESTAMPTZ NOT NULL DEFAULT now()
                 )
                 """).then().block();
 

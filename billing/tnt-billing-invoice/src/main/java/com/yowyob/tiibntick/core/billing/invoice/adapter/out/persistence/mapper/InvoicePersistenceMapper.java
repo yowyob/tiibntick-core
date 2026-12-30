@@ -59,6 +59,7 @@ public class InvoicePersistenceMapper {
         entity.setCancelledAt(invoice.getCancelledAt() != null ? OffsetDateTime.of(invoice.getCancelledAt(), ZoneOffset.UTC) : null);
         entity.setCancellationReason(invoice.getCancellationReason());
         entity.setCreditNoteRef(invoice.getCreditNoteRef());
+        entity.setPaymentRef(invoice.getPaymentRef());
         entity.setCreatedAt(invoice.getCreatedAt());
         entity.setUpdatedAt(invoice.getUpdatedAt());
         entity.setVersion(invoice.getVersion());
@@ -102,7 +103,7 @@ public class InvoicePersistenceMapper {
                 entity.getIssuerOrgType(), entity.getIssuerOrgId(), entity.getIssuerTradeName(),
                 entity.getVatApplicable(),
                 surchargeLines != null ? surchargeLines : java.util.List.of(),
-                entity.getIsFromTemplate(), entity.getAppliedTemplateName());
+                entity.getIsFromTemplate(), entity.getAppliedTemplateName(), entity.getPaymentRef());
     }
 
     public CreditNoteEntity toEntity(CreditNote note) {
@@ -116,6 +117,8 @@ public class InvoicePersistenceMapper {
         entity.setStatus(note.getStatus().name());
         entity.setIssuedAt(note.getIssuedAt() != null ? OffsetDateTime.of(note.getIssuedAt(), ZoneOffset.UTC) : null);
         entity.setAppliedAt(note.getAppliedAt() != null ? OffsetDateTime.of(note.getAppliedAt(), ZoneOffset.UTC) : null);
+        entity.setNumber(note.getNumber());
+        entity.setIssuedBy(note.getIssuedBy());
         return entity;
     }
 
@@ -125,7 +128,8 @@ public class InvoicePersistenceMapper {
                 Money.of(entity.getAmountValue(), entity.getAmountCurrency()),
                 entity.getReason(), CreditNoteStatus.valueOf(entity.getStatus()),
                 entity.getIssuedAt() != null ? entity.getIssuedAt().toLocalDateTime() : null,
-                entity.getAppliedAt() != null ? entity.getAppliedAt().toLocalDateTime() : null);
+                entity.getAppliedAt() != null ? entity.getAppliedAt().toLocalDateTime() : null,
+                entity.getNumber(), entity.getIssuedBy());
     }
 
     private <T> String serialize(T obj) {

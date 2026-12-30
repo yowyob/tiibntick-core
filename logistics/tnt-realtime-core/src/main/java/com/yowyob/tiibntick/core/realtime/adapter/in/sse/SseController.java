@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.realtime.adapter.in.sse;
 
+import com.yowyob.tiibntick.common.logging.LogMasking;
 import com.yowyob.tiibntick.core.realtime.application.port.in.IWatchSubDeliverersUseCase;
 import com.yowyob.tiibntick.core.realtime.application.port.out.IWebSocketBroadcaster;
 import com.yowyob.tiibntick.core.realtime.domain.model.BroadcastTopic;
@@ -75,7 +76,7 @@ public class SseController {
         }
         // The tenant comes from the verified token, never from a client header.
         String tenantId = currentUser.tenantId().toString();
-        log.debug("SSE tracking stream opened for code {} (tenant {})", trackingCode, tenantId);
+        log.debug("SSE tracking stream opened for code {} (tenant {})", LogMasking.trackingCode(trackingCode), tenantId);
 
         Flux<ServerSentEvent<String>> dataStream = sseDomainService
                 .trackingStream(trackingCode, tenantId)
@@ -91,8 +92,8 @@ public class SseController {
                         .build());
 
         return Flux.merge(dataStream, heartbeatStream)
-                .doOnCancel(() -> log.debug("SSE tracking stream closed for code {}", trackingCode))
-                .doOnError(ex -> log.warn("SSE tracking stream error for code {}: {}", trackingCode, ex.getMessage()));
+                .doOnCancel(() -> log.debug("SSE tracking stream closed for code {}", LogMasking.trackingCode(trackingCode)))
+                .doOnError(ex -> log.warn("SSE tracking stream error for code {}: {}", LogMasking.trackingCode(trackingCode), ex.getMessage()));
     }
 
     /**

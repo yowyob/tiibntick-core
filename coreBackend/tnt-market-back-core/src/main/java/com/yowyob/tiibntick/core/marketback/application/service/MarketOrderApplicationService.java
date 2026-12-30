@@ -47,6 +47,7 @@ import com.yowyob.tiibntick.core.marketback.domain.model.PaymentInfo;
 import com.yowyob.tiibntick.core.marketback.domain.model.QuoteRequest;
 import com.yowyob.tiibntick.core.marketback.domain.model.QuoteRequestId;
 import com.yowyob.tiibntick.core.marketback.domain.model.QuoteResponse;
+import com.yowyob.tiibntick.core.marketback.domain.model.ServiceOffer;
 import com.yowyob.tiibntick.core.marketback.domain.model.ServiceOfferId;
 import com.yowyob.tiibntick.core.sales.application.port.in.CreateTntOrderLineCommand;
 import com.yowyob.tiibntick.core.sales.application.port.in.CreateTntSalesOrderCommand;
@@ -56,6 +57,10 @@ import com.yowyob.tiibntick.core.sales.domain.model.TntAddress;
 import com.yowyob.tiibntick.core.tp.application.port.in.command.EarnLoyaltyPointsCommand;
 import com.yowyob.tiibntick.core.tp.application.service.LoyaltyService;
 import com.yowyob.tiibntick.core.tp.application.service.TntClientProfileService;
+import com.yowyob.tiibntick.core.auth.application.port.out.IMarketRulesPolicy;
+import com.yowyob.tiibntick.core.auth.domain.model.MarketRules;
+import com.yowyob.tiibntick.core.marketback.application.port.in.command.ConfirmReceptionCommand;
+import org.springframework.beans.factory.ObjectProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -114,6 +119,7 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
     private final MarketOwnership ownership;
     private final IMarketOrderRepository orderRepository;
     private final IServiceOfferRepository offerRepository;
+    private final com.yowyob.tiibntick.core.marketback.application.port.out.IMarketListingRepository listingRepository;
     private final IQuoteRequestRepository quoteRepository;
     private final IMarketEventPublisher eventPublisher;
     private final IMarketNotificationPort notificationPort;
@@ -128,18 +134,33 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
     private final GenerateInvoiceUseCase invoiceUseCase;
     private final ISettlementUseCase settlements;
 
+    // ── Money, promo codes and rules (D-372, D-383, D-360) ──
+    private final MarketOrderMoneyService money;
+    private final MarketPromoService promos;
+    private final ObjectProvider<IMarketRulesPolicy> rulesPolicy;
+
     @Override
     @MarketPermission(resource = "market-order", action = "create")
-    @Transactional
+    @Transactional(transactionManager = "marketTransactionManager")
     public Mono<MarketOrderResponse> placeOrder(PlaceMarketOrderCommand cmd) {
         log.debug("Placing MarketOrder for client={} offer={} tenant={}", cmd.clientId(), cmd.offerId(), cmd.tenantId());
-        return actorPort.exists(cmd.clientId())
+        // audit 2026-12-25 (LMA-002): the order is placed by the client, or for them by someone who acts for them
+        return ownership.requireActor(cmd.clientId(), cmd.tenantId())
+                .then(actorPort.exists(cmd.clientId()))
                 .flatMap(exists -> {
                     if (!Boolean.TRUE.equals(exists)) {
                         return Mono.<MarketOrder>error(new InvalidClientException(cmd.clientId().toString()));
                     }
                     return offerRepository.findById(ServiceOfferId.of(cmd.offerId()))
                             .switchIfEmpty(Mono.error(new ServiceOfferNotFoundException(cmd.offerId().toString())))
+                            // the offer is one of the order's tenant (through its listing), and that listing is published
+                            // (audit 2026-12-25, LMA-007)
+                            .flatMap(o -> listingRepository.findById(o.getListingId(), cmd.tenantId())
+                                    .switchIfEmpty(Mono.error(new ServiceOfferNotFoundException(cmd.offerId().toString())))
+                                    .flatMap(listing -> listing.getStatus() == com.yowyob.tiibntick.core.marketback.domain.model.ListingStatus.PUBLISHED
+                                            ? Mono.just(o)
+                                            : Mono.<ServiceOffer>error(new MarketDomainException(
+                                                    "This provider's listing is not published: orders are closed."))))
                             .flatMap(offer -> {
                                 ParcelSpec parcel = new ParcelSpec(cmd.parcelDescription(), cmd.weightKg(),
                                         cmd.lengthCm(), cmd.widthCm(), cmd.heightCm(), cmd.valueXaf(),
@@ -150,6 +171,10 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
                                         null, null, cmd.deliveryLat(), cmd.deliveryLng(), null);
                                 DeliveryRequest deliveryReq = new DeliveryRequest(pickup, delivery, parcel,
                                         null, null, cmd.urgency(), cmd.specialInstructions());
+                                String refusal = offer.unavailabilityReason(deliveryReq);
+                                if (refusal != null) {
+                                    return Mono.<MarketOrder>error(new MarketDomainException(refusal));
+                                }
                                 Money price = offer.estimatePrice(deliveryReq);
                                 OrderPricing pricing = OrderPricing.fromEstimate(price);
 
@@ -161,7 +186,9 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
                                 // reconstituted instance with no pending events.
                                 List<Object> events = order.pullDomainEvents();
 
-                                return orderRepository.save(order)
+                                // D-360: the promo code typed at the order takes its use in this transaction
+                                return promos.apply(order, cmd.promoCode(), offer.getServiceType())
+                                        .flatMap(orderRepository::save)
                                         .flatMap(saved -> eventPublisher.publishAll(events, cmd.tenantId())
                                                 .then(ownership.recordOwner(MarketOwnership.ORDER, saved.getId().value(), cmd.tenantId()))
                                                 .thenReturn(saved));
@@ -186,7 +213,7 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
      */
     @Override
     @MarketPermission(resource = "market-order", action = "create")
-    @Transactional
+    @Transactional(transactionManager = "marketTransactionManager")
     public Mono<MarketOrderResponse> placeOrderFromQuote(PlaceOrderFromQuoteCommand cmd) {
         log.debug("Placing MarketOrder from quote={} client={} tenant={}", cmd.quoteRequestId(), cmd.clientId(), cmd.tenantId());
         return quoteRepository.findById(QuoteRequestId.of(cmd.quoteRequestId()), cmd.tenantId())
@@ -211,7 +238,8 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
                     quote.markConvertedToOrder();
 
                     return quoteRepository.save(quote)
-                            .then(orderRepository.save(order))
+                            .then(promos.apply(order, cmd.promoCode(), null))
+                            .flatMap(orderRepository::save)
                             .flatMap(saved -> eventPublisher.publishAll(events, cmd.tenantId())
                                     .then(ownership.recordOwner(MarketOwnership.ORDER, saved.getId().value(), cmd.tenantId()))
                                     .thenReturn(saved));
@@ -221,7 +249,7 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
 
     @Override
     @MarketPermission(resource = "market-order", action = "create")
-    @Transactional
+    @Transactional(transactionManager = "marketTransactionManager")
     public Mono<MarketOrderResponse> processPayment(UUID orderId, ProcessPaymentCommand cmd, String tenantId) {
         // ── Kernel wallet migration (business-critical — read before touching) ──────────────────
         // ProcessPaymentCommand is a payment CONFIRMATION (paymentMethod + transactionRef +
@@ -235,6 +263,11 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
         // Limit (Kernel request R3): a WALLET confirmation is taken at face value — the Kernel
         // transaction reference is stored but cannot be verified until the Kernel documents its
         // transaction schema.
+        if (cmd.paymentMethod() == com.yowyob.tiibntick.core.marketback.domain.model.PaymentMethod.WALLET) {
+            // D-372: a wallet payment is no longer taken at face value, the Kernel holds the price (escrow routes)
+            return Mono.error(new MarketDomainException(
+                    "A wallet payment is made through the escrow: POST /orders/{id}/escrow/challenge then /escrow/hold."));
+        }
         return findOrError(orderId, tenantId)
                 .flatMap(o -> ownership.requireAny(MarketOwnership.ORDER, orderId, tenantId, o.getClientId()).thenReturn(o))
                 .flatMap(order -> {
@@ -245,7 +278,9 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
                     List<Object> events = order.pullDomainEvents();
                     UUID tenantUuid = UUID.fromString(tenantId);
 
-                    return recordSettlement(tenantUuid, orderId, order, cmd, paidAmount)
+                    return rulesOf(tenantUuid)
+                            .flatMap(rules -> recordSettlement(tenantUuid, orderId, order, cmd, paidAmount,
+                                    rules.commissionRate()))
                             .then(orderRepository.save(order))
                             .flatMap(saved -> eventPublisher.publishAll(events, tenantId)
                                     .then(notificationPort.notifyOrderPaid(tenantId, saved.getProviderId(),
@@ -257,11 +292,10 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
 
     /**
      * Records the settlement of a confirmed order payment. Not error-swallowing — see
-     * {@link #processPayment}. No platform commission is tracked here (rate 0): the market has no
-     * commission policy of its own yet.
+     * {@link #processPayment}. The platform commission (rate chosen by the administrator, D-372) is recorded as due.
      */
     private Mono<Void> recordSettlement(UUID tenantUuid, UUID orderId, MarketOrder order,
-                                              ProcessPaymentCommand cmd, Money paidAmount) {
+                                              ProcessPaymentCommand cmd, Money paidAmount, BigDecimal commissionRate) {
         boolean cash = cmd.paymentMethod() == com.yowyob.tiibntick.core.marketback.domain.model.PaymentMethod.CASH_ON_DELIVERY;
         return settlements.record(new RecordSettlementCommand(
                         tenantUuid, "MARKET_ORDER", orderId, order.getClientId(), order.getProviderId(),
@@ -272,7 +306,7 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
                             default -> SettlementMethod.EXTERNAL_PROVIDER;
                         },
                         cash ? SettlementStatus.CASH_COLLECTED : SettlementStatus.PAID,
-                        cmd.transactionRef(), BigDecimal.ZERO))
+                        cmd.transactionRef(), commissionRate))
                 .then();
     }
 
@@ -312,7 +346,7 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
                 null, order.getId().value().toString(),
                 order.getClientId().toString(), List.of(line), null,
                 total.currency(), null,
-                null, null, null, null, List.of(), null, null);
+                null, null, null, null, List.of(), null, null, true);
 
         return invoiceUseCase.generate(cmd)
                 .map(invoice -> {
@@ -332,7 +366,14 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
         return findOrError(orderId, tenantId)
                 .flatMap(o -> ownership.requireActor(o.getProviderId(), tenantId).thenReturn(o))
                 .flatMap(order -> {
-                    order.dispatch(UUID.fromString(deliveryMissionId));
+                    // audit 2026-12-25 (LMA-004): an unreadable mission id is a refusal, not a 500
+                    UUID missionId;
+                    try {
+                        missionId = UUID.fromString(deliveryMissionId);
+                    } catch (IllegalArgumentException | NullPointerException e) {
+                        return Mono.<MarketOrder>error(new MarketDomainException("deliveryMissionId must be a delivery id (UUID)."));
+                    }
+                    order.dispatch(missionId);
                     return orderRepository.save(order);
                 })
                 .flatMap(saved -> checkDeliveryConsistency(tenantId, deliveryMissionId).thenReturn(saved))
@@ -391,16 +432,24 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
         return findOrError(orderId, tenantId)
                 .flatMap(o -> ownership.requireActor(o.getProviderId(), tenantId).thenReturn(o))
                 .flatMap(order -> { order.markDelivered(); return orderRepository.save(order); })
+                // D-383: the client confirms the reception, which pays the provider
+                .flatMap(saved -> notificationPort.notifyReceptionToConfirm(tenantId, saved.getClientId(),
+                        orderId.toString()).thenReturn(saved))
                 .map(this::toResponse);
     }
 
     @Override
     @MarketPermission(resource = "market-order", action = "manage")
-    @Transactional
+    @Transactional(transactionManager = "marketTransactionManager")
     public Mono<MarketOrderResponse> completeOrder(UUID orderId, String tenantId) {
         return findOrError(orderId, tenantId)
                 .flatMap(o -> ownership.requireActor(o.getProviderId(), tenantId).thenReturn(o))
                 .flatMap(order -> {
+                    if (order.isEscrowOpen()) {
+                        // D-383: the price is paid out when the CLIENT confirms the reception, not on the provider's word
+                        return Mono.<MarketOrder>error(new MarketDomainException(
+                                "The client must confirm the reception to complete this order (POST /orders/{id}/reception)."));
+                    }
                     order.complete();
                     List<Object> events = order.pullDomainEvents();
                     return orderRepository.save(order)
@@ -410,6 +459,62 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
                                     .thenReturn(saved));
                 })
                 .map(this::toResponse);
+    }
+
+    /**
+     * The client confirms he received the parcel, with an optional photo (D-383, LMA-M-003): the price held by the
+     * Kernel is paid out to the provider less the platform commission, and the order is completed. The payout comes
+     * first: a Kernel failure fails the call with the order still DELIVERED, and the client may retry.
+     */
+    @Override
+    @MarketPermission(resource = "market-order", action = "create")
+    @Transactional(transactionManager = "marketTransactionManager")
+    public Mono<MarketOrderResponse> confirmReception(UUID orderId, ConfirmReceptionCommand cmd, String tenantId) {
+        return findOrError(orderId, tenantId)
+                .flatMap(o -> ownership.requireActor(o.getClientId(), tenantId).thenReturn(o))
+                .flatMap(order -> {
+                    if (order.getStatus() != OrderStatus.DELIVERED) {
+                        return Mono.<MarketOrder>error(new MarketDomainException(
+                                "The reception can only be confirmed once the order is DELIVERED (order is "
+                                        + order.getStatus() + ")."));
+                    }
+                    return money.releaseFunds(order).then(Mono.defer(() -> {
+                        boolean paidOut = order.isEscrowOpen();
+                        order.confirmReception(cmd == null ? null : cmd.photoRef());
+                        if (paidOut) {
+                            order.markFundsReleased();
+                        }
+                        List<Object> events = order.pullDomainEvents();
+                        return orderRepository.save(order).flatMap(saved -> eventPublisher.publishAll(events, tenantId)
+                                .then(paidOut && saved.getProviderAmount() != null
+                                        ? notificationPort.notifyFundsReleased(tenantId, saved.getProviderId(),
+                                                orderId.toString(), saved.getProviderAmount())
+                                        : Mono.<Void>empty())
+                                .then(notificationPort.notifyOrderCompleted(tenantId, saved.getClientId(), orderId.toString()))
+                                .then(enrichOnCompletion(tenantId, saved))
+                                .thenReturn(saved));
+                    }));
+                })
+                .map(this::toResponse);
+    }
+
+    /**
+     * A delivery event arrived while a refund is being decided: the order will go back to that later status if the
+     * refund is denied. Any other state ignores it.
+     */
+    @Override
+    @Transactional(transactionManager = "marketTransactionManager")
+    public Mono<Void> deliveryProgressedDuringRefund(UUID orderId, OrderStatus reached, String tenantId) {
+        return findOrError(orderId, tenantId).flatMap(order -> {
+            order.deliveryProgressedDuringRefund(reached);
+            return orderRepository.save(order);
+        }).then();
+    }
+
+    private Mono<MarketRules> rulesOf(UUID tenantId) {
+        IMarketRulesPolicy policy = rulesPolicy.getIfAvailable();
+        return policy == null ? Mono.just(MarketRules.defaults())
+                : policy.rulesOf(tenantId).onErrorReturn(MarketRules.defaults()).defaultIfEmpty(MarketRules.defaults());
     }
 
     /**
@@ -506,55 +611,27 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
                 address.landmark(), address.lat(), address.lng(), null, null);
     }
 
+    /**
+     * Cancels an order. Before the payment (DRAFT, CONFIRMED) it is a plain cancellation and the promo code use is given
+     * back. Once paid (D-372) the price sits in the Kernel escrow: the client's cancellation is a refund request, the
+     * provider's cancellation returns the price (see {@link MarketOrderMoneyService#cancelPaidOrder}).
+     */
     @Override
     @MarketPermission(resource = "market-order", action = "create")
+    @Transactional(transactionManager = "marketTransactionManager")
     public Mono<MarketOrderResponse> cancelOrder(UUID orderId, String reason, String tenantId) {
         return findOrError(orderId, tenantId)
                 .flatMap(o -> ownership.requireAny(MarketOwnership.ORDER, orderId, tenantId, o.getClientId(), o.getProviderId()).thenReturn(o))
                 .flatMap(order -> {
-                    OrderStatus previousStatus = order.getStatus();
+                    OrderStatus status = order.getStatus();
+                    if (status == OrderStatus.PAID || status == OrderStatus.DISPATCHED || status == OrderStatus.IN_TRANSIT) {
+                        return money.cancelPaidOrder(orderId, reason, tenantId);
+                    }
                     order.cancel(reason);
                     return orderRepository.save(order)
-                            .flatMap(saved -> openDisputeIfCommitted(tenantId, saved, previousStatus, reason)
-                                    .thenReturn(saved));
-                })
-                .map(this::toResponse);
-    }
-
-    /**
-     * tnt-dispute-core enrichment — opens a MARKET_CLAIM dispute when the order being cancelled had
-     * already progressed past mere placement (CONFIRMED/PAID/DISPATCHED — money and/or logistics
-     * commitment already made). Nothing is committed yet at DRAFT, so a plain cancellation is enough
-     * there. IN_TRANSIT/DELIVERED/COMPLETED are included for documentation but are unreachable here:
-     * {@code MarketOrder#cancel} itself already forbids cancelling from those states.
-     * Non-critical: failures are logged and swallowed so cancellation always succeeds.
-     */
-    private Mono<Void> openDisputeIfCommitted(String tenantId, MarketOrder order,
-                                               OrderStatus previousStatus, String reason) {
-        boolean alreadyCommitted = previousStatus == OrderStatus.CONFIRMED
-                || previousStatus == OrderStatus.PAID
-                || previousStatus == OrderStatus.DISPATCHED
-                || previousStatus == OrderStatus.IN_TRANSIT;
-        if (!alreadyCommitted) {
-            return Mono.empty();
-        }
-
-        OpenDisputeCommand cmd = new OpenDisputeCommand(
-                tenantId, order.getClientId().toString(), ClaimantType.CLIENT,
-                order.getProviderId().toString(), RespondentType.PLATFORM,
-                DisputeCause.NON_DELIVERY, DisputeCategory.MARKET_CLAIM, DisputePriority.NORMAL,
-                order.getId().value().toString(), null, null, reason,
-                null, null, false);
-
-        return disputeCommandUseCase.openDispute(cmd)
-                .doOnNext(dispute -> log.info("tnt-dispute-core: opened MARKET_CLAIM dispute {} for cancelled order {} (was {})",
-                        dispute.getId(), order.getId().value(), previousStatus))
-                .onErrorResume(e -> {
-                    log.warn("tnt-dispute-core: failed to open dispute for cancelled order {}: {}",
-                            order.getId().value(), e.toString());
-                    return Mono.empty();
-                })
-                .then();
+                            .flatMap(saved -> promos.release(saved).thenReturn(saved))
+                            .map(this::toResponse);
+                });
     }
 
     @Override
@@ -564,22 +641,29 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
 
     @Override
     public Flux<MarketOrderResponse> getOrdersByDelivery(UUID deliveryId, String tenantId) {
-        return orderRepository.findByDeliveryId(deliveryId, tenantId).map(this::toResponse);
+        // each order is shown to its client, its provider or an administrator
+        return orderRepository.findByDeliveryId(deliveryId, tenantId)
+                .concatMap(o -> ownership.requireAny(MarketOwnership.ORDER, o.getId().value(), tenantId,
+                        o.getClientId(), o.getProviderId()).thenReturn(o))
+                .map(this::toResponse);
     }
 
     @Override
     public Flux<MarketOrderResponse> getOrdersByClient(UUID clientId, String tenantId) {
-        return orderRepository.findByClientId(clientId, tenantId).map(this::toResponse);
+        return ownership.requireActor(clientId, tenantId)
+                .thenMany(orderRepository.findByClientId(clientId, tenantId)).map(this::toResponse);
     }
 
     @Override
     public Flux<MarketOrderResponse> getOrdersByProvider(UUID providerId, String tenantId) {
-        return orderRepository.findByProviderId(providerId, tenantId).map(this::toResponse);
+        return ownership.requireActor(providerId, tenantId)
+                .thenMany(orderRepository.findByProviderId(providerId, tenantId)).map(this::toResponse);
     }
 
     @Override
     public Flux<MarketOrderResponse> getOrdersByStatus(OrderStatus status, String tenantId) {
-        return orderRepository.findByStatus(status, tenantId).map(this::toResponse);
+        return ownership.requireAdmin()
+                .thenMany(orderRepository.findByStatus(status, tenantId)).map(this::toResponse);
     }
 
     private Mono<MarketOrder> findOrError(UUID orderId, String tenantId) {
@@ -588,23 +672,6 @@ public class MarketOrderApplicationService implements IManageMarketOrderUseCase 
     }
 
     private MarketOrderResponse toResponse(MarketOrder o) {
-        OrderPricing pricing = o.getPricing();
-        PaymentInfo payment = o.getPaymentInfo();
-        DeliveryRequest deliveryRequest = o.getDeliveryRequest();
-        return new MarketOrderResponse(
-                o.getId().value(), o.getTenantId(), o.getClientId(), o.getProviderId(),
-                o.getListingId() != null ? o.getListingId().value() : null,
-                o.getOfferId() != null ? o.getOfferId().value() : null,
-                o.getQuoteRequestId() != null ? o.getQuoteRequestId().value() : null,
-                o.getStatus(),
-                deliveryRequest != null ? deliveryRequest.pickupAddress().city() : null,
-                deliveryRequest != null ? deliveryRequest.deliveryAddress().city() : null,
-                deliveryRequest != null ? deliveryRequest.parcelSpec().weightKg() : 0,
-                pricing != null ? pricing.total().amount() : 0,
-                pricing != null && pricing.discount() != null ? pricing.discount().amount() : 0,
-                payment != null ? payment.paymentMethod() : null,
-                payment != null ? payment.transactionRef() : null,
-                o.getMissionId(), o.getInvoiceId(),
-                o.getCreatedAt(), o.getUpdatedAt());
+        return MarketOrderResponses.of(o);
     }
 }

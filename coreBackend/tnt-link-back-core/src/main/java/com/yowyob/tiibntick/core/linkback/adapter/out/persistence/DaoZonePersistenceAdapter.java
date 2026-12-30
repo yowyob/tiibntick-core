@@ -22,11 +22,16 @@ public class DaoZonePersistenceAdapter implements DaoZoneRepository {
     @Override
     public Mono<DaoZone> save(DaoZone zone) {
         DaoZoneEntity entity = toEntity(zone);
-        return r2dbcRepository.existsById(entity.getId())
-                .flatMap(exists -> {
-                    entity.setNew(!exists);
-                    return r2dbcRepository.save(entity);
+        // The domain object does not carry the row version: read the stored one back, or every second
+        // update of the same row fails with an optimistic-locking error.
+        return r2dbcRepository.findById(entity.getId())
+                .map(stored -> {
+                    entity.setNew(false);
+                    entity.setVersion(stored.getVersion());
+                    return entity;
                 })
+                .defaultIfEmpty(entity)
+                .flatMap(r2dbcRepository::save)
                 .map(this::toDomain);
     }
 
@@ -59,6 +64,7 @@ public class DaoZonePersistenceAdapter implements DaoZoneRepository {
                 .createdBy(zone.getCreatedBy())
                 .createdAt(zone.getCreatedAt())
                 .updatedAt(zone.getUpdatedAt())
+                .isNew(true)
                 .build();
     }
 

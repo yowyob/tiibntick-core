@@ -120,7 +120,7 @@ public class SentimentAnalysisUseCase {
         if (modelReady.get()) {
             return Mono.fromCallable(() -> predictWithDjl(comment))
                     .subscribeOn(Schedulers.boundedElastic())
-                    .doOnSuccess(r -> log.info("[Sentiment/DJL] '{}' → {} stars", truncate(comment), r))
+                    .doOnSuccess(r -> log.debug("[Sentiment/DJL] comment of {} characters → {} stars", comment.length(), r))
                     .onErrorResume(e -> {
                         log.warn("[Sentiment/DJL] Inference failed, using fallback. Cause: {}", e.getMessage());
                         return Mono.just(calculateKeywordScore(comment.toLowerCase()));
@@ -129,7 +129,7 @@ public class SentimentAnalysisUseCase {
 
         // Model not ready yet — use keyword fallback
         return Mono.fromCallable(() -> calculateKeywordScore(comment.toLowerCase()))
-                .doOnSuccess(r -> log.info("[Sentiment/Keyword] '{}' → {} stars", truncate(comment), r));
+                .doOnSuccess(r -> log.debug("[Sentiment/Keyword] comment of {} characters → {} stars", comment.length(), r));
     }
 
     // ── Private helpers ────────────────────────────────────────────────────
@@ -192,9 +192,5 @@ public class SentimentAnalysisUseCase {
         if (pos > 0 && neg == 0 && score < 4) return 4;
         if (neg > 0 && pos == 0 && score > 2) return 2;
         return score;
-    }
-
-    private String truncate(String s) {
-        return s.length() > 60 ? s.substring(0, 60) + "…" : s;
     }
 }

@@ -1,9 +1,12 @@
 package com.yowyob.tiibntick.core.platformgateway.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.yowyob.tiibntick.common.ratelimit.InMemoryRateLimiter;
+import com.yowyob.tiibntick.common.ratelimit.RateLimiter;
 import com.yowyob.tiibntick.core.platformgateway.adapter.in.web.JwtOrPlatformScopeAuthorizationManager;
 import com.yowyob.tiibntick.core.platformgateway.adapter.in.web.ForwardedEndUserWebFilter;
 import com.yowyob.tiibntick.core.platformgateway.adapter.in.web.PlatformApiKeyWebFilter;
+import com.yowyob.tiibntick.core.platformgateway.adapter.in.web.PlatformAuthRateLimitWebFilter;
 import com.yowyob.tiibntick.core.platformgateway.adapter.in.web.PlatformClientTenantHeaderAuthenticationFilter;
 import com.yowyob.tiibntick.core.platformgateway.adapter.in.web.PlatformScopeAuthorizationManager;
 import com.yowyob.tiibntick.core.platformgateway.application.service.PlatformClientAuditRecorder;
@@ -23,6 +26,7 @@ import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
 import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatchers;
 import org.springframework.web.cors.reactive.CorsConfigurationSource;
+import java.util.List;
 
 /**
  * Security chain for the platform → Core gateway ({@code /api/v1/auth/**},
@@ -75,6 +79,18 @@ import org.springframework.web.cors.reactive.CorsConfigurationSource;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.REACTIVE)
 public class TntPlatformGatewaySecurityConfig {
 
+    /**
+     * Every scope requirement the platform chain below asks for (audit 2026-12-25, IDF-005): the scope registry must know
+     * each of these resources, otherwise the admin API rejects the scope and a key can only open the route with {@code *}.
+     * {@code PlatformScopeRegistryAlignmentTest} keeps this list and the registry in step.
+     */
+    public static final List<PlatformScopeAuthorizationManager.Scope> PLATFORM_CHAIN_SCOPES = List.of(
+            new PlatformScopeAuthorizationManager.Scope("AUTH", "*"),
+            new PlatformScopeAuthorizationManager.Scope("SSO", "*"),
+            new PlatformScopeAuthorizationManager.Scope("ONBOARDING", "*"),
+            new PlatformScopeAuthorizationManager.Scope("MARKET", "*"),
+            new PlatformScopeAuthorizationManager.Scope("LINK", "*"));
+
     // NOTE: intentionally NOT a @Bean. Spring Boot's WebFlux auto-configuration registers
     // every ApplicationContext bean assignable to `WebFilter` as a GLOBAL filter applied to
     // every request, regardless of the declared factory-method return type. Keeping it a
@@ -83,8 +99,11 @@ public class TntPlatformGatewaySecurityConfig {
     private PlatformApiKeyWebFilter platformApiKeyWebFilter(
             PlatformClientAuthenticationService authenticationService,
             PlatformClientAuditRecorder auditRecorder,
-            ObjectMapper objectMapper) {
-        return new PlatformApiKeyWebFilter(authenticationService, auditRecorder, objectMapper);
+            ObjectMapper objectMapper,
+            RateLimiter limiter,
+            TntPlatformGatewayProperties properties) {
+        return new PlatformApiKeyWebFilter(authenticationService, auditRecorder, objectMapper, limiter,
+                properties.getRateLimit());
     }
 
     @Bean
@@ -96,7 +115,11 @@ public class TntPlatformGatewaySecurityConfig {
             @Qualifier("platformGatewayObjectMapper") ObjectMapper objectMapper,
             CorsConfigurationSource corsConfigurationSource,
             ObjectProvider<ReactiveJwtDecoder> jwtDecoder,
-            ObjectProvider<ReactiveJwtAuthenticationConverter> jwtAuthenticationConverter) {
+            ObjectProvider<ReactiveJwtAuthenticationConverter> jwtAuthenticationConverter,
+            ObjectProvider<RateLimiter> rateLimiterProvider,
+            TntPlatformGatewayProperties properties) {
+        // The one application limiter (Redis when available); a plain in-memory one when the context defines none.
+        RateLimiter limiter = rateLimiterProvider.getIfAvailable(InMemoryRateLimiter::new);
         ServerHttpSecurity chain = http
                 .securityMatcher(ServerWebExchangeMatchers.pathMatchers(
                         "/api/v1/auth/**", "/api/v1/sso/**", "/api/v1/onboarding/**", "/api/v1/platform/**"))
@@ -104,14 +127,16 @@ public class TntPlatformGatewaySecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
                 .authorizeExchange(exchange -> exchange
-                        .pathMatchers("/api/v1/auth/**").access(new PlatformScopeAuthorizationManager("AUTH", "*"))
-                        .pathMatchers("/api/v1/sso/**").access(new PlatformScopeAuthorizationManager("SSO", "*"))
-                        .pathMatchers("/api/v1/onboarding/**").access(new PlatformScopeAuthorizationManager("ONBOARDING", "*"))
+                        .pathMatchers("/api/v1/auth/**").access(new PlatformScopeAuthorizationManager(PLATFORM_CHAIN_SCOPES.get(0)))
+                        .pathMatchers("/api/v1/sso/**").access(new PlatformScopeAuthorizationManager(PLATFORM_CHAIN_SCOPES.get(1)))
+                        .pathMatchers("/api/v1/onboarding/**").access(new PlatformScopeAuthorizationManager(PLATFORM_CHAIN_SCOPES.get(2)))
                         .pathMatchers("/api/v1/platform/**").access(new PlatformScopeAuthorizationManager(
-                                new PlatformScopeAuthorizationManager.Scope("MARKET", "*"),
-                                new PlatformScopeAuthorizationManager.Scope("LINK", "*")))
+                                PLATFORM_CHAIN_SCOPES.get(3), PLATFORM_CHAIN_SCOPES.get(4)))
                         .anyExchange().permitAll())
-                .addFilterBefore(platformApiKeyWebFilter(authenticationService, auditRecorder, objectMapper),
+                .addFilterBefore(platformApiKeyWebFilter(authenticationService, auditRecorder, objectMapper, limiter, properties),
+                        SecurityWebFiltersOrder.AUTHENTICATION)
+                // SEC-013: login/OTP/reset routes have a ceiling per (platform client, caller address)
+                .addFilterAfter(new PlatformAuthRateLimitWebFilter(limiter, properties.getRateLimit(), objectMapper),
                         SecurityWebFiltersOrder.AUTHENTICATION);
         // D-231: the end user the platform backend forwards (Authorization: Bearer) becomes the authentication of the
         // controllers, once the platform client's scope has been checked. Absent decoder (no JWT in this context): skipped.

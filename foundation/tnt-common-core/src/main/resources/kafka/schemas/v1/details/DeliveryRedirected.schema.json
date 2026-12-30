@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tnt:kafka:v1:details:DeliveryRedirected",
+  "title": "details of DeliveryRedirected",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "previousCity": {
+      "type": ["string", "null"]
+    },
+    "newCity": {
+      "type": ["string", "null"]
+    }
+  }
+}

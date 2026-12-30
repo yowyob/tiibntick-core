@@ -102,6 +102,42 @@ class ChatPostgresIntegrationTest {
     }
 
     @Test
+    @DisplayName("a code message is stored as CODE (migration 002), read back sealed to its participants, masked in the history")
+    void codeMessagesSurviveARealDatabase() {
+        ChatService c = chatFor(policy);
+        UUID owner = policy.owner;
+
+        ChatMessageView code = c.postCode(T, policy.contextId, owner, courierA, "v1:sealed-by-the-product").block();
+        c.post(T, policy.contextId, courierA, null, "reçu").block();
+
+        assertThat(code.kind()).isEqualTo("CODE");
+        assertThat(c.sealedCode(code.id(), courierA).block().token()).isEqualTo("v1:sealed-by-the-product");
+        assertThat(c.sealedCodes(T, policy.contextId, courierA, null).collectList().block()).hasSize(1);
+        assertThat(c.list(T, policy.contextId, owner, courierA).map(ChatMessageView::content).collectList().block())
+                .containsExactly("[code]", "reçu");
+        assertThat(c.threads(T, policy.contextId, owner).filter(t -> t.key().equals(courierA)).collectList().block())
+                .singleElement().satisfies(t -> assertThat(t.lastMessage().content()).isEqualTo("reçu"));
+    }
+
+    @Test
+    @DisplayName("a structured system message (migration 003) keeps its code and params through a real database; a plain one has none")
+    void structuredSystemMessagesSurviveARealDatabase() {
+        ChatService c = chatFor(policy);
+
+        c.postSystem(T, policy.contextId, courierA, "CODE_SENT", Map.of("kind", "DELIVERY"),
+                "Code de livraison transmis par la plateforme.").block();
+        c.postSystem(T, policy.contextId, courierA, "Offre acceptée").block();
+
+        List<ChatMessageView> history = c.list(T, policy.contextId, courierA, null).collectList().block();
+        assertThat(history).hasSize(2);
+        assertThat(history.get(0).content()).isEqualTo("Code de livraison transmis par la plateforme.");
+        assertThat(history.get(0).systemCode()).isEqualTo("CODE_SENT");
+        assertThat(history.get(0).systemParams()).containsExactly(Map.entry("kind", "DELIVERY"));
+        assertThat(history.get(1).systemCode()).isNull();
+        assertThat(history.get(1).systemParams()).isEmpty();
+    }
+
+    @Test
     @DisplayName("messages, files, replies, reactions, pins, edits, read receipts and removal survive a real database")
     void conversationLifecycle() {
         ChatService c = chatFor(policy);

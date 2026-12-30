@@ -48,7 +48,7 @@ public class MarketProviderRoleGrants {
         return assign.assignRole(tenant, userId, role, tenant)
                 .thenReturn(true)
                 .onErrorResume(e -> {
-                    log.warn("Market role {} was not granted to user {}: {}", role, userId, e.toString());
+                    log.warn("Market role {} was not granted to user {}: {}", role, userId, e.toString(), e);
                     return Mono.just(false);
                 });
     }

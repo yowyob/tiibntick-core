@@ -24,11 +24,16 @@ public class NetworkAlertPersistenceAdapter implements NetworkAlertRepository {
     @Override
     public Mono<NetworkAlert> save(NetworkAlert alert) {
         NetworkAlertEntity entity = toEntity(alert);
-        return r2dbcRepository.existsById(entity.getId())
-                .flatMap(exists -> {
-                    entity.setNew(!exists);
-                    return r2dbcRepository.save(entity);
+        // The domain object does not carry the row version: read the stored one back, or every second
+        // update of the same row fails with an optimistic-locking error.
+        return r2dbcRepository.findById(entity.getId())
+                .map(stored -> {
+                    entity.setNew(false);
+                    entity.setVersion(stored.getVersion());
+                    return entity;
                 })
+                .defaultIfEmpty(entity)
+                .flatMap(r2dbcRepository::save)
                 .map(this::toDomain);
     }
 
@@ -49,6 +54,21 @@ public class NetworkAlertPersistenceAdapter implements NetworkAlertRepository {
                 .map(this::toDomain);
     }
 
+    @Override
+    public Flux<NetworkAlert> findActiveByReporter(UUID reporterId) {
+        return r2dbcRepository.findActiveByReporter(reporterId, AlertStatus.ACTIVE.name()).map(this::toDomain);
+    }
+
+    @Override
+    public Mono<Boolean> addConfirmation(UUID tenantId, UUID alertId, UUID actorId) {
+        return r2dbcRepository.insertConfirmation(alertId, actorId, tenantId, java.time.Instant.now()).map(rows -> rows > 0);
+    }
+
+    @Override
+    public Flux<NetworkAlert> findActiveDueForExpiry(java.time.Instant now) {
+        return r2dbcRepository.findDueForExpiry(AlertStatus.ACTIVE.name(), now).map(this::toDomain);
+    }
+
     private NetworkAlertEntity toEntity(NetworkAlert alert) {
         return NetworkAlertEntity.builder()
                 .id(alert.getId())
@@ -64,6 +84,10 @@ public class NetworkAlertPersistenceAdapter implements NetworkAlertRepository {
                 .createdAt(alert.getCreatedAt())
                 .updatedAt(alert.getUpdatedAt())
                 .resolvedAt(alert.getResolvedAt())
+                .expiresAt(alert.getExpiresAt())
+                .moderationReason(alert.getModerationReason())
+                .moderatedBy(alert.getModeratedBy())
+                .isNew(true)
                 .build();
     }
 
@@ -81,6 +105,9 @@ public class NetworkAlertPersistenceAdapter implements NetworkAlertRepository {
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())
                 .resolvedAt(entity.getResolvedAt())
+                .expiresAt(entity.getExpiresAt())
+                .moderationReason(entity.getModerationReason())
+                .moderatedBy(entity.getModeratedBy())
                 .build();
     }
 }

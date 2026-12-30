@@ -8,7 +8,7 @@ import java.util.UUID;
 
 public interface ActivateBeaconUseCase {
 
-    Mono<NetworkNode> activate(UUID tenantId, UUID nodeId, String message, double radiusKm, Duration duration);
+    Mono<NetworkNode> activate(UUID tenantId, UUID actorId, UUID nodeId, String message, double radiusKm, Duration duration);
 
-    Mono<NetworkNode> deactivate(UUID tenantId, UUID nodeId);
+    Mono<NetworkNode> deactivate(UUID tenantId, UUID actorId, UUID nodeId);
 }

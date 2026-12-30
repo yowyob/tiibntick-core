@@ -17,6 +17,9 @@ import com.yowyob.tiibntick.core.marketback.application.port.out.IQuoteRequestRe
 import com.yowyob.tiibntick.core.marketback.domain.exception.MarketDomainException;
 import com.yowyob.tiibntick.core.marketback.domain.exception.QuoteRequestNotFoundException;
 import com.yowyob.tiibntick.core.marketback.domain.model.*;
+import com.yowyob.tiibntick.core.auth.application.port.out.IMarketRulesPolicy;
+import com.yowyob.tiibntick.core.auth.domain.model.MarketRules;
+import org.springframework.beans.factory.ObjectProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -50,17 +53,19 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class QuoteRequestApplicationService implements IManageQuoteRequestUseCase {
 
-    private static final int DEFAULT_EXPIRY_HOURS = 48;
+    /** Used when the platform rules cannot be read. */
+    private static final int FALLBACK_EXPIRY_DAYS = MarketRules.DEFAULT.quoteExpiryDays();
 
     private final MarketOwnership ownership;
     private final IQuoteRequestRepository quoteRepository;
     private final IMarketEventPublisher eventPublisher;
     private final IMarketNotificationPort notificationPort;
     private final IPricingUseCase pricingUseCase;
+    private final ObjectProvider<IMarketRulesPolicy> rulesPolicy;
 
     @Override
     @MarketPermission(resource = "market-quote", action = "create")
-    @Transactional
+    @Transactional(transactionManager = "marketTransactionManager")
     public Mono<QuoteRequestResponse> createQuoteRequest(CreateQuoteRequestCommand cmd) {
         log.debug("Creating QuoteRequest from client={} tenant={}", cmd.clientId(), cmd.tenantId());
         ParcelSpec parcel = new ParcelSpec(cmd.parcelDescription(), cmd.weightKg(),
@@ -73,11 +78,12 @@ public class QuoteRequestApplicationService implements IManageQuoteRequestUseCas
         DeliveryRequest deliveryReq = new DeliveryRequest(pickup, delivery, parcel,
                 cmd.desiredPickupAt(), cmd.desiredDeliveryAt(), cmd.urgency(), cmd.specialInstructions());
 
-        QuoteRequest quote = QuoteRequest.create(cmd.tenantId(), cmd.clientId(),
-                MarketListingId.of(cmd.listingId()), cmd.providerId(), deliveryReq, DEFAULT_EXPIRY_HOURS);
-        quote.setNotes(cmd.notes());
-
-        return quoteRepository.save(quote)
+        return expiryHours(cmd.tenantId()).flatMap(hours -> {
+            QuoteRequest quote = QuoteRequest.create(cmd.tenantId(), cmd.clientId(),
+                    MarketListingId.of(cmd.listingId()), cmd.providerId(), deliveryReq, hours);
+            quote.setNotes(cmd.notes());
+            return quoteRepository.save(quote);
+        })
                 .flatMap(saved -> eventPublisher.publishAll(saved.pullDomainEvents(), cmd.tenantId())
                         .then(notificationPort.notifyProviderNewQuoteRequest(
                                 cmd.tenantId(), saved.getProviderId(), saved.getId().toString(), cmd.pickupCity()))
@@ -86,15 +92,55 @@ public class QuoteRequestApplicationService implements IManageQuoteRequestUseCas
                 .map(this::toResponse);
     }
 
+    /** A quote request lives {@code quoteExpiryDays} (7 by default, adjustable by the administrator) from its creation (D-383). */
+    private Mono<Integer> expiryHours(String tenantId) {
+        IMarketRulesPolicy policy = rulesPolicy.getIfAvailable();
+        if (policy == null) {
+            return Mono.just(FALLBACK_EXPIRY_DAYS * 24);
+        }
+        return Mono.fromSupplier(() -> UUID.fromString(tenantId)).flatMap(policy::rulesOf)
+                .map(r -> r.quoteExpiryDays() * 24)
+                .onErrorReturn(FALLBACK_EXPIRY_DAYS * 24)
+                .defaultIfEmpty(FALLBACK_EXPIRY_DAYS * 24);
+    }
+
+    @Override
+    public Mono<Integer> expireDueQuotes() {
+        return quoteRepository.findPendingExpired()
+                .concatMap(quote -> {
+                    quote.expire();
+                    String tenant = quote.getTenantId();
+                    String id = quote.getId().value().toString();
+                    return quoteRepository.save(quote)
+                            .then(notificationPort.notifyQuoteExpired(tenant, quote.getClientId(), id))
+                            .then(quote.getProviderId() == null ? Mono.<Void>empty()
+                                    : notificationPort.notifyQuoteExpired(tenant, quote.getProviderId(), id))
+                            .thenReturn(1)
+                            .onErrorResume(e -> {
+                                log.warn("Quote request {} could not be expired: {}", id, e.toString());
+                                return Mono.just(0);
+                            });
+                })
+                .reduce(0, Integer::sum);
+    }
+
     @Override
     @MarketPermission(resource = "market-quote", action = "respond")
-    @Transactional
+    @Transactional(transactionManager = "marketTransactionManager")
     public Mono<QuoteRequestResponse> submitQuoteResponse(UUID quoteRequestId, SubmitQuoteResponseCommand cmd, String tenantId) {
         return quoteRepository.findById(QuoteRequestId.of(quoteRequestId), tenantId)
                 .switchIfEmpty(Mono.error(new QuoteRequestNotFoundException(quoteRequestId.toString())))
                 .flatMap(q -> ownership.requireActor(cmd.providerId(), tenantId).thenReturn(q))
+                // only the invited provider answers (audit 2026-12-25, LMA-008)
+                .filter(q -> q.getProviderId() == null || q.getProviderId().equals(cmd.providerId()))
+                .switchIfEmpty(Mono.error(new com.yowyob.tiibntick.core.marketback.domain.exception.MarketDomainException(
+                        "This provider was not invited to respond to this quote.")))
                 .flatMap(quote -> resolveProposedPrice(cmd, quote.getDeliveryRequest(), tenantId)
                         .flatMap(price -> {
+                            if (price == null || price.amount() <= 0) {
+                                return Mono.<QuoteRequest>error(new com.yowyob.tiibntick.core.marketback.domain.exception.MarketDomainException(
+                                        "A quote price must be positive."));
+                            }
                             QuoteResponse response = QuoteResponse.create(
                                     cmd.providerId(), price, cmd.estimatedPickupAt(), cmd.estimatedDeliveryAt(),
                                     cmd.etaHours(), cmd.message(), cmd.conditions(), cmd.validHours());
@@ -265,20 +311,25 @@ public class QuoteRequestApplicationService implements IManageQuoteRequestUseCas
 
     @Override
     public Mono<QuoteRequestResponse> getQuoteRequest(UUID quoteRequestId, String tenantId) {
+        // audit 2026-12-25 (LMA-003): a quote is read by its client, the provider it was sent to, or an administrator
         return quoteRepository.findById(QuoteRequestId.of(quoteRequestId), tenantId)
                 .switchIfEmpty(Mono.error(new QuoteRequestNotFoundException(quoteRequestId.toString())))
+                .flatMap(q -> ownership.requireAny(MarketOwnership.QUOTE_REQUEST, quoteRequestId, tenantId,
+                        q.getClientId(), q.getProviderId()).thenReturn(q))
                 .map(this::toResponse);
     }
 
     @Override
     public Flux<QuoteRequestResponse> getClientQuoteRequests(UUID clientId, String tenantId) {
-        return quoteRepository.findByClientId(clientId, tenantId)
+        return ownership.requireActor(clientId, tenantId)
+                .thenMany(Flux.defer(() -> quoteRepository.findByClientId(clientId, tenantId)))
                 .map(this::toResponse);
     }
 
     @Override
     public Flux<QuoteRequestResponse> getProviderLeads(UUID providerId, String tenantId) {
-        return quoteRepository.findByProviderId(providerId, tenantId)
+        return ownership.requireActor(providerId, tenantId)
+                .thenMany(Flux.defer(() -> quoteRepository.findByProviderId(providerId, tenantId)))
                 .map(this::toResponse);
     }
 

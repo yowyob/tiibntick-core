@@ -80,6 +80,23 @@ public class MerchantContract {
                 signedAt, createdAt, updatedAt);
     }
 
+    /** Reconstitutes with the signatures and executed totals that were persisted (audit 2026-12-25, LMA-009). */
+    public static MerchantContract reconstitute(
+            ContractId id, String tenantId, UUID merchantId, UUID providerId,
+            MarketListingId listingId, ContractStatus status,
+            ContractTerms terms, List<VolumeTier> volumeTiers,
+            String terminationReason, LocalDate startDate, LocalDate endDate,
+            LocalDateTime signedAt, LocalDateTime createdAt, LocalDateTime updatedAt,
+            boolean merchantSigned, boolean providerSigned, int totalOrdersExecuted, long totalAmountXaf) {
+        MerchantContract c = reconstitute(id, tenantId, merchantId, providerId, listingId, status, terms, volumeTiers,
+                terminationReason, startDate, endDate, signedAt, createdAt, updatedAt);
+        c.merchantSigned = merchantSigned;
+        c.providerSigned = providerSigned;
+        c.totalOrdersExecuted = totalOrdersExecuted;
+        c.totalAmountXaf = totalAmountXaf;
+        return c;
+    }
+
     private MerchantContract(
             ContractId id, String tenantId, UUID merchantId, UUID providerId,
             MarketListingId listingId, ContractStatus status,
@@ -103,15 +120,29 @@ public class MerchantContract {
     }
 
     public void signByMerchant(UUID merchantId) {
+        requireSignable();
+        if (!this.merchantId.equals(merchantId)) {
+            throw new MarketDomainException("Only the merchant of this contract can sign it.");
+        }
         this.merchantSigned = true;
         checkAndActivate();
         this.updatedAt = LocalDateTime.now();
     }
 
     public void countersignByProvider(UUID providerId) {
+        requireSignable();
+        if (!this.providerId.equals(providerId)) {
+            throw new MarketDomainException("Only the provider of this contract can counter-sign it.");
+        }
         this.providerSigned = true;
         checkAndActivate();
         this.updatedAt = LocalDateTime.now();
+    }
+
+    private void requireSignable() {
+        if (status != ContractStatus.NEGOTIATING && status != ContractStatus.AWAITING_SIGNATURES) {
+            throw new MarketDomainException("A contract can only be signed while it is negotiated or awaiting signatures (now " + status + ").");
+        }
     }
 
     private void checkAndActivate() {
@@ -125,6 +156,10 @@ public class MerchantContract {
     }
 
     public void terminate(String reason) {
+        if (status == ContractStatus.TERMINATED) {
+            throw new MarketDomainException("The contract is already terminated.");
+        }
+        this.terminationReason = reason;
         this.status = ContractStatus.TERMINATED;
         this.updatedAt = LocalDateTime.now();
     }
@@ -173,6 +208,8 @@ public class MerchantContract {
     public LocalDate getStartDate() { return startDate; }
     public LocalDate getEndDate() { return endDate; }
     public boolean isRenewalOption() { return renewalOption; }
+    public boolean isMerchantSigned() { return merchantSigned; }
+    public boolean isProviderSigned() { return providerSigned; }
     public int getTotalOrdersExecuted() { return totalOrdersExecuted; }
     public long getTotalAmountXaf() { return totalAmountXaf; }
     public LocalDateTime getCreatedAt() { return createdAt; }

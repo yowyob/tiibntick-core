@@ -51,18 +51,23 @@ class ActorKycServiceTest {
     private IActorEventPublisher eventPublisher;
     @Mock
     private IActorDidAnchorPort actorDidAnchorPort;
+    @Mock
+    private PersonIdentityService personIdentity;
+    @Mock
+    private com.yowyob.tiibntick.core.actor.application.port.out.IKycSubmissionRepository submissions;
 
     private static final UUID TENANT_ID = UUID.randomUUID();
     private static final UUID ACTOR_ID = UUID.randomUUID();
 
     private ActorKycService service() {
         return new ActorKycService(delivererRepository, freelancerRepository,
-                relayOperatorRepository, eventPublisher, actorDidAnchorPort);
+                relayOperatorRepository, eventPublisher, actorDidAnchorPort, personIdentity, submissions);
     }
 
     private DelivererProfile sampleDeliverer() {
+        // a file under review: the only state a reviewer can verify or reject (IDF-008)
         return DelivererProfile.create(TENANT_ID, ACTOR_ID, UUID.randomUUID(), UUID.randomUUID(),
-                500.0, DelivererType.PERMANENT);
+                500.0, DelivererType.PERMANENT).withKycStatus(KycStatus.UNDER_REVIEW);
     }
 
     private ValidateKycCommand verifyCommand() {
@@ -73,6 +78,10 @@ class ActorKycServiceTest {
     @BeforeEach
     void stubProfileUpdatedBroadcast() {
         lenient().when(eventPublisher.publishProfileUpdated(any())).thenReturn(Mono.empty());
+        lenient().when(personIdentity.onSubmitted(any())).thenReturn(Mono.empty());
+        lenient().when(submissions.record(any(), any(), any(), any(), any())).thenReturn(Mono.empty());
+        lenient().when(submissions.markDecided(any(), any(), any(), any(), any())).thenReturn(Mono.empty());
+        lenient().when(personIdentity.onProfileDecided(any(), any(), any(), any())).thenReturn(Mono.empty());
     }
 
     @Test
@@ -153,5 +162,60 @@ class ActorKycServiceTest {
         verify(actorDidAnchorPort).issueDid(captor.capture());
         assertThat(captor.getValue().tenantId()).isEqualTo(TENANT_ID);
         assertThat(captor.getValue().actorId()).isEqualTo(ACTOR_ID);
+    }
+
+    @Test
+    @DisplayName("IDF-008: a profile that submitted nothing cannot be verified in one step")
+    void pendingProfileCannotBeVerified() {
+        DelivererProfile pending = DelivererProfile.create(TENANT_ID, ACTOR_ID, UUID.randomUUID(), UUID.randomUUID(),
+                500.0, DelivererType.PERMANENT);
+        when(delivererRepository.findByActorId(TENANT_ID, ACTOR_ID)).thenReturn(Mono.just(pending));
+        lenient().when(eventPublisher.publishKycValidated(any(KycValidatedEvent.class))).thenReturn(Mono.empty());
+
+        StepVerifier.create(service().validateKyc(verifyCommand())).expectError(IllegalStateException.class).verify();
+
+        verify(delivererRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("IDF-008: a reviewer cannot decide their own file")
+    void reviewerCannotValidateThemselves() {
+        ValidateKycCommand self = new ValidateKycCommand(TENANT_ID, ACTOR_ID, ActorType.PERMANENT_DELIVERER,
+                KycStatus.VERIFIED, ACTOR_ID.toString(), null);
+
+        StepVerifier.create(service().validateKyc(self)).expectError(IllegalStateException.class).verify();
+
+        verify(delivererRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("IDF-008: the submitted document is kept for the reviewer and closed by the decision")
+    void submittedFileIsKeptAndDecided() {
+        DelivererProfile pending = DelivererProfile.create(TENANT_ID, ACTOR_ID, UUID.randomUUID(), UUID.randomUUID(),
+                500.0, DelivererType.PERMANENT);
+        when(delivererRepository.findByActorId(TENANT_ID, ACTOR_ID)).thenReturn(Mono.just(pending));
+        when(delivererRepository.save(any())).thenAnswer(inv -> Mono.just(inv.getArgument(0)));
+
+        StepVerifier.create(service().submitKyc(new com.yowyob.tiibntick.core.actor.application.command.SubmitKycCommand(
+                TENANT_ID, ACTOR_ID, ActorType.PERMANENT_DELIVERER, "kyc/passport.png", "PASSPORT"))).verifyComplete();
+        verify(submissions).record(TENANT_ID, ACTOR_ID, "PERMANENT_DELIVERER", "PASSPORT", "kyc/passport.png");
+
+        when(delivererRepository.findByActorId(TENANT_ID, ACTOR_ID)).thenReturn(Mono.just(sampleDeliverer()));
+        when(actorDidAnchorPort.issueDid(any())).thenReturn(Mono.empty());
+        when(eventPublisher.publishKycValidated(any(KycValidatedEvent.class))).thenReturn(Mono.empty());
+        StepVerifier.create(service().validateKyc(verifyCommand())).verifyComplete();
+        verify(submissions).markDecided(any(), any(), org.mockito.ArgumentMatchers.eq("VERIFIED"), any(), any());
+    }
+
+    @Test
+    @DisplayName("IDF-008: allowed and refused transitions")
+    void transitions() {
+        assertThat(ActorKycService.checkTransition(KycStatus.UNDER_REVIEW, KycStatus.VERIFIED).block()).isNull();
+        StepVerifier.create(ActorKycService.checkTransition(KycStatus.PENDING, KycStatus.VERIFIED))
+                .expectError(IllegalStateException.class).verify();
+        StepVerifier.create(ActorKycService.checkTransition(KycStatus.UNDER_REVIEW, KycStatus.PENDING))
+                .expectError(IllegalStateException.class).verify();
+        StepVerifier.create(ActorKycService.checkTransition(KycStatus.FLAGGED, KycStatus.VERIFIED))
+                .verifyComplete();
     }
 }

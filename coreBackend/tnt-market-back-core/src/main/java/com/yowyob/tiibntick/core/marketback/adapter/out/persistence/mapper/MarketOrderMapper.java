@@ -4,6 +4,8 @@ import com.yowyob.tiibntick.core.marketback.adapter.out.persistence.entity.Marke
 import com.yowyob.tiibntick.core.marketback.domain.model.Address;
 import com.yowyob.tiibntick.core.marketback.domain.model.DeliveryRequest;
 import com.yowyob.tiibntick.core.marketback.domain.model.DeliveryUrgency;
+import com.yowyob.tiibntick.core.marketback.domain.model.DiscountFunding;
+import com.yowyob.tiibntick.core.marketback.domain.model.OrderExtras;
 import com.yowyob.tiibntick.core.marketback.domain.model.MarketListingId;
 import com.yowyob.tiibntick.core.marketback.domain.model.MarketOrder;
 import com.yowyob.tiibntick.core.marketback.domain.model.MarketOrderId;
@@ -50,6 +52,18 @@ public class MarketOrderMapper {
                 .cancelledAt(o.getCancelledAt())
                 .createdAt(o.getCreatedAt())
                 .updatedAt(o.getUpdatedAt());
+
+        OrderExtras x = o.extras();
+        b.campaignId(x.campaignId()).promoCode(x.promoCode())
+                .discountFundedBy(x.fundedBy() == null ? null : x.fundedBy().name())
+                .commissionRate(x.commissionRate()).commissionAmount(x.commissionAmount())
+                .providerAmount(x.providerAmount()).escrowIntentId(x.escrowIntentId())
+                .escrowHeldAt(x.escrowHeldAt()).fundsReleasedAt(x.fundsReleasedAt()).refundedAt(x.refundedAt())
+                .refundReason(x.refundReason()).refundRequestedAt(x.refundRequestedAt())
+                .refundPreviousStatus(x.refundPreviousStatus() == null ? null : x.refundPreviousStatus().name())
+                .refundDecision(x.refundDecision()).refundDecisionNote(x.refundDecisionNote())
+                .disputeId(x.disputeId()).receptionConfirmedAt(x.receptionConfirmedAt())
+                .receptionPhotoRef(x.receptionPhotoRef());
 
         if (pricing != null) {
             b.baseAmount(amountOf(pricing.baseAmount()))
@@ -163,6 +177,15 @@ public class MarketOrderMapper {
                 e.getUrgency() != null ? DeliveryUrgency.valueOf(e.getUrgency()) : null,
                 e.getSpecialInstructions());
 
+        OrderExtras extras = new OrderExtras(e.getCampaignId(), e.getPromoCode(),
+                e.getDiscountFundedBy() == null ? DiscountFunding.NONE : DiscountFunding.valueOf(e.getDiscountFundedBy()),
+                e.getCommissionRate(), e.getCommissionAmount(), e.getProviderAmount(), e.getEscrowIntentId(),
+                e.getEscrowHeldAt(), e.getFundsReleasedAt(), e.getRefundedAt(), e.getRefundReason(),
+                e.getRefundRequestedAt(),
+                e.getRefundPreviousStatus() == null ? null : OrderStatus.valueOf(e.getRefundPreviousStatus()),
+                e.getRefundDecision(), e.getRefundDecisionNote(), e.getDisputeId(), e.getReceptionConfirmedAt(),
+                e.getReceptionPhotoRef());
+
         return MarketOrder.reconstitute(
                 MarketOrderId.of(e.getId()), e.getTenantId(), e.getClientId(), e.getProviderId(),
                 e.getListingId() != null ? MarketListingId.of(e.getListingId()) : null,
@@ -172,7 +195,7 @@ public class MarketOrderMapper {
                 e.getMissionId() != null ? e.getMissionId().toString() : null,
                 e.getInvoiceId(),
                 e.getCancellationReason(), e.getCancelledAt(),
-                e.getCreatedAt(), e.getUpdatedAt(), null);
+                e.getCreatedAt(), e.getUpdatedAt(), null).withExtras(extras);
     }
 
     private static Long amountOf(Money money) {

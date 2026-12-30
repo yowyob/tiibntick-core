@@ -75,6 +75,10 @@ class DisputeCommandServiceTest {
         when(repository.save(any(Dispute.class))).thenReturn(Mono.just(saved));
         when(notificationPort.notifyDisputeOpened(any())).thenReturn(Mono.empty());
 
+        io.micrometer.core.instrument.simple.SimpleMeterRegistry meters =
+                new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        service.setMeterRegistry(meters);
+
         StepVerifier.create(service.openDispute(cmd))
                 .assertNext(dispute -> {
                     assertThat(dispute.getStatus()).isEqualTo(DisputeStatus.OPEN);
@@ -82,6 +86,7 @@ class DisputeCommandServiceTest {
                 })
                 .verifyComplete();
 
+        assertThat(meters.get("tnt.disputes.opened.total").counter().count()).isEqualTo(1.0);
         verify(repository).save(any());
         verify(notificationPort).notifyDisputeOpened(any());
         // P12 in the same transaction, the delivery frozen (cause PACKAGE_DAMAGED, QO-7)

@@ -7,6 +7,7 @@ import com.yowyob.tiibntick.core.agency.intake.adapter.in.web.dto.IntakeStatusRe
 import com.yowyob.tiibntick.core.agency.intake.application.service.IntakeService;
 import com.yowyob.tiibntick.core.agency.intake.domain.ClientIntakeRequest.DeliveryMode;
 import com.yowyob.tiibntick.core.agency.intake.domain.ClientIntakeRequest.Source;
+import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +35,7 @@ public class IntakeController {
     private final IntakeService intakeService;
 
     @GetMapping("/api/v1/tenants/{tenantId}/agency-registry/agencies/{agencyId}/intake-context")
+    @RequirePermission(resource = "announcement", action = "create")
     @Operation(summary = "Agency/branch context for client intake form (QR welcome)")
     public Mono<ApiResponse<IntakeContextResponse>> getContext(
             @PathVariable UUID tenantId,
@@ -43,6 +45,7 @@ public class IntakeController {
     }
 
     @PostMapping("/api/v1/tenants/{tenantId}/agency-registry/intake-requests")
+    @RequirePermission(resource = "announcement", action = "create")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Submit a client shipment request (mobile)")
     public Mono<ApiResponse<IntakeResponse>> submit(
@@ -56,10 +59,11 @@ public class IntakeController {
     @GetMapping("/api/v1/agency-registry/intake-requests/{reference}")
     @Operation(summary = "Public status lookup by reference code")
     public Mono<ApiResponse<IntakeStatusResponse>> getByReference(@PathVariable String reference) {
-        return intakeService.findByReference(reference).map(ApiResponse::success);
+        return intakeService.findByReference(reference).map(IntakeStatusResponse::publicView).map(ApiResponse::success);
     }
 
     @GetMapping("/api/v1/tenants/{tenantId}/agency-registry/agencies/{agencyId}/intake-requests")
+    @RequirePermission(resource = "delivery", action = "view-ops")
     @Operation(summary = "List pending intake requests for agency staff")
     public Mono<ApiResponse<List<IntakeStatusResponse>>> listPending(
             @PathVariable UUID tenantId, @PathVariable UUID agencyId) {
@@ -67,6 +71,7 @@ public class IntakeController {
     }
 
     @PostMapping("/api/v1/tenants/{tenantId}/agency-registry/intake-requests/{intakeId}/approve")
+    @RequirePermission(resource = "mission", action = "assign")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Approve intake — creates mission, optional assign + hub deposit")
     public Mono<ApiResponse<IntakeStatusResponse>> approve(
@@ -83,6 +88,7 @@ public class IntakeController {
     }
 
     @PostMapping("/api/v1/tenants/{tenantId}/agency-registry/intake-requests/{intakeId}/reject")
+    @RequirePermission(resource = "mission", action = "assign")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "Reject a client intake request")
     public Mono<ApiResponse<IntakeStatusResponse>> reject(
@@ -96,6 +102,7 @@ public class IntakeController {
     }
 
     @PostMapping("/api/v1/tenants/{tenantId}/agency-registry/agencies/{agencyId}/intake-requests/walk-in")
+    @RequirePermission(resource = "delivery", action = "create-direct")
     @PreAuthorize("isAuthenticated()")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Walk-in intake — submit + approve in one call")

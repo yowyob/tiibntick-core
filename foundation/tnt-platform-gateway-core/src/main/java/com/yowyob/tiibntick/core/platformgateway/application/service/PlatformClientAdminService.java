@@ -46,6 +46,13 @@ public class PlatformClientAdminService implements PlatformClientAdminUseCase {
     private final ApiKeyHashingService hashingService;
     private final PlatformScopeRegistry scopeRegistry;
     private final PlatformClientAuthenticationService authenticationService;
+    /** Groups the writes of a rotation in one transaction; {@code null} when no transaction manager is wired (unit tests). */
+    private final org.springframework.transaction.reactive.TransactionalOperator transaction;
+    /** Immutable journal of administrator actions; {@code null} when none is wired (unit tests). Audit IDF-006. */
+    private final com.yowyob.tiibntick.common.audit.IAdminActionRecorder adminActions;
+
+    /** Longest accepted grace window of a rotated key (audit 2026-12-25, IDF-003). */
+    static final Duration MAX_GRACE_WINDOW = Duration.ofDays(30);
 
     public PlatformClientAdminService(
             IPlatformClientRepository clientRepository,
@@ -56,6 +63,37 @@ public class PlatformClientAdminService implements PlatformClientAdminUseCase {
             ApiKeyHashingService hashingService,
             PlatformScopeRegistry scopeRegistry,
             PlatformClientAuthenticationService authenticationService) {
+        this(clientRepository, apiKeyRepository, permissionRepository, rotationRepository, auditLogRepository,
+                hashingService, scopeRegistry, authenticationService, null);
+    }
+
+    public PlatformClientAdminService(
+            IPlatformClientRepository clientRepository,
+            IApiKeyRepository apiKeyRepository,
+            IClientPermissionRepository permissionRepository,
+            IApiKeyRotationRepository rotationRepository,
+            IClientAuditLogRepository auditLogRepository,
+            ApiKeyHashingService hashingService,
+            PlatformScopeRegistry scopeRegistry,
+            PlatformClientAuthenticationService authenticationService,
+            org.springframework.transaction.reactive.TransactionalOperator transaction) {
+        this(clientRepository, apiKeyRepository, permissionRepository, rotationRepository, auditLogRepository,
+                hashingService, scopeRegistry, authenticationService, transaction, null);
+    }
+
+    public PlatformClientAdminService(
+            IPlatformClientRepository clientRepository,
+            IApiKeyRepository apiKeyRepository,
+            IClientPermissionRepository permissionRepository,
+            IApiKeyRotationRepository rotationRepository,
+            IClientAuditLogRepository auditLogRepository,
+            ApiKeyHashingService hashingService,
+            PlatformScopeRegistry scopeRegistry,
+            PlatformClientAuthenticationService authenticationService,
+            org.springframework.transaction.reactive.TransactionalOperator transaction,
+            com.yowyob.tiibntick.common.audit.IAdminActionRecorder adminActions) {
+        this.adminActions = adminActions;
+        this.transaction = transaction;
         this.clientRepository = clientRepository;
         this.apiKeyRepository = apiKeyRepository;
         this.permissionRepository = permissionRepository;
@@ -87,6 +125,10 @@ public class PlatformClientAdminService implements PlatformClientAdminUseCase {
         return clientRepository.save(client)
                 .flatMap(saved -> permissionRepository.save(new ClientPermission(
                                 UUID.randomUUID(), saved.id(), "*", now, createdBy))
+                        .then(journal(createdBy, "PLATFORM_CLIENT_CREATE", "PLATFORM_CLIENT", saved.id().toString(),
+                                "Client " + saved.clientId() + " created",
+                                java.util.Map.of("platformCode", String.valueOf(platformCode),
+                                        "environment", String.valueOf(environment))))
                         .thenReturn(saved));
     }
 
@@ -121,6 +163,11 @@ public class PlatformClientAdminService implements PlatformClientAdminUseCase {
     public Mono<PlatformClient> updateClient(UUID clientId, String name, String description, String contactEmail,
             ClientStatus status, String updatedBy) {
         return getClient(clientId)
+                .flatMap(existing -> existing.status() == ClientStatus.DECOMMISSIONED && status != null
+                        && status != ClientStatus.DECOMMISSIONED
+                        ? Mono.<PlatformClient>error(TntPlatformGatewayException.invalidState(
+                                "A decommissioned client cannot be reactivated"))
+                        : Mono.just(existing))
                 .map(existing -> new PlatformClient(
                         existing.id(), existing.clientId(),
                         name != null ? name : existing.name(),
@@ -130,7 +177,10 @@ public class PlatformClientAdminService implements PlatformClientAdminUseCase {
                         contactEmail != null ? contactEmail : existing.contactEmail(),
                         existing.createdAt(), Instant.now(), existing.createdBy(), updatedBy))
                 .flatMap(clientRepository::save)
-                .doOnNext(updated -> authenticationService.invalidate(updated.clientId()));
+                .doOnNext(updated -> authenticationService.invalidate(updated.clientId()))
+                .flatMap(updated -> journal(updatedBy, "PLATFORM_CLIENT_UPDATE", "PLATFORM_CLIENT",
+                        updated.id().toString(), "Client " + updated.clientId() + " updated",
+                        java.util.Map.of("status", String.valueOf(updated.status()))).thenReturn(updated));
     }
 
     @Override
@@ -145,7 +195,14 @@ public class PlatformClientAdminService implements PlatformClientAdminUseCase {
 
     @Override
     public Mono<IssuedApiKey> issueApiKey(UUID clientId, Instant expiresAt, String createdBy) {
+        if (expiresAt != null && !expiresAt.isAfter(Instant.now())) {
+            return Mono.error(TntPlatformGatewayException.invalidState("The expiry of a new key must be in the future"));
+        }
         return getClient(clientId)
+                .flatMap(client -> client.status() == ClientStatus.DECOMMISSIONED
+                        ? Mono.<PlatformClient>error(TntPlatformGatewayException.invalidState(
+                                "No key can be issued for a decommissioned client"))
+                        : Mono.just(client))
                 .flatMap(client -> {
                     String rawKey = hashingService.generateRawKey();
                     ApiKey newKey = new ApiKey(
@@ -153,6 +210,9 @@ public class PlatformClientAdminService implements PlatformClientAdminUseCase {
                             ApiKeyStatus.ACTIVE, expiresAt, null, Instant.now(), null, null, null);
                     return apiKeyRepository.save(newKey)
                             .doOnNext(saved -> authenticationService.invalidate(client.clientId()))
+                            .flatMap(saved -> journal(createdBy, "PLATFORM_KEY_ISSUE", "API_KEY", saved.id().toString(),
+                                    "Key " + saved.keyPrefix() + " issued for " + client.clientId(),
+                                    java.util.Map.of("clientId", client.clientId())).thenReturn(saved))
                             .map(saved -> new IssuedApiKey(saved.id(), saved.keyPrefix(), rawKey, saved.expiresAt()));
                 });
     }
@@ -164,9 +224,22 @@ public class PlatformClientAdminService implements PlatformClientAdminUseCase {
 
     @Override
     public Mono<IssuedApiKey> rotateApiKey(UUID apiKeyId, Duration graceWindow, String reason, String rotatedBy) {
-        return apiKeyRepository.findById(apiKeyId)
+        if (graceWindow != null && (graceWindow.isNegative() || graceWindow.compareTo(MAX_GRACE_WINDOW) > 0)) {
+            return Mono.error(TntPlatformGatewayException.invalidState(
+                    "The grace window must be between 0 and " + MAX_GRACE_WINDOW.toDays() + " days"));
+        }
+        Mono<IssuedApiKey> rotation = apiKeyRepository.findById(apiKeyId)
                 .switchIfEmpty(Mono.error(() -> TntPlatformGatewayException.apiKeyNotFound(apiKeyId.toString())))
+                // a revoked key stays revoked: rotating it would bring it back to life with a grace window
+                .flatMap(oldKey -> oldKey.status() == ApiKeyStatus.ACTIVE
+                        ? Mono.just(oldKey)
+                        : Mono.<ApiKey>error(TntPlatformGatewayException.invalidState(
+                                "Only an active key can be rotated (this one is " + oldKey.status() + ")")))
                 .flatMap(oldKey -> getClient(oldKey.platformClientId())
+                        .flatMap(client -> client.status() == ClientStatus.DECOMMISSIONED
+                                ? Mono.<PlatformClient>error(TntPlatformGatewayException.invalidState(
+                                        "No key can be rotated for a decommissioned client"))
+                                : Mono.just(client))
                         .flatMap(client -> {
                             String rawKey = hashingService.generateRawKey();
                             ApiKey newKey = new ApiKey(
@@ -185,9 +258,16 @@ public class PlatformClientAdminService implements PlatformClientAdminUseCase {
                                         return apiKeyRepository.save(rotatingOld)
                                                 .then(rotationRepository.save(rotationRecord))
                                                 .doOnNext(x -> authenticationService.invalidate(client.clientId()))
+                                                .then(journal(rotatedBy, "PLATFORM_KEY_ROTATE", "API_KEY",
+                                                        oldKey.id().toString(),
+                                                        reason != null ? reason : "Key rotated",
+                                                        java.util.Map.of("clientId", client.clientId(),
+                                                                "newKeyId", savedNewKey.id().toString())))
                                                 .thenReturn(new IssuedApiKey(savedNewKey.id(), savedNewKey.keyPrefix(), rawKey, savedNewKey.expiresAt()));
                                     });
                         }));
+        // the three writes (new key, old key in grace, history) commit together or not at all
+        return transaction == null ? rotation : rotation.as(transaction::transactional);
     }
 
     @Override
@@ -201,7 +281,10 @@ public class PlatformClientAdminService implements PlatformClientAdminUseCase {
                             Instant.now(), revokedBy, reason);
                     return apiKeyRepository.save(revoked)
                             .flatMap(saved -> clientRepository.findById(saved.platformClientId()))
-                            .doOnNext(client -> authenticationService.invalidate(client.clientId()));
+                            .doOnNext(client -> authenticationService.invalidate(client.clientId()))
+                            .flatMap(client -> journal(revokedBy, "PLATFORM_KEY_REVOKE", "API_KEY", key.id().toString(),
+                                    reason != null ? reason : "Key revoked",
+                                    java.util.Map.of("clientId", client.clientId())));
                 })
                 .then();
     }
@@ -223,12 +306,19 @@ public class PlatformClientAdminService implements PlatformClientAdminUseCase {
             }
         }
         return getClient(clientId)
-                .flatMap(client -> permissionRepository.deleteByPlatformClientId(client.id())
-                        .thenMany(Flux.fromIterable(scopes)
-                                .flatMap(scope -> permissionRepository.save(new ClientPermission(
-                                        UUID.randomUUID(), client.id(), scope, Instant.now(), grantedBy))))
-                        .then()
-                        .doOnSuccess(v -> authenticationService.invalidate(client.clientId())));
+                // the previous scopes are kept in the journal: replacing them used to leave no trace (audit IDF-006)
+                .flatMap(client -> permissionRepository.findByPlatformClientId(client.id())
+                        .map(ClientPermission::scope).collect(java.util.stream.Collectors.toCollection(java.util.TreeSet::new))
+                        .flatMap(previous -> permissionRepository.deleteByPlatformClientId(client.id())
+                                .thenMany(Flux.fromIterable(scopes)
+                                        .flatMap(scope -> permissionRepository.save(new ClientPermission(
+                                                UUID.randomUUID(), client.id(), scope, Instant.now(), grantedBy))))
+                                .then()
+                                .doOnSuccess(v -> authenticationService.invalidate(client.clientId()))
+                                .then(journal(grantedBy, "PLATFORM_SCOPES_REPLACE", "PLATFORM_CLIENT",
+                                        client.id().toString(), "Scopes of " + client.clientId() + " replaced",
+                                        java.util.Map.of("previous", String.join(",", previous),
+                                                "new", String.join(",", new java.util.TreeSet<>(scopes)))))));
     }
 
     @Override
@@ -249,6 +339,28 @@ public class PlatformClientAdminService implements PlatformClientAdminUseCase {
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────
+
+    /**
+     * Writes an administrator action of this module to the immutable journal (audit IDF-006). {@code by} is the
+     * administrator's account id as the controller gives it; the secret of a key is never part of the details.
+     */
+    private Mono<Void> journal(String by, String action, String objectType, String objectId, String reason,
+                              java.util.Map<String, Object> details) {
+        if (adminActions == null) {
+            return Mono.empty();
+        }
+        UUID actor;
+        try {
+            actor = by == null ? null : UUID.fromString(by);
+        } catch (IllegalArgumentException notAnAccountId) {
+            actor = null;
+        }
+        if (actor == null) {
+            return Mono.empty();
+        }
+        return adminActions.record(new com.yowyob.tiibntick.common.audit.IAdminActionRecorder.AdminAction(
+                actor, action, objectType, objectId, null, reason, details));
+    }
 
     private static String generateClientId(String platformCode, Environment environment) {
         byte[] suffix = new byte[4];

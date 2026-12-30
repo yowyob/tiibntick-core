@@ -66,21 +66,27 @@ public class BillingEventAccountingConsumer {
         book(record, BookkeepingFactPolicy::invoicePaid);
     }
 
+    /**
+     * A message that cannot be read or has no identifier is not dropped (audit 2026-12-25, REA-005): returning
+     * normally would let the container commit the offset and the accounting fact would vanish without a trace.
+     * The exception goes to the container's error handler, which retries and then parks the record in the
+     * dead-letter topic where an administrator can see and replay it.
+     */
     private void book(ConsumerRecord<String, String> record, Function<JsonNode, BookkeepingFact> policy) {
         JsonNode event;
         try {
             event = EventPayloads.parse(objectMapper, record.value());
         } catch (Exception e) {
-            // a poison message cannot be booked by a retry: logged, skipped
-            log.error("ACCOUNTING_EVENT_UNREADABLE topic={} offset={}: {}", record.topic(), record.offset(),
-                    e.toString());
-            return;
+            log.error("ACCOUNTING_EVENT_UNREADABLE topic={} offset={}: {}", record.topic(), record.offset(), e.toString());
+            throw new IllegalStateException("Unreadable accounting event on " + record.topic() + " offset "
+                    + record.offset(), e);
         }
         BookkeepingFact fact = policy.apply(event);
         if (fact == null) {
-            log.warn("ACCOUNTING_EVENT_INCOMPLETE topic={} offset={} — no identifier, nothing booked",
+            log.error("ACCOUNTING_EVENT_INCOMPLETE topic={} offset={} — no identifier, parked in the dead-letter topic",
                     record.topic(), record.offset());
-            return;
+            throw new IllegalStateException("Accounting event without identifier on " + record.topic()
+                    + " offset " + record.offset());
         }
         listenerSupport.await(bookkeeping.book(fact));
     }

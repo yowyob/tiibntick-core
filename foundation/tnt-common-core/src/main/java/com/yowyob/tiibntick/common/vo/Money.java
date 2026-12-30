@@ -51,8 +51,10 @@ public final class Money {
     }
 
     /**
-     * Creates a {@code Money} from a long (number of minor units, e.g. centimes).
-     * For XAF (0 decimals) this is the exact amount in francs.
+     * Creates a {@code Money} from a long number of <b>major</b> units of the currency (francs for XAF,
+     * euros for EUR): {@code Money.of(100, "EUR")} is 100 euros, not 100 cents. XAF has no minor unit, so there
+     * the value is the exact amount in francs; for a currency with decimals pass a {@link BigDecimal} instead
+     * (audit IDF-023: this javadoc used to say "minor units", a x100 trap outside XAF).
      */
     public static Money of(long amount, String currencyCode) {
         return of(BigDecimal.valueOf(amount), currencyCode);

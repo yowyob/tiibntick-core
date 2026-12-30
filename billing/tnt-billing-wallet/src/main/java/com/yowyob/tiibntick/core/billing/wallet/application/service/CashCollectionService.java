@@ -39,6 +39,28 @@ public class CashCollectionService implements ICashCollectionUseCase {
     private final ISettlementUseCase settlements;
     private final Clock clock;
 
+    private WalletExceptionService exceptions;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setExceptions(WalletExceptionService exceptions) {
+        this.exceptions = exceptions;
+    }
+
+    private AgencyShareService agencyShares;
+
+    /** Optional (D-367): the agency's share is settled when the cash is remitted. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAgencyShares(AgencyShareService agencyShares) {
+        this.agencyShares = agencyShares;
+    }
+
+    /** A durable trace for the administrator (audit 2026-12-25, MET-006); never fails the flow it reports on. */
+    private Mono<Void> reportException(java.util.UUID tenantId, String type, String reference, java.util.UUID delivery,
+                                       java.math.BigDecimal amount, String currency, String detail) {
+        return exceptions == null ? Mono.empty()
+                : exceptions.report(tenantId, type, reference, delivery, amount, currency, detail);
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     public CashCollectionService(IKernelSettlementPort kernel, IPaymentMirrorRepository mirrors,
                                  ISettlementUseCase settlements) {
@@ -148,7 +170,11 @@ public class CashCollectionService implements ICashCollectionUseCase {
                     .onErrorMap(EscrowService::kernelError)
                     .flatMap(k -> update(m, k))
                     .flatMap(saved -> saved.status() == CashCollectionMirror.Status.REMITTED
-                            ? commissionRemitted(saved).thenReturn(saved) : Mono.just(saved));
+                            ? commissionRemitted(saved)
+                            .then(agencyShares == null ? Mono.<Void>empty()
+                                    : agencyShares.settle(saved.deliveryId(), SettlementMethod.CASH,
+                                            saved.kernelCollectionId().toString()))
+                            .thenReturn(saved) : Mono.just(saved));
         });
     }
 
@@ -160,15 +186,23 @@ public class CashCollectionService implements ICashCollectionUseCase {
     /** K2: the delivery is settled in cash (commission DUE from the courier until remitted). */
     private Mono<Void> recordSettlement(CashCollectionMirror c) {
         return mirrors.findIntentByDelivery(c.deliveryId())
-                .flatMap(intent -> settlements.record(new RecordSettlementCommand(c.tenantId(),
-                        EscrowService.SUBJECT_DELIVERY, c.deliveryId(), intent.payerActorId(), c.courierActorId(),
-                        c.collectedAmount() != null ? c.collectedAmount() : c.expectedAmount(), c.currency(),
-                        SettlementMethod.CASH, SettlementStatus.CASH_COLLECTED, c.kernelCollectionId().toString(),
-                        EscrowService.rate(intent))))
+                .flatMap(intent -> {
+                    java.math.BigDecimal collected = c.collectedAmount() != null ? c.collectedAmount() : c.expectedAmount();
+                    // the exact share when the cash equals the price the shares were cut from (BIL-005), else the rate
+                    java.math.BigDecimal share = intent.amount() != null && collected != null
+                            && intent.amount().compareTo(collected) == 0 ? EscrowService.platformShare(intent) : null;
+                    return settlements.record(new RecordSettlementCommand(c.tenantId(),
+                            EscrowService.SUBJECT_DELIVERY, c.deliveryId(), intent.payerActorId(), c.courierActorId(),
+                            collected, c.currency(),
+                            SettlementMethod.CASH, SettlementStatus.CASH_COLLECTED, c.kernelCollectionId().toString(),
+                            EscrowService.rate(intent), share));
+                })
                 .onErrorResume(e -> {
                     log.error("CASH_SETTLEMENT_UNRECORDED delivery={} collection={}: {}", c.deliveryId(),
                             c.kernelCollectionId(), e.toString());
-                    return Mono.empty();
+                    return reportException(c.tenantId(), "CASH_SETTLEMENT_UNRECORDED", c.kernelCollectionId().toString(),
+                            c.deliveryId(), c.collectedAmount() != null ? c.collectedAmount() : c.expectedAmount(),
+                            c.currency(), "Cash collected in the Kernel, settlement not saved: " + e).then(Mono.empty());
                 })
                 .then();
     }
@@ -180,7 +214,9 @@ public class CashCollectionService implements ICashCollectionUseCase {
                 .onErrorResume(e -> {
                     log.error("CASH_COMMISSION_UNRECORDED delivery={} collection={} — remitted in the Kernel: {}",
                             c.deliveryId(), c.kernelCollectionId(), e.toString());
-                    return Mono.empty();
+                    return reportException(c.tenantId(), "CASH_COMMISSION_UNRECORDED", c.kernelCollectionId().toString(),
+                            c.deliveryId(), null, c.currency(),
+                            "Commission remitted in the Kernel, settlement not marked: " + e).then(Mono.empty());
                 })
                 .then();
     }

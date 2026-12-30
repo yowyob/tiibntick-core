@@ -2,3 +2,6 @@ databaseChangeLog:
   - include:
       file: db/changelog/changes/002_create_billing_policies_and_invoices.sql
       relativeToChangelogFile: false
+  - include:
+      file: db/changelog/changes/003_unique_invoice_per_mission.sql
+      relativeToChangelogFile: false

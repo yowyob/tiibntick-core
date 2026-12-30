@@ -1,16 +1,24 @@
 package com.yowyob.tiibntick.core.agency.org.config;
 
+import io.netty.channel.ChannelOption;
+import io.netty.handler.timeout.ReadTimeoutHandler;
+import io.netty.handler.timeout.WriteTimeoutHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
+import reactor.netty.http.client.HttpClient;
+
+import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 
 /**
  * HTTP client for platform cores (delivery, inventory, billing, resource, onboarding gateway).
@@ -28,6 +36,10 @@ import org.springframework.web.reactive.function.client.WebClient;
 public class AgencyPlatformClientConfig {
 
     private static final Logger log = LoggerFactory.getLogger(AgencyPlatformClientConfig.class);
+
+    /** Audit 2026-12-25 (LMA-027): the client had no timeout at all, so a stuck Core held the caller for ever. */
+    static final int DEFAULT_CONNECT_TIMEOUT_MS = 3_000;
+    static final int DEFAULT_RESPONSE_TIMEOUT_MS = 30_000;
 
     private final Environment env;
 
@@ -74,6 +86,9 @@ public class AgencyPlatformClientConfig {
 
         WebClient.Builder configured = builder
                 .clone()
+                .clientConnector(connector(
+                        env.getProperty("tnt.agency.platform.connect-timeout-ms", Integer.class, DEFAULT_CONNECT_TIMEOUT_MS),
+                        env.getProperty("tnt.agency.platform.response-timeout-ms", Integer.class, DEFAULT_RESPONSE_TIMEOUT_MS)))
                 .baseUrl(normalizeBaseUrl(baseUrl))
                 .filter(propagateBearerToken());
         if (!apiKey.isBlank()) {
@@ -83,6 +98,19 @@ public class AgencyPlatformClientConfig {
             configured = configured.defaultHeader("X-Client-Id", clientId);
         }
         return configured.build();
+    }
+
+    /** Connection, response and idle read/write limits shared by every Agency call to the Core. */
+    static ReactorClientHttpConnector connector(int connectTimeoutMs, int responseTimeoutMs) {
+        int connect = Math.max(100, connectTimeoutMs);
+        int response = Math.max(1_000, responseTimeoutMs);
+        int idleSeconds = Math.max(1, (response + 999) / 1_000);
+        return new ReactorClientHttpConnector(HttpClient.create()
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, connect)
+                .responseTimeout(Duration.ofMillis(response))
+                .doOnConnected(c -> c
+                        .addHandlerLast(new ReadTimeoutHandler(idleSeconds, TimeUnit.SECONDS))
+                        .addHandlerLast(new WriteTimeoutHandler(idleSeconds, TimeUnit.SECONDS))));
     }
 
     private static String firstNonBlank(String... values) {

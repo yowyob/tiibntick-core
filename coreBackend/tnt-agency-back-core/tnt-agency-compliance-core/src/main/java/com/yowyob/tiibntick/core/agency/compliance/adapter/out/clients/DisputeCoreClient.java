@@ -115,7 +115,8 @@ public class DisputeCoreClient implements DisputeCorePort {
                         d.assignedMediatorId(),
                         d.filedAt(),
                         d.deadline(),
-                        d.evidences() != null ? d.evidences().size() : 0))
+                        d.evidences() != null ? d.evidences().size() : 0,
+                        d.respondentId()))
                 .doOnError(e -> log.warn("[DisputeCore] get failed id={}: {}", disputeId, e.getMessage()));
     }
 
@@ -183,5 +184,6 @@ public class DisputeCoreClient implements DisputeCorePort {
             LocalDateTime filedAt,
             LocalDateTime deadline,
             String assignedMediatorId,
-            List<Object> evidences) {}
+            List<Object> evidences,
+            String respondentId) {}
 }

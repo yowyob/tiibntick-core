@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.administration.application.service;
 
+import com.yowyob.tiibntick.common.logging.LogMasking;
 import com.yowyob.tiibntick.core.administration.application.port.in.FreelancerOrgAdminUseCase;
 import com.yowyob.tiibntick.core.administration.application.port.out.TntAdministrationEventPublisher;
 import com.yowyob.tiibntick.core.roles.adapter.in.web.RequirePermission;
@@ -76,7 +77,7 @@ public class FreelancerOrgAdminService implements FreelancerOrgAdminUseCase {
     @RequirePermission(resource = "freelancer-org", action = "moderate")
     @Transactional
     public Mono<Void> rejectKyc(String tenantId, String orgId, String adminId, String reason) {
-        log.info("Rejecting KYC for FreelancerOrg={} by admin={} reason={}", orgId, adminId, reason);
+        log.info("Rejecting KYC for FreelancerOrg={} by admin={} reason={}", orgId, adminId, LogMasking.freeText(reason));
         return eventPublisher.publish(TOPIC_KYC_REJECTED, UUID.fromString(tenantId),
                 buildEvent(orgId, adminId, null, null, reason));
     }
@@ -85,7 +86,7 @@ public class FreelancerOrgAdminService implements FreelancerOrgAdminUseCase {
     @RequirePermission(resource = "freelancer-org", action = "moderate")
     @Transactional
     public Mono<Void> suspendFreelancerOrg(String tenantId, String orgId, String adminId, String reason) {
-        log.info("Suspending FreelancerOrg={} by admin={} reason={}", orgId, adminId, reason);
+        log.info("Suspending FreelancerOrg={} by admin={} reason={}", orgId, adminId, LogMasking.freeText(reason));
         return eventPublisher.publish(TOPIC_SUSPENDED, UUID.fromString(tenantId),
                 buildEvent(orgId, adminId, null, null, reason));
     }
@@ -103,7 +104,7 @@ public class FreelancerOrgAdminService implements FreelancerOrgAdminUseCase {
     @RequirePermission(resource = "tnt:platform", action = "admin")
     @Transactional
     public Mono<Void> blacklistFreelancerOrg(String tenantId, String orgId, String adminId, String reason) {
-        log.warn("BLACKLISTING FreelancerOrg={} by admin={} reason={}", orgId, adminId, reason);
+        log.warn("BLACKLISTING FreelancerOrg={} by admin={} reason={}", orgId, adminId, LogMasking.freeText(reason));
         return eventPublisher.publish(TOPIC_BLACKLISTED, UUID.fromString(tenantId),
                 buildEvent(orgId, adminId, null, null, reason));
     }

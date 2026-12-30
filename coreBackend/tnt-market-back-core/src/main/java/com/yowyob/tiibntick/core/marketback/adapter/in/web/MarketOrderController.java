@@ -55,8 +55,11 @@ public class MarketOrderController {
     @PostMapping
     @PreAuthorize("isAuthenticated()")
     @ResponseStatus(HttpStatus.CREATED)
-    public Mono<MarketOrderResponse> place(@Valid @RequestBody PlaceMarketOrderCommand command) {
-        return orderUseCase.placeOrder(command);
+    public Mono<MarketOrderResponse> place(
+            @Valid @RequestBody PlaceMarketOrderCommand command,
+            @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
+        // audit 2026-12-25 (LMA-002): the tenant is the caller's, never the body's
+        return orderUseCase.placeOrder(command.withTenantId(currentUser.tenantId().toString()));
     }
 
     @Operation(summary = "Place a MarketOrder from an accepted quote (a QuoteRequest with a selected response)")
@@ -65,10 +68,13 @@ public class MarketOrderController {
     @ResponseStatus(HttpStatus.CREATED)
     public Mono<MarketOrderResponse> placeFromQuote(
             @RequestParam UUID quoteRequestId,
+            @io.swagger.v3.oas.annotations.Parameter(description = "Promo code (campaign of the platform or of the provider); 422 when invalid")
+            @RequestParam(required = false) String promoCode,
             @Parameter(hidden = true) @CurrentUser TntUserIdentity currentUser) {
-        UUID clientId = currentUser.actorId() != null ? currentUser.actorId() : currentUser.userId();
+        UUID clientId = currentUser.userId();
         PlaceOrderFromQuoteCommand command = new PlaceOrderFromQuoteCommand(
-                currentUser.tenantId().toString(), quoteRequestId, clientId);
+                currentUser.tenantId().toString(), quoteRequestId, clientId,
+                promoCode == null || promoCode.isBlank() ? null : promoCode.trim());
         return orderUseCase.placeOrderFromQuote(command);
     }
 

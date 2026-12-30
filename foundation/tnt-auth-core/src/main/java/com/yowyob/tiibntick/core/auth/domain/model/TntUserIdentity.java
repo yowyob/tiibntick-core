@@ -16,7 +16,7 @@ import java.util.UUID;
 public record TntUserIdentity(
         UUID userId,
         UUID tenantId,
-        UUID actorId,
+        UUID kernelActorId,
         UUID organizationId,
         UUID agencyId,
         Set<String> permissions,
@@ -34,7 +34,7 @@ public record TntUserIdentity(
         return new TntUserIdentity(
                 ctx.userId(),
                 ctx.tenantId(),
-                ctx.actorId(),
+                ctx.kernelActorId(),
                 ctx.organizationId(),
                 ctx.agencyId(),
                 ctx.permissions(),
@@ -48,7 +48,30 @@ public record TntUserIdentity(
         return permissions.contains(exact) || permissions.contains(wildcard) || permissions.contains("*");
     }
 
-    public boolean isFullyLinked() {
-        return userId != null && tenantId != null && actorId != null;
+    /**
+     * Whether the caller may act on {@code organization}: it is the organization of the token, or the caller is a
+     * platform administrator. An organization named in a request header is never trusted on its own
+     * (audit 2026-12-25, SEC-016).
+     */
+    public boolean mayActOnOrganization(UUID organization) {
+        if (organization == null) {
+            return false;
+        }
+        return organization.equals(organizationId) || isPlatformAdmin();
+    }
+
+    /**
+     * Whether the caller may act on {@code agency}: a caller bound to an agency acts on that agency only; a caller
+     * bound to the organization alone (no agency in the token) acts on any agency of it. Check the organization first.
+     */
+    public boolean mayActOnAgency(UUID agency) {
+        if (agency == null) {
+            return false;
+        }
+        return agencyId == null || agency.equals(agencyId) || isPlatformAdmin();
+    }
+
+    public boolean isPlatformAdmin() {
+        return hasPermission("tnt:platform", "admin") || permissions.contains("ROLE_TNT_ADMIN");
     }
 }

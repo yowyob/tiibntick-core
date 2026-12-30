@@ -55,4 +55,25 @@ public class LoyaltyAccountRepositoryAdapter implements LoyaltyAccountRepository
     public Mono<Boolean> recordTransactionOnce(UUID accountId, int pointsDelta, String type, String externalRef) {
         return r2dbcRepo.insertTransactionOnce(accountId, pointsDelta, type, externalRef).map(rows -> rows > 0);
     }
+
+    @Override
+    public Mono<Boolean> insertIfAbsent(LoyaltyAccount account) {
+        return r2dbcRepo.insertAccountIfAbsent(account.getId(), account.getTenantId(), account.getThirdPartyId())
+                .map(rows -> rows > 0);
+    }
+
+    @Override
+    public Mono<Boolean> debitIfEnough(UUID accountId, int points) {
+        return r2dbcRepo.debitIfEnough(accountId, points).map(rows -> rows > 0);
+    }
+
+    @Override
+    public Mono<Boolean> addPoints(UUID accountId, int points) {
+        return r2dbcRepo.addPoints(accountId, points).map(rows -> rows > 0);
+    }
+
+    @Override
+    public Mono<Boolean> setTier(UUID accountId, String tier) {
+        return r2dbcRepo.setTier(accountId, tier).map(rows -> rows > 0);
+    }
 }

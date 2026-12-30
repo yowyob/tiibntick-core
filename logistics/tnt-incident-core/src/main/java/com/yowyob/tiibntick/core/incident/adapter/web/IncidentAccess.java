@@ -29,7 +29,7 @@ final class IncidentAccess {
     }
 
     static IncidentRequesterContext contextOf(TntUserIdentity identity) {
-        return new IncidentRequesterContext(identity.actorId(), identity.tenantId(), canManage(identity),
+        return new IncidentRequesterContext(identity.userId(), identity.tenantId(), canManage(identity),
                 isPlatformAdmin(identity));
     }
 
@@ -49,7 +49,7 @@ final class IncidentAccess {
     }
 
     static void requireSelfUnlessManager(TntUserIdentity identity, UUID actorIdInPayload) {
-        if (!canManage(identity) && (actorIdInPayload == null || !actorIdInPayload.equals(identity.actorId()))) {
+        if (!canManage(identity) && (actorIdInPayload == null || !actorIdInPayload.equals(identity.userId()))) {
             throw TntRoleException.forbidden("incident", "manage");
         }
     }

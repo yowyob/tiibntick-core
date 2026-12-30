@@ -19,15 +19,15 @@ import java.util.Objects;
  *
  * <p>Persists the {@link DomainEventEnvelope} (event store, kept for audit/
  * replay via {@code EventQueryService}/{@code ReplayEventService}) then
- * publishes to Kafka directly in the same call — no outbox relay, no retry.
+ * publishes to Kafka directly in the same call. Whatever did not end PUBLISHED is taken over afterwards by
+ * {@link OutboxRelayService} (automatic retries with backoff, then a dead-letter entry), decided 2026-11-26 (R2).
  *
  * <p><b>2026-09-18 decision:</b> the transactional-outbox-plus-poller
- * mechanism ({@code OutboxPollerService}) was decommissioned by explicit
- * request, trading its delivery guarantee for lower idle CPU/DB load. If
- * Kafka is unavailable when {@link #publish} is called, the publish fails,
- * the envelope is marked {@code FAILED} (visible via the query/stats use
- * cases, never retried automatically), and the event is lost — this is the
- * accepted risk, not a bug. Also note this only protects against Kafka being
+ * mechanism ({@code OutboxPollerService}, not wired, its {@code outbox_entries} table unused) was decommissioned
+ * by explicit request. Since 2026-11-26 the relay above restores the at-least-once guarantee: if
+ * Kafka is unavailable when {@link #publish} is called, the publish fails and
+ * the envelope is marked {@code FAILED}, then retried by the relay until it becomes DEAD (dead-letter,
+ * manual replay). Also note the direct publish only protects against Kafka being
  * down: {@code envelope.save()} and the Kafka publish happen inside this
  * method's own transaction, so if the *caller's* enclosing business
  * transaction later rolls back for an unrelated reason, the Kafka message

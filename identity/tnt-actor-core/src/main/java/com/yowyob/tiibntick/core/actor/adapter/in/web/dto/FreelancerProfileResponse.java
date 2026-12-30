@@ -55,6 +55,23 @@ public record FreelancerProfileResponse(
                 p.createdAt(), p.updatedAt(), p.preferredLanguage(), photoOf(p, identity), identity);
     }
 
+    /**
+     * What a third party may see (audit 2026-12-25, IDF-013): the position rounded to about a kilometre, no phone,
+     * no e-mail. The person themselves and the staff keep the full response.
+     */
+    public FreelancerProfileResponse publicView() {
+        ActorIdentitySummary masked = identity == null ? null : new ActorIdentitySummary(
+                identity.actorId(), identity.displayName(), null, null,
+                identity.firstName(), identity.lastName(), identity.photoId());
+        return new FreelancerProfileResponse(id, tenantId, actorId, actorStatus, kycStatus,
+                coarse(locationLat), coarse(locationLng), ratingScore, ratingTotal, serviceZoneIds,
+                availabilitySlots, associatedAgencyIds, createdAt, updatedAt, preferredLanguage, photoId, masked);
+    }
+
+    private static Double coarse(Double v) {
+        return v == null ? null : Math.round(v * 100.0) / 100.0;
+    }
+
     /** The photo comes from the Kernel (account avatar); it is put on the profile so every platform reads it there. */
     private static UUID photoOf(com.yowyob.tiibntick.core.actor.domain.model.TntActorProfile p, ActorIdentitySummary identity) {
         if (identity != null && identity.photoId() != null) {

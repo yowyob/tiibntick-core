@@ -66,6 +66,7 @@ class LayeringArchitectureTest {
         LAYER_INDEX.put("com.yowyob.tiibntick.core.auth", 1);
         LAYER_INDEX.put("com.yowyob.tiibntick.core.roles", 1);
         LAYER_INDEX.put("com.yowyob.tiibntick.core.platformgateway", 1);
+        LAYER_INDEX.put("com.yowyob.tiibntick.core.i18n", 1);
         // L2 — identity
         LAYER_INDEX.put("com.yowyob.tiibntick.core.actor", 2);
         LAYER_INDEX.put("com.yowyob.tiibntick.core.organization", 2);
@@ -81,6 +82,7 @@ class LayeringArchitectureTest {
         LAYER_INDEX.put("com.yowyob.tiibntick.core.sync", 3);
         LAYER_INDEX.put("com.yowyob.tiibntick.core.notify", 3);
         LAYER_INDEX.put("com.yowyob.tiibntick.core.media", 3);
+        LAYER_INDEX.put("com.yowyob.tiibntick.core.chat", 3);
         // L4 — business
         LAYER_INDEX.put("com.yowyob.tiibntick.core.resource", 4);
         LAYER_INDEX.put("com.yowyob.tiibntick.core.product", 4);
@@ -88,6 +90,7 @@ class LayeringArchitectureTest {
         LAYER_INDEX.put("com.yowyob.tiibntick.core.sales", 4);
         LAYER_INDEX.put("com.yowyob.tiibntick.core.accounting", 4);
         LAYER_INDEX.put("com.yowyob.tiibntick.core.hrm", 4);
+        LAYER_INDEX.put("com.yowyob.tiibntick.core.legacydocuments", 4);
         // L5 — billing (tnt-billing-dsl/pricing/cost/invoice/wallet/report/templates all share
         // the com.yowyob.tiibntick.core.billing package root, one sub-package each)
         LAYER_INDEX.put("com.yowyob.tiibntick.core.billing", 5);
@@ -188,6 +191,57 @@ class LayeringArchitectureTest {
                 .because("the application layer must not know about web-facing request/response "
                         + "DTOs (Audit n1 A6) — controllers map to/from web DTOs, application "
                         + "services expose domain/entity types only"));
+        rule.check(classes);
+    }
+
+    /**
+     * Application services depend on their own ports, never on a persistence or messaging adapter (BOOT-014).
+     * Frozen: the violations present when the rule was added are the baseline, any new one fails the build.
+     */
+    @Test
+    void applicationMustNotDependOnAdapterOut() {
+        ArchRule rule = FreezingArchRule.freeze(noClasses()
+                .that().resideInAPackage("..application..")
+                .should().dependOnClassesThat().resideInAPackage("..adapter.out..")
+                .because("the application layer goes through outbound ports, never through an adapter"));
+        rule.check(classes);
+    }
+
+    /**
+     * The domain model knows neither Spring web/data nor the adapters (BOOT-014).
+     */
+    @Test
+    void domainMustNotDependOnAdaptersOrApplication() {
+        ArchRule rule = FreezingArchRule.freeze(noClasses()
+                .that().resideInAPackage("..domain..")
+                .should().dependOnClassesThat().resideInAnyPackage("..adapter..", "..application.service..")
+                .because("the domain is the centre of the hexagon: it depends on nothing around it"));
+        rule.check(classes);
+    }
+
+    /**
+     * No thread is blocked in production code: {@code Thread.sleep} and Reactor {@code block()} stall the event loop
+     * (BOOT-014, REA findings). Frozen: existing uses are the baseline.
+     */
+    @Test
+    void noBlockingCallInProductionCode() {
+        ArchRule rule = FreezingArchRule.freeze(noClasses()
+                .should().callMethod(Thread.class, "sleep", long.class)
+                .orShould().callMethod(reactor.core.publisher.Mono.class, "block")
+                .orShould().callMethod(reactor.core.publisher.Flux.class, "blockFirst")
+                .orShould().callMethod(reactor.core.publisher.Flux.class, "blockLast")
+                .because("blocking a reactive thread stalls every request served by it"));
+        rule.check(classes);
+    }
+
+    /**
+     * Modules of the core do not depend on each other in a loop (BOOT-014). Frozen baseline, new cycles fail.
+     */
+    @Test
+    void coreModulesHaveNoCycle() {
+        ArchRule rule = FreezingArchRule.freeze(com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices()
+                .matching("com.yowyob.tiibntick.core.(*)..")
+                .should().beFreeOfCycles());
         rule.check(classes);
     }
 }

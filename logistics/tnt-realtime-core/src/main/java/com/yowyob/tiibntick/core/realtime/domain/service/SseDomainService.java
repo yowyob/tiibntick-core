@@ -1,5 +1,6 @@
 package com.yowyob.tiibntick.core.realtime.domain.service;
 
+import com.yowyob.tiibntick.common.logging.LogMasking;
 import com.yowyob.tiibntick.core.realtime.application.port.out.ISseEmitter;
 import com.yowyob.tiibntick.core.realtime.domain.model.BroadcastTopic;
 import com.yowyob.tiibntick.core.realtime.domain.model.LiveETAUpdate;
@@ -37,7 +38,7 @@ public class SseDomainService {
      */
     public Flux<String> trackingStream(String trackingCode, String tenantId) {
         BroadcastTopic topic = BroadcastTopic.forTracking(trackingCode);
-        log.debug("Opening SSE tracking stream for code {} (tenant {})", trackingCode, tenantId);
+        log.debug("Opening SSE tracking stream for code {} (tenant {})", LogMasking.trackingCode(trackingCode), tenantId);
         return sseEmitter.subscribe(topic);
     }
 

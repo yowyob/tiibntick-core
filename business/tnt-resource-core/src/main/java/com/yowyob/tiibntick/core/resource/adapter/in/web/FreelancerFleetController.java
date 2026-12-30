@@ -1,5 +1,8 @@
 package com.yowyob.tiibntick.core.resource.adapter.in.web;
 
+import jakarta.validation.Valid;
+import com.yowyob.tiibntick.common.validation.TntInputLimits;
+import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.resource.application.port.in.*;
 import com.yowyob.tiibntick.core.resource.domain.model.*;
 import io.swagger.v3.oas.annotations.Operation;
@@ -45,7 +48,7 @@ public class FreelancerFleetController {
     @PreAuthorize("isAuthenticated()")
     public Mono<FreelancerVehicle> addVehicle(
             @PathVariable UUID orgId,
-            @RequestBody AddVehicleRequest body) {
+            @Valid @RequestBody AddVehicleRequest body) {
         AddFreelancerVehicleCommand cmd = new AddFreelancerVehicleCommand(
                 orgId,
                 VehicleType.valueOf(body.type()),
@@ -79,7 +82,7 @@ public class FreelancerFleetController {
     public Mono<FreelancerVehicle> assignToMission(
             @PathVariable UUID orgId,
             @PathVariable UUID vehicleId,
-            @RequestBody AssignMissionRequest body) {
+            @Valid @RequestBody AssignMissionRequest body) {
         return assignToMissionUseCase.assignToMission(
                 new AssignFreelancerVehicleToMissionCommand(vehicleId, orgId, body.missionId()));
     }
@@ -96,7 +99,7 @@ public class FreelancerFleetController {
     @Operation(summary = "Update what is declared about a vehicle (type, plate, mandatory maximum capacity, ...)")
     @PutMapping("/vehicles/{vehicleId}")
     @PreAuthorize("isAuthenticated()")
-    public Mono<FreelancerVehicle> updateVehicle(@PathVariable UUID vehicleId, @RequestBody UpdateVehicleRequest body) {
+    public Mono<FreelancerVehicle> updateVehicle(@PathVariable UUID vehicleId, @Valid @RequestBody UpdateVehicleRequest body) {
         return updateVehicleUseCase.updateVehicle(new UpdateFreelancerVehicleCommand(vehicleId,
                 VehicleType.valueOf(body.type()), body.brand(), body.model(), body.plateNumber(),
                 body.maxCapacityKg(), body.volumeM3(),
@@ -119,7 +122,7 @@ public class FreelancerFleetController {
     @PreAuthorize("isAuthenticated()")
     public Mono<FreelancerEquipment> addEquipment(
             @PathVariable UUID orgId,
-            @RequestBody AddEquipmentRequest body) {
+            @Valid @RequestBody AddEquipmentRequest body) {
         AddFreelancerEquipmentCommand cmd = new AddFreelancerEquipmentCommand(
                 orgId,
                 EquipmentType.valueOf(body.type()),
@@ -146,16 +149,16 @@ public class FreelancerFleetController {
     // ── Request DTOs ──────────────────────────────────────────────────────────
 
     public record AddVehicleRequest(
-            String type, String brand, String model, String plateNumber,
-            double maxCapacityKg, Double volumeM3, String fuelType,
-            Double fuelConsumptionLPer100km, String registrationDocRef, String insuranceDocRef) {}
+            @Size(max = TntInputLimits.SHORT_TEXT) String type, @Size(max = TntInputLimits.MEDIUM_TEXT) String brand, @Size(max = TntInputLimits.MEDIUM_TEXT) String model, @Size(max = TntInputLimits.SHORT_TEXT) String plateNumber,
+            double maxCapacityKg, Double volumeM3, @Size(max = TntInputLimits.SHORT_TEXT) String fuelType,
+            Double fuelConsumptionLPer100km, @Size(max = TntInputLimits.SHORT_TEXT) String registrationDocRef, @Size(max = TntInputLimits.SHORT_TEXT) String insuranceDocRef) {}
 
     public record AddEquipmentRequest(
-            String type, String description, Double maxCapacityKg, String ownedOrRented) {}
+            @Size(max = TntInputLimits.SHORT_TEXT) String type, @Size(max = TntInputLimits.LONG_TEXT) String description, Double maxCapacityKg, @Size(max = TntInputLimits.MEDIUM_TEXT) String ownedOrRented) {}
 
-    public record AssignMissionRequest(String missionId) {}
+    public record AssignMissionRequest(@Size(max = TntInputLimits.SHORT_TEXT) String missionId) {}
 
     public record UpdateVehicleRequest(
-            String type, String brand, String model, String plateNumber,
-            double maxCapacityKg, Double volumeM3, String fuelType, Double fuelConsumptionLPer100km) {}
+            @Size(max = TntInputLimits.SHORT_TEXT) String type, @Size(max = TntInputLimits.MEDIUM_TEXT) String brand, @Size(max = TntInputLimits.MEDIUM_TEXT) String model, @Size(max = TntInputLimits.SHORT_TEXT) String plateNumber,
+            double maxCapacityKg, Double volumeM3, @Size(max = TntInputLimits.SHORT_TEXT) String fuelType, Double fuelConsumptionLPer100km) {}
 }

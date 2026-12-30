@@ -46,7 +46,7 @@ Dans les deux modes, un appel **sans personne** n'est jamais refusé par une per
 
 - **Propriété.** `tnt_market.market_resource_owners` enregistre qui a créé chaque annonce, offre, campagne, contrat, demande de devis, commande et avis. Modifier la ressource d'un autre répond 403 « this <ressource> belongs to someone else » ; sont admis : le propriétaire, un membre de sa organisation et un administrateur du Market (`market-commerce-admin:manage`).
 - **Enrôlement à la première action.** Pas d'attribution de masse. Une permission de prestataire donne `MARKET_PROVIDER` seulement à un prestataire connu (annonce déjà au registre, ou annonce dont le `providerId` est son identité) ; une permission d'acheteur donne `CLIENT` (réglable : `tnt.market.permissions.auto-enroll-buyers`). Créer une annonce enregistre le propriétaire et accorde `MARKET_PROVIDER`.
-- **Hors ligne.** Une opération refusée par le Core ressort dans `rejected` de `POST /api/v1/sync/push` (code, raison), définitivement.
+- **Hors ligne.** Une opération refusée par le Core ressort dans `rejected` de `POST /api/v1/sync/push` (`operationId`, `aggregateType`, `aggregateId`, `code`, `reason`, et `details` : par exemple `{scope}` pour `IDENTITY_REQUIRED`), définitivement ; le refus d'une opération ne vide pas le reste de la file (D-332).
 - **Interface.** `GET /api/v1/platform/market/me/access` rend `{permissions, admin}` pour afficher ou masquer les actions.
 
 ## À faire côté backend Market

@@ -25,10 +25,10 @@ public class LoyaltyRule {
     }
 
     public Money apply(Money base) {
-        return base.subtract(base.percentage(discountPercentage.intValue()));
+        return base.subtract(base.percentage(discountPercentage));
     }
 
     public Money computeDiscount(Money base) {
-        return base.percentage(discountPercentage.intValue());
+        return base.percentage(discountPercentage);
     }
 }

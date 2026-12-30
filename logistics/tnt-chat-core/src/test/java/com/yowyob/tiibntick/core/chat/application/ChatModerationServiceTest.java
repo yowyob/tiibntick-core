@@ -98,6 +98,22 @@ class ChatModerationServiceTest {
     }
 
     @Test
+    @DisplayName("an administrator never sees a code message: reading shows a mask, removal journals the mask, not the sealed token")
+    void codeMessagesStayMaskedForAdministrators() {
+        ChatMessageView code = chat.postCode(T, policy.contextId, policy.owner, courier, "v1:sealed-token-of-a-code").block();
+
+        StepVerifier.create(moderation.readThread(T, policy.contextId, courier, admin, "plainte n°13"))
+                .assertNext(rows -> assertThat(rows).singleElement().satisfies(r -> {
+                    assertThat(r).containsEntry("kind", "CODE").containsEntry("content", Message.CODE_MASK);
+                    assertThat(r.toString()).doesNotContain("sealed-token");
+                })).verifyComplete();
+        StepVerifier.create(moderation.removeMessage(code.id(), admin, "abus")).expectNextCount(1).verifyComplete();
+
+        assertThat(journal).last().satisfies(a -> assertThat(a.details().toString()).doesNotContain("sealed-token")
+                .contains(Message.CODE_MASK));
+    }
+
+    @Test
     @DisplayName("removing a message keeps the row, replaces the text, and journals the original as evidence")
     void removeMessage() {
         ChatMessageView m = chat.post(T, policy.contextId, courier, null, "insulte grave").block();

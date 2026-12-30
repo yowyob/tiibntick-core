@@ -30,9 +30,15 @@ public class OverdueInvoiceScheduler {
     public void checkOverdueInvoices() {
         LockAssert.assertLocked();
         log.info("Running overdue invoice check...");
-        invoiceService.markOverdueInvoices()
-                .doOnSuccess(count -> log.info("Overdue check complete: {} invoice(s) marked", count))
-                .doOnError(e -> log.error("Overdue check failed: {}", e.getMessage()))
-                .subscribe();
+        // waits for the work so the lock covers its whole duration (audit 2026-12-25, REA-019)
+        try {
+            com.yowyob.tiibntick.common.kafka.ReactiveListenerSupport.awaitBounded(
+                    invoiceService.markOverdueInvoices()
+                            .doOnSuccess(count -> log.info("Overdue check complete: {} invoice(s) marked", count))
+                            .doOnError(e -> log.error("Overdue check failed: {}", e.getMessage())),
+                    java.time.Duration.ofMinutes(50));
+        } catch (RuntimeException e) {
+            log.error("Overdue check did not complete: {}", e.getMessage());
+        }
     }
 }
