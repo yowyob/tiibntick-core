@@ -4696,3 +4696,20 @@ Aucune question posée : suite de D-408, sur la demande du mainteneur (« Testes
 **Limites d'environnement (non vérifiables ici)** : recherche d'un compte destinataire (Kernel), géocodage des adresses et calcul d'itinéraire d'un changement de lieu (MAAS : 401, `ROUTE_UNAVAILABLE`), choix du livreur depuis l'écran (séquestre sans identifiant de portefeuille de plateforme), remise avec le code de livraison et notation (code chiffré, envoyé par e-mail/SMS). Les demandes de changement de lieu testées ont été insérées directement dans la base de test.
 
 **Contrats touchés** : Go uniquement ; rien pour l'administration, rien pour Mobile/BFF.
+
+### D-410 · Messagerie : ordre d'envoi et heures affichées (2026-12-31)
+
+Aucune question posée ; demande du mainteneur : « pour le chat assures toi que dans la file de conversation que les messages s'affichent bien dans le bon ordre d'envoie et aussi que les dates et heures affichées correspondent ».
+
+**Défaut reproduit avec le vrai Core** : le flux en direct du Core envoie les instants en secondes avec décimales (`"createdAt":1798740653.737…`), que seules les lectures par liste convertissaient. Un message reçu en direct était lu comme des millisecondes : il s'affichait sous « Mercredi 21 Janvier 1970 », après les autres, avec une heure fausse (même défaut pour l'accusé de lecture et, dans la messagerie du colis, pour la création, la lecture et la modification).
+
+**Corrigé (Go)**
+- Le flux est converti à l'arrivée (messages, accusés de lecture) ; la messagerie du colis aussi.
+- Tri : un message en cours d'envoi reste en bas jusqu'à sa confirmation (l'horloge de l'appareil peut avancer ou retarder sur celle du Core), puis prend l'heure du Core ; à égalité d'instant l'ordre d'arrivée est gardé (l'ancien départage par identifiant, aléatoire, pouvait inverser deux messages envoyés à la même milliseconde) ; un instant illisible passe à la fin au lieu de fausser le tri.
+- Affichage : l'heure de **chaque** message (elle n'apparaissait que sous le dernier d'un groupe, qui peut durer des dizaines de minutes) ; la date complète en info-bulle ; séparateurs de jour calculés avec le même fuseau.
+- Huit tests, qui échouent sans la correction. Vérifié dans le navigateur avec de vrais messages : deux reçus en direct sous « Aujourd'hui », dans l'ordre, heures exactes.
+
+**Non vérifié en direct** : la messagerie du colis (pas de besoin de livraison dans les données de test du moment) ; elle est couverte par les tests sur la forme réelle des messages.
+
+**Contrats touchés** : Go uniquement. Écart de format à connaître : les lectures par liste et le flux ne s'accordent pas sur le format des instants si un client ne convertit pas les secondes.
+
