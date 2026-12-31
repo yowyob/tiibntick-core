@@ -88,6 +88,20 @@ class NegotiationParticipationPolicyTest {
     }
 
     @Test
+    @DisplayName("one account that is both the client and an answerer, naming nobody, is on the answering side (no 400)")
+    void clientWhoAnsweredHisOwnAnnouncement() {
+        // the answerer "personA" is the client's own account
+        when(query.resolveActorIdForDeliveryPerson(tenant, personA)).thenReturn(Mono.just(client));
+        StepVerifier.create(policy.authorize(T, announcementId, client, null)).assertNext(access -> {
+            assertThat(access.role()).isEqualTo("FREELANCER");
+            assertThat(access.threadId()).isEqualTo(client);
+        }).verifyComplete();
+        // naming the courier still opens the client side
+        StepVerifier.create(policy.authorize(T, announcementId, client, personA)).assertNext(access ->
+                assertThat(access.role()).isEqualTo("CLIENT")).verifyComplete();
+    }
+
+    @Test
     @DisplayName("a stranger is refused, and so is an announcement that does not exist")
     void strangerAndUnknown() {
         StepVerifier.create(policy.authorize(T, announcementId, stranger, null)).expectError(AccessDeniedException.class).verify();

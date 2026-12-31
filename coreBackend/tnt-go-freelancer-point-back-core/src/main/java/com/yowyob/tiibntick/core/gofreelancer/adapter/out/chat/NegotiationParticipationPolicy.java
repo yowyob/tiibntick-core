@@ -46,6 +46,12 @@ public class NegotiationParticipationPolicy implements ChatParticipationPolicy {
     public Mono<ChatAccess> authorize(String contextType, UUID announcementId, UUID caller, UUID withDeliveryPerson) {
         return announcement(announcementId).flatMap(found -> {
             if (caller.equals(found.announcement().getClientId())) {
+                if (withDeliveryPerson == null) {
+                    // The delivery person's screen never names anybody. A caller who is the client of the announcement and
+                    // also answered it (one account playing both roles) is on the answering side, not an unknown client.
+                    return answeringAccess(found, caller)
+                            .onErrorResume(AccessDeniedException.class, notAnswerer -> clientAccess(found, null));
+                }
                 return clientAccess(found, withDeliveryPerson);
             }
             return answeringAccess(found, caller);

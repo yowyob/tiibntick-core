@@ -4588,3 +4588,14 @@ Aucune question posée : directives libres du mainteneur, citées telles quelles
 **Frontends** : POINT seul est concerné (Go, Market, Entry et Link n'affichent aucune image de point relais ni de véhicule d'agence). POINT : panneau « Images du point relais » avec la galerie de six, compteur, retrait avec confirmation ; images des points dans la recherche publique ; **défaut ancien corrigé** : les images arrivent du Core comme des chemins relatifs (`uploads/images/…`) que le navigateur ne pouvait pas charger, donc même la devanture et l'intérieur ne s'affichaient pas ; elles passent maintenant par `/api/files/images/<nom>` (relais public, noms bornés, uniquement des images). Frontends non poussés (D-271/« laisse d'abord les frontend en ligne »).
 
 **Contrats touchés** : POINT (voir ci-dessus), Mobile/BFF (`photoUrls` dans la recherche publique et dans `visuals`, routes `POST …/photos`, `DELETE …/photos/{nom}`), Agency (`photoUrls` du véhicule, `PUT …/vehicles/{id}/photos`).
+
+### D-405 · Négociation d'annonce : un compte à la fois client et livreur répondant (2026-12-31)
+
+Aucune question posée : signalement du mainteneur (journal de Go : `GET /api/announcements/{id}/chat` → 400 « deliveryPersonId is required to open a conversation », en boucle, après une proposition de prix sur une annonce puis un clic sur « Marchander »).
+
+**Cause** : la politique de participation de la négociation (`NegotiationParticipationPolicy`) traite comme client tout appelant dont l'identifiant est celui du client de l'annonce, et exige alors le livreur interlocuteur. L'écran du livreur (Go) n'en envoie jamais. Quand un même compte a créé l'annonce et y a répondu (test avec un seul compte), le Core le prenait pour le client et refusait.
+
+**Décision (prise sans question, réversible)** : un appelant qui est le client de l'annonce, qui **n'indique aucun livreur** et qui **a lui-même répondu** à l'annonce est reçu du côté « livreur répondant » ; s'il indique un livreur, il reste côté client ; s'il n'a pas répondu et n'indique personne, l'erreur de validation reste. Testé en unitaire (`NegotiationParticipationPolicyTest`, 9 tests) ; pas de test de bout en bout de la négociation d'annonce, qui n'existe pas encore.
+
+**Question ouverte pour le mainteneur** : faut-il interdire qu'un compte réponde à sa propre annonce (règle métier plus nette, mais un seul compte ne pourrait plus tout tester) ? Non tranché ici.
+
