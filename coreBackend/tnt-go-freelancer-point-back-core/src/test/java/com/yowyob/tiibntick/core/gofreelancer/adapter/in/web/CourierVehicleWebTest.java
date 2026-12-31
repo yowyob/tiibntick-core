@@ -109,7 +109,7 @@ class CourierVehicleWebTest {
         RelayPointAccessGuard relayGuard = new RelayPointAccessGuard(mock(GofpRelayPointRepository.class), freelancers, TeamFixtures.emptyTeam());
         return WebTestClient.bindToController(
                         new CourierVehicleController(service),
-                        new GofpFileUploadController(uploads, relayGuard, service))
+                        new GofpFileUploadController(uploads, relayGuard, service, mock(com.yowyob.tiibntick.core.gofreelancer.application.service.RelayPointPhotoService.class)))
                 .controllerAdvice(new GlobalExceptionHandler())
                 .argumentResolvers(cfg -> cfg.addCustomResolver(
                         new RelayPointAccessControllerTest.FixedContextResolver(ctx)))

@@ -117,6 +117,16 @@ public class FleetController {
                 .map(ApiResponse::success);
     }
 
+    @PutMapping("/api/v1/tenants/{tenantId}/agency-registry/vehicles/{vehicleId}/photos")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Set the pictures of a vehicle (six at most; URLs from /api/v1/media/upload)")
+    public Mono<ApiResponse<VehicleResponse>> setPhotos(
+            @PathVariable UUID tenantId,
+            @PathVariable UUID vehicleId,
+            @RequestBody VehiclePhotosRequest body) {
+        return fleetService.replacePhotos(tenantId, vehicleId, body.photoUrls()).map(ApiResponse::success);
+    }
+
     @GetMapping("/api/v1/tenants/{tenantId}/agency-registry/vehicles/{vehicleId}")
     @Operation(summary = "Get vehicle by id")
     public Mono<ApiResponse<VehicleResponse>> getVehicle(
@@ -157,6 +167,9 @@ public class FleetController {
             VehicleSource source, String fleetmanVehicleId) {}
 
     record AssignVehicleRequest(UUID delivererId) {}
+
+    /** The whole list of pictures; an empty or absent list clears them. */
+    record VehiclePhotosRequest(List<String> photoUrls) {}
 
     record LinkCoreVehicleRequest(@NotNull UUID coreVehicleId) {}
 

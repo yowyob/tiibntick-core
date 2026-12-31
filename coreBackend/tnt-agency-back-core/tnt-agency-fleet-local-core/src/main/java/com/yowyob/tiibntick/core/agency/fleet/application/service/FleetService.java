@@ -85,7 +85,7 @@ public class FleetService {
                 .flatMap(vehicle -> {
                     vehicle.linkFleetMan(fleetmanVehicleId,
                             source != null ? source : VehicleSource.AGENCY, Instant.now());
-                    return vehicleRepo.save(FleetMapper.toEntity(vehicle));
+                    return vehicleRepo.save(FleetMapper.toPersisted(vehicle));
                 })
                 .map(FleetMapper::toDomain)
                 .map(VehicleResponse::from);
@@ -96,7 +96,7 @@ public class FleetService {
         return requireVehicle(vehicleId, tenantId)
                 .flatMap(vehicle -> {
                     vehicle.linkCoreVehicle(coreVehicleId, Instant.now());
-                    return vehicleRepo.save(FleetMapper.toEntity(vehicle));
+                    return vehicleRepo.save(FleetMapper.toPersisted(vehicle));
                 })
                 .map(FleetMapper::toDomain)
                 .map(VehicleResponse::from);
@@ -114,7 +114,7 @@ public class FleetService {
                                         "Deliverer does not belong to the vehicle agency"));
                             }
                             vehicle.assign(delivererId, Instant.now());
-                            return vehicleRepo.save(FleetMapper.toEntity(vehicle));
+                            return vehicleRepo.save(FleetMapper.toPersisted(vehicle));
                         }))
                 .map(FleetMapper::toDomain)
                 .map(VehicleResponse::from);
@@ -140,6 +140,18 @@ public class FleetService {
         return mutate(vehicleId, tenantId, v -> v.retire(Instant.now()));
     }
 
+    /** D-403: sets the pictures of a vehicle (six at most), by a member of its agency; an invalid list is a 400. */
+    @Transactional
+    public Mono<VehicleResponse> replacePhotos(UUID tenantId, UUID vehicleId, java.util.List<String> photoUrls) {
+        return mutate(vehicleId, tenantId, v -> {
+            try {
+                v.replacePhotos(photoUrls, Instant.now());
+            } catch (IllegalArgumentException e) {
+                throw new TntValidationException(e.getMessage());
+            }
+        });
+    }
+
     public Mono<VehicleResponse> getById(UUID tenantId, UUID vehicleId) {
         return requireVehicle(vehicleId, tenantId).map(VehicleResponse::from);
     }
@@ -156,7 +168,7 @@ public class FleetService {
         return requireVehicle(vehicleId, tenantId)
                 .flatMap(vehicle -> {
                     action.accept(vehicle);
-                    return vehicleRepo.save(FleetMapper.toEntity(vehicle));
+                    return vehicleRepo.save(FleetMapper.toPersisted(vehicle));
                 })
                 .map(FleetMapper::toDomain)
                 .map(VehicleResponse::from);

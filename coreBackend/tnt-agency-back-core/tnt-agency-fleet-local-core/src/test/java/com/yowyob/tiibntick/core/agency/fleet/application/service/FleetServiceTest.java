@@ -107,4 +107,32 @@ class FleetServiceTest {
                 .expectError(com.yowyob.tiibntick.common.exception.TntValidationException.class).verify();
         verify(vehicles, never()).save(any());
     }
+
+    @Test
+    void d403_aMemberSetsThePicturesOfItsVehicleAndTheyComeBackThroughTheMapping() {
+        Vehicle v = vehicle();
+        when(vehicles.findByIdAndTenantId(v.getId(), tenant)).thenReturn(Mono.just(FleetMapper.toEntity(v)));
+        when(access.requireMember(tenant, agency)).thenReturn(Mono.empty());
+        when(vehicles.save(any())).thenAnswer(i -> Mono.just(i.getArgument(0)));
+        StepVerifier.create(service.replacePhotos(tenant, v.getId(), java.util.List.of("https://x/a.jpg", "uploads/images/b.png")))
+                .assertNext(r -> assertThat(r.photoUrls()).containsExactly("https://x/a.jpg", "uploads/images/b.png"))
+                .verifyComplete();
+        var captor = org.mockito.ArgumentCaptor.forClass(com.yowyob.tiibntick.core.agency.fleet.adapter.out.persistence.entity.VehicleEntity.class);
+        verify(vehicles).save(captor.capture());
+        assertThat(captor.getValue().getPhotoUrls()).isEqualTo("https://x/a.jpg\nuploads/images/b.png");
+        assertThat(FleetMapper.toDomain(captor.getValue()).getPhotoUrls()).containsExactly("https://x/a.jpg", "uploads/images/b.png");
+    }
+
+    @Test
+    void d403_aSeventhPictureIsAValidationErrorAndAStrangerCannotTouchThePictures() {
+        Vehicle v = vehicle();
+        when(vehicles.findByIdAndTenantId(v.getId(), tenant)).thenReturn(Mono.just(FleetMapper.toEntity(v)));
+        when(access.requireMember(tenant, agency)).thenReturn(Mono.empty());
+        StepVerifier.create(service.replacePhotos(tenant, v.getId(), java.util.List.of("1", "2", "3", "4", "5", "6", "7")))
+                .expectError(com.yowyob.tiibntick.common.exception.TntValidationException.class).verify();
+        verify(vehicles, never()).save(any());
+        when(access.requireMember(tenant, agency)).thenReturn(Mono.error(forbidden()));
+        StepVerifier.create(service.replacePhotos(tenant, v.getId(), java.util.List.of("1"))).expectError(ResponseStatusException.class).verify();
+        verify(vehicles, never()).save(any());
+    }
 }

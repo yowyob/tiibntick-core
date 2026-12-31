@@ -103,4 +103,28 @@ class RelayPointNearbySearchTest {
                         .hasMessageContaining("400"))
                 .verify();
     }
+
+    @Test
+    void d403_theNearbyAndPublicViewsCarryThePicturesOfEachRelayPointReadInOneGo() {
+        GofpRelayPoint withPhotos = relay("Avec photos", 3.8700, 11.5200);
+        GofpRelayPoint without = relay("Sans photo", 3.8710, 11.5210);
+        hubWithRoom(withPhotos, 3);
+        hubWithRoom(without, 3);
+        RelayPointPhotoService photos = mock(RelayPointPhotoService.class);
+        when(photos.photosOf(any())).thenReturn(Mono.just(java.util.Map.of(
+                withPhotos.getCoreRelayPointId(), List.of("uploads/images/devanture_1.jpg", "uploads/images/point_2.jpg"))));
+        directory.setPhotos(photos);
+
+        List<NearbyRelayPointView> out = directory.nearby(Flux.just(withPhotos, without), 3.8667, 11.5167, 10, 20)
+                .collectList().block();
+        assertThat(out).hasSize(2);
+        assertThat(out.get(0).relayPoint().photoUrls())
+                .containsExactly("uploads/images/devanture_1.jpg", "uploads/images/point_2.jpg");
+        assertThat(out.get(1).relayPoint().photoUrls()).isEmpty();
+        verify(photos, times(1)).photosOf(any());
+
+        StepVerifier.create(directory.publicViews(Flux.just(withPhotos, without)).map(v -> v.photoUrls().size()))
+                .expectNext(2, 0).verifyComplete();
+        verify(photos, times(2)).photosOf(any());
+    }
 }

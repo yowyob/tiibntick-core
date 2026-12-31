@@ -8,3 +8,6 @@ databaseChangeLog:
   - include:
       file: db/changelog/changes/003_fleetman_bridge.sql
       relativeToChangelogFile: false
+  - include:
+      file: db/changelog/changes/004_vehicle_photos.sql
+      relativeToChangelogFile: false

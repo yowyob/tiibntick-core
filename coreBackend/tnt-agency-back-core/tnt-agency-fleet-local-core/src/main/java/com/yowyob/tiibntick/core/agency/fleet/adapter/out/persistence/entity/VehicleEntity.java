@@ -68,6 +68,10 @@ public class VehicleEntity implements Persistable<UUID>, TntPersistableEntity {
     @Column("last_synced_at")
     private Instant lastSyncedAt;
 
+    /** D-403: the pictures, one URL per line. */
+    @Column("photo_urls")
+    private String photoUrls;
+
     @Column("created_at")
     private Instant createdAt;
 

@@ -53,6 +53,7 @@ class RelayPointFilesAndSubscriptionAccessTest {
     private final RelayPointSubscriptionUseCase subscriptions = mock(RelayPointSubscriptionUseCase.class);
     private final GofpRelayPointRepository relayPoints = mock(GofpRelayPointRepository.class);
     private final GofpFreelancerRepository freelancers = mock(GofpFreelancerRepository.class);
+    private final com.yowyob.tiibntick.core.gofreelancer.application.service.RelayPointPhotoService photos = mock(com.yowyob.tiibntick.core.gofreelancer.application.service.RelayPointPhotoService.class);
 
     private GofpRelayPoint ownersPoint() {
         return GofpRelayPoint.builder().id(RP).coreRelayPointId(HUB).coreFreelancerId(OWNER_FREELANCER)
@@ -76,6 +77,8 @@ class RelayPointFilesAndSubscriptionAccessTest {
                 .storefrontPhotoUrl("/uploads/x.jpg").build();
         when(uploads.uploadStorefrontPhoto(any(), any())).thenReturn(Mono.just(visuals));
         when(uploads.uploadShopPhoto(any(), any())).thenReturn(Mono.just(visuals));
+        when(photos.add(any(), any())).thenReturn(Mono.just(visuals));
+        when(photos.remove(any(), any())).thenReturn(Mono.just(visuals));
         RelayPointSubscriptionStatusDTO status = RelayPointSubscriptionStatusDTO.builder().build();
         when(subscriptions.getSubscriptionStatus(any())).thenReturn(Mono.just(status));
         when(subscriptions.createOrRenew(any(), any())).thenReturn(Mono.just(status));
@@ -89,7 +92,8 @@ class RelayPointFilesAndSubscriptionAccessTest {
         RelayPointAccessGuard guard = new RelayPointAccessGuard(relayPoints, freelancers, TeamFixtures.emptyTeam());
         return WebTestClient.bindToController(
                         new GofpFileUploadController(uploads, guard,
-                                mock(com.yowyob.tiibntick.core.gofreelancer.application.service.CourierVehicleService.class)),
+                                mock(com.yowyob.tiibntick.core.gofreelancer.application.service.CourierVehicleService.class),
+                                photos),
                         new RelayPointSubscriptionController(subscriptions, guard))
                 .controllerAdvice(new GlobalExceptionHandler())
                 .argumentResolvers(cfg -> cfg.addCustomResolver(new RelayPointAccessControllerTest.FixedContextResolver(ctx)))
@@ -160,5 +164,33 @@ class RelayPointFilesAndSubscriptionAccessTest {
                 .bodyValue("{\"subscriptionType\":\"BASIC\",\"paymentMethod\":\"CASH\"}")
                 .exchange().expectStatus().isForbidden();
         verify(subscriptions, never()).createOrRenew(any(), any());
+    }
+
+    @Test
+    @DisplayName("D-403: a stranger can neither add nor remove a picture of someone else's relay point")
+    void strangerCannotTouchGalleryPhotos() {
+        upload(as(STRANGER_USER), HUB, "photos").expectStatus().isForbidden();
+        as(STRANGER_USER).delete().uri("/api/v1/gofp/files/relay-points/{id}/photos/point_x.jpg", HUB)
+                .exchange().expectStatus().isForbidden();
+        verify(photos, never()).add(any(), any());
+        verify(photos, never()).remove(any(), any());
+    }
+
+    @Test
+    @DisplayName("D-403: the owner adds and removes pictures, stored under the hub id even when addressed by its id")
+    void ownerManagesGalleryPhotos() {
+        upload(as(OWNER_USER), RP, "photos").expectStatus().isOk();
+        as(OWNER_USER).delete().uri("/api/v1/gofp/files/relay-points/{id}/photos/point_x.jpg", HUB)
+                .exchange().expectStatus().isOk();
+        verify(photos).add(eq(HUB), any());
+        verify(photos).remove(HUB, "point_x.jpg");
+    }
+
+    @Test
+    @DisplayName("D-403: removing a picture that is not the point's is a 404")
+    void unknownPictureIs404() {
+        when(photos.remove(any(), any())).thenReturn(Mono.error(new IllegalArgumentException("Unknown picture")));
+        as(OWNER_USER).delete().uri("/api/v1/gofp/files/relay-points/{id}/photos/nope.jpg", HUB)
+                .exchange().expectStatus().isNotFound();
     }
 }

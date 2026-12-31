@@ -20,6 +20,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -37,6 +38,25 @@ public class RelayPointDirectoryService {
     private final IAnnouncementRepository announcements;
     /** Lot C-59s — the core hub carries the capacity and the parcels held (D-185). */
     private final IRelayHubPort relayHubs;
+    /** D-403: the pictures of the relay points (absent in the narrow tests: no picture then). */
+    private RelayPointPhotoService photos;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setPhotos(RelayPointPhotoService photos) {
+        this.photos = photos;
+    }
+
+    /** D-403: gives each view the pictures of its relay point, read in one go. */
+    private Mono<List<RelayPointPublicView>> withPhotos(List<RelayPointPublicView> views) {
+        if (photos == null || views.isEmpty()) {
+            return Mono.just(views);
+        }
+        return photos.photosOf(views.stream().map(RelayPointPublicView::coreRelayPointId).toList())
+                .map(byHub -> views.stream()
+                        .map(v -> v.coreRelayPointId() == null || !byHub.containsKey(v.coreRelayPointId())
+                                ? v : v.withPhotos(byHub.get(v.coreRelayPointId())))
+                        .toList());
+    }
 
     /**
      * Lot C-59 — sets {@code parcelsHeld} and {@code freePlaces} on the relay point, derived on every read, never
@@ -87,6 +107,10 @@ public class RelayPointDirectoryService {
 
     /** Public view: place and storage, never the owner's identity or contact. */
     public Mono<RelayPointPublicView> publicView(GofpRelayPoint rp) {
+        return viewWithoutPhotos(rp).flatMap(v -> withPhotos(List.of(v)).map(l -> l.get(0)));
+    }
+
+    private Mono<RelayPointPublicView> viewWithoutPhotos(GofpRelayPoint rp) {
         Mono<GofpRelayPoint> read = rp.getFreePlaces() == null ? withOccupancy(rp) : Mono.just(rp);
         return read.flatMap(this::withAddress).map(t -> view(t.getT1(), t.getT2().orElse(null)));
     }
@@ -141,7 +165,18 @@ public class RelayPointDirectoryService {
                 .concatMap(t -> proposable(t.getT1())
                         .map(rp -> new com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.response.NearbyRelayPointView(
                                 view(rp, t.getT2()), t.getT3(), "STRAIGHT")))
-                .take(max);
+                .take(max)
+                .collectList()
+                .flatMapMany(list -> withPhotos(list.stream().map(
+                                com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.response.NearbyRelayPointView::relayPoint).toList())
+                        .flatMapIterable(views -> {
+                            List<com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.response.NearbyRelayPointView> out = new java.util.ArrayList<>();
+                            for (int i = 0; i < list.size(); i++) {
+                                out.add(new com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.response.NearbyRelayPointView(
+                                        views.get(i), list.get(i).distanceKm(), list.get(i).distanceKind()));
+                            }
+                            return out;
+                        }));
     }
 
     /**
@@ -162,7 +197,9 @@ public class RelayPointDirectoryService {
     }
 
     public Flux<RelayPointPublicView> publicViews(Flux<GofpRelayPoint> relayPoints) {
-        return relayPoints.concatMap(this::publicView);
+        // D-403: the pictures of all the points are read together, not one read per point
+        return relayPoints.concatMap(this::viewWithoutPhotos).collectList()
+                .flatMap(this::withPhotos).flatMapMany(Flux::fromIterable);
     }
 
     /** Delivery needs targeting this relay point (by either of its ids), not cancelled, not yet deposited. */

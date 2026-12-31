@@ -29,9 +29,21 @@ public final class FleetMapper {
         e.setSource(v.getSource() != null ? v.getSource().name() : VehicleSource.AGENCY.name());
         e.setFleetmanVehicleId(v.getFleetmanVehicleId());
         e.setLastSyncedAt(v.getLastSyncedAt());
+        e.setPhotoUrls(v.getPhotoUrls().isEmpty() ? null : String.join("\n", v.getPhotoUrls()));
         e.setCreatedAt(v.getCreatedAt());
         e.setUpdatedAt(v.getUpdatedAt());
         e.setVersion(v.getVersion());
+        return e;
+    }
+
+    /**
+     * The entity of a vehicle that already exists in the database. Persistable entities default to {@code isNew=true};
+     * without {@code markNotNew()}, saving a vehicle that was read (assign, retire, link, pictures…) would INSERT it
+     * again and fail on its primary key (found by the integration test of D-403).
+     */
+    public static VehicleEntity toPersisted(Vehicle v) {
+        VehicleEntity e = toEntity(v);
+        e.markNotNew();
         return e;
     }
 
@@ -49,6 +61,8 @@ public final class FleetMapper {
                 e.getAssignedAt(), e.getMaintenanceStartedAt(), e.getCoreVehicleId(),
                 source, e.getFleetmanVehicleId(), e.getLastSyncedAt(),
                 e.getCreatedAt(), e.getUpdatedAt(),
-                e.getVersion() != null ? e.getVersion() : 0L);
+                e.getVersion() != null ? e.getVersion() : 0L,
+                e.getPhotoUrls() == null || e.getPhotoUrls().isBlank() ? java.util.List.of()
+                        : java.util.Arrays.stream(e.getPhotoUrls().split("\n")).filter(l -> !l.isBlank()).toList());
     }
 }

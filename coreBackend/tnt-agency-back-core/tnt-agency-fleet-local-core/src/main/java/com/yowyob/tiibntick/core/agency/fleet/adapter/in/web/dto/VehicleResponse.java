@@ -13,7 +13,9 @@ public record VehicleResponse(
         String source,
         String fleetmanVehicleId,
         Instant lastSyncedAt,
-        Instant assignedAt, Instant maintenanceStartedAt, Instant createdAt) {
+        Instant assignedAt, Instant maintenanceStartedAt, Instant createdAt,
+        /** D-403: the pictures of the vehicle (six at most). */
+        java.util.List<String> photoUrls) {
 
     public static VehicleResponse from(Vehicle v) {
         return new VehicleResponse(
@@ -24,6 +26,7 @@ public record VehicleResponse(
                 v.getSource() != null ? v.getSource().name() : "AGENCY",
                 v.getFleetmanVehicleId(),
                 v.getLastSyncedAt(),
-                v.getAssignedAt(), v.getMaintenanceStartedAt(), v.getCreatedAt());
+                v.getAssignedAt(), v.getMaintenanceStartedAt(), v.getCreatedAt(),
+                v.getPhotoUrls());
     }
 }

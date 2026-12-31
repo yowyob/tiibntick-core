@@ -31,6 +31,8 @@ public class GofpFileUploadController {
     private final com.yowyob.tiibntick.core.gofreelancer.application.service.RelayPointAccessGuard relayPointGuard;
     /** Lot C-54: the photos of a vehicle are uploaded by its courier or by staff (open before). */
     private final com.yowyob.tiibntick.core.gofreelancer.application.service.CourierVehicleService vehicleGuard;
+    /** D-403: the other pictures of a relay point (six in all, the storefront and shop photos included). */
+    private final com.yowyob.tiibntick.core.gofreelancer.application.service.RelayPointPhotoService relayPhotos;
 
     // ── User profile photo ────────────────────────────────────────────────────
 
@@ -206,6 +208,41 @@ public class GofpFileUploadController {
             com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
         return relayPointGuard.requireOwnerOrStaff(coreRelayPointId, ctx)
                 .flatMap(rp -> uploadService.uploadShopPhoto(rp.getCoreRelayPointId(), file))
+                .map(ResponseEntity::ok)
+                .onErrorResume(IllegalArgumentException.class,
+                        e -> Mono.just(ResponseEntity.notFound().build()));
+    }
+
+    /**
+     * D-403: POST /api/v1/gofp/files/relay-points/{coreRelayPointId}/photos — adds a picture (JPEG/PNG); a relay point
+     * has six at most, the storefront and shop photos included (400 beyond).
+     */
+    @PostMapping(value = "/relay-points/{coreRelayPointId}/photos",
+                 consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Mono<ResponseEntity<RelayPointVisuals>> addRelayPointPhoto(
+            @PathVariable UUID coreRelayPointId,
+            @RequestPart("file") FilePart file,
+            @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false)
+            com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
+        return relayPointGuard.requireOwnerOrStaff(coreRelayPointId, ctx)
+                .flatMap(rp -> relayPhotos.add(rp.getCoreRelayPointId(), file))
+                .map(ResponseEntity::ok)
+                .onErrorResume(IllegalArgumentException.class,
+                        e -> Mono.just(ResponseEntity.notFound().build()));
+    }
+
+    /**
+     * D-403: DELETE /api/v1/gofp/files/relay-points/{coreRelayPointId}/photos/{fileName} — removes one picture
+     * (gallery, storefront or shop) by its file name.
+     */
+    @DeleteMapping("/relay-points/{coreRelayPointId}/photos/{fileName:.+}")
+    public Mono<ResponseEntity<RelayPointVisuals>> removeRelayPointPhoto(
+            @PathVariable UUID coreRelayPointId,
+            @PathVariable String fileName,
+            @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false)
+            com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
+        return relayPointGuard.requireOwnerOrStaff(coreRelayPointId, ctx)
+                .flatMap(rp -> relayPhotos.remove(rp.getCoreRelayPointId(), fileName))
                 .map(ResponseEntity::ok)
                 .onErrorResume(IllegalArgumentException.class,
                         e -> Mono.just(ResponseEntity.notFound().build()));

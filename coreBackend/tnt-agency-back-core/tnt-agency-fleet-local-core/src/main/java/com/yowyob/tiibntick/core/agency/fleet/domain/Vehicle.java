@@ -5,6 +5,9 @@ import com.yowyob.tiibntick.core.agency.fleet.domain.vo.VehicleStatus;
 import com.yowyob.tiibntick.core.agency.fleet.domain.vo.VehicleType;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.UUID;
 
 /** Ported from tnt-agency {@code Vehicle}. */
@@ -30,6 +33,24 @@ public class Vehicle {
     private final Instant createdAt;
     private Instant updatedAt;
     private long version;
+    /** D-403: the pictures of the vehicle (URLs from the media upload), six at most. */
+    private List<String> photoUrls = new ArrayList<>();
+
+    /** D-403: a vehicle has at most this many pictures. */
+    public static final int MAX_PHOTOS = 6;
+    private static final int MAX_URL_LENGTH = 1024;
+
+    public Vehicle(UUID id, UUID tenantId, UUID agencyId, UUID branchId, UUID assignedDelivererId,
+                   String licensePlate, String brand, String model, int year,
+                   VehicleType vehicleType, VehicleStatus status,
+                   Instant assignedAt, Instant maintenanceStartedAt, UUID coreVehicleId,
+                   VehicleSource source, String fleetmanVehicleId, Instant lastSyncedAt,
+                   Instant createdAt, Instant updatedAt, long version, List<String> photoUrls) {
+        this(id, tenantId, agencyId, branchId, assignedDelivererId, licensePlate, brand, model, year, vehicleType,
+                status, assignedAt, maintenanceStartedAt, coreVehicleId, source, fleetmanVehicleId, lastSyncedAt,
+                createdAt, updatedAt, version);
+        this.photoUrls = photoUrls == null ? new ArrayList<>() : new ArrayList<>(photoUrls);
+    }
 
     public Vehicle(UUID id, UUID tenantId, UUID agencyId, UUID branchId, UUID assignedDelivererId,
                    String licensePlate, String brand, String model, int year,
@@ -143,6 +164,40 @@ public class Vehicle {
         this.lastSyncedAt = now;
         this.updatedAt = now;
     }
+
+    /**
+     * D-403: replaces the pictures of the vehicle. At most {@link #MAX_PHOTOS}; blank entries and duplicates are
+     * dropped; each is an {@code http(s)} URL or a path of the Core (no other scheme, no data URL), 1024 characters at
+     * most.
+     */
+    public void replacePhotos(List<String> urls, Instant now) {
+        LinkedHashSet<String> clean = new LinkedHashSet<>();
+        if (urls != null) {
+            for (String raw : urls) {
+                if (raw == null || raw.isBlank()) continue;
+                String u = raw.trim();
+                if (u.length() > MAX_URL_LENGTH) {
+                    throw new IllegalArgumentException("A picture address is at most " + MAX_URL_LENGTH + " characters");
+                }
+                if (u.chars().anyMatch(c -> c < 0x20 || c == 0x7F)) {
+                    throw new IllegalArgumentException("A picture address cannot hold control characters");
+                }
+                boolean web = u.regionMatches(true, 0, "http://", 0, 7) || u.regionMatches(true, 0, "https://", 0, 8);
+                boolean path = !u.contains(":") && !u.startsWith("//");
+                if (!web && !path) {
+                    throw new IllegalArgumentException("A picture address must be an http(s) URL or a path");
+                }
+                clean.add(u);
+            }
+        }
+        if (clean.size() > MAX_PHOTOS) {
+            throw new IllegalArgumentException("A vehicle has at most " + MAX_PHOTOS + " pictures");
+        }
+        this.photoUrls = new ArrayList<>(clean);
+        this.updatedAt = now;
+    }
+
+    public List<String> getPhotoUrls() { return List.copyOf(photoUrls); }
 
     public UUID getId() { return id; }
     public UUID getTenantId() { return tenantId; }

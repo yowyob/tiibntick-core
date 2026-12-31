@@ -81,4 +81,31 @@ class VehicleTest {
         assertThatThrownBy(() -> v.linkCoreVehicle(null, Instant.now())).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> v.linkFleetMan(" ", null, Instant.now())).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void d403_aVehicleHoldsUpToSixPicturesWithoutBlanksOrDuplicates() {
+        Vehicle v = available();
+        assertThat(v.getPhotoUrls()).isEmpty();
+        v.replacePhotos(java.util.Arrays.asList("https://x/a.jpg", " ", null, "https://x/a.jpg", "uploads/images/b.png"), Instant.now());
+        assertThat(v.getPhotoUrls()).containsExactly("https://x/a.jpg", "uploads/images/b.png");
+        v.replacePhotos(java.util.List.of("1", "2", "3", "4", "5", "6"), Instant.now());
+        assertThat(v.getPhotoUrls()).hasSize(6);
+        assertThatThrownBy(() -> v.replacePhotos(java.util.List.of("1", "2", "3", "4", "5", "6", "7"), Instant.now()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(v.getPhotoUrls()).hasSize(6);
+        v.replacePhotos(null, Instant.now());
+        assertThat(v.getPhotoUrls()).isEmpty();
+    }
+
+    @Test
+    void d403_aPictureAddressIsAWebUrlOrAPathNeverAScriptOrADataUrl() {
+        Vehicle v = available();
+        for (String bad : new String[]{"javascript:alert(1)", "data:image/png;base64,AAAA", "//evil.example/x.jpg",
+                "ftp://x/a.jpg", "https://x/a\n.jpg"}) {
+            assertThatThrownBy(() -> v.replacePhotos(java.util.List.of(bad), Instant.now()))
+                    .as(bad).isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThatThrownBy(() -> v.replacePhotos(java.util.List.of("https://x/" + "a".repeat(1100)), Instant.now()))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

@@ -607,4 +607,10 @@
                  splitStatements="false"/>
     </changeSet>
 
+    <!-- D-403: up to six pictures per relay point (gallery column next to the storefront and shop photos). -->
+    <changeSet id="d403-001-relay-point-gallery-photos" author="TiiBnTickTeam" labels="relay-point-photos">
+        <sqlFile path="db/changelog/20261231_relay_point_gallery_photos.sql" relativeToChangelogFile="false"
+                 splitStatements="true" endDelimiter=";"/>
+    </changeSet>
+
 </databaseChangeLog>

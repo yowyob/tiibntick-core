@@ -48,6 +48,29 @@ public class RelayPointVisuals implements Persistable<UUID>, TntPersistableEntit
     @Column("shop_photo_url")
     private String shopPhotoUrl;
 
+    /** D-403: the other photos, one stored path per line (the storefront and shop photos keep their own columns). */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column("gallery_photo_urls")
+    private String galleryPhotoUrls;
+
+    /** D-403: a relay point has at most this many pictures, the storefront and shop photos included. */
+    public static final int MAX_PHOTOS = 6;
+
+    /** All the pictures, storefront first, then the shop, then the gallery; no blank, no duplicate. */
+    @com.fasterxml.jackson.annotation.JsonProperty("photoUrls")
+    public java.util.List<String> photoUrlList() {
+        java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>();
+        for (String u : new String[]{storefrontPhotoUrl, shopPhotoUrl}) {
+            if (u != null && !u.isBlank()) all.add(u);
+        }
+        if (galleryPhotoUrls != null) {
+            for (String line : galleryPhotoUrls.split("\\n")) {
+                if (!line.isBlank()) all.add(line.trim());
+            }
+        }
+        return new java.util.ArrayList<>(all);
+    }
+
     // Message laissé par le gérant (ex: "Fermeture exceptionnelle ce midi")
     @Column("absence_message")
     private String absenceMessage;
