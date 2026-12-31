@@ -163,6 +163,8 @@ Citations exactes des messages de l'utilisateur qui fixent une règle ou une dé
 | 2026-12-31 | « Mets à jour les frontend concerné !! Et concernant le fait que les images sont stocké dans le disque du conteneur et donc son perdu au redéploiement ne peux on pas mettre cela dans Minio ? Et tnt-media-core n'aide t il pas ? » | D-404 : frontends concernés mis à jour (POINT seul) ; les images uploadées passent dans MinIO, par le port de stockage d'objets de `tnt-media-core`. |
 | 2026-12-31 | « Assures toi bien que le stockage Minio fonctionne !! » | D-404 : stockage MinIO vérifié contre un serveur S3 réel (voir la limite dite dans D-404) et en repli sur disque. |
 | 2026-12-31 | « Et aussi tout ce qui concerne les photos de véhicules et point relais qui ont été ajouté au core, ont ils été intégré dans les frontend concerné ? » puis « Oui, fais le trou 1 puis le 2 » | D-406 : images des véhicules de la flotte d'un point relais (Core + POINT) puis images des points relais dans le sélecteur de Go. |
+| 2026-12-31 | « Utilises agent-browser, […], playwright pour tester les frontend GO et POINT et corriges puis retestes toutes les erreurs qui surviennent sans rien laisser, comme si c'était moi l'humain qui testait […] De plus pour les annonces je veux savoir où est ce que le livreur voit les annonces auxquelles il a fait une proposition de prix ou a interagit et attends la réponse du client et aussi où est ce que le client lui aussi suit tout cela , si il y a un manque comble le éfficacement ? » | D-407 : onglet « Mes offres » du livreur (Go), annonce `IN_NEGOTIATION` gardée visible des deux côtés, réponse du livreur dans le Core, masquage de la liste « mes réponses », dates du Core lues correctement. |
+| 2026-12-31 | « Ton core factice doit représenter au mieux le vrai core pour qu'il n'y ai pas de divergence une fois que j'utiliserais ces frontend avec le core en ligne !! » | D-407 : le faux Core du navigateur est bâti à partir des réponses HTTP réelles de la vraie application (test de bout en bout `AnnouncementOffersFullStackIT`), pas écrit à la main. |
 
 Les règles permanentes de travail (commits en anglais sans co-auteur, jamais de push, jamais de publication en ligne,
 ne jamais lire `tiibntick-platforms`, changesets Liquibase jamais modifiés, tests d'intégration exécutés avant de dire
@@ -4613,4 +4615,26 @@ Aucune question posée : le mainteneur a demandé si les images ajoutées au Cor
 **Vérifié** : tests unitaires (module ressources 73, contrôleur de flotte 15), test de bout en bout `RelayFleetFullStackIT` (5, dont l'envoi de six images, la 7e refusée, un autre propriétaire en 404, le retrait, les images conservées après la mise hors service), `PicturesFullStackIT` (2) et la migration (`LiquibaseMasterChangelogIntegrationTest`, 3) ; POINT 317 tests, Go 730 tests, `tsc` propre. **Non vérifié** : l'affichage dans un navigateur, et le comportement en ligne (le Core dev doit être redéployé).
 
 **Contrats touchés** : POINT (voir ci-dessus), Mobile/BFF (`photoUrls` dans les véhicules de la flotte du point ; routes `POST/DELETE …/vehicles/{id}/photos`).
+
+### D-407 · Suivi des offres par le livreur et par le client ; réponses réelles du Core (2026-12-31)
+
+Aucune question posée : le mainteneur a demandé de tester Go et POINT dans un navigateur « comme un humain », de corriger tout ce qui survient, et de savoir **où le livreur voit les annonces auxquelles il a répondu et où le client suit tout cela** (combler le manque). Il a ensuite exigé que le Core factice du test **représente au mieux le vrai Core**.
+
+**Méthode** : les réponses utilisées par le navigateur viennent d'un test de bout en bout sur la vraie application (`AnnouncementOffersFullStackIT` : annonce à devis, deux livreurs répondent, le client lit les offres puis choisit un livreur), qui enregistre les corps HTTP réels (`TNT_IT_FIXTURES_OUT`). Les autres routes (profil, langue, notifications) suivent le contrat OpenAPI du Core en ligne. Limite dite : les écrans n'ont pas été vus avec un compte réel du Core en ligne.
+
+**Où se suit une offre (constat)** : le client avait l'onglet « Réponses » ; le livreur n'avait **aucun** écran : seulement le bouton grisé « En attente » sur l'annonce. Créé : onglet **« Mes offres »** (Go, livreur) : chaque annonce à laquelle il a répondu avec son prix, l'état (en attente du client, acceptée, autre livreur choisi, refusée, retirée, annonce annulée, terminée), le chat de négociation et un raccourci vers les livraisons ; l'accueil compte les offres en attente.
+
+**Défauts trouvés dans le vrai parcours et corrigés** :
+- Dès la **première offre** le Core passe l'annonce à `IN_NEGOTIATION` ; Go ne gardait que `PUBLISHED` et `ASSIGNED` : l'annonce **disparaissait de l'onglet « Réponses » du client**, du tableau des annonces des livreurs (aucune autre offre possible), le compteur du client tombait à zéro et la carte client affichait un bouton « Publier » parasite. Corrigé partout (`isOpenAnnouncement`).
+- La liste `GET /api/announcements/subscriptions/freelancer/{id}` renvoyait **téléphones, e-mails et adresses exactes** à tout livreur ayant répondu, retenu ou non, et l'e-mail du livreur choisi à ceux qui avaient perdu. Elle applique maintenant le même masquage que la liste ouverte (seuls le client, le livreur retenu et le personnel voient tout).
+- Le Core envoie ses instants (`createdAt`, `updatedAt`…) en **secondes avec décimales** alors que le contrat les annonce en texte : les écrans lisaient janvier 1970. Convertis à l'arrivée de la réponse (couche réseau de Go).
+- Adresses : « Unknown », « Pickup » et « Delivery » (valeurs par défaut du Core) ne s'affichent plus comme des lieux ; la ville n'est plus dite deux fois.
+- Un livreur sans nom enregistré apparaissait comme « ? » chez le client : on affiche son véhicule et sa plaque. « En attente d'offres » s'affichait alors que des offres étaient reçues ou que l'annonce était assignée.
+- Fenêtre vide dans un `<p>` (erreur d'hydratation) de l'état vide de « Mes offres », vue par le test.
+
+**Core** : `GET …/subscriptions/freelancer/{id}` ajoute `myResponse { id, proposedPrice, currency, status (SENT | ACCEPTED | REJECTED | CANCELLED), respondedAt }` : la propre réponse du livreur, jamais celle d'un autre. Vérifié de bout en bout : A voit 2500 (jamais le 1500 de B), après le choix A est `ACCEPTED` et voit le colis en entier, B est `REJECTED` et ne voit ni téléphone ni e-mail du livreur retenu.
+
+**Contrats touchés** : Go (onglet, filtres, dates, adresses) ; Mobile/BFF (`myResponse`, masquage de la liste « mes réponses », instants en secondes dans les réponses HTTP) ; rien pour l'administration.
+
+**Pour le mainteneur** : POINT n'a pas pu être parcouru connecté (sa session est côté serveur : un faux Core de navigateur n'y suffit pas) ; ses pages publiques sont propres. Pour le faire avec un vrai compte : `! AB_PERSIST=1 AB_HEADED=1 AB_SESSION=tnt-p ab-tnt open http://localhost:3030/login`, se connecter une fois, puis je poursuis. Le Core en ligne doit être redéployé pour `myResponse` et le masquage.
 

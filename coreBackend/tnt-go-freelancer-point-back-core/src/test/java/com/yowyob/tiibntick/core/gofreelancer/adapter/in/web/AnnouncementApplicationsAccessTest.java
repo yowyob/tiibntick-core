@@ -83,7 +83,9 @@ class AnnouncementApplicationsAccessTest {
         when(freelancers.findByCoreUserId(COURIER_USER)).thenReturn(Mono.just(GofpFreelancer.builder()
                 .id(COURIER_GOFP).coreFreelancerId(COURIER_CORE).coreUserId(COURIER_USER).build()));
         when(useCase.getSubscriptionsForAnnouncement(any())).thenReturn(Flux.just(new SubscriptionResponseDTO()));
-        when(useCase.getSubscriptionsByFreelancerId(any())).thenReturn(Flux.just(new AnnouncementResponseDTO()));
+        AnnouncementResponseDTO answered = new AnnouncementResponseDTO();
+        answered.setId(ANN);
+        when(useCase.getSubscriptionsByFreelancerId(any())).thenReturn(Flux.just(answered));
     }
 
     private WebTestClient as(UUID userId, String... roles) {

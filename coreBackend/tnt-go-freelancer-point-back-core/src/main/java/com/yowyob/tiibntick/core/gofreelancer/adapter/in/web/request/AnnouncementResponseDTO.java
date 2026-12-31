@@ -87,6 +87,22 @@ public class AnnouncementResponseDTO {
      */
     private String deliveryOtpDeliveryMode;
 
+    /**
+     * D-407: the viewing courier's own answer to this announcement (price, state, date), only in the list of the
+     * announcements a courier answered. {@code status}: SENT (waiting for the client), ACCEPTED, REJECTED or CANCELLED.
+     */
+    private MyResponse myResponse;
+
+    @Data
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class MyResponse {
+        private UUID id;
+        private java.math.BigDecimal proposedPrice;
+        private String currency;
+        private String status;
+        private Instant respondedAt;
+    }
+
     public void setPickupAddress(AddressDTO pickupAddress) {
         this.pickupAddress = pickupAddress;
     }

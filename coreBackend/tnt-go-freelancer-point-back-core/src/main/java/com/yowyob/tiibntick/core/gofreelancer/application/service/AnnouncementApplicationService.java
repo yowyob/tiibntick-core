@@ -568,9 +568,10 @@ public class AnnouncementApplicationService implements AnnouncementUseCase {
                         if (f.getCoreFreelancerId() != null) ids.add(f.getCoreFreelancerId());
                     });
                     return tenantContextHolder.currentTenantId()
-                            .flatMapMany(tenantId -> deliveryAnnouncementPort.findRespondedBy(tenantId, ids));
+                            .flatMapMany(tenantId -> deliveryAnnouncementPort.findRespondedBy(tenantId, ids))
+                            // D-407: each announcement carries the courier's own answer (price, state)
+                            .map(a -> AnnouncementViews.withMyResponse(toDTO(a), a, ids));
                 })
-                .map(this::toDTO)
                 .concatMap(this::enrichAssignedFreelancerProfile);
     }
 

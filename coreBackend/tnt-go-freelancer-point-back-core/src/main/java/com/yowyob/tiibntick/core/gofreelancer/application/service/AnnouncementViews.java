@@ -111,6 +111,30 @@ public final class AnnouncementViews {
     }
 
     /** The announcement as the REST DTO (no candidate-specific data, no delivery code). */
+    /**
+     * D-407: puts on the DTO the answer of the given courier (any of his ids) — the latest one when he answered several
+     * times. Nothing is added when he has not answered.
+     */
+    public static AnnouncementResponseDTO withMyResponse(AnnouncementResponseDTO dto, AnnouncementSnapshot a,
+                                                          java.util.Collection<UUID> courierIds) {
+        if (dto == null || a == null || a.responses() == null || courierIds == null) {
+            return dto;
+        }
+        a.responses().stream()
+                .filter(r -> r.deliveryPersonId() != null && courierIds.contains(r.deliveryPersonId()))
+                .max(java.util.Comparator.comparing(r -> r.createdAt() == null ? java.time.Instant.EPOCH : r.createdAt()))
+                .ifPresent(r -> {
+                    AnnouncementResponseDTO.MyResponse mine = new AnnouncementResponseDTO.MyResponse();
+                    mine.setId(r.id());
+                    mine.setProposedPrice(r.proposedPrice());
+                    mine.setCurrency(r.proposedCurrency());
+                    mine.setStatus(r.status());
+                    mine.setRespondedAt(r.createdAt());
+                    dto.setMyResponse(mine);
+                });
+        return dto;
+    }
+
     public static AnnouncementResponseDTO toDto(AnnouncementSnapshot a) {
         AnnouncementExtras x = a.extras();
         AnnouncementResponseDTO dto = new AnnouncementResponseDTO();

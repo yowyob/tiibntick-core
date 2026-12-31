@@ -203,7 +203,10 @@ public class AnnouncementController {
             @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false)
             com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
         // Lot C-54b — that courier himself (gofp or core id) or staff.
+        // D-407: answering an announcement does not give its phones and exact addresses: only the courier chosen for it
+        // (and its client, and staff) get the full view, like in the open list
         return access.requireSelfCourierOrStaff(freelancerId, ctx)
-                .thenMany(Flux.defer(() -> announcementUseCase.getSubscriptionsByFreelancerId(freelancerId)));
+                .thenMany(Flux.defer(() -> announcementUseCase.getSubscriptionsByFreelancerId(freelancerId)))
+                .concatMap(a -> viewFor(a, ctx));
     }
 }
