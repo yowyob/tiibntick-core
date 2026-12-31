@@ -4669,3 +4669,30 @@ Aucune question posée : le mainteneur a demandé de tester Go et POINT dans un 
 - **Limites d'environnement ou de Core constatées, non corrigées** : modification d'identité (`PUT /api/v1/actors/me/identity` : 502, Kernel mort) ; choix d'un livreur par l'écran (séquestre : `tnt.payments.platform-wallet-id` absent) ; création de portefeuille (502) ; le Core n'expose que la **lecture** de l'abonnement livreur (`GET /api/freelancers/{id}/subscription`) : la page des forfaits ne peut pas souscrire.
 
 **Contrats touchés** : Go ; Core (litige) ; Mobile/BFF : un litige se rattache à l'identifiant de **livraison** ; une annonce sans livraison est refusée (403) ; un second litige sur le même colis répond 409 (un litige ouvert par colis) ; rien pour l'administration.
+
+### D-409 · Parcours de Go : prix fixe, codes de remise, annonces et changements de lieu (2026-12-31)
+
+Aucune question posée : suite de D-408, sur la demande du mainteneur (« Testes aussi les annonces en mode Go (prix fixe) avec ses codes de remise aussi, Annonces : édition, publication et suppression, les changements de lieu pour le frontend de GO »). Même méthode : vrai Core local (`LiveCoreForBrowserIT`) et navigateur.
+
+**Vérifié de bout en bout**
+- Les six modes de destinataire (moi-même, compte TiiBnTick, sans compte, surprise avec message et date de révélation, surprise jamais prévenu, sans contact connu) créent un besoin et une annonce à prix fixe de la grille ; le mode, la date de révélation et le message sont bien enregistrés.
+- Prix fixe : le livreur répond (« Je suis partant »), le client voit le candidat, l'attribution donne le code de retrait (affiché au client), le livreur le saisit, le colis passe à « récupéré » ; le code de livraison reste chez le destinataire, « Renvoyer le code » répond 202 ; la messagerie du colis fonctionne et masque un code saisi dans un message.
+- Changements de lieu : le panneau du client annonce le supplément de 500 XAF une fois le colis récupéré ; la boîte du livreur affiche supplément, kilomètres et délai ; accepter, refuser (avec confirmation), et pour le client l'historique et l'annulation d'une demande en attente.
+- Modification d'une annonce : le tarif change.
+
+**Défauts corrigés côté Go**
+- **Édition** : la désignation et la description saisies à la modification n'étaient **jamais enregistrées** (le Core ne met à jour que le tarif et quelques champs d'envoi) sans que l'écran le dise. Champs retirés ; seul le tarif se modifie.
+- **« Supprimer » une annonce** annule en réalité l'annonce (statut CANCELLED, le besoin reste) mais le texte promettait une suppression définitive des photos et données : libellé « Retirer » (clés dédiées ; les clés partagées avec la suppression réelle de contacts, modèles, messages sont inchangées). Le bouton n'apparaît plus sur une annonce déjà annulée ou assignée.
+- **« Publier »** s'affichait sur les annonces annulées ou terminées alors que la publication du Core est une simple relecture (une annonce est publiée dès sa création) : limité aux brouillons.
+- Un identifiant technique (UUID) était affiché sous chaque titre d'annonce : remplacé par le code de suivi.
+- **Paiement du choix du livreur** : l'intention de paiement était demandée deux fois (double déclenchement du mode développement) ; une seule à la fois désormais, avec test qui échoue sans le garde.
+
+**Constats Core non corrigés (à décider)**
+- La désignation et la valeur déclarées du colis (présentes sur le colis) ne figurent pas dans l'annonce lue par le client ni par le livreur : le livreur ne voit que le titre. Les dimensions absentes sont remplacées par 10×10×10 cm, ce qui laisse croire à un petit colis.
+- Le prix d'une annonce à prix fixe (grille) reste modifiable par son auteur (le Core l'accepte tant qu'aucun livreur n'est retenu) : à confirmer.
+- Le téléphone du destinataire est volontairement masqué (D-315 Q8) ; l'écran affiche « — ».
+- La publication (`publishAnnouncement`) ne fait rien : à documenter ou supprimer.
+
+**Limites d'environnement (non vérifiables ici)** : recherche d'un compte destinataire (Kernel), géocodage des adresses et calcul d'itinéraire d'un changement de lieu (MAAS : 401, `ROUTE_UNAVAILABLE`), choix du livreur depuis l'écran (séquestre sans identifiant de portefeuille de plateforme), remise avec le code de livraison et notation (code chiffré, envoyé par e-mail/SMS). Les demandes de changement de lieu testées ont été insérées directement dans la base de test.
+
+**Contrats touchés** : Go uniquement ; rien pour l'administration, rien pour Mobile/BFF.
