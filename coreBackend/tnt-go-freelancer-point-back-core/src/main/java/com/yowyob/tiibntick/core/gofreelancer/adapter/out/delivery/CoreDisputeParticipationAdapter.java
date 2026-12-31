@@ -4,6 +4,7 @@ import com.yowyob.tiibntick.core.delivery.application.port.in.DeliveryQueryUseCa
 import com.yowyob.tiibntick.core.delivery.domain.exception.DeliveryNotFoundException;
 import com.yowyob.tiibntick.core.delivery.domain.model.aggregate.Delivery;
 import com.yowyob.tiibntick.core.dispute.application.port.outbound.IDisputeParticipationPort;
+import com.yowyob.tiibntick.core.gofreelancer.application.port.out.IAnnouncementRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -14,7 +15,8 @@ import java.util.UUID;
 /**
  * Answers dispute-core's "did this actor take part in this mission?" from tnt-delivery-core: the sender
  * (client), the assigned deliverer and the organisation the delivery was assigned to are participants.
- * A mission id that is not a core delivery is not ours to judge and is accepted.
+ * A mission id that is not a core delivery is not ours to judge and is accepted — except an announcement id: an
+ * announcement has no delivery until a courier is chosen, and nothing can be disputed before (D-408), so it is refused.
  */
 @Slf4j
 @Component
@@ -22,6 +24,7 @@ import java.util.UUID;
 public class CoreDisputeParticipationAdapter implements IDisputeParticipationPort {
 
     private final DeliveryQueryUseCase deliveryQuery;
+    private final IAnnouncementRepository announcements;
 
     @Override
     public Mono<Boolean> isParticipant(String tenantId, String missionId, String actorId, String organizationId) {
@@ -38,7 +41,10 @@ public class CoreDisputeParticipationAdapter implements IDisputeParticipationPor
         return deliveryQuery.findDeliveryTenantId(mission).defaultIfEmpty(tenant)
                 .flatMap(real -> deliveryQuery.findDeliveryById(real, mission)
                         .flatMap(delivery -> participates(real, delivery, actor, organizationId)))
-                .onErrorResume(DeliveryNotFoundException.class, notOurs -> Mono.just(true));
+                .onErrorResume(DeliveryNotFoundException.class, notADelivery -> announcements.findById(mission)
+                        .map(announcement -> false)
+                        .onErrorReturn(true)
+                        .defaultIfEmpty(true));
     }
 
     private Mono<Boolean> participates(UUID tenant, Delivery delivery, UUID actor, String organizationId) {

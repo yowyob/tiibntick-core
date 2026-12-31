@@ -96,12 +96,15 @@ public class ParcelDisputeService implements ParcelDisputeUseCase {
                                     .mapNotNull(dp -> dp.getActorId() != null ? dp.getActorId() : person)
                                     .defaultIfEmpty(person))
                             .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new));
-                    RelayOwnershipPort relays = relayOwnerships.getIfAvailable();
-                    Mono<java.util.Set<UUID>> relayOrgs = relays == null ? Mono.just(java.util.Set.of())
+                    // Several modules answer for the relays they register (agency, independent): ask each in turn, the first
+                    // one that knows the hub wins; none → no owner organisation (never a failure: the dispute still opens).
+                    java.util.List<RelayOwnershipPort> relays = relayOwnerships.orderedStream().toList();
+                    Mono<java.util.Set<UUID>> relayOrgs = relays.isEmpty() ? Mono.just(java.util.Set.of())
                             : reactor.core.publisher.Flux.fromIterable(hubs)
-                                    .flatMap(hub -> relays.findByHubId(hub)
-                                            .mapNotNull(RelayOwnershipPort.RelayOwnership::ownerKernelOrganizationId)
-                                            .onErrorResume(e -> Mono.empty()))
+                                    .flatMap(hub -> reactor.core.publisher.Flux.fromIterable(relays)
+                                            .concatMap(port -> port.findByHubId(hub).onErrorResume(e -> Mono.empty()))
+                                            .next()
+                                            .mapNotNull(RelayOwnershipPort.RelayOwnership::ownerKernelOrganizationId))
                                     .collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new));
                     return Mono.zip(couriers, relayOrgs).map(t -> new DisputeParties(parcelId,
                             java.util.Set.copyOf(senders), java.util.Set.of(), t.getT1(), java.util.Set.copyOf(orgs),

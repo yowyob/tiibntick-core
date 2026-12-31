@@ -1,6 +1,8 @@
 package com.yowyob.tiibntick.core.gofreelancer.adapter.out.delivery;
 
 import com.yowyob.tiibntick.core.delivery.application.port.in.DeliveryQueryUseCase;
+import com.yowyob.tiibntick.core.gofreelancer.application.port.out.IAnnouncementRepository;
+import com.yowyob.tiibntick.core.gofreelancer.domain.model.Announcement;
 import com.yowyob.tiibntick.core.delivery.domain.exception.DeliveryNotFoundException;
 import com.yowyob.tiibntick.core.delivery.domain.model.aggregate.Delivery;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,7 +21,8 @@ import static org.mockito.Mockito.when;
 class CoreDisputeParticipationAdapterTest {
 
     private final DeliveryQueryUseCase query = mock(DeliveryQueryUseCase.class);
-    private final CoreDisputeParticipationAdapter adapter = new CoreDisputeParticipationAdapter(query);
+    private final IAnnouncementRepository announcements = mock(IAnnouncementRepository.class);
+    private final CoreDisputeParticipationAdapter adapter = new CoreDisputeParticipationAdapter(query, announcements);
     private final UUID tenant = UUID.randomUUID();
     private final UUID mission = UUID.randomUUID();
     private final UUID sender = UUID.randomUUID();
@@ -29,6 +32,7 @@ class CoreDisputeParticipationAdapterTest {
     @BeforeEach
     void noRecordedTenantByDefault() {
         when(query.findDeliveryTenantId(any())).thenReturn(Mono.empty());
+        when(announcements.findById(any())).thenReturn(Mono.empty());
     }
 
     private void delivery(String orgId, UUID deliveryPerson) {
@@ -78,6 +82,15 @@ class CoreDisputeParticipationAdapterTest {
                 .expectNext(true).verifyComplete();
         StepVerifier.create(adapter.isParticipant(tenant.toString(), null, UUID.randomUUID().toString(), null))
                 .expectNext(true).verifyComplete();
+    }
+
+    @Test
+    @DisplayName("an announcement still without a delivery cannot be disputed: nothing exists to dispute before a courier is chosen")
+    void announcementWithoutDelivery() {
+        when(query.findDeliveryById(tenant, mission)).thenReturn(Mono.error(new DeliveryNotFoundException(mission)));
+        when(announcements.findById(mission)).thenReturn(Mono.just(Announcement.builder().id(mission).build()));
+        StepVerifier.create(ask(sender, null)).expectNext(false).verifyComplete();
+        StepVerifier.create(ask(UUID.randomUUID(), null)).expectNext(false).verifyComplete();
     }
 
     @Test

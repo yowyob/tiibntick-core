@@ -127,6 +127,17 @@ class AnnouncementOffersFullStackIT {
     private record Account(UUID user, String token) {
     }
 
+    /** The same subject with the permissions the role really carries in the Core (the enum is the source of truth). */
+    private static String roleToken(UUID subject, com.yowyob.tiibntick.core.roles.domain.model.TntRole role) {
+        String value = "it-role-" + UUID.randomUUID();
+        java.util.Set<String> perms = new java.util.LinkedHashSet<>(APP_USER);
+        perms.addAll(role.defaultPermissions());
+        TOKENS.put(value, Jwt.withTokenValue(value).header("alg", "none").subject(subject.toString())
+                .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(900))
+                .claim("tid", SYSTEM.toString()).claim("permissions", List.copyOf(perms)).build());
+        return value;
+    }
+
     private Account account() {
         UUID user = UUID.randomUUID();
         return new Account(user, token(user));
@@ -302,9 +313,68 @@ class AnnouncementOffersFullStackIT {
         assertThat(String.valueOf(((Map<String, Object>) afterA.get("pickupAddress")).get("address"))).contains("Rue de la Joie");
         assertThat(afterB).doesNotContainKeys("recipientPhone", "assignedFreelancerEmail", "assignedFreelancerPhone");
         assertThat(String.valueOf(afterB.get("pickupAddress"))).doesNotContain("Rue de la Joie");
+        // D-408: the delivery now exists; each side opens a dispute from the app (several modules answer for relay ownership:
+        // opening must not need a single bean). The courier faces the platform, the client faces the courier of the delivery.
+        UUID deliveryId = UUID.fromString(String.valueOf(afterA.get("deliveryId")));
+        String actorA = actorOf("/api/v1/freelancers/me", a);
+        String actorOwner = actorOf("/api/v1/clients/me", owner);
+        Map<String, Object> clientDispute = new java.util.LinkedHashMap<>(Map.of(
+                "cause", "PACKAGE_DAMAGED", "category", "MISSION_GO", "priority", "NORMAL",
+                "claimantId", actorOwner, "claimantType", "CLIENT",
+                "respondentId", actorA, "respondentType", "FREELANCER",
+                "missionId", deliveryId.toString(), "description", "Colis abîmé"));
+        web.post().uri("/api/v1/disputes").headers(h -> h.setBearerAuth(roleToken(owner.user(), com.yowyob.tiibntick.core.roles.domain.model.TntRole.CLIENT))).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(clientDispute).exchange().expectStatus().isCreated();
+        // Go "Contacts": a contact saved by the client must be listed afterwards (the id is assigned by the app: a missing
+        // new-entity flag turned the INSERT into an UPDATE touching no row, so the 201 was a lie).
+        String clientToken = roleToken(owner.user(), com.yowyob.tiibntick.core.roles.domain.model.TntRole.CLIENT);
+        web.post().uri("/api/v1/contacts").headers(h -> h.setBearerAuth(clientToken)).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("userId", owner.user().toString(), "firstName", "Joseph", "lastName", "Mbarga",
+                        "email", "joseph@example.org", "phone", "677001122"))
+                .exchange().expectStatus().isCreated();
+        web.get().uri("/api/v1/contacts/user/" + owner.user()).headers(h -> h.setBearerAuth(clientToken)).exchange()
+                .expectStatus().isOk().expectBody().jsonPath("$.length()").isEqualTo(1).jsonPath("$[0].lastName").isEqualTo("Mbarga");
+        Map<String, Object> courierDispute = new java.util.LinkedHashMap<>(Map.of(
+                "cause", "OTHER", "category", "FREELANCER_CLAIM", "priority", "NORMAL",
+                "claimantId", actorA, "claimantType", "FREELANCER",
+                "respondentId", SYSTEM.toString(), "respondentType", "PLATFORM",
+                "missionId", deliveryId.toString(), "description", "Supplément refusé"));
+        web.post().uri("/api/v1/disputes").headers(h -> h.setBearerAuth(roleToken(a.user(), com.yowyob.tiibntick.core.roles.domain.model.TntRole.FREELANCER))).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(courierDispute).exchange().expectStatus().isEqualTo(409); // one open dispute per parcel: the second party joins the open one
+        // D-408: nothing to declare before a courier is chosen — an announcement still in negotiation has no delivery
+        UUID noDelivery = quote(owner, "Colis sans livreur");
+        int clientBefore = web.post().uri("/api/v1/disputes").headers(h -> h.setBearerAuth(roleToken(owner.user(), com.yowyob.tiibntick.core.roles.domain.model.TntRole.CLIENT)))
+                .contentType(MediaType.APPLICATION_JSON).bodyValue(Map.of("cause", "PACKAGE_DAMAGED", "category", "MISSION_GO", "priority", "NORMAL",
+                        "claimantId", actorOwner, "claimantType", "CLIENT", "respondentId", actorA, "respondentType", "FREELANCER",
+                        "missionId", noDelivery.toString(), "description", "Avant livraison"))
+                .exchange().expectBody().returnResult().getStatus().value();
+        int courierBefore = web.post().uri("/api/v1/incidents").headers(h -> h.setBearerAuth(roleToken(b.user(), com.yowyob.tiibntick.core.roles.domain.model.TntRole.FREELANCER)))
+                .contentType(MediaType.APPLICATION_JSON).bodyValue(Map.of("tenantId", SYSTEM.toString(), "missionId", noDelivery.toString(),
+                        "platform", "FREELANCER", "type", "DRIVER_GPS_LOSS", "description", "Avant livraison",
+                        "reportedByActorId", actorOf("/api/v1/freelancers/me", b), "reportedByRole", "FREELANCER_DRIVER"))
+                .exchange().expectBody().returnResult().getStatus().value();
+        int courierAssigned = web.post().uri("/api/v1/incidents").headers(h -> h.setBearerAuth(roleToken(a.user(), com.yowyob.tiibntick.core.roles.domain.model.TntRole.FREELANCER)))
+                .contentType(MediaType.APPLICATION_JSON).bodyValue(Map.of("tenantId", SYSTEM.toString(), "missionId", deliveryId.toString(),
+                        "platform", "FREELANCER", "type", "DRIVER_GPS_LOSS", "description", "Livraison assignée, pas encore commencée",
+                        "reportedByActorId", actorA, "reportedByRole", "FREELANCER_DRIVER"))
+                .exchange().expectBody().returnResult().getStatus().value();
+        // decided D-408: as soon as the client has chosen the courier, not before
+        assertThat(clientBefore).as("dispute on an announcement that has no delivery yet").isEqualTo(403);
+        assertThat(courierBefore).as("incident by a courier on an announcement that has no delivery").isEqualTo(403);
+        assertThat(courierAssigned).as("incident by the chosen courier on the assigned delivery").isEqualTo(201);
+        dump("dispute-incident-rules", Map.of("clientDisputeWithoutDelivery", clientBefore, "courierIncidentWithoutDelivery", courierBefore,
+                "courierIncidentAtAssigned", courierAssigned));
         dump("subscriptions-a-after", answered(a, profileA));
         dump("subscriptions-b-after", answered(b, profileB));
         dump("profiles", Map.of("a", profileA.toString(), "b", profileB.toString(), "tenant", SYSTEM.toString(),
                 "userA", a.user().toString(), "announcement", announcement.toString()));
+    }
+
+    /** The business actor id of the account's profile, as the apps send it (the dispute claimant is the actor, not the profile). */
+    @SuppressWarnings("unchecked")
+    private String actorOf(String meUri, Account who) {
+        Map<String, Object> body = web.get().uri(meUri).headers(h -> h.setBearerAuth(who.token())).exchange()
+                .expectStatus().isOk().expectBody(new ParameterizedTypeReference<Map<String, Object>>() { }).returnResult().getResponseBody();
+        return String.valueOf(((Map<String, Object>) body.get("data")).get("actorId"));
     }
 }
