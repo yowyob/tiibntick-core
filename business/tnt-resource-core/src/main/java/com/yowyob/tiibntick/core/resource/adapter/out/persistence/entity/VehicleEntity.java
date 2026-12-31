@@ -49,6 +49,8 @@ public class VehicleEntity implements Persistable<UUID> {
     @Column("updated_at")      private Instant updatedAt;
     /** Whether this vehicle has a cold chain/refrigeration system (tnt-incident-core ). */
     @Column("has_refrigeration") private boolean hasRefrigeration;
+    /** D-406: the pictures, one address per line. */
+    @Column("photo_urls") private String photoUrls;
 
     public static VehicleEntity fromDomain(Vehicle vehicle) {
         VehicleEntity e = new VehicleEntity();
@@ -78,6 +80,7 @@ public class VehicleEntity implements Persistable<UUID> {
         e.createdAt = vehicle.createdAt();
         e.updatedAt = vehicle.updatedAt();
         e.hasRefrigeration = vehicle.hasRefrigeration();
+        e.photoUrls = vehicle.photoUrls().isEmpty() ? null : String.join("\n", vehicle.photoUrls());
         return e;
     }
 
@@ -93,7 +96,8 @@ public class VehicleEntity implements Persistable<UUID> {
                 VehicleType.valueOf(type), maxWeightKg, maxVolumeM3,
                 VehicleStatus.valueOf(status), assignedDelivererId, odometerKm,
                 gpsLatitude, gpsLongitude, lastLocationUpdate, schedule, createdAt, updatedAt,
-                hasRefrigeration);
+                hasRefrigeration, photoUrls == null || photoUrls.isBlank() ? java.util.List.of()
+                        : java.util.Arrays.stream(photoUrls.split("\n")).map(String::trim).filter(u -> !u.isEmpty()).toList());
     }
 
     // --- Getters & Setters ---
@@ -101,6 +105,8 @@ public class VehicleEntity implements Persistable<UUID> {
     public void setId(UUID id) { this.id = id; }
     @Override public boolean isNew() { return isNew; }
     public void setNew(boolean isNew) { this.isNew = isNew; }
+    public String getPhotoUrls() { return photoUrls; }
+    public void setPhotoUrls(String photoUrls) { this.photoUrls = photoUrls; }
     public UUID getTenantId() { return tenantId; }
     public void setTenantId(UUID tenantId) { this.tenantId = tenantId; }
     public UUID getOrganizationId() { return organizationId; }

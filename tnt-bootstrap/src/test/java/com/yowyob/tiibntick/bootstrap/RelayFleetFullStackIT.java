@@ -9,7 +9,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.MultipartBodyBuilder;
+import org.springframework.web.reactive.function.BodyInserters;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
@@ -204,6 +207,63 @@ class RelayFleetFullStackIT {
         // still available and unassigned for its owner
         assertThat(db.sql("SELECT status FROM tnt_vehicles WHERE id = :id").bind("id", UUID.fromString(id)).fetch().one()
                 .block(WAIT).get("status")).isEqualTo("AVAILABLE");
+    }
+
+    private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 16, 'J', 'F', 'I', 'F', 0, 1, 1, 0, 0, 1, 0, 1, 0, 0, (byte) 0xFF, (byte) 0xD9};
+
+    private WebTestClient.ResponseSpec addPicture(String token, String vehicleId, byte[] bytes, String name, MediaType type) {
+        MultipartBodyBuilder body = new MultipartBodyBuilder();
+        body.part("file", new ByteArrayResource(bytes) {
+            @Override public String getFilename() { return name; }
+        }).contentType(type);
+        return web.post().uri(FLEET + "/vehicles/" + vehicleId + "/photos").headers(h -> h.setBearerAuth(token))
+                .contentType(MediaType.MULTIPART_FORM_DATA).body(BodyInserters.fromMultipartData(body.build())).exchange();
+    }
+
+    @Test
+    @DisplayName("D-406: the owner puts up to six pictures on a vehicle of the point; they are stored, served and listed; another owner cannot touch them")
+    void vehiclePictures() {
+        String owner = token(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        String stranger = token(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        approve(openPoint(owner, "Relais images flotte").get("id"));
+        approve(openPoint(stranger, "Relais voisin flotte").get("id"));
+        String id = register(owner, "IM-" + ThreadLocalRandom.current().nextInt(1000, 9999) + "-IT").get("id").toString();
+
+        // refused: not an image (415), another owner (404), a visitor (401)
+        addPicture(owner, id, "%PDF-1.4 hello".getBytes(), "x.pdf", MediaType.APPLICATION_PDF).expectStatus().isEqualTo(415);
+        addPicture(stranger, id, JPEG, "a.jpg", MediaType.IMAGE_JPEG).expectStatus().isNotFound();
+        web.post().uri(FLEET + "/vehicles/" + id + "/photos").contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(BodyInserters.fromMultipartData(new MultipartBodyBuilder().build())).exchange().expectStatus().isUnauthorized();
+
+        String first = null;
+        for (int i = 1; i <= 6; i++) {
+            Map<String, Object> v = addPicture(owner, id, JPEG, "p" + i + ".jpg", MediaType.IMAGE_JPEG).expectStatus().isOk()
+                    .expectBody(MAP).returnResult().getResponseBody();
+            assertThat((List<?>) v.get("photoUrls")).hasSize(i);
+            if (first == null) first = ((List<?>) v.get("photoUrls")).get(0).toString();
+        }
+        addPicture(owner, id, JPEG, "p7.jpg", MediaType.IMAGE_JPEG).expectStatus().isBadRequest();
+
+        // listed on the vehicle, kept in the database, and the file is served without a token
+        List<Map<String, Object>> mine = web.get().uri(FLEET + "/vehicles").headers(h -> h.setBearerAuth(owner)).exchange()
+                .expectStatus().isOk().expectBody(LIST).returnResult().getResponseBody();
+        assertThat(mine).filteredOn(v -> id.equals(v.get("id"))).singleElement()
+                .satisfies(v -> assertThat((List<?>) v.get("photoUrls")).hasSize(6));
+        assertThat(String.valueOf(db.sql("SELECT photo_urls FROM tnt_vehicles WHERE id = :id").bind("id", UUID.fromString(id))
+                .fetch().one().block(WAIT).get("photo_urls")).split("\n")).hasSize(6);
+        web.get().uri("/" + first).exchange().expectStatus().isOk();
+
+        // another owner cannot remove; the owner removes by file name, the file goes, an unknown name is 404
+        String name = first.substring(first.lastIndexOf('/') + 1);
+        web.delete().uri(FLEET + "/vehicles/" + id + "/photos/" + name).headers(h -> h.setBearerAuth(stranger)).exchange().expectStatus().isNotFound();
+        web.delete().uri(FLEET + "/vehicles/" + id + "/photos/" + name).headers(h -> h.setBearerAuth(owner)).exchange()
+                .expectStatus().isOk().expectBody().jsonPath("$.photoUrls.length()").isEqualTo(5);
+        web.delete().uri(FLEET + "/vehicles/" + id + "/photos/" + name).headers(h -> h.setBearerAuth(owner)).exchange().expectStatus().isNotFound();
+        web.get().uri("/" + first).exchange().expectStatus().isNotFound();
+
+        // the pictures survive a change of state of the vehicle
+        web.post().uri(FLEET + "/vehicles/" + id + "/retire").headers(h -> h.setBearerAuth(owner)).exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.photoUrls.length()").isEqualTo(5);
     }
 
     @Test

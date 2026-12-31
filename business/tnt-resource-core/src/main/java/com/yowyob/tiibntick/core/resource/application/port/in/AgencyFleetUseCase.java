@@ -33,4 +33,7 @@ public interface AgencyFleetUseCase {
     Mono<Vehicle> completeMaintenanceInAgency(UUID tenantId, UUID agencyId, UUID vehicleId, LocalDate completionDate);
 
     Mono<Vehicle> retireInAgency(UUID tenantId, UUID agencyId, UUID vehicleId);
+
+    /** D-406: replaces the pictures of a vehicle of the agency (six at most; {@link IllegalArgumentException} when refused). */
+    Mono<Vehicle> replacePhotosInAgency(UUID tenantId, UUID agencyId, UUID vehicleId, java.util.List<String> photoUrls);
 }

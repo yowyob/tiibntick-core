@@ -350,6 +350,14 @@ public class VehicleApplicationService implements
         return inAgency(tenantId, agencyId, vehicleId).then(Mono.defer(() -> doRetire(tenantId, vehicleId)));
     }
 
+    @Transactional
+    @Override
+    public Mono<Vehicle> replacePhotosInAgency(UUID tenantId, UUID agencyId, UUID vehicleId, java.util.List<String> photoUrls) {
+        return inAgency(tenantId, agencyId, vehicleId)
+                .map(v -> v.replacePhotos(photoUrls))
+                .flatMap(vehicleRepository::save);
+    }
+
     /** The vehicle, when it is in {@code agencyId}; "not found" otherwise, so another agency's fleet stays hidden. */
     private Mono<Vehicle> inAgency(UUID tenantId, UUID agencyId, UUID vehicleId) {
         return loadVehicle(tenantId, vehicleId)

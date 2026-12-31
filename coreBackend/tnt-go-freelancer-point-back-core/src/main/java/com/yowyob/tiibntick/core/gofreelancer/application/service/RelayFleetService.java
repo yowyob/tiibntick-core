@@ -222,6 +222,24 @@ public class RelayFleetService {
                 .onErrorMap(VehicleStatusTransitionException.class, e -> stateRefused(e));
     }
 
+    /**
+     * D-406 — a vehicle of the caller's own point, for someone who may write on the fleet; "not found" when it is not in
+     * the point's fleet (another point's fleet is never revealed).
+     */
+    public Mono<Vehicle> vehicleOfPoint(TntSecurityContext ctx, UUID vehicleId) {
+        return point(ctx, a -> a.hasPermission("relay-point-fleet", "write"))
+                .flatMap(rp -> fleet.listOfAgency(ctx.tenantId(), rp.getKernelAgencyId(), null)
+                        .filter(v -> vehicleId.equals(v.id())).next())
+                .switchIfEmpty(Mono.error(() -> RelayFleetException.vehicleNotFound(new VehicleNotFoundException(vehicleId))));
+    }
+
+    /** D-406 — replaces the pictures of one vehicle of the point (six at most; {@link IllegalArgumentException} otherwise). */
+    public Mono<Vehicle> replacePhotos(TntSecurityContext ctx, UUID vehicleId, java.util.List<String> photoUrls) {
+        return point(ctx, a -> a.hasPermission("relay-point-fleet", "write"))
+                .flatMap(rp -> fleet.replacePhotosInAgency(ctx.tenantId(), rp.getKernelAgencyId(), vehicleId, photoUrls))
+                .onErrorMap(VehicleNotFoundException.class, RelayFleetException::vehicleNotFound);
+    }
+
     private static RelayFleetException stateRefused(VehicleStatusTransitionException e) {
         return RelayFleetException.vehicleState("The vehicle's current state does not allow this change", e);
     }

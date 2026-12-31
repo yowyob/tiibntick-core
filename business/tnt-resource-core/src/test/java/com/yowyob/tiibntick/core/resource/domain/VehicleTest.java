@@ -115,4 +115,28 @@ class VehicleTest {
         assertThatThrownBy(() -> updated.updateOdometer(1000.0))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    // ── D-406: pictures ─────────────────────────────────────────────
+
+    @Test
+    void shouldStartWithoutPicturesAndKeepThemThroughEveryTransition() {
+        assertThat(availableVehicle.photoUrls()).isEmpty();
+        Vehicle pictured = availableVehicle.replacePhotos(java.util.List.of("uploads/images/a.jpg", " https://cdn.example/b.png ", "uploads/images/a.jpg", " "));
+        assertThat(pictured.photoUrls()).containsExactly("uploads/images/a.jpg", "https://cdn.example/b.png");
+        Vehicle moved = pictured.assign(UUID.randomUUID()).unassign().updateOdometer(10).updateLocation(3.8, 11.5);
+        assertThat(moved.photoUrls()).containsExactly("uploads/images/a.jpg", "https://cdn.example/b.png");
+        assertThat(moved.retire().photoUrls()).hasSize(2);
+        assertThat(pictured.replacePhotos(null).photoUrls()).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseMoreThanSixPicturesAndUnsafeAddresses() {
+        java.util.List<String> seven = java.util.stream.IntStream.range(0, 7).mapToObj(i -> "uploads/images/v" + i + ".jpg").toList();
+        assertThatThrownBy(() -> availableVehicle.replacePhotos(seven)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(availableVehicle.replacePhotos(seven.subList(0, 6)).photoUrls()).hasSize(6);
+        for (String bad : new String[] {"javascript:alert(1)", "data:image/png;base64,AAAA", "//evil.example/x.jpg", "uploads/\u0000x.jpg"}) {
+            assertThatThrownBy(() -> availableVehicle.replacePhotos(java.util.List.of(bad))).as(bad).isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThatThrownBy(() -> availableVehicle.replacePhotos(java.util.List.of("x".repeat(1025)))).isInstanceOf(IllegalArgumentException.class);
+    }
 }

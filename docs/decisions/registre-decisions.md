@@ -162,6 +162,7 @@ Citations exactes des messages de l'utilisateur qui fixent une règle ou une dé
 | 2026-12-31 | « Arranges aussi pour véhicule d'agence » | D-403 : le véhicule d'agence porte lui aussi des images (six au plus, comme le point relais). |
 | 2026-12-31 | « Mets à jour les frontend concerné !! Et concernant le fait que les images sont stocké dans le disque du conteneur et donc son perdu au redéploiement ne peux on pas mettre cela dans Minio ? Et tnt-media-core n'aide t il pas ? » | D-404 : frontends concernés mis à jour (POINT seul) ; les images uploadées passent dans MinIO, par le port de stockage d'objets de `tnt-media-core`. |
 | 2026-12-31 | « Assures toi bien que le stockage Minio fonctionne !! » | D-404 : stockage MinIO vérifié contre un serveur S3 réel (voir la limite dite dans D-404) et en repli sur disque. |
+| 2026-12-31 | « Et aussi tout ce qui concerne les photos de véhicules et point relais qui ont été ajouté au core, ont ils été intégré dans les frontend concerné ? » puis « Oui, fais le trou 1 puis le 2 » | D-406 : images des véhicules de la flotte d'un point relais (Core + POINT) puis images des points relais dans le sélecteur de Go. |
 
 Les règles permanentes de travail (commits en anglais sans co-auteur, jamais de push, jamais de publication en ligne,
 ne jamais lire `tiibntick-platforms`, changesets Liquibase jamais modifiés, tests d'intégration exécutés avant de dire
@@ -4598,4 +4599,18 @@ Aucune question posée : signalement du mainteneur (journal de Go : `GET /api/an
 **Décision (prise sans question, réversible)** : un appelant qui est le client de l'annonce, qui **n'indique aucun livreur** et qui **a lui-même répondu** à l'annonce est reçu du côté « livreur répondant » ; s'il indique un livreur, il reste côté client ; s'il n'a pas répondu et n'indique personne, l'erreur de validation reste. Testé en unitaire (`NegotiationParticipationPolicyTest`, 9 tests) ; pas de test de bout en bout de la négociation d'annonce, qui n'existe pas encore.
 
 **Question ouverte pour le mainteneur** : faut-il interdire qu'un compte réponde à sa propre annonce (règle métier plus nette, mais un seul compte ne pourrait plus tout tester) ? Non tranché ici.
+
+### D-406 · Images des véhicules de la flotte d'un point relais, et des points relais dans Go (2026-12-31)
+
+Aucune question posée : le mainteneur a demandé si les images ajoutées au Core (véhicules, points relais) étaient intégrées dans les frontends, puis, après le constat, a répondu « Oui, fais le trou 1 puis le 2 » (citations en section 1).
+
+**Constat** : les images des points relais étaient dans POINT ; mais les véhicules de la flotte d'un point relais sont ceux du module ressources (`tnt-resource-core`, `Vehicle`), pas ceux de la flotte d'agence modifiée en D-403 : ils n'avaient aucune image, ni route d'envoi, ni écran. Et Go n'affichait aucune image dans son sélecteur de point relais.
+
+**Trou 1 (Core + POINT)** : `Vehicle` (ressources) porte `photoUrls` (six au plus, mêmes règles d'adresse que D-403 : http(s) ou chemin, 1024 caractères, pas de `javascript:`, de données ni de `//hôte`), colonne `tnt_vehicles.photo_urls` (changeset `d406-001-vehicle-photos`, additif), conservée à chaque changement d'état ; `AgencyFleetUseCase.replacePhotosInAgency` (véhicule de l'agence seulement, sinon « introuvable ») ; routes `POST /api/v1/gofp/relay-point-profiles/mine/fleet/vehicles/{id}/photos` (fichier JPEG/PNG, 400 au-delà de six, 415, 413) et `DELETE …/photos/{nomDuFichier}`, réservées à qui peut écrire sur la flotte du point (`relay-point-fleet:write`) ; un véhicule d'un autre point est « introuvable ». POINT : bouton « Images (n) » par véhicule, fenêtre avec les six images, ajout, retrait avec confirmation, miniature dans la liste.
+
+**Trou 2 (Go)** : le sélecteur de point relais (envoi d'un colis) montre les images du point choisi (le Core les renvoyait déjà dans `photoUrls`).
+
+**Vérifié** : tests unitaires (module ressources 73, contrôleur de flotte 15), test de bout en bout `RelayFleetFullStackIT` (5, dont l'envoi de six images, la 7e refusée, un autre propriétaire en 404, le retrait, les images conservées après la mise hors service), `PicturesFullStackIT` (2) et la migration (`LiquibaseMasterChangelogIntegrationTest`, 3) ; POINT 317 tests, Go 730 tests, `tsc` propre. **Non vérifié** : l'affichage dans un navigateur, et le comportement en ligne (le Core dev doit être redéployé).
+
+**Contrats touchés** : POINT (voir ci-dessus), Mobile/BFF (`photoUrls` dans les véhicules de la flotte du point ; routes `POST/DELETE …/vehicles/{id}/photos`).
 

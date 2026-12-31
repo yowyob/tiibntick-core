@@ -81,4 +81,25 @@ class AgencyFleetPortTest {
         StepVerifier.create(service.listOfAgency(TENANT, AGENCY, null)).expectNext(inAgency).verifyComplete();
         verify(vehicles, never()).findByAgency(TENANT, OTHER_AGENCY);
     }
+
+    @Test
+    @DisplayName("D-406: pictures are replaced on a vehicle of the agency only, six at most, and saved")
+    void photosOfTheAgencyVehicleOnly() {
+        when(vehicles.findById(TENANT, inAgency.id())).thenReturn(Mono.just(inAgency));
+        when(vehicles.findById(TENANT, elsewhere.id())).thenReturn(Mono.just(elsewhere));
+        when(vehicles.save(any())).thenAnswer(i -> Mono.just(i.getArgument(0)));
+
+        StepVerifier.create(service.replacePhotosInAgency(TENANT, AGENCY, inAgency.id(),
+                java.util.List.of("uploads/images/vehicule_a.jpg", "uploads/images/vehicule_b.png")))
+                .assertNext(v -> org.assertj.core.api.Assertions.assertThat(v.photoUrls())
+                        .containsExactly("uploads/images/vehicule_a.jpg", "uploads/images/vehicule_b.png"))
+                .verifyComplete();
+
+        StepVerifier.create(service.replacePhotosInAgency(TENANT, AGENCY, elsewhere.id(), java.util.List.of("uploads/images/x.jpg")))
+                .expectError(VehicleNotFoundException.class).verify();
+
+        java.util.List<String> seven = java.util.stream.IntStream.range(0, 7).mapToObj(i -> "uploads/images/v" + i + ".jpg").toList();
+        StepVerifier.create(service.replacePhotosInAgency(TENANT, AGENCY, inAgency.id(), seven))
+                .expectError(IllegalArgumentException.class).verify();
+    }
 }

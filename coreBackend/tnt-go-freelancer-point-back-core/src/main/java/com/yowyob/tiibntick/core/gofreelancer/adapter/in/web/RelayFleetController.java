@@ -5,15 +5,20 @@ import com.yowyob.tiibntick.common.validation.TntInputLimits;
 import jakarta.validation.constraints.Size;
 import com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser;
 import com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext;
+import com.yowyob.tiibntick.core.gofreelancer.application.service.RelayFleetPhotoService;
 import com.yowyob.tiibntick.core.gofreelancer.application.service.RelayFleetService;
 import com.yowyob.tiibntick.core.resource.domain.model.Vehicle;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.http.codec.multipart.FilePart;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -32,6 +37,7 @@ import java.util.UUID;
 public class RelayFleetController {
 
     private final RelayFleetService fleet;
+    private final RelayFleetPhotoService photos;
 
     public record VehicleBody(@Size(max = TntInputLimits.SHORT_TEXT) String registrationNumber, @Size(max = TntInputLimits.MEDIUM_TEXT) String brand, @Size(max = TntInputLimits.MEDIUM_TEXT) String model, int yearOfManufacture,
                               @Size(max = TntInputLimits.SHORT_TEXT) String type, double maxWeightKg, double maxVolumeM3, Boolean hasRefrigeration) {}
@@ -89,5 +95,19 @@ public class RelayFleetController {
     @PostMapping("/vehicles/{vehicleId}/retire")
     public Mono<Vehicle> retire(@PathVariable UUID vehicleId, @CurrentUser(required = false) TntSecurityContext ctx) {
         return fleet.retire(ctx, vehicleId);
+    }
+
+    /** D-406: adds a picture (JPEG/PNG, multipart {@code file}) to a vehicle of the fleet; six at most (400 beyond). */
+    @PostMapping(value = "/vehicles/{vehicleId}/photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Mono<Vehicle> addPhoto(@PathVariable UUID vehicleId, @RequestPart("file") FilePart file,
+                                  @CurrentUser(required = false) TntSecurityContext ctx) {
+        return photos.add(ctx, vehicleId, file);
+    }
+
+    /** D-406: removes one picture of a vehicle of the fleet, named by its file name. */
+    @DeleteMapping("/vehicles/{vehicleId}/photos/{fileName:.+}")
+    public Mono<Vehicle> removePhoto(@PathVariable UUID vehicleId, @PathVariable String fileName,
+                                     @CurrentUser(required = false) TntSecurityContext ctx) {
+        return photos.remove(ctx, vehicleId, fileName);
     }
 }

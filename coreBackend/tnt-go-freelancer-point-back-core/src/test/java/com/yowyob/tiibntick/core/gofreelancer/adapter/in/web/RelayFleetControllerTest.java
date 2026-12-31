@@ -7,6 +7,8 @@ import com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpFreelance
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpRelayPointRepository;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpUserRepository;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpUser;
+import com.yowyob.tiibntick.core.gofreelancer.application.port.out.FileStoragePort;
+import com.yowyob.tiibntick.core.gofreelancer.application.service.RelayFleetPhotoService;
 import com.yowyob.tiibntick.core.gofreelancer.application.service.RelayFleetService;
 import com.yowyob.tiibntick.core.gofreelancer.application.service.RelayPointAccessGuard;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpFreelancer;
@@ -25,7 +27,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.MultipartBodyBuilder;
+import org.springframework.web.reactive.function.BodyInserters;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -59,6 +64,7 @@ class RelayFleetControllerTest {
     private final GofpFreelancerRepository freelancers = mock(GofpFreelancerRepository.class);
     private final GofpUserRepository users = mock(GofpUserRepository.class);
     private final AgencyFleetUseCase fleet = mock(AgencyFleetUseCase.class);
+    private final FileStoragePort storage = mock(FileStoragePort.class);
 
     private final Vehicle mine = Vehicle.register(TENANT, ORG, AGENCY, "LT-123-AB", "Yamaha", "Crypton", 2022,
             VehicleType.MOTORCYCLE, 60, 0.3);
@@ -87,7 +93,7 @@ class RelayFleetControllerTest {
         TntSecurityContext ctx = TntSecurityContext.builder().userId(userId).tenantId(TENANT)
                 .authenticated(true).roles(Set.of()).build();
         RelayFleetService service = new RelayFleetService(new RelayPointAccessGuard(relayPoints, freelancers, TeamFixtures.emptyTeam()), freelancers, users, fleet, TeamFixtures.noopTeamService());
-        return WebTestClient.bindToController(new RelayFleetController(service))
+        return WebTestClient.bindToController(new RelayFleetController(service, new RelayFleetPhotoService(service, storage, 1_000_000)))
                 .controllerAdvice(new GlobalExceptionHandler())
                 .argumentResolvers(cfg -> cfg.addCustomResolver(new RelayPointAccessControllerTest.FixedContextResolver(ctx)))
                 .build();
@@ -255,5 +261,78 @@ class RelayFleetControllerTest {
         as(OWNER_USER).get().uri(BASE + "/drivers?assigned=true").exchange().expectStatus().isOk()
                 .expectBody().jsonPath("$.length()").isEqualTo(1).jsonPath("$[0].id").isEqualTo(cf.toString())
                 .jsonPath("$[0].firstName").isEqualTo("Awa").jsonPath("$[0].phone").doesNotExist();
+    }
+
+    // ── D-406: pictures of the vehicles ───────────────────────────────────────
+
+    private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x00, 0x01};
+
+    private static org.springframework.util.MultiValueMap<String, org.springframework.http.HttpEntity<?>> file(byte[] bytes, String name, MediaType type) {
+        MultipartBodyBuilder body = new MultipartBodyBuilder();
+        body.part("file", new ByteArrayResource(bytes) {
+            @Override public String getFilename() { return name; }
+        }).contentType(type);
+        return body.build();
+    }
+
+    private WebTestClient.ResponseSpec upload(WebTestClient client, UUID vehicle, byte[] bytes, String name, MediaType type) {
+        return client.post().uri(BASE + "/vehicles/{id}/photos", vehicle)
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(BodyInserters.fromMultipartData(file(bytes, name, type))).exchange();
+    }
+
+    @Test
+    @DisplayName("a picture is added to a vehicle of the point (stored, then listed on the vehicle); a 7th is refused and nothing is stored")
+    void addsPicturesUpToSix() {
+        when(fleet.listOfAgency(TENANT, AGENCY, null)).thenReturn(Flux.just(mine));
+        when(storage.saveBytes(any(), eq("vehicule"), eq("jpg"))).thenReturn(Mono.just("uploads/images/vehicule_1.jpg"));
+        when(fleet.replacePhotosInAgency(eq(TENANT), eq(AGENCY), eq(mine.id()), any()))
+                .thenAnswer(i -> Mono.just(mine.replacePhotos(i.getArgument(3))));
+
+        upload(as(OWNER_USER), mine.id(), JPEG, "a.jpg", MediaType.IMAGE_JPEG).expectStatus().isOk()
+                .expectBody().jsonPath("$.photoUrls[0]").isEqualTo("uploads/images/vehicule_1.jpg");
+
+        // a vehicle already holding six pictures
+        Vehicle full = mine.replacePhotos(java.util.stream.IntStream.range(0, 6).mapToObj(i -> "uploads/images/v" + i + ".jpg").toList());
+        when(fleet.listOfAgency(TENANT, AGENCY, null)).thenReturn(Flux.just(full));
+        org.mockito.Mockito.clearInvocations(storage);
+        upload(as(OWNER_USER), mine.id(), JPEG, "b.jpg", MediaType.IMAGE_JPEG).expectStatus().isBadRequest();
+        verify(storage, never()).saveBytes(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("not an image: 415 and nothing stored; a vehicle of another point or an unknown one: 404")
+    void refusesFilesAndForeignVehicles() {
+        when(fleet.listOfAgency(TENANT, AGENCY, null)).thenReturn(Flux.just(mine));
+        upload(as(OWNER_USER), mine.id(), "%PDF-1.4".getBytes(), "x.pdf", MediaType.APPLICATION_PDF).expectStatus().isEqualTo(415);
+        verify(storage, never()).saveBytes(any(), any(), any());
+        upload(as(OWNER_USER), foreign.id(), JPEG, "a.jpg", MediaType.IMAGE_JPEG).expectStatus().isNotFound();
+        verify(fleet, never()).replacePhotosInAgency(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("a stranger (no relay point) cannot add or remove a picture")
+    void strangerCannotTouchPictures() {
+        when(relayPoints.findAllByCoreFreelancerId(any())).thenReturn(Flux.empty());
+        upload(as(UUID.randomUUID()), mine.id(), JPEG, "a.jpg", MediaType.IMAGE_JPEG).expectStatus().is4xxClientError();
+        as(UUID.randomUUID()).delete().uri(BASE + "/vehicles/{id}/photos/vehicule_1.jpg", mine.id()).exchange().expectStatus().is4xxClientError();
+        verify(fleet, never()).replacePhotosInAgency(any(), any(), any(), any());
+        verify(storage, never()).deleteFile(any());
+    }
+
+    @Test
+    @DisplayName("a picture is removed by its file name and its file deleted; an unknown name is 404")
+    void removesAPicture() {
+        Vehicle pictured = mine.replacePhotos(java.util.List.of("uploads/images/vehicule_1.jpg", "uploads/images/vehicule_2.png"));
+        when(fleet.listOfAgency(TENANT, AGENCY, null)).thenReturn(Flux.just(pictured));
+        when(fleet.replacePhotosInAgency(eq(TENANT), eq(AGENCY), eq(mine.id()), any()))
+                .thenAnswer(i -> Mono.just(mine.replacePhotos(i.getArgument(3))));
+        when(storage.deleteFile("uploads/images/vehicule_1.jpg")).thenReturn(Mono.just(true));
+
+        as(OWNER_USER).delete().uri(BASE + "/vehicles/{id}/photos/vehicule_1.jpg", mine.id()).exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.photoUrls.length()").isEqualTo(1).jsonPath("$.photoUrls[0]").isEqualTo("uploads/images/vehicule_2.png");
+        verify(storage).deleteFile("uploads/images/vehicule_1.jpg");
+
+        as(OWNER_USER).delete().uri(BASE + "/vehicles/{id}/photos/inconnue.jpg", mine.id()).exchange().expectStatus().isNotFound();
     }
 }
