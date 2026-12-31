@@ -94,6 +94,7 @@ class PicturesFullStackIT {
     @MockitoBean ReactiveJwtDecoder jwtDecoder;
     @Autowired WebTestClient web;
     @Autowired DatabaseClient db;
+    @Autowired(required = false) com.yowyob.tiibntick.core.media.port.outbound.IObjectStorageClient minio;
 
     private final double lat = 2.0 + ThreadLocalRandom.current().nextDouble(0, 2.0);
     private final double lon = 13.0 + ThreadLocalRandom.current().nextDouble(0, 2.0);
@@ -205,6 +206,15 @@ class PicturesFullStackIT {
         assertThat(urls).hasSize(6);
         web.get().uri("/" + urls.get(2)).exchange().expectStatus().isOk()
                 .expectHeader().contentType(MediaType.IMAGE_JPEG);
+        // D-404: with a real object store behind (TNT_IT_MINIO set), the pictures are in its bucket, not on the disk
+        boolean objectStore = System.getenv("TNT_IT_MINIO") != null;
+        if (objectStore) {
+            for (String u : urls) {
+                assertThat(minio.exists("tnt-gofp-images", u.substring(u.lastIndexOf('/') + 1)).block(WAIT))
+                        .as("in the bucket: " + u).isTrue();
+                assertThat(java.nio.file.Files.exists(java.nio.file.Paths.get(u))).as("not on disk: " + u).isFalse();
+            }
+        }
 
         // the owner removes one by its file name; a name that is not the point's is a 404
         String gone = urls.get(5).substring(urls.get(5).lastIndexOf('/') + 1);
@@ -213,10 +223,16 @@ class PicturesFullStackIT {
         web.delete().uri("/api/v1/gofp/files/relay-points/{id}/photos/{n}", hub, gone).headers(h -> h.setBearerAuth(ownerToken))
                 .exchange().expectStatus().isNotFound();
         web.get().uri("/" + urls.get(5)).exchange().expectStatus().isNotFound();
+        if (objectStore) {
+            assertThat(minio.exists("tnt-gofp-images", gone).block(WAIT)).as("removed from the bucket").isFalse();
+        }
         // …and clears what the test stored on disk
         for (String u : urls.subList(0, 5)) {
             web.delete().uri("/api/v1/gofp/files/relay-points/{id}/photos/{n}", hub, u.substring(u.lastIndexOf('/') + 1))
                     .headers(h -> h.setBearerAuth(ownerToken)).exchange().expectStatus().isOk();
+            if (objectStore) {
+                assertThat(minio.exists("tnt-gofp-images", u.substring(u.lastIndexOf('/') + 1)).block(WAIT)).isFalse();
+            }
         }
     }
 

@@ -230,6 +230,11 @@
             <groupId>com.yowyob.tiibntick.core</groupId>
             <artifactId>tnt-notify-core</artifactId>
         </dependency>
+        <!-- Media Core: its object-storage port (MinIO) keeps the uploaded pictures and documents across redeployments (D-404) -->
+        <dependency>
+            <groupId>com.yowyob.tiibntick.core</groupId>
+            <artifactId>tnt-media-core</artifactId>
+        </dependency>
         <!-- Chat Core: the negotiation conversation is a chat context; gofp supplies who may take part -->
         <dependency>
             <groupId>com.yowyob.tiibntick.core</groupId>

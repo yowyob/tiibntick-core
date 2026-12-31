@@ -522,6 +522,14 @@ tnt:
     # platform exists. Set false to bring back manual approval (PENDING until an administrator approves).
     freelancer:
       auto-approve: ${TNT_GOFP_FREELANCER_AUTO_APPROVE:true}
+    # D-404: the uploaded pictures and documents are kept in MinIO (the disk of the container is lost at each redeployment).
+    # MinIO never makes an upload fail: when it cannot be reached the file goes to disk, with a warning in the log.
+    upload:
+      minio:
+        enabled: ${GOFP_UPLOAD_MINIO_ENABLED:true}
+        public-bucket: ${GOFP_UPLOAD_MINIO_PUBLIC_BUCKET:tnt-gofp-images}
+        private-bucket: ${GOFP_UPLOAD_MINIO_PRIVATE_BUCKET:tnt-gofp-private}
+        retry-after-seconds: ${GOFP_UPLOAD_MINIO_RETRY_AFTER_SECONDS:60}
     admin:
       email: ${TNT_GOFP_ADMIN_EMAIL:admin@test.com}
       password: ${TNT_GOFP_ADMIN_PASSWORD:admin123}

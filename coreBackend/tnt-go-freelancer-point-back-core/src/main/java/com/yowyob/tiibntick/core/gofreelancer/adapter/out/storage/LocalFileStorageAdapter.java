@@ -93,8 +93,19 @@ public class LocalFileStorageAdapter implements FileStoragePort {
         return new ResponseStatusException(status, why);
     }
 
-    /** Validates the bytes, writes them under a generated name in the right zone and returns the stored path. */
-    private String store(byte[] bytes, String prefix) throws IOException {
+    /** A checked upload: the generated file name, its content type and the zone it belongs to. */
+    public record Checked(String filename, String contentType, boolean priv) {
+        /** The path handed back to the caller (and served by {@code StoredFilesController}). */
+        public String url() {
+            return priv ? PRIVATE_URL_BASE + filename : PUBLIC_DIR + "/" + filename;
+        }
+    }
+
+    /**
+     * Validates the bytes (prefix, size, content recognised by its first bytes) and generates the stored name. Used by
+     * the disk storage and by the MinIO one, so that both accept exactly the same files.
+     */
+    public Checked check(byte[] bytes, String prefix) {
         if (prefix == null || !SAFE_PREFIX.matcher(prefix).matches()) {
             throw new IllegalArgumentException("Invalid file prefix");
         }
@@ -108,12 +119,50 @@ public class LocalFileStorageAdapter implements FileStoragePort {
         if (ext == null) {
             throw refused(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Only JPEG, PNG, WebP and PDF files are accepted");
         }
-        String filename = prefix + "_" + UUID.randomUUID() + "." + ext;
-        boolean priv = isPrivate(prefix);
-        Path dir = Paths.get(priv ? PRIVATE_DIR : PUBLIC_DIR);
+        return new Checked(prefix + "_" + UUID.randomUUID() + "." + ext, contentTypeOf(ext), isPrivate(prefix));
+    }
+
+    /** Validates the bytes, writes them under a generated name in the right zone and returns the stored path. */
+    private String store(byte[] bytes, String prefix) throws IOException {
+        Checked c = check(bytes, prefix);
+        Path dir = Paths.get(c.priv() ? PRIVATE_DIR : PUBLIC_DIR);
         Files.createDirectories(dir);
-        Files.write(dir.resolve(filename), bytes);
-        return priv ? PRIVATE_URL_BASE + filename : PUBLIC_DIR + "/" + filename;
+        Files.write(dir.resolve(c.filename()), bytes);
+        return c.url();
+    }
+
+    /** The content of an upload, read through a scratch file and refused when larger than the limit. */
+    public Mono<byte[]> readPart(FilePart filePart) {
+        if (filePart == null) {
+            return Mono.error(refused(HttpStatus.BAD_REQUEST, "A file is required"));
+        }
+        return Mono.fromCallable(() -> Files.createTempFile("gofp-upload-", ".part"))
+                .subscribeOn(Schedulers.boundedElastic())
+                .flatMap(tmp -> filePart.transferTo(tmp)
+                        .then(Mono.fromCallable(() -> {
+                            long size = Files.size(tmp);
+                            if (size > maxBytes) {
+                                throw refused(HttpStatus.PAYLOAD_TOO_LARGE, "The file is larger than " + maxBytes + " bytes");
+                            }
+                            return Files.readAllBytes(tmp);
+                        }).subscribeOn(Schedulers.boundedElastic()))
+                        .doFinally(sig -> {
+                            try {
+                                Files.deleteIfExists(tmp);
+                            } catch (IOException e) {
+                                log.debug("Scratch upload file {} not removed: {}", tmp, e.getMessage());
+                            }
+                        }));
+    }
+
+    /** The bytes of a base64 image, with or without its {@code data:} header. */
+    public byte[] decodeBase64(String base64Image) {
+        String data = base64Image.contains(",") ? base64Image.substring(base64Image.indexOf(',') + 1) : base64Image;
+        try {
+            return Base64.getDecoder().decode(data.trim());
+        } catch (IllegalArgumentException e) {
+            throw refused(HttpStatus.BAD_REQUEST, "The image is not valid base64");
+        }
     }
 
     // ── writes ────────────────────────────────────────────────────────────────
@@ -123,17 +172,7 @@ public class LocalFileStorageAdapter implements FileStoragePort {
         if (base64Image == null || base64Image.isBlank()) {
             return Mono.just("");
         }
-        return Mono.fromCallable(() -> {
-            // Strip optional data-URI header (data:image/png;base64,...)
-            String data = base64Image.contains(",") ? base64Image.substring(base64Image.indexOf(',') + 1) : base64Image;
-            byte[] bytes;
-            try {
-                bytes = Base64.getDecoder().decode(data.trim());
-            } catch (IllegalArgumentException e) {
-                throw refused(HttpStatus.BAD_REQUEST, "The image is not valid base64");
-            }
-            return store(bytes, prefix);
-        }).subscribeOn(Schedulers.boundedElastic());
+        return Mono.fromCallable(() -> store(decodeBase64(base64Image), prefix)).subscribeOn(Schedulers.boundedElastic());
     }
 
     @Override
@@ -147,27 +186,9 @@ public class LocalFileStorageAdapter implements FileStoragePort {
 
     @Override
     public Mono<String> saveFilePart(FilePart filePart, String prefix) {
-        if (filePart == null) {
-            return Mono.error(refused(HttpStatus.BAD_REQUEST, "A file is required"));
-        }
         // the upload is first written to a scratch file, checked, then moved under its generated name
-        return Mono.fromCallable(() -> Files.createTempFile("gofp-upload-", ".part"))
-                .subscribeOn(Schedulers.boundedElastic())
-                .flatMap(tmp -> filePart.transferTo(tmp)
-                        .then(Mono.fromCallable(() -> {
-                            long size = Files.size(tmp);
-                            if (size > maxBytes) {
-                                throw refused(HttpStatus.PAYLOAD_TOO_LARGE, "The file is larger than " + maxBytes + " bytes");
-                            }
-                            return store(Files.readAllBytes(tmp), prefix);
-                        }).subscribeOn(Schedulers.boundedElastic()))
-                        .doFinally(sig -> {
-                            try {
-                                Files.deleteIfExists(tmp);
-                            } catch (IOException e) {
-                                log.debug("Scratch upload file {} not removed: {}", tmp, e.getMessage());
-                            }
-                        }));
+        return readPart(filePart).flatMap(bytes -> Mono.fromCallable(() -> store(bytes, prefix))
+                .subscribeOn(Schedulers.boundedElastic()));
     }
 
     @Override
