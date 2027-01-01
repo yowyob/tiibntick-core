@@ -99,6 +99,27 @@ class TntKafkaConsumerTuningTest {
                 .containsEntry(ConsumerConfig.FETCH_MAX_WAIT_MS_CONFIG, FETCH_WAIT_MS);
     }
 
+    /**
+     * Inline factories, and those returned by a direct call between @Bean methods of an
+     * {@code @AutoConfiguration}, are never beans: only the container factory leads to them.
+     */
+    @Test
+    @DisplayName("a consumer factory that is not a bean is reached through its container factory")
+    void tunesTheConsumerFactoryHeldByAContainerFactory() {
+        DefaultKafkaConsumerFactory<String, String> inline = factoryWith(Map.of(
+                ConsumerConfig.HEARTBEAT_INTERVAL_MS_CONFIG, 1_000));
+        ConcurrentKafkaListenerContainerFactory<String, String> container =
+                new ConcurrentKafkaListenerContainerFactory<>();
+        container.setConsumerFactory(inline);
+
+        tuning().postProcessAfterInitialization(container, "inlineContainerFactory");
+
+        assertThat(inline.getConfigurationProperties())
+                .containsEntry(ConsumerConfig.FETCH_MAX_WAIT_MS_CONFIG, FETCH_WAIT_MS)
+                .as("what the module chose still wins")
+                .containsEntry(ConsumerConfig.HEARTBEAT_INTERVAL_MS_CONFIG, 1_000);
+    }
+
     @Test
     @DisplayName("concurrency is left to each module unless asked for")
     void leavesConcurrencyToTheModuleByDefault() {

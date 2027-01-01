@@ -147,6 +147,16 @@ public class TntKafkaConsumerTuning implements BeanPostProcessor {
     }
 
     private void tuneContainerFactory(ConcurrentKafkaListenerContainerFactory<?, ?> factory, String beanName) {
+        // Several modules hand their container factory a consumer factory that is not the
+        // bean: built inline, or returned by a direct call to a @Bean method of a class
+        // whose proxyBeanMethods is false (every @AutoConfiguration). This post-processor
+        // never sees those instances, so they kept Kafka's 500 ms fetch wait. Going through
+        // the container factory reaches them; a factory already tuned as a bean declares
+        // both keys by now and is left untouched.
+        if (factory.getConsumerFactory() instanceof DefaultKafkaConsumerFactory<?, ?> consumerFactory) {
+            tuneConsumerFactory(consumerFactory, beanName);
+        }
+
         if (concurrency > 0) {
             factory.setConcurrency(concurrency);
             announceOnce();
