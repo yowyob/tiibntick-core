@@ -4915,3 +4915,13 @@ Aucune question posée ; demande du mainteneur : « pour le chat assures toi que
 **Preuves :** `PlatformAuthControllerCoversKernelAuthTest` (vert) ; `PlatformAuthControllerRelaysEachRouteTest` appelle **chaque** route du contrôleur par réflexion et vérifie chemin, verbe et jeton relayés, sans cas à écrire pour une route future.
 
 **Limite :** relais non vérifiés contre le vrai Kernel (les corps et réponses sont opaques).
+
+### D-426 · Refonte complète du README d'entrée, commitée directement sur `main` (2027-01-01)
+
+**Origine :** le mainteneur : « Faire une mise à jour profonde et complète du README d'entrée de tiibntick-core directement sur main et pousser. » Directive donnée en texte libre, sans options.
+
+**Écart à la règle du dépôt :** la règle « une branche dédiée par chantier, jamais de commit direct sur `main` » est **levée pour ce seul commit**, sur instruction explicite du mainteneur. Elle reste en vigueur pour tout le reste.
+
+**Réalisé :** `README.md` réécrit à partir de l'état réel du code : 41 modules à la racine et 14 sous-modules Agency, couches L0 à L7, produits servis, seize rôles (`TntRole`), tenant unique et isolation par portée, clients de plateforme, cartographie de l'API, Kafka et Outbox, règles Liquibase, variables d'environnement avec leurs vrais défauts (PostgreSQL sur le port 5433, PostGIS 17), profils, tests d'intégration (`-am`, une JVM par classe), observabilité (état `DEGRADED`), chaîne de déploiement GitHub, miroir, GitLab, serveur de développement, carte de la documentation et règles de travail. Anciennes informations corrigées : version de PostgreSQL, port par défaut, pipeline GitLab obsolète, rôles (9 devenus 16), liste de contrôleurs périmée.
+
+**Conséquence à connaître :** toute poussée sur `main` redéploie le Core de développement (chaîne `notify-yowyob`), y compris une poussée de documentation.
