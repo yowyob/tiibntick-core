@@ -4713,3 +4713,21 @@ Aucune question posée ; demande du mainteneur : « pour le chat assures toi que
 
 **Contrats touchés** : Go uniquement. Écart de format à connaître : les lectures par liste et le flux ne s'accordent pas sur le format des instants si un client ne convertit pas les secondes.
 
+### D-411 · POINT : contexte (organisation et agence) toujours visible, texte d'accueil et candidature (2026-12-31 / 2027-01-01)
+
+**Origine :** question du mainteneur : revenu de dev.yowyob.com après avoir créé une organisation avec agences, puis choisi une agence dans « Changer d'organisation », « Mes points » affiche « Aucun point relais pour l'instant » ; que faire ensuite ? Explication donnée : un point relais POINT est une candidature rattachée à l'agence du jeton (D-225) ; l'organisation et l'agence créées sur le portail sont le conteneur, pas le point.
+
+**Question posée — « Veux-vous que je précise ce texte d'accueil dans POINT, pour indiquer l'organisation et l'agence actuelles et expliquer qu'il faut candidater pour associer un point à l'agence ? »**
+
+**Réponse :** « Oui fais ceci: Veux-vous que je précise ce texte d'accueil dans POINT, pour indiquer l'organisation et l'agence actuelles et expliquer qu'il faut candidater pour associer un point à l'agence ? Et l'utilisateur devrait voir dans l'interface en permanence sur quelle organisation et agence est son contexte et mis a jour dynamiquement lorsqu'il change de contexte depuis «changer d'organisation» tout cela devra aussi est visible dans les étapes de création d'un point relais POINT après avoir cliquer sur «candidater» !! »
+
+**Réalisé (POINT uniquement, aucun changement du Core)**
+- Bandeau « organisation › agence » permanent dans la barre du haut (espace gestionnaire et pages publiques), cliquable pour changer de contexte ; noms lus dans les contextes SSO, remis à jour à chaque changement de session, à la reprise de l'onglet et quand une organisation ou une agence créée entre-temps manque à la liste ; à défaut de noms, début des identifiants du jeton.
+- « Mes points » sans point : le texte nomme l'organisation et l'agence et demande de candidater pour y associer un point ; sans agence choisie, demande d'en choisir une d'abord.
+- Candidature : rattachement visible à chaque étape, dans le récapitulatif (« Rattachement ») et sur l'écran de fin ; avertissement quand aucune agence n'est choisie ; rappel que changer de contexte recharge la page et fait perdre les champs saisis.
+- Fenêtre « Changer d'organisation » : l'agence actuelle est marquée.
+
+**Limite connue :** le rattachement est celui du jeton au moment de la candidature, jamais celui du formulaire (D-225) ; un point déclaré avant le choix d'une agence n'a pas d'agence Kernel. Non vérifié contre un vrai Kernel (absent de l'environnement de test) : la liste des contextes était simulée dans le navigateur.
+
+**Contrats touchés :** POINT uniquement ; rien pour l'administration, Mobile/BFF ni Agency.
+
