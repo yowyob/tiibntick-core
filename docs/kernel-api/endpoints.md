@@ -4,7 +4,7 @@ Auto-generated from `IWM Backend API` v0.1.0-SNAPSHOT OpenAPI spec (`openapi.jso
 
 **Do not edit by hand** — regenerate with `scripts/fetch-kernel-openapi.sh` (fetches spec) then `python3 scripts/gen_kernel_api_docs.py` (rebuilds this file + `schemas.md`).
 
-2208 operations across 1735 paths, 250 tags, 1588 schemas.
+2409 operations across 1900 paths, 302 tags, 1846 schemas.
 
 ## Tags (controllers)
 
@@ -17,16 +17,17 @@ Auto-generated from `IWM Backend API` v0.1.0-SNAPSHOT OpenAPI spec (`openapi.jso
 - [Tier Portal](#tier-portal) (5 ops)
 - [abonnement-controller](#abonnement-controller) (6 ops)
 - [account-connector-controller](#account-connector-controller) (4 ops)
+- [account-recovery-controller](#account-recovery-controller) (2 ops)
 - [account-type-controller](#account-type-controller) (7 ops)
-- [accounting-bookkeeping-controller](#accounting-bookkeeping-controller) (49 ops)
+- [accounting-bookkeeping-controller](#accounting-bookkeeping-controller) (61 ops)
 - [accounting-controller](#accounting-controller) (8 ops)
-- [accounting-legacy-bookkeeping-controller](#accounting-legacy-bookkeeping-controller) (151 ops)
+- [accounting-legacy-bookkeeping-controller](#accounting-legacy-bookkeeping-controller) (124 ops)
 - [accounting-legacy-brouillard-controller](#accounting-legacy-brouillard-controller) (6 ops)
 - [accounting-legacy-operations-controller](#accounting-legacy-operations-controller) (92 ops)
 - [accounting-legacy-rapport-controller](#accounting-legacy-rapport-controller) (18 ops)
 - [accounting-operations-controller](#accounting-operations-controller) (26 ops)
 - [accounting-period-controller](#accounting-period-controller) (3 ops)
-- [accounting-read-controller](#accounting-read-controller) (2 ops)
+- [accounting-read-controller](#accounting-read-controller) (3 ops)
 - [accounting-reference-controller](#accounting-reference-controller) (2 ops)
 - [accounting-report-controller](#accounting-report-controller) (6 ops)
 - [accounting-workflow-controller](#accounting-workflow-controller) (1 ops)
@@ -35,30 +36,37 @@ Auto-generated from `IWM Backend API` v0.1.0-SNAPSHOT OpenAPI spec (`openapi.jso
 - [actor-financial-profile-controller](#actor-financial-profile-controller) (1 ops)
 - [address-controller](#address-controller) (3 ops)
 - [admin-redacteur-controller](#admin-redacteur-controller) (8 ops)
-- [administration-controller](#administration-controller) (30 ops)
+- [administration-controller](#administration-controller) (31 ops)
 - [advanced-asset-management-controller](#advanced-asset-management-controller) (5 ops)
 - [agency-controller](#agency-controller) (6 ops)
 - [agency-payments-controller](#agency-payments-controller) (6 ops)
 - [agency-schedule-controller](#agency-schedule-controller) (5 ops)
+- [application-launcher-controller](#application-launcher-controller) (2 ops)
+- [application-public-file-controller](#application-public-file-controller) (1 ops)
+- [article-conversion-controller](#article-conversion-controller) (2 ops)
 - [article-requalification-controller](#article-requalification-controller) (1 ops)
+- [article-stock-rule-controller](#article-stock-rule-controller) (2 ops)
 - [asset-portfolio-controller](#asset-portfolio-controller) (3 ops)
 - [attribute-definition-controller](#attribute-definition-controller) (2 ops)
 - [audit-log-controller](#audit-log-controller) (2 ops)
-- [auth-controller](#auth-controller) (34 ops)
+- [auth-authorization-controller](#auth-authorization-controller) (1 ops)
+- [auth-controller](#auth-controller) (42 ops)
 - [auth-oidc-controller](#auth-oidc-controller) (6 ops)
+- [auth-work-context-controller](#auth-work-context-controller) (2 ops)
 - [bank-account-check-controller](#bank-account-check-controller) (4 ops)
 - [bank-account-management-controller](#bank-account-management-controller) (3 ops)
 - [bank-category-controller](#bank-category-controller) (8 ops)
 - [bank-controller](#bank-controller) (8 ops)
 - [bank-statement-controller](#bank-statement-controller) (16 ops)
-- [bank-transaction-controller](#bank-transaction-controller) (5 ops)
-- [billing-legacy-documents-controller](#billing-legacy-documents-controller) (65 ops)
+- [bank-transaction-controller](#bank-transaction-controller) (6 ops)
+- [billing-legacy-documents-controller](#billing-legacy-documents-controller) (75 ops)
 - [billing-legacy-payments-controller](#billing-legacy-payments-controller) (7 ops)
 - [billing-sales-core](#billing-sales-core) (57 ops)
 - [blockchain-controller](#blockchain-controller) (11 ops)
 - [blog-controller](#blog-controller) (17 ops)
 - [budget-controller](#budget-controller) (7 ops)
 - [bundle-controller](#bundle-controller) (4 ops)
+- [business-actor-lookup-controller](#business-actor-lookup-controller) (1 ops)
 - [business-domain-controller](#business-domain-controller) (2 ops)
 - [cashier-operations-controller](#cashier-operations-controller) (80 ops)
 - [catalog-controller](#catalog-controller) (6 ops)
@@ -68,21 +76,32 @@ Auto-generated from `IWM Backend API` v0.1.0-SNAPSHOT OpenAPI spec (`openapi.jso
 - [check-payment-controller](#check-payment-controller) (9 ops)
 - [checkbook-controller](#checkbook-controller) (5 ops)
 - [checkout-session-controller](#checkout-session-controller) (10 ops)
-- [client-application-controller](#client-application-controller) (25 ops)
+- [client-application-access-service-controller](#client-application-access-service-controller) (2 ops)
+- [client-application-access-service-review-controller](#client-application-access-service-review-controller) (1 ops)
+- [client-application-controller](#client-application-controller) (26 ops)
+- [client-application-opening-plans-controller](#client-application-opening-plans-controller) (1 ops)
+- [client-application-own-presentation-controller](#client-application-own-presentation-controller) (2 ops)
+- [client-application-own-redirect-uri-controller](#client-application-own-redirect-uri-controller) (2 ops)
+- [client-application-presentation-review-controller](#client-application-presentation-review-controller) (9 ops)
+- [client-application-redirect-uri-controller](#client-application-redirect-uri-controller) (2 ops)
+- [client-application-redirect-uri-review-controller](#client-application-redirect-uri-review-controller) (5 ops)
+- [client-application-sign-in-text-controller](#client-application-sign-in-text-controller) (4 ops)
 - [client-controller](#client-controller) (24 ops)
 - [commentaire-controller](#commentaire-controller) (4 ops)
 - [commerce-administration-controller](#commerce-administration-controller) (9 ops)
 - [commercial-plan-checkout-controller](#commercial-plan-checkout-controller) (7 ops)
 - [compliance-controller](#compliance-controller) (7 ops)
+- [connected-applications-controller](#connected-applications-controller) (4 ops)
+- [consumption-correction-controller](#consumption-correction-controller) (4 ops)
 - [contact-controller](#contact-controller) (3 ops)
 - [cool-pay-gateway-controller](#cool-pay-gateway-controller) (7 ops)
 - [courier-controller](#courier-controller) (14 ops)
 - [course-controller](#course-controller) (25 ops)
-- [currency-controller](#currency-controller) (3 ops)
+- [currency-controller](#currency-controller) (5 ops)
 - [customer-controller](#customer-controller) (27 ops)
 - [customer-experience-controller](#customer-experience-controller) (7 ops)
 - [declaration-controller](#declaration-controller) (2 ops)
-- [delivery-controller](#delivery-controller) (15 ops)
+- [delivery-controller](#delivery-controller) (19 ops)
 - [department-controller](#department-controller) (7 ops)
 - [discussion-group-controller](#discussion-group-controller) (16 ops)
 - [dispute-controller](#dispute-controller) (18 ops)
@@ -93,17 +112,21 @@ Auto-generated from `IWM Backend API` v0.1.0-SNAPSHOT OpenAPI spec (`openapi.jso
 - [email-controller](#email-controller) (1 ops)
 - [email-verification-page-controller](#email-verification-page-controller) (1 ops)
 - [employee-controller](#employee-controller) (34 ops)
+- [employee-invitation-request-controller](#employee-invitation-request-controller) (6 ops)
 - [employee-self-service-controller](#employee-self-service-controller) (4 ops)
-- [exchange-rate-controller](#exchange-rate-controller) (1 ops)
+- [exchange-rate-controller](#exchange-rate-controller) (4 ops)
 - [expense-controller](#expense-controller) (9 ops)
+- [fabric-audit-controller](#fabric-audit-controller) (1 ops)
 - [favorite-controller](#favorite-controller) (4 ops)
 - [feed-controller](#feed-controller) (3 ops)
 - [file-controller](#file-controller) (7 ops)
 - [final-settlement-controller](#final-settlement-controller) (4 ops)
 - [fiscal-year-controller](#fiscal-year-controller) (4 ops)
 - [fixed-asset-controller](#fixed-asset-controller) (7 ops)
+- [formula-governance-controller](#formula-governance-controller) (11 ops)
 - [forum-categorie-controller](#forum-categorie-controller) (6 ops)
 - [garnishment-controller](#garnishment-controller) (6 ops)
+- [gateway-client-auth-controller](#gateway-client-auth-controller) (1 ops)
 - [gateway-forward-auth-controller](#gateway-forward-auth-controller) (1 ops)
 - [general-options-controller](#general-options-controller) (16 ops)
 - [generalized-inventory-campaign-controller](#generalized-inventory-campaign-controller) (5 ops)
@@ -111,6 +134,7 @@ Auto-generated from `IWM Backend API` v0.1.0-SNAPSHOT OpenAPI spec (`openapi.jso
 - [internal-counterparty-controller](#internal-counterparty-controller) (1 ops)
 - [inventory-controller](#inventory-controller) (5 ops)
 - [inventory-session-controller](#inventory-session-controller) (6 ops)
+- [invitation-activation-page-controller](#invitation-activation-page-controller) (2 ops)
 - [jwk-set-controller](#jwk-set-controller) (1 ops)
 - [kyc-verification-controller](#kyc-verification-controller) (1 ops)
 - [leave-controller](#leave-controller) (9 ops)
@@ -123,29 +147,33 @@ Auto-generated from `IWM Backend API` v0.1.0-SNAPSHOT OpenAPI spec (`openapi.jso
 - [legal-document-controller](#legal-document-controller) (3 ops)
 - [loan-advance-controller](#loan-advance-controller) (10 ops)
 - [lookup-table-admin-controller](#lookup-table-admin-controller) (5 ops)
-- [manufacturing-bom-controller](#manufacturing-bom-controller) (6 ops)
+- [manufacturing-bom-controller](#manufacturing-bom-controller) (8 ops)
 - [manufacturing-configuration-controller](#manufacturing-configuration-controller) (4 ops)
-- [manufacturing-production-order-controller](#manufacturing-production-order-controller) (11 ops)
+- [manufacturing-production-order-controller](#manufacturing-production-order-controller) (16 ops)
 - [manufacturing-resource-controller](#manufacturing-resource-controller) (2 ops)
 - [material-conversion-controller](#material-conversion-controller) (2 ops)
+- [material-movement-correction-controller](#material-movement-correction-controller) (2 ops)
 - [material-product-location-controller](#material-product-location-controller) (2 ops)
 - [material-request-controller](#material-request-controller) (7 ops)
 - [material-stock-ledger-controller](#material-stock-ledger-controller) (5 ops)
+- [material-stock-lot-controller](#material-stock-lot-controller) (5 ops)
 - [material-stock-reservation-controller](#material-stock-reservation-controller) (2 ops)
 - [material-stock-sales-controller](#material-stock-sales-controller) (1 ops)
 - [material-stock-supply-controller](#material-stock-supply-controller) (1 ops)
 - [material-stock-transfer-controller](#material-stock-transfer-controller) (6 ops)
 - [material-stock-transformation-controller](#material-stock-transformation-controller) (2 ops)
+- [material-transfer-correction-controller](#material-transfer-correction-controller) (2 ops)
 - [media-controller](#media-controller) (4 ops)
 - [medical-controller](#medical-controller) (15 ops)
 - [medical-self-service-controller](#medical-self-service-controller) (1 ops)
+- [mfa-totp-controller](#mfa-totp-controller) (5 ops)
 - [mission-order-controller](#mission-order-controller) (12 ops)
 - [newsletter-abonnement-controller](#newsletter-abonnement-controller) (3 ops)
 - [newsletter-categorie-controller](#newsletter-categorie-controller) (6 ops)
 - [newsletter-content-controller](#newsletter-content-controller) (14 ops)
 - [newsletter-entity-controller](#newsletter-entity-controller) (12 ops)
 - [newsletter-subscription-controller](#newsletter-subscription-controller) (4 ops)
-- [notification-controller](#notification-controller) (13 ops)
+- [notification-controller](#notification-controller) (14 ops)
 - [observability-controller](#observability-controller) (6 ops)
 - [offering-controller](#offering-controller) (6 ops)
 - [opening-hours-controller](#opening-hours-controller) (2 ops)
@@ -157,26 +185,31 @@ Auto-generated from `IWM Backend API` v0.1.0-SNAPSHOT OpenAPI spec (`openapi.jso
 - [operational-workspace-controller](#operational-workspace-controller) (6 ops)
 - [org-content-controller](#org-content-controller) (1 ops)
 - [organization-address-book-controller](#organization-address-book-controller) (12 ops)
+- [organization-application-grant-controller](#organization-application-grant-controller) (4 ops)
 - [organization-controller](#organization-controller) (12 ops)
 - [organization-delegation-controller](#organization-delegation-controller) (5 ops)
 - [organization-product-controller](#organization-product-controller) (6 ops)
-- [organization-service-controller](#organization-service-controller) (11 ops)
+- [organization-service-controller](#organization-service-controller) (12 ops)
 - [organization-structure-controller](#organization-structure-controller) (12 ops)
+- [passkey-controller](#passkey-controller) (5 ops)
 - [password-reset-page-controller](#password-reset-page-controller) (2 ops)
 - [pay-element-admin-controller](#pay-element-admin-controller) (5 ops)
 - [pay-variable-controller](#pay-variable-controller) (3 ops)
-- [payment-controller](#payment-controller) (23 ops)
+- [payment-controller](#payment-controller) (24 ops)
 - [payment-gateway-controller](#payment-gateway-controller) (5 ops)
 - [payout-number-controller](#payout-number-controller) (6 ops)
 - [payroll-document-controller](#payroll-document-controller) (6 ops)
 - [payroll-employee-controller](#payroll-employee-controller) (9 ops)
 - [payroll-onboarding-controller](#payroll-onboarding-controller) (1 ops)
-- [payroll-run-controller](#payroll-run-controller) (11 ops)
+- [payroll-run-controller](#payroll-run-controller) (12 ops)
 - [payslip-self-service-controller](#payslip-self-service-controller) (3 ops)
+- [personal-data-controller](#personal-data-controller) (5 ops)
 - [physical-space-controller](#physical-space-controller) (3 ops)
 - [plan-commercial-alias-controller](#plan-commercial-alias-controller) (16 ops)
 - [plan-controller](#plan-controller) (9 ops)
+- [planning-controller](#planning-controller) (8 ops)
 - [platform-authorization-controller](#platform-authorization-controller) (1 ops)
+- [platform-catalog-controller](#platform-catalog-controller) (6 ops)
 - [platform-service-controller](#platform-service-controller) (3 ops)
 - [podcast-controller](#podcast-controller) (15 ops)
 - [point-of-interest-controller](#point-of-interest-controller) (2 ops)
@@ -187,19 +220,25 @@ Auto-generated from `IWM Backend API` v0.1.0-SNAPSHOT OpenAPI spec (`openapi.jso
 - [product-enrichment-controller](#product-enrichment-controller) (7 ops)
 - [product-media-batch-controller](#product-media-batch-controller) (1 ops)
 - [product-transformation-controller](#product-transformation-controller) (3 ops)
+- [production-output-correction-controller](#production-output-correction-controller) (2 ops)
+- [production-quality-controller](#production-quality-controller) (5 ops)
 - [production-scheduling-controller](#production-scheduling-controller) (12 ops)
 - [production-specification-controller](#production-specification-controller) (15 ops)
 - [profile-review-controller](#profile-review-controller) (7 ops)
 - [prospect-controller](#prospect-controller) (26 ops)
+- [public-client-application-controller](#public-client-application-controller) (1 ops)
 - [public-file-controller](#public-file-controller) (1 ops)
 - [public-newsletter-subscription-controller](#public-newsletter-subscription-controller) (2 ops)
 - [public-newsletter-tracking-controller](#public-newsletter-tracking-controller) (1 ops)
 - [public-organization-branding-controller](#public-organization-branding-controller) (1 ops)
 - [purchase-order-controller](#purchase-order-controller) (5 ops)
+- [purchase-price-correction-controller](#purchase-price-correction-controller) (2 ops)
+- [qr-login-controller](#qr-login-controller) (4 ops)
 - [quality-controller](#quality-controller) (7 ops)
 - [realtime-ticket-controller](#realtime-ticket-controller) (1 ops)
 - [receipt-controller](#receipt-controller) (4 ops)
-- [reconciliation-match-controller](#reconciliation-match-controller) (14 ops)
+- [receipt-correction-controller](#receipt-correction-controller) (3 ops)
+- [reconciliation-match-controller](#reconciliation-match-controller) (16 ops)
 - [recruitment-controller](#recruitment-controller) (21 ops)
 - [redacteur-abonnement-controller](#redacteur-abonnement-controller) (3 ops)
 - [redacteur-controller](#redacteur-controller) (7 ops)
@@ -211,45 +250,57 @@ Auto-generated from `IWM Backend API` v0.1.0-SNAPSHOT OpenAPI spec (`openapi.jso
 - [review-self-service-controller](#review-self-service-controller) (1 ops)
 - [rh-kpi-controller](#rh-kpi-controller) (3 ops)
 - [role-controller](#role-controller) (9 ops)
+- [sales-agent-commission-controller](#sales-agent-commission-controller) (2 ops)
 - [sales-agent-controller](#sales-agent-controller) (24 ops)
 - [sales-controller](#sales-controller) (8 ops)
 - [scoped-resource-controller](#scoped-resource-controller) (9 ops)
-- [sellable-product-controller](#sellable-product-controller) (4 ops)
+- [search-reindex-controller](#search-reindex-controller) (3 ops)
+- [security-overview-controller](#security-overview-controller) (2 ops)
+- [sellable-product-controller](#sellable-product-controller) (5 ops)
 - [service-bundle-controller](#service-bundle-controller) (8 ops)
 - [service-composition-controller](#service-composition-controller) (5 ops)
 - [service-execution-controller](#service-execution-controller) (5 ops)
-- [session-tokens-controller](#session-tokens-controller) (2 ops)
+- [session-tokens-controller](#session-tokens-controller) (3 ops)
 - [settings-controller](#settings-controller) (2 ops)
 - [settlement-controller](#settlement-controller) (19 ops)
 - [skill-controller](#skill-controller) (7 ops)
 - [social-declaration-controller](#social-declaration-controller) (6 ops)
 - [solution-permission-controller](#solution-permission-controller) (1 ops)
-- [statement-line-controller](#statement-line-controller) (2 ops)
+- [statement-line-controller](#statement-line-controller) (4 ops)
+- [step-loss-controller](#step-loss-controller) (2 ops)
 - [stock-ledger-controller](#stock-ledger-controller) (5 ops)
+- [stock-lot-controller](#stock-lot-controller) (5 ops)
+- [stock-movement-correction-controller](#stock-movement-correction-controller) (2 ops)
 - [stock-product-location-controller](#stock-product-location-controller) (2 ops)
 - [stock-reservation-controller](#stock-reservation-controller) (2 ops)
 - [stock-sales-controller](#stock-sales-controller) (1 ops)
+- [stock-showcase-controller](#stock-showcase-controller) (3 ops)
 - [stock-supply-controller](#stock-supply-controller) (1 ops)
 - [stock-transfer-controller](#stock-transfer-controller) (6 ops)
+- [stock-transfer-correction-controller](#stock-transfer-correction-controller) (2 ops)
 - [stock-transformation-controller](#stock-transformation-controller) (2 ops)
 - [supplier-controller](#supplier-controller) (29 ops)
 - [system-audit-controller](#system-audit-controller) (4 ops)
 - [tag-controller](#tag-controller) (4 ops)
 - [tax-bracket-admin-controller](#tax-bracket-admin-controller) (5 ops)
-- [tax-controller](#tax-controller) (3 ops)
+- [tax-controller](#tax-controller) (5 ops)
 - [third-party-address-book-controller](#third-party-address-book-controller) (6 ops)
 - [third-party-controller](#third-party-controller) (10 ops)
+- [tier-portal-billing-controller](#tier-portal-billing-controller) (2 ops)
 - [timesheet-controller](#timesheet-controller) (7 ops)
 - [traceability-controller](#traceability-controller) (6 ops)
 - [training-budget-controller](#training-budget-controller) (5 ops)
 - [training-controller](#training-controller) (16 ops)
 - [transaction-type-controller](#transaction-type-controller) (6 ops)
+- [treasury-access-controller](#treasury-access-controller) (2 ops)
 - [treasury-controller](#treasury-controller) (7 ops)
 - [treasury-reference-update-controller](#treasury-reference-update-controller) (5 ops)
+- [trusted-device-controller](#trusted-device-controller) (5 ops)
 - [unit-of-measure-controller](#unit-of-measure-controller) (3 ops)
-- [user-controller](#user-controller) (8 ops)
+- [user-controller](#user-controller) (10 ops)
 - [user-follow-controller](#user-follow-controller) (5 ops)
 - [user-profile-controller](#user-profile-controller) (1 ops)
+- [user-sessions-controller](#user-sessions-controller) (4 ops)
 - [valuation-count-controller](#valuation-count-controller) (8 ops)
 - [wallet-hold-controller](#wallet-hold-controller) (1 ops)
 - [warehouse-controller](#warehouse-controller) (10 ops)
@@ -257,6 +308,7 @@ Auto-generated from `IWM Backend API` v0.1.0-SNAPSHOT OpenAPI spec (`openapi.jso
 - [warehouse-location-controller](#warehouse-location-controller) (3 ops)
 - [warehouse-transfer-controller](#warehouse-transfer-controller) (3 ops)
 - [workflow-request-controller](#workflow-request-controller) (4 ops)
+- [workshop-day-controller](#workshop-day-controller) (1 ops)
 - [Évaluations](#valuations) (9 ops)
 
 ## CRM Actions
@@ -436,7 +488,7 @@ Télécharger un modèle CSV vide
 ## Tier Documents
 
 ### GET `/api/v1/tiers/{tierId}/documents`
-Lister les documents d'un tiers
+Lister les documents d'un tiers (avec statut de verification)
 
 **Parameters:**
 - `tierId` (path, string(uuid), required)
@@ -449,9 +501,8 @@ Uploader un document pour un tiers
 
 **Parameters:**
 - `tierId` (path, string(uuid), required)
-- `X-Tenant-Id` (header, string(uuid), required)
-- `X-User-Id` (header, string(uuid), optional)
-- `documentType` (query, string, required) — Type de document
+- `documentType` (query, string, required) — Type commercial (REGISTRE_COMMERCE, IDENTIFICATION, …)
+- `kycDocumentType` (query, string, optional) — Sous-type KYC pour IDENTIFICATION
 - `label` (query, string, optional) — Libellé optionnel
 
 **Request body:** `multipart/form-data` → `object` (optional)
@@ -472,18 +523,16 @@ Supprimer un document
 
 ## Tier Portal
 
+### GET `/api/v1/portal/activities`
+Mes activités CRM
+
+**Responses:** 200 → `CrmAction[]`
+
+
 ### GET `/api/v1/portal/bank-accounts`
 Mes comptes bancaires
 
 **Responses:** 200 → `BankAccount[]`
-
-
-### POST `/api/v1/portal/change-password`
-Changer mon mot de passe
-
-**Request body:** `application/json` → `ChangePasswordRequest` (required)
-
-**Responses:** 204
 
 
 ### GET `/api/v1/portal/dashboard`
@@ -501,7 +550,7 @@ Mon profil tiers
 ### PATCH `/api/v1/portal/me`
 Mettre à jour mon profil
 
-**Request body:** `application/json` → `ThirdParty` (required)
+**Request body:** `application/json` → `PortalProfileUpdateRequest` (required)
 
 **Responses:** 200 → `ThirdParty`
 
@@ -594,6 +643,22 @@ Se désabonner d'un contenu
 **Request body:** `application/json` → `AddConnectorFieldRequest` (required)
 
 **Responses:** 200 → `ApiResponseConnectorFieldResponse`
+
+
+
+## account-recovery-controller
+
+### POST `/api/auth/recovery/second-factor`
+**Request body:** `application/json` → `RecoveryRequest` (required)
+
+**Responses:** 200 → `ApiResponseRecoveryResponse`
+
+
+### POST `/api/auth/recovery/{requestId}/cancel`
+**Parameters:**
+- `requestId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseVoid`
 
 
 
@@ -729,6 +794,16 @@ Se désabonner d'un contenu
 **Responses:** 200 → `CashRegisterPostingView`
 
 
+### GET `/api/accounting-service/currencies`
+**Responses:** 200 → `CurrencyView[]`
+
+
+### POST `/api/accounting-service/currencies`
+**Request body:** `application/json` → `CreateCurrencyRequest` (required)
+
+**Responses:** 200 → `CurrencyView`
+
+
 ### GET `/api/accounting-service/draft-entries`
 **Responses:** 200 → `DraftEntryView[]`
 
@@ -817,6 +892,16 @@ Se désabonner d'un contenu
 **Responses:** 200 → `AccountingEntryView`
 
 
+### GET `/api/accounting-service/exchange-rates`
+**Responses:** 200 → `ExchangeRateView[]`
+
+
+### POST `/api/accounting-service/exchange-rates`
+**Request body:** `application/json` → `CreateExchangeRateRequest` (required)
+
+**Responses:** 200 → `ExchangeRateView`
+
+
 ### GET `/api/accounting-service/invoice-accounting`
 **Responses:** 200 → `InvoiceAccountingView[]`
 
@@ -841,6 +926,16 @@ Se désabonner d'un contenu
 **Responses:** 200 → `JournalAuditView[]`
 
 
+### GET `/api/accounting-service/journals`
+**Responses:** 200 → `JournalView[]`
+
+
+### POST `/api/accounting-service/journals`
+**Request body:** `application/json` → `CreateJournalRequest` (required)
+
+**Responses:** 200 → `JournalView`
+
+
 ### GET `/api/accounting-service/journals/count/type/{type}`
 **Parameters:**
 - `type` (path, string, required)
@@ -860,6 +955,29 @@ Se désabonner d'un contenu
 - `type` (path, string, required)
 
 **Responses:** 200 → `JournalView[]`
+
+
+### DELETE `/api/accounting-service/journals/{journalId}`
+**Parameters:**
+- `journalId` (path, string(uuid), required)
+
+**Responses:** 200
+
+
+### GET `/api/accounting-service/journals/{journalId}`
+**Parameters:**
+- `journalId` (path, string(uuid), required)
+
+**Responses:** 200 → `JournalView`
+
+
+### PUT `/api/accounting-service/journals/{journalId}`
+**Parameters:**
+- `journalId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `UpdateJournalRequest` (required)
+
+**Responses:** 200 → `JournalView`
 
 
 ### GET `/api/accounting-service/letterings`
@@ -913,6 +1031,10 @@ Se désabonner d'un contenu
 **Responses:** 200 → `PointingView`
 
 
+### GET `/api/accounting-service/settings`
+**Responses:** 200 → `AccountingSettingView[]`
+
+
 ### POST `/api/accounting-service/settings`
 **Request body:** `application/json` → `UpsertSettingRequest` (required)
 
@@ -927,6 +1049,16 @@ Se désabonner d'un contenu
 **Request body:** `application/json` → `CreateStockMovementPostingRequest` (required)
 
 **Responses:** 200 → `StockMovementPostingView`
+
+
+### GET `/api/accounting-service/taxes`
+**Responses:** 200 → `TaxDefinitionView[]`
+
+
+### POST `/api/accounting-service/taxes`
+**Request body:** `application/json` → `CreateTaxDefinitionRequest` (required)
+
+**Responses:** 200 → `TaxDefinitionView`
 
 
 
@@ -1143,16 +1275,6 @@ Se désabonner d'un contenu
 **Responses:** 200 → `AccountView`
 
 
-### GET `/api/accounting-service/currencies`
-**Responses:** 200 → `CurrencyView[]`
-
-
-### POST `/api/accounting-service/currencies`
-**Request body:** `application/json` → `CreateCurrencyRequest` (required)
-
-**Responses:** 200 → `CurrencyView`
-
-
 ### DELETE `/api/accounting-service/currencies/{currencyId}`
 **Parameters:**
 - `currencyId` (path, string(uuid), required)
@@ -1234,16 +1356,6 @@ Se désabonner d'un contenu
 **Responses:** 200 → `AccountingEntryView`
 
 
-### GET `/api/accounting-service/exchange-rates`
-**Responses:** 200 → `ExchangeRateView[]`
-
-
-### POST `/api/accounting-service/exchange-rates`
-**Request body:** `application/json` → `CreateExchangeRateRequest` (required)
-
-**Responses:** 200 → `ExchangeRateView`
-
-
 ### GET `/api/accounting-service/exchange-rates/latest`
 **Responses:** 200 → `ExchangeRateView`
 
@@ -1273,41 +1385,8 @@ Se désabonner d'un contenu
 **Responses:** 200 → `InvoiceUploadView`
 
 
-### GET `/api/accounting-service/journals`
-**Responses:** 200 → `JournalView[]`
-
-
-### POST `/api/accounting-service/journals`
-**Request body:** `application/json` → `CreateJournalRequest` (required)
-
-**Responses:** 200 → `JournalView`
-
-
 ### GET `/api/accounting-service/journals/active`
 **Responses:** 200 → `JournalView[]`
-
-
-### DELETE `/api/accounting-service/journals/{journalId}`
-**Parameters:**
-- `journalId` (path, string(uuid), required)
-
-**Responses:** 200
-
-
-### GET `/api/accounting-service/journals/{journalId}`
-**Parameters:**
-- `journalId` (path, string(uuid), required)
-
-**Responses:** 200 → `JournalView`
-
-
-### PUT `/api/accounting-service/journals/{journalId}`
-**Parameters:**
-- `journalId` (path, string(uuid), required)
-
-**Request body:** `application/json` → `UpdateJournalRequest` (required)
-
-**Responses:** 200 → `JournalView`
 
 
 ### GET `/api/accounting-service/journals/{journalId}/comptes`
@@ -1421,10 +1500,6 @@ Se désabonner d'un contenu
 **Responses:** 200 → `PointingView`
 
 
-### GET `/api/accounting-service/settings`
-**Responses:** 200 → `AccountingSettingView[]`
-
-
 ### PUT `/api/accounting-service/settings`
 **Request body:** `application/json` → `UpsertSettingRequest` (required)
 
@@ -1436,16 +1511,6 @@ Se désabonner d'un contenu
 - `type` (path, string, required)
 
 **Responses:** 200 → `AccountingSettingView`
-
-
-### GET `/api/accounting-service/taxes`
-**Responses:** 200 → `TaxDefinitionView[]`
-
-
-### POST `/api/accounting-service/taxes`
-**Request body:** `application/json` → `CreateTaxDefinitionRequest` (required)
-
-**Responses:** 200 → `TaxDefinitionView`
 
 
 ### DELETE `/api/accounting-service/taxes/{taxId}`
@@ -1584,42 +1649,6 @@ Se désabonner d'un contenu
 **Responses:** 200 → `AccountView`
 
 
-### GET `/api/accounting/currencies`
-**Parameters:**
-- `onlyActive` (query, boolean, optional)
-
-**Responses:** 200
-
-
-### POST `/api/accounting/currencies`
-**Request body:** `application/json` → `CreateCurrencyRequest` (required)
-
-**Responses:** 200
-
-
-### DELETE `/api/accounting/currencies/{currencyId}`
-**Parameters:**
-- `currencyId` (path, string(uuid), required)
-
-**Responses:** 200
-
-
-### GET `/api/accounting/currencies/{currencyId}`
-**Parameters:**
-- `currencyId` (path, string(uuid), required)
-
-**Responses:** 200 → `CurrencyView`
-
-
-### PUT `/api/accounting/currencies/{currencyId}`
-**Parameters:**
-- `currencyId` (path, string(uuid), required)
-
-**Request body:** `application/json` → `CreateCurrencyRequest` (required)
-
-**Responses:** 200 → `CurrencyView`
-
-
 ### GET `/api/accounting/ecritures`
 **Responses:** 200 → `AccountingEntryView[]`
 
@@ -1678,32 +1707,6 @@ Se désabonner d'un contenu
 **Responses:** 200 → `AccountingEntryView`
 
 
-### GET `/api/accounting/exchange-rates`
-**Responses:** 200
-
-
-### POST `/api/accounting/exchange-rates`
-**Request body:** `application/json` → `CreateExchangeRateRequest` (required)
-
-**Responses:** 200
-
-
-### GET `/api/accounting/exchange-rates/latest`
-**Parameters:**
-- `sourceId` (query, string(uuid), required)
-- `targetId` (query, string(uuid), required)
-- `date` (query, string(date-time), optional)
-
-**Responses:** 200
-
-
-### DELETE `/api/accounting/exchange-rates/{exchangeRateId}`
-**Parameters:**
-- `exchangeRateId` (path, string(uuid), required)
-
-**Responses:** 200
-
-
 ### POST `/api/accounting/invoices/purchase`
 **Request body:** `application/json` → `CreateInvoiceAccountingRequest` (required)
 
@@ -1720,13 +1723,6 @@ Se désabonner d'un contenu
 **Request body:** `application/json` → `CreateInvoiceUploadRequest` (required)
 
 **Responses:** 200 → `InvoiceUploadView`
-
-
-### GET `/api/accounting/journals`
-**Parameters:**
-- `organizationId` (query, string(uuid), required)
-
-**Responses:** 200
 
 
 ### POST `/api/accounting/journals`
@@ -1888,42 +1884,6 @@ Se désabonner d'un contenu
 - `type` (path, string, required)
 
 **Responses:** 200 → `AccountingSettingView`
-
-
-### GET `/api/accounting/taxes`
-**Parameters:**
-- `onlyActive` (query, boolean, optional)
-
-**Responses:** 200
-
-
-### POST `/api/accounting/taxes`
-**Request body:** `application/json` → `CreateTaxDefinitionRequest` (required)
-
-**Responses:** 200
-
-
-### DELETE `/api/accounting/taxes/{taxId}`
-**Parameters:**
-- `taxId` (path, string(uuid), required)
-
-**Responses:** 200
-
-
-### GET `/api/accounting/taxes/{taxId}`
-**Parameters:**
-- `taxId` (path, string(uuid), required)
-
-**Responses:** 200 → `TaxDefinitionView`
-
-
-### PUT `/api/accounting/taxes/{taxId}`
-**Parameters:**
-- `taxId` (path, string(uuid), required)
-
-**Request body:** `application/json` → `CreateTaxDefinitionRequest` (required)
-
-**Responses:** 200 → `TaxDefinitionView`
 
 
 ### POST `/api/comptable/lettrage/auto`
@@ -2957,6 +2917,13 @@ Se désabonner d'un contenu
 
 ## accounting-read-controller
 
+### GET `/api/accounting/journals`
+**Parameters:**
+- `organizationId` (query, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListAccountingJournalResponse`
+
+
 ### GET `/api/accounting/open-items/payables`
 **Parameters:**
 - `organizationId` (query, string(uuid), required)
@@ -3343,6 +3310,13 @@ Se désabonner d'un contenu
 **Responses:** 200 → `ApiResponseListAdministrativeRoleTemplateResponse`
 
 
+### POST `/api/administration/role-templates/{templateCode}/provision`
+**Parameters:**
+- `templateCode` (path, string, required)
+
+**Responses:** 200 → `ApiResponseAdministrationRoleResponse`
+
+
 ### GET `/api/administration/roles`
 **Responses:** 200 → `ApiResponseListAdministrationRoleResponse`
 
@@ -3646,12 +3620,70 @@ Se désabonner d'un contenu
 
 
 
+## application-launcher-controller
+
+### GET `/api/public/application-launcher`
+**Responses:** 200 → `ApiResponseListLauncherEntry`
+
+
+### GET `/api/public/application-launcher/families`
+**Responses:** 200 → `ApiResponseListString`
+
+
+
+## application-public-file-controller
+
+### POST `/api/application-files`
+**Request body:** `multipart/form-data` → `object` (optional)
+
+**Responses:** 200 → `ApiResponseApplicationFileResponse`
+
+
+
+## article-conversion-controller
+
+### GET `/api/manufacturing/conversions`
+**Parameters:**
+- `organizationId` (query, string(uuid), required)
+- `productId` (query, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListArticleConversion`
+
+
+### POST `/api/manufacturing/conversions`
+**Request body:** `application/json` → `DefineConversionRequest` (required)
+
+**Responses:** 200 → `ApiResponseArticleConversion`
+
+
+
 ## article-requalification-controller
 
 ### POST `/api/material-stock/requalifications`
 **Request body:** `application/json` → `RequalifyArticleRequest` (required)
 
 **Responses:** 200 → `ApiResponseObject`
+
+
+
+## article-stock-rule-controller
+
+### GET `/api/product-core/products/{productId}/stock-rules`
+**Parameters:**
+- `productId` (path, string(uuid), required)
+- `organizationId` (query, string(uuid), required)
+- `agencyId` (query, string(uuid), optional)
+
+**Responses:** 200 → `ApiResponseStockRuleResponse`
+
+
+### PUT `/api/product-core/products/{productId}/stock-rules`
+**Parameters:**
+- `productId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `StockRuleRequest` (required)
+
+**Responses:** 200 → `ApiResponseStockRuleResponse`
 
 
 
@@ -3708,6 +3740,18 @@ Se désabonner d'un contenu
 - `entityType` (query, string, required)
 
 **Responses:** 200 → `ApiResponseListAuditLogResponse`
+
+
+
+## auth-authorization-controller
+
+### POST `/api/auth/authorize`
+**Parameters:**
+- `Authorization` (header, string, optional)
+
+**Request body:** `application/json` → `AuthorizeRequest` (required)
+
+**Responses:** 200 → `ApiResponseObject`
 
 
 
@@ -3782,6 +3826,9 @@ Se désabonner d'un contenu
 
 
 ### POST `/api/auth/login`
+**Parameters:**
+- `X-Auth-Second-Factor` (header, string, optional)
+
 **Request body:** `application/json` → `LoginRequest` (required)
 
 **Responses:** 200 → `ApiResponseObject`
@@ -3798,6 +3845,8 @@ Se désabonner d'un contenu
 
 
 ### POST `/api/auth/me/spaces`
+**Request body:** `application/json` → `OwnedSpaceNameRequest` (optional)
+
 **Responses:** 200 → `ApiResponseObject`
 
 
@@ -3815,6 +3864,15 @@ Se désabonner d'un contenu
 - `tenantId` (path, string(uuid), required)
 
 **Responses:** 200 → `ApiResponseOtpChallengeResponse`
+
+
+### PUT `/api/auth/me/spaces/{tenantId}/name`
+**Parameters:**
+- `tenantId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `OwnedSpaceNameRequest` (required)
+
+**Responses:** 200 → `ApiResponseVoid`
 
 
 ### GET `/api/auth/me/workspaces`
@@ -3858,6 +3916,16 @@ Se désabonner d'un contenu
 **Responses:** 200 → `ApiResponseOtpVerificationResponse`
 
 
+### POST `/api/auth/passkeys/authentication`
+**Responses:** 200 → `ApiResponseObject`
+
+
+### POST `/api/auth/passkeys/login`
+**Request body:** `application/json` → `PasskeyLoginRequest` (required)
+
+**Responses:** 200 → `ApiResponseObject`
+
+
 ### POST `/api/auth/password-reset/issue`
 **Request body:** `application/json` → `IssuePasswordResetRequest` (required)
 
@@ -3876,6 +3944,18 @@ Se désabonner d'un contenu
 **Responses:** 200 → `ApiResponseOtpChallengeResponse`
 
 
+### POST `/api/auth/phone/login`
+**Request body:** `application/json` → `PhoneLoginConfirmRequest` (required)
+
+**Responses:** 200 → `ApiResponseObject`
+
+
+### POST `/api/auth/phone/login/request`
+**Request body:** `application/json` → `PhoneLoginRequest` (required)
+
+**Responses:** 200 → `ApiResponsePhoneLoginChallengeResponse`
+
+
 ### POST `/api/auth/register`
 **Request body:** `application/json` → `RegisterUserRequest` (required)
 
@@ -3890,6 +3970,29 @@ Se désabonner d'un contenu
 
 ### POST `/api/auth/select-context`
 **Request body:** `application/json` → `SelectLoginContextRequest` (required)
+
+**Responses:** 200 → `ApiResponseObject`
+
+
+### GET `/api/auth/sign-in/approval/{approvalId}`
+**Parameters:**
+- `approvalId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseObject`
+
+
+### POST `/api/auth/sign-in/approval/{approvalId}/complete`
+**Parameters:**
+- `approvalId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseObject`
+
+
+### POST `/api/auth/sign-in/qr/{sessionId}/complete`
+**Parameters:**
+- `sessionId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `QrCompleteRequest` (required)
 
 **Responses:** 200 → `ApiResponseObject`
 
@@ -3953,6 +4056,26 @@ Se désabonner d'un contenu
 - `Authorization` (header, string, optional)
 
 **Responses:** 200 → `object`
+
+
+
+## auth-work-context-controller
+
+### GET `/api/auth/me/contexts`
+**Parameters:**
+- `clientId` (query, string, optional)
+- `Authorization` (header, string, optional)
+
+**Responses:** 200 → `ApiResponseObject`
+
+
+### POST `/api/auth/switch-context`
+**Parameters:**
+- `Authorization` (header, string, optional)
+
+**Request body:** `application/json` → `SwitchContextRequest` (optional)
+
+**Responses:** 200 → `ApiResponseObject`
 
 
 
@@ -4161,6 +4284,7 @@ Se désabonner d'un contenu
 ### POST `/api/banking/statements/{statementId}/close`
 **Parameters:**
 - `statementId` (path, string(uuid), required)
+- `confirmIgnored` (query, boolean, optional)
 
 **Responses:** 200 → `ApiResponseBankStatementResponse`
 
@@ -4175,6 +4299,7 @@ Se désabonner d'un contenu
 ### POST `/api/banking/statements/{statementId}/lines`
 **Parameters:**
 - `statementId` (path, string(uuid), required)
+- `allowDuplicates` (query, boolean, optional)
 
 **Request body:** `application/json` → `ImportStatementLinesRequest` (required)
 
@@ -4217,6 +4342,7 @@ Se désabonner d'un contenu
 ### POST `/api/treasury/statements/{statementId}/close`
 **Parameters:**
 - `statementId` (path, string(uuid), required)
+- `confirmIgnored` (query, boolean, optional)
 
 **Responses:** 200 → `ApiResponseBankStatementResponse`
 
@@ -4231,6 +4357,7 @@ Se désabonner d'un contenu
 ### POST `/api/treasury/statements/{statementId}/lines`
 **Parameters:**
 - `statementId` (path, string(uuid), required)
+- `allowDuplicates` (query, boolean, optional)
 
 **Request body:** `application/json` → `ImportStatementLinesRequest` (required)
 
@@ -4246,6 +4373,20 @@ Se désabonner d'un contenu
 - `limit` (query, integer(int32), optional)
 
 **Responses:** 200 → `ApiResponseListBankTransactionResponse`
+
+
+### GET `/api/treasury/transactions`
+**Parameters:**
+- `bankAccountId` (query, string(uuid), optional)
+- `status` (query, string[], optional)
+- `direction` (query, string, optional)
+- `dateFrom` (query, string(date), optional)
+- `dateTo` (query, string(date), optional)
+- `search` (query, string, optional)
+- `page` (query, integer(int32), optional)
+- `size` (query, integer(int32), optional)
+
+**Responses:** 200 → `ApiResponseBankTransactionPageResponse`
 
 
 ### POST `/api/treasury/transactions`
@@ -4290,6 +4431,20 @@ Se désabonner d'un contenu
 **Responses:** 200 → `CommercialDocumentView`
 
 
+### GET `/api/bon-commande/client/{idClient}`
+**Parameters:**
+- `idClient` (path, string(uuid), required)
+
+**Responses:** 200 → `CommercialDocumentView[]`
+
+
+### DELETE `/api/bon-commande/{id}`
+**Parameters:**
+- `id` (path, string(uuid), required)
+
+**Responses:** 200
+
+
 ### GET `/api/bon-commande/{id}`
 **Parameters:**
 - `id` (path, string(uuid), required)
@@ -4302,6 +4457,13 @@ Se désabonner d'un contenu
 - `id` (path, string(uuid), required)
 
 **Request body:** `application/json` → `CreateCommercialDocumentRequest` (required)
+
+**Responses:** 200 → `CommercialDocumentView`
+
+
+### POST `/api/bon-commande/{id}/effectuer`
+**Parameters:**
+- `id` (path, string(uuid), required)
 
 **Responses:** 200 → `CommercialDocumentView`
 
@@ -4350,6 +4512,13 @@ Se désabonner d'un contenu
 **Responses:** 200 → `CommercialDocumentView`
 
 
+### GET `/api/bons-achat/client/{idClient}`
+**Parameters:**
+- `idClient` (path, string(uuid), required)
+
+**Responses:** 200 → `CommercialDocumentView[]`
+
+
 ### DELETE `/api/bons-achat/{id}`
 **Parameters:**
 - `id` (path, string(uuid), required)
@@ -4369,6 +4538,13 @@ Se désabonner d'un contenu
 - `id` (path, string(uuid), required)
 
 **Request body:** `application/json` → `CreateCommercialDocumentRequest` (required)
+
+**Responses:** 200 → `CommercialDocumentView`
+
+
+### POST `/api/bons-achat/{id}/effectuer`
+**Parameters:**
+- `id` (path, string(uuid), required)
 
 **Responses:** 200 → `CommercialDocumentView`
 
@@ -4502,6 +4678,20 @@ Se désabonner d'un contenu
 **Responses:** 200 → `CommercialDocumentView`
 
 
+### GET `/api/facture-fournisseurs/client/{idClient}`
+**Parameters:**
+- `idClient` (path, string(uuid), required)
+
+**Responses:** 200 → `CommercialDocumentView[]`
+
+
+### DELETE `/api/facture-fournisseurs/{id}`
+**Parameters:**
+- `id` (path, string(uuid), required)
+
+**Responses:** 200
+
+
 ### GET `/api/facture-fournisseurs/{id}`
 **Parameters:**
 - `id` (path, string(uuid), required)
@@ -4514,6 +4704,13 @@ Se désabonner d'un contenu
 - `id` (path, string(uuid), required)
 
 **Request body:** `application/json` → `CreateCommercialDocumentRequest` (required)
+
+**Responses:** 200 → `CommercialDocumentView`
+
+
+### POST `/api/facture-fournisseurs/{id}/effectuer`
+**Parameters:**
+- `id` (path, string(uuid), required)
 
 **Responses:** 200 → `CommercialDocumentView`
 
@@ -4592,6 +4789,13 @@ Se désabonner d'un contenu
 **Responses:** 200 → `CommercialDocumentView`
 
 
+### POST `/api/factures-proforma/{id}/effectuer`
+**Parameters:**
+- `id` (path, string(uuid), required)
+
+**Responses:** 200 → `CommercialDocumentView`
+
+
 ### POST `/api/factures-proforma/{id}/payments/bank`
 **Parameters:**
 - `id` (path, string(uuid), required)
@@ -4655,6 +4859,13 @@ Se désabonner d'un contenu
 - `id` (path, string(uuid), required)
 
 **Request body:** `application/json` → `CreateCommercialDocumentRequest` (required)
+
+**Responses:** 200 → `CommercialDocumentView`
+
+
+### POST `/api/v1/facturation/bon-receptions/{id}/effectuer`
+**Parameters:**
+- `id` (path, string(uuid), required)
 
 **Responses:** 200 → `CommercialDocumentView`
 
@@ -5637,6 +5848,16 @@ Soumettre un brouillon de blog pour validation par l'admin
 
 
 
+## business-actor-lookup-controller
+
+### GET `/api/business-actors/lookup`
+**Parameters:**
+- `email` (query, string, required)
+
+**Responses:** 200 → `ApiResponseBusinessActorMatch`
+
+
+
 ## business-domain-controller
 
 ### GET `/api/business-domains`
@@ -6313,6 +6534,7 @@ Mettre à jour une catégorie
 ### POST `/api/treasury/check-deposits/{depositId}/submit`
 **Parameters:**
 - `depositId` (path, string(uuid), required)
+- `depositDate` (query, string(date), optional)
 
 **Responses:** 200 → `ApiResponseCheckDepositResponse`
 
@@ -6320,6 +6542,7 @@ Mettre à jour une catégorie
 ### POST `/api/treasury/check-deposits/{depositId}/validate`
 **Parameters:**
 - `depositId` (path, string(uuid), required)
+- `operationDate` (query, string(date), optional)
 
 **Responses:** 200 → `ApiResponseCheckDepositResponse`
 
@@ -6351,6 +6574,7 @@ Mettre à jour une catégorie
 ### POST `/api/treasury/checks/{checkPaymentId}/bounce`
 **Parameters:**
 - `checkPaymentId` (path, string(uuid), required)
+- `operationDate` (query, string(date), optional)
 
 **Request body:** `application/json` → `ReasonRequest` (required)
 
@@ -6369,6 +6593,7 @@ Mettre à jour une catégorie
 ### POST `/api/treasury/checks/{checkPaymentId}/cash`
 **Parameters:**
 - `checkPaymentId` (path, string(uuid), required)
+- `operationDate` (query, string(date), optional)
 
 **Responses:** 200 → `ApiResponseCheckPaymentResponse`
 
@@ -6514,6 +6739,32 @@ Mettre à jour une catégorie
 - `id` (path, string(uuid), required)
 
 **Responses:** 200 → `ApiResponseViewResponse`
+
+
+
+## client-application-access-service-controller
+
+### GET `/api/client-applications/{clientApplicationId}/access-service`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseAccessServiceResponse`
+
+
+### PUT `/api/client-applications/{clientApplicationId}/access-service`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `SetAccessServiceRequest` (optional)
+
+**Responses:** 200 → `ApiResponseAccessServiceResponse`
+
+
+
+## client-application-access-service-review-controller
+
+### GET `/api/client-applications/access-services`
+**Responses:** 200 → `ApiResponseListDeclaredAccessServices`
 
 
 
@@ -6684,6 +6935,216 @@ Mettre à jour une catégorie
 **Request body:** `application/json` → `RotateClientApplicationSecretRequest` (optional)
 
 **Responses:** 200 → `ApiResponseProvisionedClientApplicationResponse`
+
+
+### POST `/api/client-applications/{clientApplicationId}/services/withdraw`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `WithdrawClientApplicationServicesRequest` (optional)
+
+**Responses:** 200 → `ApiResponseClientApplicationResponse`
+
+
+
+## client-application-opening-plans-controller
+
+### GET `/api/client-applications/by-client-id/{clientId}/opening-plans`
+**Parameters:**
+- `clientId` (path, string, required)
+
+**Responses:** 200 → `ApiResponseOpeningPlansResponse`
+
+
+
+## client-application-own-presentation-controller
+
+### GET `/api/client-applications/mine/{clientApplicationId}/presentation`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponsePresentationView`
+
+
+### PUT `/api/client-applications/mine/{clientApplicationId}/presentation`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `ProposePresentationRequest` (optional)
+
+**Responses:** 200 → `ApiResponsePresentationView`
+
+
+
+## client-application-own-redirect-uri-controller
+
+### GET `/api/client-applications/mine/{clientApplicationId}/redirect-uris`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseRedirectUrisView`
+
+
+### PUT `/api/client-applications/mine/{clientApplicationId}/redirect-uris`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `RequestRedirectUris` (required)
+
+**Responses:** 200 → `ApiResponseRedirectUrisView`
+
+
+
+## client-application-presentation-review-controller
+
+### GET `/api/client-applications/presentation-requests`
+**Responses:** 200 → `ApiResponseListPresentationView`
+
+
+### GET `/api/client-applications/presentations`
+**Responses:** 200 → `ApiResponseListPresentationView`
+
+
+### GET `/api/client-applications/presentations/publishable`
+**Responses:** 200 → `ApiResponseListPresentationView`
+
+
+### POST `/api/client-applications/{clientApplicationId}/presentation/approve`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponsePresentationView`
+
+
+### POST `/api/client-applications/{clientApplicationId}/presentation/family`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `FamilyRequest` (optional)
+
+**Responses:** 200 → `ApiResponsePresentationView`
+
+
+### POST `/api/client-applications/{clientApplicationId}/presentation/publish`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponsePresentationView`
+
+
+### POST `/api/client-applications/{clientApplicationId}/presentation/reject`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `ReviewNoteRequest` (optional)
+
+**Responses:** 200 → `ApiResponsePresentationView`
+
+
+### POST `/api/client-applications/{clientApplicationId}/presentation/revoke`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `ReviewNoteRequest` (optional)
+
+**Responses:** 200 → `ApiResponsePresentationView`
+
+
+### POST `/api/client-applications/{clientApplicationId}/presentation/unpublish`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `ReviewNoteRequest` (optional)
+
+**Responses:** 200 → `ApiResponsePresentationView`
+
+
+
+## client-application-redirect-uri-controller
+
+### GET `/api/client-applications/{clientApplicationId}/redirect-uris`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseRedirectUrisResponse`
+
+
+### PUT `/api/client-applications/{clientApplicationId}/redirect-uris`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `ReplaceRedirectUrisRequest` (required)
+
+**Responses:** 200 → `ApiResponseRedirectUrisResponse`
+
+
+
+## client-application-redirect-uri-review-controller
+
+### GET `/api/client-applications/redirect-uri-requests`
+**Responses:** 200 → `ApiResponseListRedirectUrisView`
+
+
+### GET `/api/client-applications/redirect-uris`
+**Responses:** 200 → `ApiResponseListRedirectUrisView`
+
+
+### POST `/api/client-applications/{clientApplicationId}/redirect-uris/approve`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseRedirectUrisView`
+
+
+### POST `/api/client-applications/{clientApplicationId}/redirect-uris/reject`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseRedirectUrisView`
+
+
+### POST `/api/client-applications/{clientApplicationId}/redirect-uris/revoke`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `RevokeRedirectUrisRequest` (optional)
+
+**Responses:** 200 → `ApiResponseRedirectUrisView`
+
+
+
+## client-application-sign-in-text-controller
+
+### GET `/api/client-applications/mine/{clientApplicationId}/sign-in-text`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseSignInTextBody`
+
+
+### PUT `/api/client-applications/mine/{clientApplicationId}/sign-in-text`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `SignInTextBody` (required)
+
+**Responses:** 200 → `ApiResponseSignInTextBody`
+
+
+### GET `/api/client-applications/{clientApplicationId}/sign-in-text`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseSignInTextBody`
+
+
+### PUT `/api/client-applications/{clientApplicationId}/sign-in-text`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `SignInTextBody` (required)
+
+**Responses:** 200 → `ApiResponseSignInTextBody`
 
 
 
@@ -7072,6 +7533,67 @@ Mettre à jour une catégorie
 **Request body:** `application/json` → `WarrantyRequest` (required)
 
 **Responses:** 200 → `ApiResponseUUID`
+
+
+
+## connected-applications-controller
+
+### GET `/api/auth/me/connected-applications`
+**Responses:** 200 → `ApiResponseListConnectedApplicationResponse`
+
+
+### POST `/api/auth/me/connected-applications`
+**Request body:** `application/json` → `GrantRequest` (required)
+
+**Responses:** 200 → `ApiResponseConnectedApplicationResponse`
+
+
+### GET `/api/auth/me/connected-applications/pending`
+**Parameters:**
+- `client_id` (query, string, required)
+- `scope` (query, string, optional)
+
+**Responses:** 200 → `ApiResponseConsentScreenResponse`
+
+
+### DELETE `/api/auth/me/connected-applications/{clientApplicationId}`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseVoid`
+
+
+
+## consumption-correction-controller
+
+### GET `/api/manufacturing/production-orders/{orderId}/consumption`
+**Parameters:**
+- `orderId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListConsumedComponent`
+
+
+### GET `/api/manufacturing/production-orders/{orderId}/consumption/corrections`
+**Parameters:**
+- `orderId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListConsumptionCorrectionResponse`
+
+
+### POST `/api/manufacturing/production-orders/{orderId}/consumption/corrections`
+**Parameters:**
+- `orderId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `CorrectConsumptionRequest` (required)
+
+**Responses:** 200 → `ApiResponseConsumptionCorrectionResponse`
+
+
+### GET `/api/manufacturing/production-orders/{orderId}/consumption/reserved`
+**Parameters:**
+- `orderId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListReservedMaterial`
 
 
 
@@ -7505,6 +8027,19 @@ Soumettre un brouillon de cours pour validation par l'admin
 
 ## currency-controller
 
+### GET `/api/accounting/currencies`
+**Parameters:**
+- `onlyActive` (query, boolean, optional)
+
+**Responses:** 200 → `Currency[]`
+
+
+### POST `/api/accounting/currencies`
+**Request body:** `application/json` → `Currency` (required)
+
+**Responses:** 200 → `Currency`
+
+
 ### DELETE `/api/accounting/currencies/{id}`
 **Parameters:**
 - `id` (path, string(uuid), required)
@@ -7829,6 +8364,32 @@ Soumettre un brouillon de cours pour validation par l'admin
 **Responses:** 200 → `ApiResponseDeliveryResponse`
 
 
+### GET `/api/deliveries/payment-links/{token}`
+**Parameters:**
+- `token` (path, string, required)
+
+**Responses:** 200 → `ApiResponsePaymentLinkView`
+
+
+### POST `/api/deliveries/payment-links/{token}/challenge`
+**Parameters:**
+- `token` (path, string, required)
+
+**Request body:** `application/json` → `ConfirmRequest` (required)
+
+**Responses:** 200 → `ApiResponseHoldChallenge`
+
+
+### POST `/api/deliveries/payment-links/{token}/pay`
+**Parameters:**
+- `token` (path, string, required)
+- `Idempotency-Key` (header, string, optional)
+
+**Request body:** `application/json` → `ConfirmRequest` (required)
+
+**Responses:** 200 → `ApiResponseLinkPaidResponse`
+
+
 ### GET `/api/deliveries/queue`
 **Responses:** 200 → `ApiResponseListDeliveryResponse`
 
@@ -7922,6 +8483,13 @@ Soumettre un brouillon de cours pour validation par l'admin
 **Request body:** `application/json` → `ConfirmRequest` (required)
 
 **Responses:** 200 → `ApiResponseHoldChallenge`
+
+
+### POST `/api/deliveries/{id}/payment-link`
+**Parameters:**
+- `id` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponsePaymentLinkResponse`
 
 
 ### POST `/api/deliveries/{id}/price`
@@ -8697,6 +9265,54 @@ Changer le statut d'une candidature (admin)
 
 
 
+## employee-invitation-request-controller
+
+### GET `/api/v1/hrm/employee-invitation-requests`
+**Parameters:**
+- `status` (query, string, optional)
+
+**Responses:** 200 → `ApiResponseListInvitationRequestResponse`
+
+
+### POST `/api/v1/hrm/employee-invitation-requests`
+**Request body:** `application/json` → `InitiateRequestPayload` (required)
+
+**Responses:** 200 → `ApiResponseInvitationRequestResponse`
+
+
+### DELETE `/api/v1/hrm/employee-invitation-requests/{requestId}`
+**Parameters:**
+- `requestId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseInvitationRequestResponse`
+
+
+### GET `/api/v1/hrm/employee-invitation-requests/{requestId}`
+**Parameters:**
+- `requestId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseInvitationRequestResponse`
+
+
+### POST `/api/v1/hrm/employee-invitation-requests/{requestId}/mark-invited`
+**Parameters:**
+- `requestId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `MarkInvitedPayload` (optional)
+
+**Responses:** 200 → `ApiResponseInvitationRequestResponse`
+
+
+### POST `/api/v1/hrm/employee-invitation-requests/{requestId}/reject`
+**Parameters:**
+- `requestId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `RejectPayload` (optional)
+
+**Responses:** 200 → `ApiResponseInvitationRequestResponse`
+
+
+
 ## employee-self-service-controller
 
 ### POST `/api/v1/hrm/employees/me/emergency-contacts`
@@ -8729,6 +9345,25 @@ Changer le statut d'une candidature (admin)
 
 
 ## exchange-rate-controller
+
+### GET `/api/accounting/exchange-rates`
+**Responses:** 200 → `ExchangeRate[]`
+
+
+### POST `/api/accounting/exchange-rates`
+**Request body:** `application/json` → `ExchangeRate` (required)
+
+**Responses:** 200 → `ExchangeRate`
+
+
+### GET `/api/accounting/exchange-rates/latest`
+**Parameters:**
+- `sourceId` (query, string(uuid), required)
+- `targetId` (query, string(uuid), required)
+- `date` (query, string(date-time), optional)
+
+**Responses:** 200 → `ExchangeRate`
+
 
 ### DELETE `/api/accounting/exchange-rates/{id}`
 **Parameters:**
@@ -8805,6 +9440,24 @@ Changer le statut d'une candidature (admin)
 - `id` (path, string(uuid), required)
 
 **Responses:** 200 → `ApiResponseExpenseReportResponse`
+
+
+
+## fabric-audit-controller
+
+### GET `/api/manufacturing/audit`
+**Parameters:**
+- `organizationId` (query, string(uuid), optional)
+- `agencyId` (query, string(uuid), optional)
+- `action` (query, string, optional)
+- `actor` (query, string(uuid), optional)
+- `productId` (query, string(uuid), optional)
+- `from` (query, string(date-time), optional)
+- `to` (query, string(date-time), optional)
+- `page` (query, integer(int32), optional)
+- `size` (query, integer(int32), optional)
+
+**Responses:** 200 → `ApiResponsePage`
 
 
 
@@ -9050,6 +9703,98 @@ Fil d'actualité des podcasts (personnalisé si abonnements)
 
 
 
+## formula-governance-controller
+
+### DELETE `/api/manufacturing/boms/{bomId}`
+**Parameters:**
+- `bomId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseVoid`
+
+
+### POST `/api/manufacturing/boms/{bomId}/archive`
+**Parameters:**
+- `bomId` (path, string(uuid), required)
+- `cancelReserved` (query, boolean, optional)
+
+**Request body:** `application/json` → `ReasonRequest` (required)
+
+**Responses:** 200 → `ApiResponseBomResponse`
+
+
+### GET `/api/manufacturing/boms/{bomId}/authorizations`
+**Parameters:**
+- `bomId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListFormulaAuthorization`
+
+
+### POST `/api/manufacturing/boms/{bomId}/authorizations`
+**Parameters:**
+- `bomId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `AuthorizeRequest` (required)
+
+**Responses:** 200 → `ApiResponseFormulaAuthorization`
+
+
+### POST `/api/manufacturing/boms/{bomId}/authorizations/{authorizationId}/revoke`
+**Parameters:**
+- `bomId` (path, string(uuid), required)
+- `authorizationId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `ReasonRequest` (required)
+
+**Responses:** 200 → `ApiResponseFormulaAuthorization`
+
+
+### POST `/api/manufacturing/boms/{bomId}/discard`
+**Parameters:**
+- `bomId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `ReasonRequest` (required)
+
+**Responses:** 200 → `ApiResponseBomResponse`
+
+
+### GET `/api/manufacturing/boms/{bomId}/journal`
+**Parameters:**
+- `bomId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListFormulaJournalEntry`
+
+
+### GET `/api/manufacturing/boms/{bomId}/orders-to-move`
+**Parameters:**
+- `bomId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListProductionOrderResponse`
+
+
+### GET `/api/manufacturing/boms/{bomId}/parent-evolution`
+**Parameters:**
+- `bomId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseFormulaEvolution`
+
+
+### POST `/api/manufacturing/boms/{bomId}/parent-evolution/adopt`
+**Parameters:**
+- `bomId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `AdoptParentRequest` (required)
+
+**Responses:** 200 → `ApiResponseBomResponse`
+
+
+### POST `/api/manufacturing/boms/{bomId}/restore`
+**Parameters:**
+- `bomId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseBomResponse`
+
+
+
 ## forum-categorie-controller
 
 ### GET `/api/v1/forum/categories/all`
@@ -9143,6 +9888,22 @@ Fil d'actualité des podcasts (personnalisé si abonnements)
 - `id` (path, string(uuid), required)
 
 **Responses:** 200 → `ApiResponseGarnishmentResponse`
+
+
+
+## gateway-client-auth-controller
+
+### GET `/api/gateway/client-auth`
+**Parameters:**
+- `service` (query, string, optional)
+- `X-Forwarded-Uri` (header, string, optional)
+- `X-Forwarded-Method` (header, string, optional)
+- `X-Client-Id` (header, string, optional)
+- `X-Api-Key` (header, string, optional)
+- `X-Tenant-Id` (header, string, optional)
+- `X-Organization-Id` (header, string, optional)
+
+**Responses:** 200 → `ApiResponseMapStringObject`
 
 
 
@@ -9432,6 +10193,22 @@ Fil d'actualité des podcasts (personnalisé si abonnements)
 **Request body:** `application/json` → `ValidateInventorySessionRequest` (optional)
 
 **Responses:** 200 → `ApiResponseInventorySessionResponse`
+
+
+
+## invitation-activation-page-controller
+
+### GET `/auth/activate-invitation`
+**Parameters:**
+- `token` (query, string, optional)
+
+**Responses:** 200 → `string`
+
+
+### POST `/auth/activate-invitation`
+**Request body:** `application/x-www-form-urlencoded` → `object` (optional)
+
+**Responses:** 200 → `string`
 
 
 
@@ -10002,6 +10779,14 @@ Fil d'actualité des podcasts (personnalisé si abonnements)
 **Responses:** 200 → `ApiResponseBomResponse`
 
 
+### GET `/api/manufacturing/boms/discarded`
+**Parameters:**
+- `organizationId` (query, string(uuid), required)
+- `agencyId` (query, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListBomResponse`
+
+
 ### GET `/api/manufacturing/boms/{bomId}`
 **Parameters:**
 - `bomId` (path, string(uuid), required)
@@ -10023,6 +10808,13 @@ Fil d'actualité des podcasts (personnalisé si abonnements)
 - `bomId` (path, string(uuid), required)
 
 **Request body:** `application/json` → `DeriveBomRequest` (required)
+
+**Responses:** 200 → `ApiResponseBomResponse`
+
+
+### POST `/api/manufacturing/boms/{bomId}/publish`
+**Parameters:**
+- `bomId` (path, string(uuid), required)
 
 **Responses:** 200 → `ApiResponseBomResponse`
 
@@ -10082,8 +10874,10 @@ Fil d'actualité des podcasts (personnalisé si abonnements)
 **Parameters:**
 - `organizationId` (query, string(uuid), required)
 - `agencyId` (query, string(uuid), required)
+- `page` (query, integer(int32), optional)
+- `size` (query, integer(int32), optional)
 
-**Responses:** 200 → `ApiResponseListProductionOrderResponse`
+**Responses:** 200 → `ApiResponseObject`
 
 
 ### POST `/api/manufacturing/production-orders`
@@ -10097,6 +10891,8 @@ Fil d'actualité des podcasts (personnalisé si abonnements)
 - `organizationId` (query, string(uuid), required)
 - `agencyId` (query, string(uuid), required)
 - `bomId` (query, string(uuid), required)
+- `from` (query, string(date-time), optional)
+- `until` (query, string(date-time), optional)
 
 **Responses:** 200 → `ApiResponseProductionCapacity`
 
@@ -10105,6 +10901,8 @@ Fil d'actualité des podcasts (personnalisé si abonnements)
 **Parameters:**
 - `organizationId` (query, string(uuid), required)
 - `agencyId` (query, string(uuid), required)
+- `from` (query, string(date-time), optional)
+- `until` (query, string(date-time), optional)
 
 **Responses:** 200 → `ApiResponseListProductionCapacity`
 
@@ -10129,6 +10927,12 @@ Fil d'actualité des podcasts (personnalisé si abonnements)
 **Responses:** 200 → `ApiResponseProductionMix`
 
 
+### POST `/api/manufacturing/production-orders/program`
+**Request body:** `application/json` → `ProductionProgramRequest` (required)
+
+**Responses:** 200 → `ApiResponseProductionProgram`
+
+
 ### POST `/api/manufacturing/production-orders/{orderId}/cancel`
 **Parameters:**
 - `orderId` (path, string(uuid), required)
@@ -10146,6 +10950,38 @@ Fil d'actualité des podcasts (personnalisé si abonnements)
 **Responses:** 200 → `ApiResponseProductionOrderResponse`
 
 
+### GET `/api/manufacturing/production-orders/{orderId}/expected-outputs`
+**Parameters:**
+- `orderId` (path, string(uuid), required)
+- `quantity` (query, number, required)
+
+**Responses:** 200 → `ApiResponseListExpectedOutput`
+
+
+### POST `/api/manufacturing/production-orders/{orderId}/move-to-active-version`
+**Parameters:**
+- `orderId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseProductionOrderResponse`
+
+
+### GET `/api/manufacturing/production-orders/{orderId}/output-lots`
+**Parameters:**
+- `orderId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListProductionOutputLotResponse`
+
+
+### POST `/api/manufacturing/production-orders/{orderId}/output-lots/{lotId}/quality`
+**Parameters:**
+- `orderId` (path, string(uuid), required)
+- `lotId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `AssessOutputQualityRequest` (required)
+
+**Responses:** 200 → `ApiResponseProductionOutputLotResponse`
+
+
 ### POST `/api/manufacturing/production-orders/{orderId}/pause`
 **Parameters:**
 - `orderId` (path, string(uuid), required)
@@ -10156,6 +10992,8 @@ Fil d'actualité des podcasts (personnalisé si abonnements)
 ### POST `/api/manufacturing/production-orders/{orderId}/release`
 **Parameters:**
 - `orderId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `ReleaseProductionOrderRequest` (optional)
 
 **Responses:** 200 → `ApiResponseProductionOrderResponse`
 
@@ -10196,6 +11034,25 @@ Fil d'actualité des podcasts (personnalisé si abonnements)
 **Request body:** `application/json` → `ConvertMaterialRequest` (required)
 
 **Responses:** 200 → `ApiResponseObject`
+
+
+
+## material-movement-correction-controller
+
+### GET `/api/material-stock/movements/{movementId}/corrections`
+**Parameters:**
+- `movementId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListCorrectionResponse`
+
+
+### POST `/api/material-stock/movements/{movementId}/corrections`
+**Parameters:**
+- `movementId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `CorrectMovementRequest` (required)
+
+**Responses:** 200 → `ApiResponseCorrectionResponse`
 
 
 
@@ -10315,8 +11172,53 @@ Fil d'actualité des podcasts (personnalisé si abonnements)
 **Parameters:**
 - `organizationId` (query, string(uuid), required)
 - `agencyId` (query, string(uuid), required)
+- `page` (query, integer(int32), optional)
+- `size` (query, integer(int32), optional)
 
-**Responses:** 200 → `ApiResponseListMaterialStockMovementResponse`
+**Responses:** 200 → `ApiResponseObject`
+
+
+
+## material-stock-lot-controller
+
+### GET `/api/material-stock/lots`
+**Parameters:**
+- `organizationId` (query, string(uuid), required)
+- `agencyId` (query, string(uuid), required)
+- `productId` (query, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListLotStockResponse`
+
+
+### PUT `/api/material-stock/lots/placements`
+**Request body:** `application/json` → `PlaceLotRequest` (required)
+
+**Responses:** 200 → `ApiResponseListLotStockResponse`
+
+
+### GET `/api/material-stock/lots/trace`
+**Parameters:**
+- `organizationId` (query, string(uuid), required)
+- `referenceType` (query, string, required)
+- `referenceId` (query, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListLotMovementResponse`
+
+
+### GET `/api/material-stock/lots/{lotId}`
+**Parameters:**
+- `lotId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseLotHistoryResponse`
+
+
+### PUT `/api/material-stock/lots/{lotId}/quality`
+**Parameters:**
+- `lotId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `LotQualityRequest` (required)
+
+**Responses:** 200 → `ApiResponseLotResponse`
 
 
 
@@ -10416,6 +11318,25 @@ Fil d'actualité des podcasts (personnalisé si abonnements)
 **Request body:** `application/json` → `TransformStockRequest` (required)
 
 **Responses:** 200 → `ApiResponseMaterialStockTransformationResponse`
+
+
+
+## material-transfer-correction-controller
+
+### GET `/api/material-stock/transfers/{transferId}/corrections`
+**Parameters:**
+- `transferId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListCorrectionResponse`
+
+
+### POST `/api/material-stock/transfers/{transferId}/corrections`
+**Parameters:**
+- `transferId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `CorrectTransferRequest` (required)
+
+**Responses:** 200 → `ApiResponseCorrectionResponse`
 
 
 
@@ -10568,6 +11489,37 @@ Téléverser une image ou un fichier à inclure dans un contenu de newsletter
 **Request body:** `application/json` → `SubmitMyCertificateRequest` (required)
 
 **Responses:** 200 → `ApiResponseMedicalCertificateResponse`
+
+
+
+## mfa-totp-controller
+
+### DELETE `/api/auth/mfa/totp`
+**Request body:** `application/json` → `TotpCodeRequest` (required)
+
+**Responses:** 200 → `ApiResponseVoid`
+
+
+### GET `/api/auth/mfa/totp`
+**Responses:** 200 → `ApiResponseTotpStatusResponse`
+
+
+### POST `/api/auth/mfa/totp/confirm`
+**Request body:** `application/json` → `TotpCodeRequest` (required)
+
+**Responses:** 200 → `ApiResponseRecoveryCodesResponse`
+
+
+### POST `/api/auth/mfa/totp/recovery-codes`
+**Request body:** `application/json` → `TotpCodeRequest` (required)
+
+**Responses:** 200 → `ApiResponseRecoveryCodesResponse`
+
+
+### POST `/api/auth/mfa/totp/setup`
+**Request body:** `application/json` → `TotpSetupRequest` (optional)
+
+**Responses:** 200 → `ApiResponseTotpEnrollmentResponse`
 
 
 
@@ -10976,6 +11928,12 @@ Téléverser une image ou un fichier à inclure dans un contenu de newsletter
 ### POST `/api/notifications/inbox/{deliveryId}/read`
 **Parameters:**
 - `deliveryId` (path, string(uuid), required)
+
+**Responses:** 200 → `NotificationDelivery`; 400 → `object`
+
+
+### POST `/api/notifications/platform-deliveries`
+**Request body:** `application/json` → `SendNotificationRequest` (required)
 
 **Responses:** 200 → `NotificationDelivery`; 400 → `object`
 
@@ -11550,6 +12508,38 @@ Lister les contenus d'éducation de mon organisation active
 
 
 
+## organization-application-grant-controller
+
+### GET `/api/application-grants/mine`
+**Responses:** 200 → `ApiResponseListGrantView`
+
+
+### GET `/api/organizations/{organizationId}/application-grants`
+**Parameters:**
+- `organizationId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListGrantView`
+
+
+### DELETE `/api/organizations/{organizationId}/application-grants/{clientId}`
+**Parameters:**
+- `organizationId` (path, string(uuid), required)
+- `clientId` (path, string, required)
+
+**Responses:** 200 → `ApiResponseVoid`
+
+
+### PUT `/api/organizations/{organizationId}/application-grants/{clientId}`
+**Parameters:**
+- `organizationId` (path, string(uuid), required)
+- `clientId` (path, string, required)
+
+**Request body:** `application/json` → `GrantRequest` (required)
+
+**Responses:** 200 → `ApiResponseGrantView`
+
+
+
 ## organization-controller
 
 ### GET `/api/organizations`
@@ -11774,6 +12764,15 @@ Lister les contenus d'éducation de mon organisation active
 **Responses:** 200 → `ApiResponseListOrganizationServicePackResponse`
 
 
+### POST `/api/organizations/{organizationId}/application-subscriptions`
+**Parameters:**
+- `organizationId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `SubscribeToApplicationRequest` (required)
+
+**Responses:** 200 → `ApiResponseApplicationSubscriptionResponse`
+
+
 ### POST `/api/organizations/{organizationId}/commercial-subscriptions`
 **Parameters:**
 - `organizationId` (path, string(uuid), required)
@@ -11917,6 +12916,39 @@ Lister les contenus d'éducation de mon organisation active
 
 
 
+## passkey-controller
+
+### GET `/api/auth/me/passkeys`
+**Responses:** 200 → `ApiResponseListPasskeyResponse`
+
+
+### POST `/api/auth/me/passkeys`
+**Request body:** `application/json` → `RegistrationRequest` (required)
+
+**Responses:** 200 → `ApiResponsePasskeyResponse`
+
+
+### POST `/api/auth/me/passkeys/registration`
+**Responses:** 200 → `ApiResponseCeremonyResponse`
+
+
+### DELETE `/api/auth/me/passkeys/{id}`
+**Parameters:**
+- `id` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseVoid`
+
+
+### PATCH `/api/auth/me/passkeys/{id}`
+**Parameters:**
+- `id` (path, string(uuid), required)
+
+**Request body:** `application/json` → `RenameRequest` (required)
+
+**Responses:** 200 → `ApiResponsePasskeyResponse`
+
+
+
 ## password-reset-page-controller
 
 ### GET `/auth/reset-password`
@@ -11996,6 +13028,13 @@ Lister les contenus d'éducation de mon organisation active
 
 
 ## payment-controller
+
+### GET `/api/payments/receive-codes/{code}`
+**Parameters:**
+- `code` (path, string, required)
+
+**Responses:** 200 → `ApiResponseReceiveCodeAnnouncementResponse`
+
 
 ### POST `/api/payments/wallets`
 **Request body:** `application/json` → `CreateWalletRequest` (optional)
@@ -12453,6 +13492,13 @@ Lister les contenus d'éducation de mon organisation active
 **Responses:** 200 → `ApiResponsePayrollRunResponse`
 
 
+### PUT `/api/v1/payroll/runs/{payrollRunId}/mark-paid`
+**Parameters:**
+- `payrollRunId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponsePayrollRunResponse`
+
+
 ### PUT `/api/v1/payroll/runs/{payrollRunId}/reject`
 **Parameters:**
 - `payrollRunId` (path, string(uuid), required)
@@ -12488,6 +13534,31 @@ Lister les contenus d'éducation de mon organisation active
 - `entryId` (path, string(uuid), required)
 
 **Responses:** 200 → `ApiResponseMyPayslipDocumentResponse`
+
+
+
+## personal-data-controller
+
+### DELETE `/api/auth/me/deletion`
+**Responses:** 200 → `ApiResponseVoid`
+
+
+### GET `/api/auth/me/deletion`
+**Responses:** 200 → `ApiResponseDeletionResponse`
+
+
+### POST `/api/auth/me/deletion`
+**Request body:** `application/json` → `DeletionRequest` (required)
+
+**Responses:** 200 → `ApiResponseDeletionResponse`
+
+
+### POST `/api/auth/me/deletion/challenge`
+**Responses:** 200 → `ApiResponseDeletionChallengeResponse`
+
+
+### GET `/api/auth/me/export`
+**Responses:** 200 → `object`
 
 
 
@@ -12721,6 +13792,71 @@ Lister les contenus d'éducation de mon organisation active
 
 
 
+## planning-controller
+
+### GET `/api/manufacturing/planning/demand`
+**Parameters:**
+- `organizationId` (query, string(uuid), optional)
+- `agencyId` (query, string(uuid), optional)
+
+**Responses:** 200 → `ApiResponseListDemandProfile`
+
+
+### POST `/api/manufacturing/planning/demand`
+**Request body:** `application/json` → `PlanDemandRequest` (required)
+
+**Responses:** 200 → `ApiResponseDemandProfile`
+
+
+### GET `/api/manufacturing/planning/demand/past`
+**Parameters:**
+- `organizationId` (query, string(uuid), optional)
+- `agencyId` (query, string(uuid), optional)
+- `productId` (query, string(uuid), required)
+- `days` (query, integer(int32), optional)
+
+**Responses:** 200 → `ApiResponsePastDemand`
+
+
+### POST `/api/manufacturing/planning/priorities`
+**Request body:** `application/json` → `RankRequest` (required)
+
+**Responses:** 200 → `ApiResponseSupplyPriority`
+
+
+### GET `/api/manufacturing/planning/projection`
+**Parameters:**
+- `organizationId` (query, string(uuid), optional)
+- `agencyId` (query, string(uuid), optional)
+- `from` (query, string(date), optional)
+- `horizonDays` (query, integer(int32), optional)
+- `withDrafts` (query, boolean, optional)
+
+**Responses:** 200 → `ApiResponseStockProjection`
+
+
+### GET `/api/manufacturing/planning/snapshots`
+**Parameters:**
+- `organizationId` (query, string(uuid), optional)
+- `agencyId` (query, string(uuid), optional)
+
+**Responses:** 200 → `ApiResponseListProjectionSnapshot`
+
+
+### POST `/api/manufacturing/planning/snapshots`
+**Request body:** `application/json` → `SnapshotRequest` (required)
+
+**Responses:** 200 → `ApiResponseProjectionSnapshot`
+
+
+### GET `/api/manufacturing/planning/snapshots/{snapshotId}`
+**Parameters:**
+- `snapshotId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseProjectionSnapshot`
+
+
+
 ## platform-authorization-controller
 
 ### POST `/api/client-applications/me/authorize`
@@ -12728,6 +13864,54 @@ Lister les contenus d'éducation de mon organisation active
 - `service` (query, string, required)
 
 **Responses:** 200 → `ApiResponseMapStringObject`
+
+
+
+## platform-catalog-controller
+
+### GET `/api/client-applications/mine/{clientApplicationId}/permission-catalog`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListSubmissionResponse`
+
+
+### POST `/api/client-applications/mine/{clientApplicationId}/permission-catalog`
+**Parameters:**
+- `clientApplicationId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `SubmitRequest` (required)
+
+**Responses:** 200 → `ApiResponseSubmissionResponse`
+
+
+### GET `/api/client-applications/permission-catalog`
+**Responses:** 200 → `ApiResponseListPlatformView`
+
+
+### GET `/api/client-applications/permission-catalog/submissions`
+**Parameters:**
+- `status` (query, string, optional)
+
+**Responses:** 200 → `ApiResponseListSubmissionResponse`
+
+
+### POST `/api/client-applications/permission-catalog/submissions/{submissionId}/approve`
+**Parameters:**
+- `submissionId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `ReviewRequest` (optional)
+
+**Responses:** 200 → `ApiResponseSubmissionResponse`
+
+
+### POST `/api/client-applications/permission-catalog/submissions/{submissionId}/reject`
+**Parameters:**
+- `submissionId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `ReviewRequest` (required)
+
+**Responses:** 200 → `ApiResponseSubmissionResponse`
 
 
 
@@ -13315,6 +14499,67 @@ Soumettre un brouillon de podcast pour validation par l'admin
 
 
 
+## production-output-correction-controller
+
+### GET `/api/manufacturing/production-orders/{orderId}/output-corrections`
+**Parameters:**
+- `orderId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListProductionOutputCorrectionResponse`
+
+
+### POST `/api/manufacturing/production-orders/{orderId}/output-corrections`
+**Parameters:**
+- `orderId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `CorrectOutputRequest` (required)
+
+**Responses:** 200 → `ApiResponseProductionOutputCorrectionResponse`
+
+
+
+## production-quality-controller
+
+### GET `/api/manufacturing/production-orders/{orderId}/output-lots/{lotId}/measurements`
+**Parameters:**
+- `orderId` (path, string(uuid), required)
+- `lotId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListQualityMeasurement`
+
+
+### POST `/api/manufacturing/production-orders/{orderId}/output-lots/{lotId}/measurements`
+**Parameters:**
+- `orderId` (path, string(uuid), required)
+- `lotId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `RecordResultsRequest` (required)
+
+**Responses:** 200 → `ApiResponseListQualityMeasurement`
+
+
+### GET `/api/manufacturing/quality/characteristics`
+**Parameters:**
+- `organizationId` (query, string(uuid), required)
+- `productId` (query, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListQualityCharacteristic`
+
+
+### POST `/api/manufacturing/quality/characteristics`
+**Request body:** `application/json` → `DefineCharacteristicRequest` (required)
+
+**Responses:** 200 → `ApiResponseQualityCharacteristic`
+
+
+### POST `/api/manufacturing/quality/characteristics/{characteristicId}/retire`
+**Parameters:**
+- `characteristicId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseQualityCharacteristic`
+
+
+
 ## production-scheduling-controller
 
 ### GET `/api/manufacturing/production-orders/resources`
@@ -13795,6 +15040,16 @@ Soumettre un brouillon de podcast pour validation par l'admin
 
 
 
+## public-client-application-controller
+
+### GET `/api/public/client-applications/{clientId}`
+**Parameters:**
+- `clientId` (path, string, required)
+
+**Responses:** 200 → `ApiResponsePublicClientApplication`
+
+
+
 ## public-file-controller
 
 ### GET `/api/public/files/{tenantId}/{fileId}`
@@ -13881,6 +15136,63 @@ Soumettre un brouillon de podcast pour validation par l'admin
 **Request body:** `application/json` → `UpdateStatusRequest` (required)
 
 **Responses:** 200 → `ApiResponsePurchaseOrderResponse`
+
+
+
+## purchase-price-correction-controller
+
+### POST `/api/material-stock/movements/{movementId}/price-corrections`
+**Parameters:**
+- `movementId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `CorrectPriceRequest` (required)
+
+**Responses:** 200 → `ApiResponsePriceCorrectionResponse`
+
+
+### GET `/api/material-stock/price-corrections`
+**Parameters:**
+- `organizationId` (query, string(uuid), required)
+- `agencyId` (query, string(uuid), required)
+- `productId` (query, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListPriceCorrectionResponse`
+
+
+
+## qr-login-controller
+
+### POST `/api/auth/qr/sessions`
+**Request body:** `application/json` → `CreateRequest` (optional)
+
+**Responses:** 200 → `ApiResponseSessionCreeeResponse`
+
+
+### POST `/api/auth/qr/sessions/{sessionId}/answer`
+**Parameters:**
+- `sessionId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `AnswerRequest` (required)
+
+**Responses:** 200 → `ApiResponseReponseResponse`
+
+
+### POST `/api/auth/qr/sessions/{sessionId}/claim`
+**Parameters:**
+- `sessionId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `SecretRequest` (required)
+
+**Responses:** 200 → `ApiResponseDemandeResponse`
+
+
+### POST `/api/auth/qr/sessions/{sessionId}/poll`
+**Parameters:**
+- `sessionId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `SecretRequest` (required)
+
+**Responses:** 200 → `ApiResponseEtatResponse`
 
 
 
@@ -13979,6 +15291,32 @@ Soumettre un brouillon de podcast pour validation par l'admin
 
 
 
+## receipt-correction-controller
+
+### GET `/api/manufacturing/production-orders/{orderId}/receipts`
+**Parameters:**
+- `orderId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListReceipt`
+
+
+### GET `/api/manufacturing/production-orders/{orderId}/receipts/corrections`
+**Parameters:**
+- `orderId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListReceiptCorrection`
+
+
+### POST `/api/manufacturing/production-orders/{orderId}/receipts/corrections`
+**Parameters:**
+- `orderId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `CorrectReceiptRequest` (required)
+
+**Responses:** 200 → `ApiResponseReceiptCorrection`
+
+
+
 ## reconciliation-match-controller
 
 ### POST `/api/banking/reconciliation/auto-match`
@@ -13992,6 +15330,12 @@ Soumettre un brouillon de podcast pour validation par l'admin
 **Request body:** `application/json` → `ManualMatchRequest` (required)
 
 **Responses:** 200 → `ApiResponseReconciliationMatchResponse`
+
+
+### POST `/api/banking/reconciliation/match-lines`
+**Request body:** `application/json` → `MatchLinesRequest` (required)
+
+**Responses:** 200 → `ApiResponseListReconciliationMatchResponse`
 
 
 ### POST `/api/banking/reconciliation/match-with-new`
@@ -14039,6 +15383,12 @@ Soumettre un brouillon de podcast pour validation par l'admin
 **Request body:** `application/json` → `ManualMatchRequest` (required)
 
 **Responses:** 200 → `ApiResponseReconciliationMatchResponse`
+
+
+### POST `/api/treasury/reconciliation/match-lines`
+**Request body:** `application/json` → `MatchLinesRequest` (required)
+
+**Responses:** 200 → `ApiResponseListReconciliationMatchResponse`
 
 
 ### POST `/api/treasury/reconciliation/match-with-new`
@@ -14757,6 +16107,27 @@ Soumettre un brouillon de podcast pour validation par l'admin
 
 
 
+## sales-agent-commission-controller
+
+### GET `/api/sales-agents/{salesAgentId}/commissions`
+**Parameters:**
+- `salesAgentId` (path, string(uuid), required)
+- `organizationId` (query, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListSalesAgentCommissionResponse`
+
+
+### POST `/api/sales-agents/{salesAgentId}/commissions/{commissionId}/pay`
+**Parameters:**
+- `salesAgentId` (path, string(uuid), required)
+- `commissionId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `PayCommissionRequest` (required)
+
+**Responses:** 200 → `ApiResponseSalesAgentCommissionResponse`
+
+
+
 ## sales-agent-controller
 
 ### GET `/api/sales-agents`
@@ -14958,6 +16329,7 @@ Soumettre un brouillon de podcast pour validation par l'admin
 ### GET `/api/sales/orders`
 **Parameters:**
 - `organizationId` (query, string(uuid), required)
+- `salesAgentThirdPartyId` (query, string(uuid), optional)
 
 **Responses:** 200 → `ApiResponseListSalesOrderResponse`
 
@@ -15105,6 +16477,38 @@ Soumettre un brouillon de podcast pour validation par l'admin
 
 
 
+## search-reindex-controller
+
+### GET `/api/administration/search/reindex`
+**Responses:** 200 → `ApiResponseSetString`
+
+
+### POST `/api/administration/search/reindex`
+**Parameters:**
+- `types` (query, string[], optional)
+
+**Responses:** 200 → `ApiResponseMapStringObject`
+
+
+### GET `/api/administration/search/reindex/status`
+**Responses:** 200 → `ApiResponseMapStringObject`
+
+
+
+## security-overview-controller
+
+### GET `/api/auth/me/security`
+**Responses:** 200 → `ApiResponseSecurityOverview`
+
+
+### GET `/api/auth/me/security/activity`
+**Parameters:**
+- `limit` (query, integer(int32), optional)
+
+**Responses:** 200 → `ApiResponseListSecurityEvent`
+
+
+
 ## sellable-product-controller
 
 ### GET `/api/product-core/sellable-products`
@@ -15135,6 +16539,15 @@ Soumettre un brouillon de podcast pour validation par l'admin
 ### GET `/api/product-core/sellable-products/{productId}`
 **Parameters:**
 - `productId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseSellableProduct`
+
+
+### PUT `/api/product-core/sellable-products/{productId}`
+**Parameters:**
+- `productId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `ReviseSellableProductRequest` (required)
 
 **Responses:** 200 → `ApiResponseSellableProduct`
 
@@ -15295,6 +16708,14 @@ Soumettre un brouillon de podcast pour validation par l'admin
 **Request body:** `application/json` → `RefreshTokenRequest` (required)
 
 **Responses:** 200 → `ApiResponseRefreshTokenResponse`
+
+
+### POST `/api/auth/sync-token`
+**Parameters:**
+- `Authorization` (header, string, optional)
+- `X-Client-Id` (header, string, optional)
+
+**Responses:** 200 → `ApiResponseSyncTokenResponse`
 
 
 
@@ -15567,7 +16988,14 @@ Soumettre un brouillon de podcast pour validation par l'admin
 **Parameters:**
 - `lineId` (path, string(uuid), required)
 
-**Request body:** `application/json` → `ReasonRequest` (required)
+**Request body:** `application/json` → `ReasonRequest` (optional)
+
+**Responses:** 200 → `ApiResponseStatementLineResponse`
+
+
+### POST `/api/banking/statement-lines/{lineId}/reopen`
+**Parameters:**
+- `lineId` (path, string(uuid), required)
 
 **Responses:** 200 → `ApiResponseStatementLineResponse`
 
@@ -15576,9 +17004,35 @@ Soumettre un brouillon de podcast pour validation par l'admin
 **Parameters:**
 - `lineId` (path, string(uuid), required)
 
-**Request body:** `application/json` → `ReasonRequest` (required)
+**Request body:** `application/json` → `ReasonRequest` (optional)
 
 **Responses:** 200 → `ApiResponseStatementLineResponse`
+
+
+### POST `/api/treasury/statement-lines/{lineId}/reopen`
+**Parameters:**
+- `lineId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseStatementLineResponse`
+
+
+
+## step-loss-controller
+
+### GET `/api/manufacturing/production-orders/{orderId}/losses`
+**Parameters:**
+- `orderId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListStepLossResponse`
+
+
+### POST `/api/manufacturing/production-orders/{orderId}/losses`
+**Parameters:**
+- `orderId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `StepLossRequest` (required)
+
+**Responses:** 200 → `ApiResponseStepLossResponse`
 
 
 
@@ -15629,6 +17083,68 @@ Soumettre un brouillon de podcast pour validation par l'admin
 
 
 
+## stock-lot-controller
+
+### GET `/api/stock/lots`
+**Parameters:**
+- `organizationId` (query, string(uuid), required)
+- `agencyId` (query, string(uuid), required)
+- `productId` (query, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListLotStockResponse`
+
+
+### PUT `/api/stock/lots/placements`
+**Request body:** `application/json` → `PlaceLotRequest` (required)
+
+**Responses:** 200 → `ApiResponseListLotStockResponse`
+
+
+### GET `/api/stock/lots/trace`
+**Parameters:**
+- `organizationId` (query, string(uuid), required)
+- `referenceType` (query, string, required)
+- `referenceId` (query, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListLotMovementResponse`
+
+
+### GET `/api/stock/lots/{lotId}`
+**Parameters:**
+- `lotId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseLotHistoryResponse`
+
+
+### PUT `/api/stock/lots/{lotId}/quality`
+**Parameters:**
+- `lotId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `LotQualityRequest` (required)
+
+**Responses:** 200 → `ApiResponseLotResponse`
+
+
+
+## stock-movement-correction-controller
+
+### GET `/api/stock/movements/{movementId}/corrections`
+**Parameters:**
+- `movementId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListCorrectionResponse`
+
+
+### POST `/api/stock/movements/{movementId}/corrections`
+**Parameters:**
+- `movementId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `CorrectMovementRequest` (required)
+
+**Responses:** 200 → `ApiResponseCorrectionResponse`
+
+
+
 ## stock-product-location-controller
 
 ### GET `/api/stock/locations`
@@ -15668,6 +17184,32 @@ Soumettre un brouillon de podcast pour validation par l'admin
 **Request body:** `application/json` → `IssueToCustomerRequest` (required)
 
 **Responses:** 200 → `ApiResponseStockMovementResponse`
+
+
+
+## stock-showcase-controller
+
+### GET `/api/stock/showcase`
+**Parameters:**
+- `organizationId` (query, string(uuid), required)
+- `agencyId` (query, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListShowcasedProductResponse`
+
+
+### PUT `/api/stock/showcase`
+**Request body:** `application/json` → `ShowcaseRequest` (required)
+
+**Responses:** 200 → `ApiResponseShowcasedProductResponse`
+
+
+### DELETE `/api/stock/showcase/{productId}`
+**Parameters:**
+- `productId` (path, string(uuid), required)
+- `organizationId` (query, string(uuid), required)
+- `agencyId` (query, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseVoid`
 
 
 
@@ -15725,6 +17267,25 @@ Soumettre un brouillon de podcast pour validation par l'admin
 - `transferId` (path, string(uuid), required)
 
 **Responses:** 200 → `ApiResponseStockTransferResponse`
+
+
+
+## stock-transfer-correction-controller
+
+### GET `/api/stock/transfers/{transferId}/corrections`
+**Parameters:**
+- `transferId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseListCorrectionResponse`
+
+
+### POST `/api/stock/transfers/{transferId}/corrections`
+**Parameters:**
+- `transferId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `CorrectTransferRequest` (required)
+
+**Responses:** 200 → `ApiResponseCorrectionResponse`
 
 
 
@@ -16093,6 +17654,19 @@ Mettre à jour un tag existant
 
 ## tax-controller
 
+### GET `/api/accounting/taxes`
+**Parameters:**
+- `onlyActive` (query, boolean, optional)
+
+**Responses:** 200 → `Tax[]`
+
+
+### POST `/api/accounting/taxes`
+**Request body:** `application/json` → `Tax` (required)
+
+**Responses:** 200 → `Tax`
+
+
 ### DELETE `/api/accounting/taxes/{id}`
 **Parameters:**
 - `id` (path, string(uuid), required)
@@ -16259,6 +17833,20 @@ Mettre à jour un tag existant
 
 
 
+## tier-portal-billing-controller
+
+### GET `/api/v1/portal/billing/documents`
+**Parameters:**
+- `type` (query, string, required)
+
+**Responses:** 200 → `CommercialDocumentView[]`
+
+
+### GET `/api/v1/portal/billing/payments`
+**Responses:** 200 → `PaymentView[]`
+
+
+
 ## timesheet-controller
 
 ### GET `/api/v1/hrm/timesheets`
@@ -16361,7 +17949,7 @@ Mettre à jour un tag existant
 
 ### GET `/api/v1/hrm/training-budgets`
 **Parameters:**
-- `organizationId` (query, string(uuid), required)
+- `organizationId` (query, string(uuid), optional)
 - `annee` (query, integer(int32), required)
 
 **Responses:** 200 → `ApiResponseListTrainingBudgetResponse`
@@ -16563,6 +18151,17 @@ Mettre à jour un tag existant
 
 
 
+## treasury-access-controller
+
+### GET `/api/banking/access`
+**Responses:** 200 → `ApiResponseTreasuryAccessResponse`
+
+
+### GET `/api/treasury/access`
+**Responses:** 200 → `ApiResponseTreasuryAccessResponse`
+
+
+
 ## treasury-controller
 
 ### GET `/api/treasury/bank-accounts`
@@ -16662,6 +18261,39 @@ Mettre à jour un tag existant
 
 
 
+## trusted-device-controller
+
+### GET `/api/auth/me/devices`
+**Responses:** 200 → `ApiResponseListDeviceResponse`
+
+
+### POST `/api/auth/me/devices`
+**Request body:** `application/json` → `RegisterRequest` (required)
+
+**Responses:** 200 → `ApiResponseDeviceResponse`
+
+
+### GET `/api/auth/me/devices/pending-approval`
+**Responses:** 200 → `ApiResponsePendingResponse`
+
+
+### POST `/api/auth/me/devices/pending-approval/{approvalId}`
+**Parameters:**
+- `approvalId` (path, string(uuid), required)
+
+**Request body:** `application/json` → `AnswerRequest` (required)
+
+**Responses:** 200 → `ApiResponseAnswerResponse`
+
+
+### DELETE `/api/auth/me/devices/{deviceId}`
+**Parameters:**
+- `deviceId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseVoid`
+
+
+
 ## unit-of-measure-controller
 
 ### GET `/api/product-core/units`
@@ -16713,6 +18345,19 @@ Mettre à jour un tag existant
 **Request body:** `application/json` → `UpdateAvatarRequest` (required)
 
 **Responses:** 200 → `ApiResponseUserAccountResponse`
+
+
+### POST `/api/users/me/deactivate`
+**Parameters:**
+- `Authorization` (header, string, optional)
+
+**Request body:** `application/json` → `DeactivateAccountRequest` (required)
+
+**Responses:** 200 → `ApiResponseVoid`
+
+
+### POST `/api/users/me/deactivation-challenge`
+**Responses:** 200 → `ApiResponseOtpChallengeResponse`
 
 
 ### PUT `/api/users/me/identity-onboarding`
@@ -16783,6 +18428,32 @@ Mettre à jour un tag existant
 - `X-User-Id` (header, string(uuid), optional)
 
 **Responses:** 200 → `UserPublicProfile`
+
+
+
+## user-sessions-controller
+
+### GET `/api/auth/me/sessions`
+**Responses:** 200 → `ApiResponseListSessionResponse`
+
+
+### POST `/api/auth/me/sessions/close-others`
+**Request body:** `application/json` → `RefreshTokenRequest` (optional)
+
+**Responses:** 200 → `ApiResponseClosedCountResponse`
+
+
+### POST `/api/auth/me/sessions/current`
+**Request body:** `application/json` → `RefreshTokenRequest` (optional)
+
+**Responses:** 200 → `ApiResponseSessionResponse`
+
+
+### DELETE `/api/auth/me/sessions/{sessionId}`
+**Parameters:**
+- `sessionId` (path, string(uuid), required)
+
+**Responses:** 200 → `ApiResponseVoid`
 
 
 
@@ -17028,6 +18699,23 @@ Mettre à jour un tag existant
 - `id` (path, string(uuid), required)
 
 **Responses:** 200 → `ApiResponseWorkflowRequestResponse`
+
+
+
+## workshop-day-controller
+
+### GET `/api/manufacturing/production-orders/day`
+**Parameters:**
+- `organizationId` (query, string(uuid), required)
+- `agencyId` (query, string(uuid), required)
+- `from` (query, string(date-time), required)
+- `until` (query, string(date-time), required)
+- `resourceId` (query, string(uuid), optional)
+- `blockedOnly` (query, boolean, optional)
+- `page` (query, integer(int32), optional)
+- `size` (query, integer(int32), optional)
+
+**Responses:** 200 → `ApiResponsePagedResultDayOrderResponse`
 
 
 

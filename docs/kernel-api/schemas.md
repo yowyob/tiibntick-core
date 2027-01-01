@@ -1,6 +1,6 @@
 # Kernel API — Schemas Reference
 
-Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name from `endpoints.md` (request/response bodies).
+Auto-generated from `openapi.json`. 1846 component schemas. Referenced by name from `endpoints.md` (request/response bodies).
 
 **Do not edit by hand** — see regeneration instructions in `endpoints.md`.
 
@@ -35,6 +35,14 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `vehicleResourceId` | `string(uuid)` | no |
 | `fleet` | `boolean` | no |
+
+## AccessServiceResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `clientApplicationId` | `string(uuid)` | no |
+| `serviceCode` | `string` | no |
+| `serviceCodes` | `string[]` | no |
 
 ## AccountConnectorTypeResponse
 
@@ -311,10 +319,10 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 
 | Field | Type | Required |
 |---|---|---|
-| `nom` | `string` | no |
-| `prenom` | `string` | no |
-| `dateNaissance` | `string(date)` | no |
-| `lienParente` | `string` | no |
+| `nom` | `string` | yes |
+| `prenom` | `string` | yes |
+| `dateNaissance` | `string(date)` | yes |
+| `lienParente` | `string` | yes |
 
 ## AddEmergencyContactRequest
 
@@ -348,7 +356,7 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 
 | Field | Type | Required |
 |---|---|---|
-| `description` | `string` | no |
+| `description` | `string` | yes |
 | `poids` | `number` | no |
 
 ## AddPayoutNumberRequest
@@ -526,6 +534,14 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `permissions` | `string[]` | no |
 | `protectedTemplate` | `boolean` | no |
 
+## AdoptParentRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `parentId` | `string(uuid)` | yes |
+| `choices` | `object` | no |
+| `reason` | `string` | yes |
+
 ## AdvancedAssetOverview
 
 | Field | Type | Required |
@@ -700,6 +716,11 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `commissionRate` | `number` | no |
 | `contractStartDate` | `string(date)` | no |
 | `contractEndDate` | `string(date)` | no |
+| `commissionsDue` | `number` | no |
+| `commissionsPaid` | `number` | no |
+| `commissionsDueCount` | `integer(int32)` | no |
+| `commissionsPaidCount` | `integer(int32)` | no |
+| `commissionsCurrency` | `string` | no |
 
 ## AllocateRequest
 
@@ -751,12 +772,28 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `answer` | `string` | yes |
 | `officialAnswer` | `boolean` | no |
 
+## AnswerResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `status` | `string` | no |
+
 ## ApiResponse
 
 | Field | Type | Required |
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `?` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseAccessServiceResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `AccessServiceResponse` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -961,6 +998,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseAnswerResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `AnswerResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseAppBusinessSettingsResponse
 
 | Field | Type | Required |
@@ -971,12 +1018,32 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseApplicationFileResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ApplicationFileResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseApplicationResponse
 
 | Field | Type | Required |
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `ApplicationResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseApplicationSubscriptionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ApplicationSubscriptionResponse` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -997,6 +1064,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `ApprovalResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseArticleConversion
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ArticleConversion` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -1141,6 +1218,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseBankTransactionPageResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `BankTransactionPageResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseBankTransactionResponse
 
 | Field | Type | Required |
@@ -1241,6 +1328,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseBusinessActorMatch
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `BusinessActorMatch` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseBusinessActorResponse
 
 | Field | Type | Required |
@@ -1337,6 +1434,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `CategoryView` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseCeremonyResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `CeremonyResponse` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -1461,6 +1568,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseClosedCountResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ClosedCountResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseCommercialPlanCatalogResponse
 
 | Field | Type | Required |
@@ -1541,12 +1658,42 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseConnectedApplicationResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ConnectedApplicationResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseConnectorFieldResponse
 
 | Field | Type | Required |
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `ConnectorFieldResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseConsentScreenResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ConsentScreenResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseConsumptionCorrectionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ConsumptionCorrectionResponse` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -1567,6 +1714,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `ContractResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseCorrectionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `CorrectionResponse` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -1631,6 +1788,26 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseDeletionChallengeResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `DeletionChallengeResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseDeletionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `DeletionResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseDeliveryResponse
 
 | Field | Type | Required |
@@ -1647,6 +1824,26 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `DeliveryView` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseDemandProfile
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `DemandProfile` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseDemandeResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `DemandeResponse` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -1677,6 +1874,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `DependentResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseDeviceResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `DeviceResponse` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -1901,6 +2108,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseEtatResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `EtatResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseEvidenceResponse
 
 | Field | Type | Required |
@@ -1981,6 +2198,26 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseFormulaAuthorization
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `FormulaAuthorization` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseFormulaEvolution
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `FormulaEvolution` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseFundResponse
 
 | Field | Type | Required |
@@ -2027,6 +2264,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `GeneratedWalletResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseGrantView
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `GrantView` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -2141,6 +2388,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseInvitationRequestResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `InvitationRequestResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseInvoiceResponse
 
 | Field | Type | Required |
@@ -2247,6 +2504,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `LineView` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseLinkPaidResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `LinkPaidResponse` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -2437,6 +2704,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `ApprovalResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListArticleConversion
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ArticleConversion[]` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -2751,12 +3028,42 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseListConnectedApplicationResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ConnectedApplicationResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseListConnectorFieldResponse
 
 | Field | Type | Required |
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `ConnectorFieldResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListConsumedComponent
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ConsumedComponent[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListConsumptionCorrectionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ConsumptionCorrectionResponse[]` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -2781,12 +3088,32 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseListCorrectionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `CorrectionResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseListCustodyResponse
 
 | Field | Type | Required |
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `CustodyResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListDeclaredAccessServices
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `DeclaredAccessServices[]` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -2807,6 +3134,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `DeliveryView[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListDemandProfile
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `DemandProfile[]` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -2837,6 +3174,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `DependentResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListDeviceResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `DeviceResponse[]` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -2961,6 +3308,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseListExpectedOutput
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ExpectedOutput[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseListExpenseLineResponse
 
 | Field | Type | Required |
@@ -3001,6 +3358,26 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseListFormulaAuthorization
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `FormulaAuthorization[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListFormulaJournalEntry
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `FormulaJournalEntry[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseListGarnishmentResponse
 
 | Field | Type | Required |
@@ -3027,6 +3404,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `GrandLivreDto[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListGrantView
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `GrantView[]` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -3067,6 +3454,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `InventorySessionResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListInvitationRequestResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `InvitationRequestResponse[]` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -3117,6 +3514,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `JobOfferResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListLauncherEntry
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `LauncherEntry[]` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -3207,6 +3614,26 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `LookupTableResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListLotMovementResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `LotMovementResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListLotStockResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `LotStockResponse[]` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -3551,6 +3978,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseListPasskeyResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `PasskeyResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseListPayElementResponse
 
 | Field | Type | Required |
@@ -3651,12 +4088,42 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseListPlatformView
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `PlatformView[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseListPointOfInterestResponse
 
 | Field | Type | Required |
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `PointOfInterestResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListPresentationView
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `PresentationView[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListPriceCorrectionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `PriceCorrectionResponse[]` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -3721,6 +4188,36 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseListProductionOutputCorrectionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ProductionOutputCorrectionResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListProductionOutputLotResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ProductionOutputLotResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListProjectionSnapshot
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ProjectionSnapshot[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseListProposedActivityResponse
 
 | Field | Type | Required |
@@ -3737,6 +4234,46 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `PurchaseOrderResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListQualityCharacteristic
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `QualityCharacteristic[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListQualityMeasurement
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `QualityMeasurement[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListReceipt
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `Receipt[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListReceiptCorrection
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ReceiptCorrection[]` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -3771,6 +4308,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseListRedirectUrisView
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `RedirectUrisView[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseListRelationView
 
 | Field | Type | Required |
@@ -3797,6 +4344,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `RequiredMaterial[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListReservedMaterial
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ReservedMaterial[]` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -3901,12 +4458,32 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseListSalesAgentCommissionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `SalesAgentCommissionResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseListSalesOrderResponse
 
 | Field | Type | Required |
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `SalesOrderResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListSecurityEvent
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `SecurityEvent[]` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -3951,6 +4528,26 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseListSessionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `SessionResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListShowcasedProductResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ShowcasedProductResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseListSkillResponse
 
 | Field | Type | Required |
@@ -3987,6 +4584,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `StatementLineResponse[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListStepLossResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `StepLossResponse[]` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -4041,12 +4648,32 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseListString
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `string[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseListSubServiceView
 
 | Field | Type | Required |
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `SubServiceView[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseListSubmissionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `SubmissionResponse[]` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -4371,6 +4998,26 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseLotHistoryResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `LotHistoryResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseLotResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `LotResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseLotView
 
 | Field | Type | Required |
@@ -4661,6 +5308,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseOpeningPlansResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `OpeningPlansResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseOperationTemplateResponse
 
 | Field | Type | Required |
@@ -4851,12 +5508,52 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponsePage
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `Page` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponsePagedResultDayOrderResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `PagedResultDayOrderResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponsePaiementResponse
 
 | Field | Type | Required |
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `PaiementResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponsePasskeyResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `PasskeyResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponsePastDemand
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `PastDemand` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -4887,6 +5584,26 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `PaymentChallengeResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponsePaymentLinkResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `PaymentLinkResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponsePaymentLinkView
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `PaymentLinkView` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -4951,12 +5668,32 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponsePendingResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `PendingResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponsePersonalInfoResponse
 
 | Field | Type | Required |
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `PersonalInfoResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponsePhoneLoginChallengeResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `PhoneLoginChallengeResponse` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -5007,6 +5744,26 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `PolicyResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponsePresentationView
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `PresentationView` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponsePriceCorrectionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `PriceCorrectionResponse` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -5081,12 +5838,52 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseProductionOutputCorrectionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ProductionOutputCorrectionResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseProductionOutputLotResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ProductionOutputLotResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseProductionProgram
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ProductionProgram` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseProfileStatusView
 
 | Field | Type | Required |
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `ProfileStatusView` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseProjectionSnapshot
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ProjectionSnapshot` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -5111,6 +5908,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponsePublicClientApplication
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `PublicClientApplication` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponsePurchaseOrderResponse
 
 | Field | Type | Required |
@@ -5121,12 +5928,42 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseQualityCharacteristic
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `QualityCharacteristic` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseReceiptCorrection
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ReceiptCorrection` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseReceiptResponse
 
 | Field | Type | Required |
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `ReceiptResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseReceiveCodeAnnouncementResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ReceiveCodeAnnouncementResponse` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -5157,6 +5994,46 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `ReconciliationSummary` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseRecoveryCodesResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `RecoveryCodesResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseRecoveryResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `RecoveryResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseRedirectUrisResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `RedirectUrisResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseRedirectUrisView
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `RedirectUrisView` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -5197,6 +6074,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `RenewalProcessResult` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseReponseResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ReponseResponse` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -5301,6 +6188,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseSalesAgentCommissionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `SalesAgentCommissionResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseSalesOrderResponse
 
 | Field | Type | Required |
@@ -5317,6 +6214,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `SalesReturnResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseSecurityOverview
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `SecurityOverview` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -5391,12 +6298,52 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseSessionCreeeResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `SessionCreeeResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseSessionResponse
 
 | Field | Type | Required |
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `SessionResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseSetString
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `string[]` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseShowcasedProductResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `ShowcasedProductResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseSignInTextBody
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `SignInTextBody` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -5481,6 +6428,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseStepLossResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `StepLossResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseStepView
 
 | Field | Type | Required |
@@ -5511,12 +6468,32 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseStockProjection
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `StockProjection` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseStockReservationResponse
 
 | Field | Type | Required |
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `StockReservationResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseStockRuleResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `StockRuleResponse` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -5561,6 +6538,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseSubmissionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `SubmissionResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseSubscriptionProductDetails
 
 | Field | Type | Required |
@@ -5587,6 +6574,26 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `SupplierView` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseSupplyPriority
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `SupplyPriority` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseSyncTokenResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `SyncTokenResponse` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -5671,6 +6678,26 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
 
+## ApiResponseTotpEnrollmentResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `TotpEnrollmentResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseTotpStatusResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `TotpStatusResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
 ## ApiResponseTrackingResponse
 
 | Field | Type | Required |
@@ -5727,6 +6754,16 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 |---|---|---|
 | `success` | `boolean` | no |
 | `data` | `TransactionTypeResponse` | no |
+| `message` | `string` | no |
+| `errorCode` | `string` | no |
+| `timestamp` | `string(date-time)` | no |
+
+## ApiResponseTreasuryAccessResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `success` | `boolean` | no |
+| `data` | `TreasuryAccessResponse` | no |
 | `message` | `string` | no |
 | `errorCode` | `string` | no |
 | `timestamp` | `string(date-time)` | no |
@@ -5935,6 +6972,18 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `requireSalesOrderApproval` | `boolean` | no |
 | `requireReturnApproval` | `boolean` | no |
 
+## ApplicationFileResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `tenantId` | `string(uuid)` | no |
+| `fileName` | `string` | no |
+| `contentType` | `string` | no |
+| `size` | `integer(int64)` | no |
+| `visibility` | `string` | no |
+| `publicPath` | `string` | no |
+
 ## ApplicationRequest
 
 | Field | Type | Required |
@@ -5958,6 +7007,15 @@ Auto-generated from `openapi.json`. 1588 component schemas. Referenced by name f
 | `cvFileId` | `string(uuid)` | no |
 | `lettreMotivationFileId` | `string(uuid)` | no |
 | `status` | `string` | no |
+
+## ApplicationSubscriptionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `clientId` | `string` | no |
+| `planCode` | `string` | no |
+| `granted` | `string[]` | no |
+| `withheld` | `string[]` | no |
 
 ## ApplicationVisitResponse
 
@@ -6005,6 +7063,30 @@ Type: `object`
 |---|---|---|
 | `expiresAt` | `string(date-time)` | no |
 | `notes` | `string` | no |
+
+## ArticleConversion
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `tenantId` | `string(uuid)` | no |
+| `organizationId` | `string(uuid)` | no |
+| `productId` | `string(uuid)` | no |
+| `fromUomId` | `string(uuid)` | no |
+| `toUomId` | `string(uuid)` | no |
+| `factor` | `number` | no |
+| `validFrom` | `string(date-time)` | no |
+| `reason` | `string` | no |
+| `createdBy` | `string(uuid)` | no |
+| `createdAt` | `string(date-time)` | no |
+
+## AssessOutputQualityRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `accepted` | `boolean` | yes |
+| `comment` | `string` | no |
+| `recycleProductId` | `string(uuid)` | no |
 
 ## AssetPortfolioSnapshot
 
@@ -6255,6 +7337,16 @@ Type: `object`
 | `size` | `integer(int32)` | no |
 | `totalPages` | `integer(int32)` | no |
 
+## AuthorizeRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `agencyId` | `string(uuid)` | yes |
+| `mode` | `string` | yes |
+| `validFrom` | `string(date-time)` | no |
+| `validUntil` | `string(date-time)` | no |
+| `reason` | `string` | yes |
+
 ## AutoMatchResult
 
 | Field | Type | Required |
@@ -6444,6 +7536,22 @@ Type: `object`
 | `closingBalance` | `number` | no |
 | `status` | `string` | no |
 | `closedAt` | `string(date-time)` | no |
+| `periodStart` | `string(date)` | no |
+| `periodEnd` | `string(date)` | no |
+
+## BankTransactionPageResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `items` | `BankTransactionResponse[]` | no |
+| `total` | `integer(int64)` | no |
+| `page` | `integer(int32)` | no |
+| `size` | `integer(int32)` | no |
+| `totalPages` | `integer(int32)` | no |
+| `validatedCredits` | `number` | no |
+| `validatedDebits` | `number` | no |
+| `draftCount` | `integer(int64)` | no |
+| `totalsByCurrency` | `CurrencyTotals[]` | no |
 
 ## BankTransactionResponse
 
@@ -6466,6 +7574,13 @@ Type: `object`
 | `cancelledAt` | `string(date-time)` | no |
 | `cancelledBy` | `string(uuid)` | no |
 | `cancellationReason` | `string` | no |
+| `origin` | `string` | no |
+| `valueDate` | `string(date)` | no |
+| `externalReference` | `string` | no |
+| `partnerId` | `string(uuid)` | no |
+| `partnerName` | `string` | no |
+| `createdAt` | `string(date-time)` | no |
+| `updatedAt` | `string(date-time)` | no |
 
 ## BankView
 
@@ -6477,6 +7592,27 @@ Type: `object`
 | `name` | `string` | no |
 | `active` | `boolean` | no |
 | `createdAt` | `string(date-time)` | no |
+
+## Batch
+
+| Field | Type | Required |
+|---|---|---|
+| `expectedYield` | `number` | no |
+| `outputStep` | `number` | no |
+| `wholeBatchesOnly` | `boolean` | no |
+| `minimumQuantity` | `number` | no |
+| `netPerBatch` | `number` | no |
+| `supplyPolicy` | `string` | no |
+
+## BatchPolicyRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `expectedYield` | `number` | no |
+| `outputStep` | `number` | no |
+| `wholeBatchesOnly` | `boolean` | no |
+| `minimumQuantity` | `number` | no |
+| `supplyPolicy` | `string` | no |
 
 ## BatchStatementLinesRequest
 
@@ -6519,6 +7655,14 @@ Type: `object`
 | `quantity` | `number` | yes |
 | `unitPrice` | `number` | yes |
 | `taxRate` | `number` | no |
+
+## Block
+
+| Field | Type | Required |
+|---|---|---|
+| `code` | `string` | no |
+| `stepId` | `string(uuid)` | no |
+| `stepLabel` | `string` | no |
 
 ## BlockResponse
 
@@ -6585,10 +7729,30 @@ Type: `object`
 
 | Field | Type | Required |
 |---|---|---|
+| `id` | `string(uuid)` | no |
 | `componentProductId` | `string(uuid)` | yes |
 | `quantityPerBatch` | `number` | yes |
 | `role` | `string` | no |
 | `scrapRate` | `number` | no |
+| `uomId` | `string(uuid)` | no |
+| `lossMode` | `string` | no |
+
+## BomOutputRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `productId` | `string(uuid)` | yes |
+| `role` | `string` | yes |
+| `mode` | `string` | yes |
+| `value` | `number` | yes |
+| `uomId` | `string(uuid)` | no |
+| `groupCode` | `string` | no |
+| `groupTotalPerBatch` | `number` | no |
+| `groupUomId` | `string(uuid)` | no |
+| `costSharePercent` | `number` | no |
+| `qualityRequired` | `boolean` | no |
+| `qualityRecycleMode` | `string` | no |
 
 ## BomResponse
 
@@ -6606,7 +7770,12 @@ Type: `object`
 | `rootBomId` | `string(uuid)` | no |
 | `derivedFromBomId` | `string(uuid)` | no |
 | `engaged` | `boolean` | no |
+| `createsNewVersion` | `boolean` | no |
 | `components` | `Component[]` | no |
+| `outputs` | `Output[]` | no |
+| `batchPolicy` | `Batch` | no |
+| `revision` | `integer(int32)` | no |
+| `parentBomId` | `string(uuid)` | no |
 
 ## BracketLine
 
@@ -6731,6 +7900,16 @@ Type: `object`
 | `bundleType` | `string` | no |
 | `status` | `string` | no |
 
+## BusinessActorMatch
+
+| Field | Type | Required |
+|---|---|---|
+| `businessActorId` | `string(uuid)` | no |
+| `actorId` | `string(uuid)` | no |
+| `displayName` | `string` | no |
+| `code` | `string` | no |
+| `active` | `boolean` | no |
+
 ## BusinessActorRequest
 
 | Field | Type | Required |
@@ -6755,6 +7934,8 @@ Type: `object`
 | `privateAddress` | `string` | no |
 | `businessAddress` | `string` | no |
 | `businessProfile` | `string` | no |
+| `socialNetwork` | `string` | no |
+| `socialLinks` | `SocialLink[]` | no |
 
 ## BusinessActorResponse
 
@@ -6788,6 +7969,8 @@ Type: `object`
 | `privateAddress` | `string` | no |
 | `businessAddress` | `string` | no |
 | `businessProfile` | `string` | no |
+| `socialNetwork` | `string` | no |
+| `socialLinks` | `SocialLink[]` | no |
 
 ## BusinessDomainResponse
 
@@ -7225,6 +8408,13 @@ Type: `object`
 |---|---|---|
 | `ceiling` | `number` | no |
 
+## CeremonyResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `challengeId` | `string(uuid)` | no |
+| `optionsJson` | `string` | no |
+
 ## CertView
 
 | Field | Type | Required |
@@ -7299,8 +8489,8 @@ Type: `object`
 
 | Field | Type | Required |
 |---|---|---|
-| `currentPassword` | `string` | no |
-| `newPassword` | `string` | no |
+| `currentPassword` | `string` | yes |
+| `newPassword` | `string` | yes |
 
 ## ChangeRequestResponse
 
@@ -7481,6 +8671,7 @@ Type: `object`
 | `updatedAt` | `string(date-time)` | no |
 | `lastAuthenticatedAt` | `string(date-time)` | no |
 | `secretRotatedAt` | `string(date-time)` | no |
+| `iconUri` | `string` | no |
 
 ## CloneAdministrativeRoleRequest
 
@@ -7502,6 +8693,12 @@ Type: `object`
 |---|---|---|
 | `closingAmount` | `number` | yes |
 | `note` | `string` | no |
+
+## ClosedCountResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `closed` | `integer(int64)` | no |
 
 ## ClosingRunView
 
@@ -7604,6 +8801,15 @@ DTO représentant une réponse à un commentaire.
 | `serviceCodes` | `string[]` | no |
 | `compatiblePlanCodes` | `string[]` | no |
 
+## CommercialCommissionPolicy
+
+| Field | Type | Required |
+|---|---|---|
+| `serviceCode` | `string` | no |
+| `mode` | `string` | no |
+| `rateBps` | `integer(int32)` | no |
+| `maxRateBps` | `integer(int32)` | no |
+
 ## CommercialDocumentLineView
 
 | Field | Type | Required |
@@ -7629,6 +8835,7 @@ DTO représentant une réponse à un commentaire.
 | `linkedAccountingInvoiceId` | `string(uuid)` | no |
 | `linkedCashierBillId` | `string(uuid)` | no |
 | `counterparty` | `CounterpartySummaryView` | no |
+| `salesAgentThirdPartyId` | `string(uuid)` | no |
 | `currency` | `string` | no |
 | `lines` | `CommercialDocumentLineView[]` | no |
 | `paymentSchedule` | `PaymentScheduleView[]` | no |
@@ -7654,6 +8861,7 @@ DTO représentant une réponse à un commentaire.
 | `compatibleAddOnCodes` | `string[]` | no |
 | `serviceQuotas` | `CommercialServiceQuotaResponse[]` | no |
 | `systemDefault` | `boolean` | no |
+| `commissionPolicies` | `CommercialCommissionPolicy[]` | no |
 
 ## CommercialPlanCheckoutRequest
 
@@ -7830,6 +9038,7 @@ DTO représentant une réponse à un commentaire.
 | `producedQuantity` | `number` | yes |
 | `conversionCost` | `number` | no |
 | `currency` | `string` | no |
+| `outputLots` | `OutputLotRequest[]` | yes |
 
 ## CompleteRequest
 
@@ -7848,10 +9057,17 @@ DTO représentant une réponse à un commentaire.
 
 | Field | Type | Required |
 |---|---|---|
+| `id` | `string(uuid)` | no |
 | `componentProductId` | `string(uuid)` | no |
 | `quantityPerBatch` | `number` | no |
 | `role` | `string` | no |
 | `scrapRate` | `number` | no |
+| `uomId` | `string(uuid)` | no |
+| `stockUomId` | `string(uuid)` | no |
+| `stockConversionFactor` | `number` | no |
+| `lossMode` | `string` | no |
+| `stockStep` | `number` | no |
+| `stockQuantityPerBatch` | `number` | no |
 
 ## ComponentCapacity
 
@@ -7873,6 +9089,8 @@ DTO représentant une réponse à un commentaire.
 | `required` | `number` | no |
 | `available` | `number` | no |
 | `shortfall` | `number` | no |
+| `uomId` | `string(uuid)` | no |
+| `stockUomId` | `string(uuid)` | no |
 
 ## CompteResultatDto
 
@@ -7916,6 +9134,18 @@ DTO représentant une réponse à un commentaire.
 | `challengeToken` | `string` | no |
 | `code` | `string` | no |
 
+## ConnectedApplicationResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `clientId` | `string` | no |
+| `name` | `string` | no |
+| `description` | `string` | no |
+| `scope` | `string` | no |
+| `grantedAt` | `string(date-time)` | no |
+| `lastUsedAt` | `string(date-time)` | no |
+
 ## ConnectorFieldResponse
 
 | Field | Type | Required |
@@ -7927,6 +9157,17 @@ DTO représentant une réponse à un commentaire.
 | `fieldType` | `string` | no |
 | `required` | `boolean` | no |
 | `displayOrder` | `integer(int32)` | no |
+
+## ConsentScreenResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `clientId` | `string` | no |
+| `name` | `string` | no |
+| `description` | `string` | no |
+| `scope` | `string` | no |
+| `willAccess` | `string[]` | no |
 
 ## ConsentsRequest
 
@@ -7943,6 +9184,33 @@ DTO représentant une réponse à un commentaire.
 | `organizationProductId` | `string(uuid)` | yes |
 | `quantity` | `number` | yes |
 | `fifo` | `boolean` | no |
+
+## ConsumedComponent
+
+| Field | Type | Required |
+|---|---|---|
+| `productId` | `string(uuid)` | no |
+| `quantity` | `number` | no |
+| `totalCost` | `number` | no |
+| `plannedQuantity` | `number` | no |
+| `standardQuantity` | `number` | no |
+
+## ConsumptionCorrectionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `orderId` | `string(uuid)` | no |
+| `productId` | `string(uuid)` | no |
+| `sequence` | `integer(int32)` | no |
+| `quantityBefore` | `number` | no |
+| `quantityAfter` | `number` | no |
+| `materialCostBefore` | `number` | no |
+| `materialCostAfter` | `number` | no |
+| `reason` | `string` | no |
+| `observedAt` | `string(date-time)` | no |
+| `correctedBy` | `string(uuid)` | no |
+| `correctedAt` | `string(date-time)` | no |
 
 ## ConsumptionRequest
 
@@ -8028,6 +9296,79 @@ DTO représentant une réponse à un commentaire.
 | `targetProductId` | `string(uuid)` | yes |
 | `targetQuantity` | `number` | yes |
 | `referenceNumber` | `string` | yes |
+
+## CorrectConsumptionRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `correctionId` | `string(uuid)` | yes |
+| `productId` | `string(uuid)` | yes |
+| `quantity` | `number` | yes |
+| `reason` | `string` | yes |
+| `observedAt` | `string(date-time)` | no |
+
+## CorrectMovementRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `correctionId` | `string(uuid)` | yes |
+| `quantity` | `number` | yes |
+| `reason` | `string` | yes |
+| `observedAt` | `string(date-time)` | no |
+
+## CorrectOutputRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `correctionId` | `string(uuid)` | yes |
+| `lotId` | `string(uuid)` | yes |
+| `quantity` | `number` | yes |
+| `reason` | `string` | yes |
+| `observedAt` | `string(date-time)` | no |
+
+## CorrectPriceRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `correctionId` | `string(uuid)` | yes |
+| `unitCost` | `number` | yes |
+| `currency` | `string` | no |
+| `reason` | `string` | yes |
+| `observedAt` | `string(date-time)` | no |
+
+## CorrectReceiptRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `correctionId` | `string(uuid)` | yes |
+| `kind` | `string` | yes |
+| `subjectId` | `string(uuid)` | yes |
+| `quantity` | `number` | yes |
+| `reason` | `string` | yes |
+| `observedAt` | `string(date-time)` | no |
+
+## CorrectTransferRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `correctionId` | `string(uuid)` | yes |
+| `quantity` | `number` | yes |
+| `reason` | `string` | yes |
+| `observedAt` | `string(date-time)` | no |
+
+## CorrectionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `transferId` | `string(uuid)` | no |
+| `sequence` | `integer(int32)` | no |
+| `quantityBefore` | `number` | no |
+| `quantityAfter` | `number` | no |
+| `reason` | `string` | no |
+| `observedAt` | `string(date-time)` | no |
+| `correctedBy` | `string(uuid)` | no |
+| `correctedAt` | `string(date-time)` | no |
 
 ## CountRequest
 
@@ -8356,6 +9697,8 @@ DTO représentant une réponse à un commentaire.
 | `outputQuantity` | `number` | yes |
 | `uomId` | `string(uuid)` | no |
 | `components` | `BomComponentRequest[]` | yes |
+| `outputs` | `BomOutputRequest[]` | no |
+| `batchPolicy` | `BatchPolicyRequest` | no |
 
 ## CreateBusinessDomainRequest
 
@@ -8437,12 +9780,14 @@ DTO représentant une réponse à un commentaire.
 | `requestQuotaLimit` | `integer(int64)` | no |
 | `requestQuotaWindowSeconds` | `integer(int64)` | no |
 | `ownerUserId` | `string(uuid)` | no |
+| `publicClient` | `boolean` | no |
 
 ## CreateCommercialDocumentRequest
 
 | Field | Type | Required |
 |---|---|---|
 | `counterpartyThirdPartyId` | `string(uuid)` | yes |
+| `salesAgentThirdPartyId` | `string(uuid)` | no |
 | `documentNumber` | `string` | no |
 | `currency` | `string` | yes |
 | `lines` | `BillingInvoiceLineRequest[]` | yes |
@@ -8482,6 +9827,17 @@ DTO représentant une réponse à un commentaire.
 | `thirdPartyFamily` | `string` | no |
 | `classification` | `string` | no |
 | `taxNumber` | `string` | no |
+| `email` | `string` | no |
+| `phoneNumber` | `string` | no |
+| `salesAgentProfile` | `SalesAgentProfileRequest` | no |
+| `website` | `string` | no |
+| `notes` | `string` | no |
+| `vatNumber` | `string` | no |
+| `businessSector` | `string` | no |
+| `companySize` | `string` | no |
+| `preferredChannel` | `string` | no |
+| `fax` | `string` | no |
+| `contact` | `string` | no |
 
 ## CreateContactRequest
 
@@ -8589,8 +9945,8 @@ DTO représentant une réponse à un commentaire.
 
 | Field | Type | Required |
 |---|---|---|
-| `employeeId` | `string(uuid)` | no |
-| `periode` | `string` | no |
+| `employeeId` | `string(uuid)` | yes |
+| `periode` | `string` | yes |
 | `motif` | `string` | no |
 | `missionOrderId` | `string(uuid)` | no |
 
@@ -8723,6 +10079,7 @@ DTO représentant une réponse à un commentaire.
 | `productId` | `string(uuid)` | yes |
 | `quantity` | `number` | yes |
 | `unitPrice` | `number` | yes |
+| `taxRate` | `number` | no |
 
 ## CreateInvoiceRequest
 
@@ -8751,7 +10108,7 @@ DTO représentant une réponse à un commentaire.
 | Field | Type | Required |
 |---|---|---|
 | `agencyId` | `string(uuid)` | no |
-| `poste` | `string` | no |
+| `poste` | `string` | yes |
 | `departement` | `string` | no |
 | `localisation` | `string` | no |
 | `competencesRequises` | `string` | no |
@@ -8819,9 +10176,9 @@ DTO représentant une réponse à un commentaire.
 
 | Field | Type | Required |
 |---|---|---|
-| `employeeId` | `string(uuid)` | no |
-| `visitType` | `string` | no |
-| `dateConvocation` | `string(date)` | no |
+| `employeeId` | `string(uuid)` | yes |
+| `visitType` | `string` | yes |
+| `dateConvocation` | `string(date)` | yes |
 | `motif` | `string` | no |
 
 ## CreateMedicalVisitRequest
@@ -8842,11 +10199,11 @@ DTO représentant une réponse à un commentaire.
 
 | Field | Type | Required |
 |---|---|---|
-| `employeeId` | `string(uuid)` | no |
-| `destination` | `string` | no |
-| `objet` | `string` | no |
-| `dateDebut` | `string(date)` | no |
-| `dateFin` | `string(date)` | no |
+| `employeeId` | `string(uuid)` | yes |
+| `destination` | `string` | yes |
+| `objet` | `string` | yes |
+| `dateDebut` | `string(date)` | yes |
+| `dateFin` | `string(date)` | yes |
 | `montantAvance` | `number` | no |
 | `centreCout` | `string` | no |
 
@@ -8877,8 +10234,8 @@ DTO représentant une réponse à un commentaire.
 
 | Field | Type | Required |
 |---|---|---|
-| `employeeId` | `string(uuid)` | no |
-| `titre` | `string` | no |
+| `employeeId` | `string(uuid)` | yes |
+| `titre` | `string` | yes |
 | `description` | `string` | no |
 | `assignedToPartyId` | `string(uuid)` | no |
 | `echeance` | `string(date)` | no |
@@ -8924,6 +10281,7 @@ DTO représentant une réponse à un commentaire.
 | `logoId` | `string(uuid)` | no |
 | `websiteUrl` | `string` | no |
 | `socialNetwork` | `string` | no |
+| `socialLinks` | `SocialLink[]` | no |
 | `businessRegistrationNumber` | `string` | no |
 | `taxNumber` | `string` | no |
 | `capitalShare` | `number` | no |
@@ -9055,10 +10413,10 @@ DTO représentant une réponse à un commentaire.
 
 | Field | Type | Required |
 |---|---|---|
-| `employeeId` | `string(uuid)` | no |
+| `employeeId` | `string(uuid)` | yes |
 | `evaluateurPartyId` | `string(uuid)` | no |
 | `evaluateurDisplayName` | `string` | no |
-| `periode` | `string` | no |
+| `periode` | `string` | yes |
 
 ## CreateRhKpiSnapshotRequest
 
@@ -9097,6 +10455,7 @@ DTO représentant une réponse à un commentaire.
 | `organizationId` | `string(uuid)` | no |
 | `agencyId` | `string(uuid)` | no |
 | `customerThirdPartyId` | `string(uuid)` | no |
+| `salesAgentThirdPartyId` | `string(uuid)` | no |
 | `productId` | `string(uuid)` | no |
 | `orderNumber` | `string` | no |
 | `quantity` | `number` | no |
@@ -9169,10 +10528,10 @@ DTO représentant une réponse à un commentaire.
 
 | Field | Type | Required |
 |---|---|---|
-| `organizationId` | `string(uuid)` | no |
-| `type` | `string` | no |
-| `periode` | `string` | no |
-| `format` | `string` | no |
+| `organizationId` | `string(uuid)` | yes |
+| `type` | `string` | yes |
+| `periode` | `string` | yes |
+| `format` | `string` | yes |
 
 ## CreateSpecRequest
 
@@ -9268,13 +10627,24 @@ DTO représentant une réponse à un commentaire.
 | `thirdPartyFamily` | `string` | no |
 | `classification` | `string` | no |
 | `taxNumber` | `string` | no |
+| `email` | `string` | no |
+| `phoneNumber` | `string` | no |
+| `salesAgentProfile` | `SalesAgentProfileRequest` | no |
+| `website` | `string` | no |
+| `notes` | `string` | no |
+| `vatNumber` | `string` | no |
+| `businessSector` | `string` | no |
+| `companySize` | `string` | no |
+| `preferredChannel` | `string` | no |
+| `fax` | `string` | no |
+| `contact` | `string` | no |
 
 ## CreateTimesheetRequest
 
 | Field | Type | Required |
 |---|---|---|
-| `employeeId` | `string(uuid)` | no |
-| `periode` | `string` | no |
+| `employeeId` | `string(uuid)` | yes |
+| `periode` | `string` | yes |
 | `heuresNormales` | `number` | no |
 | `heuresSupplementaires` | `number` | no |
 | `heuresNuit` | `number` | no |
@@ -9345,6 +10715,7 @@ DTO représentant une réponse à un commentaire.
 | Field | Type | Required |
 |---|---|---|
 | `id` | `string(uuid)` | no |
+| `tenantId` | `string(uuid)` | no |
 | `organizationId` | `string(uuid)` | no |
 | `entityId` | `string(uuid)` | no |
 | `entityType` | `string` | no |
@@ -9381,7 +10752,7 @@ DTO représentant une réponse à un commentaire.
 
 | Field | Type | Required |
 |---|---|---|
-| `csv` | `string` | no |
+| `csv` | `string` | yes |
 
 ## CsvRowError
 
@@ -9407,6 +10778,14 @@ DTO représentant une réponse à un commentaire.
 | `name` | `string` | no |
 | `symbol` | `string` | no |
 | `active` | `boolean` | no |
+
+## CurrencyTotals
+
+| Field | Type | Required |
+|---|---|---|
+| `currency` | `string` | no |
+| `validatedCredits` | `number` | no |
+| `validatedDebits` | `number` | no |
 
 ## CurrencyView
 
@@ -9467,6 +10846,26 @@ Type: `object`
 |---|---|---|
 | `source` | `string` | no |
 
+## DayOrderResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `order` | `ProductionOrderResponse` | no |
+| `stepId` | `string(uuid)` | no |
+| `stepLabel` | `string` | no |
+| `plannedStart` | `string(date-time)` | no |
+| `plannedEnd` | `string(date-time)` | no |
+| `resourceId` | `string(uuid)` | no |
+| `blocks` | `Block[]` | no |
+
+## DeactivateAccountRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `challengeToken` | `string` | yes |
+| `code` | `string` | yes |
+| `reason` | `string` | no |
+
 ## DeactivateRequest
 
 | Field | Type | Required |
@@ -9511,10 +10910,54 @@ Type: `object`
 | `solutionCode` | `string` | yes |
 | `permissions` | `PermissionDeclaration[]` | yes |
 
+## DeclaredAccessServices
+
+| Field | Type | Required |
+|---|---|---|
+| `clientApplicationId` | `string(uuid)` | no |
+| `clientId` | `string` | no |
+| `name` | `string` | no |
+| `serviceCodes` | `string[]` | no |
+| `status` | `string` | no |
+
 ## DeclineMissionOrderRequest
 
 | Field | Type | Required |
 |---|---|---|
+| `reason` | `string` | yes |
+
+## DefaultRole
+
+| Field | Type | Required |
+|---|---|---|
+| `code` | `string` | no |
+| `name` | `string` | no |
+| `description` | `string` | no |
+| `permissions` | `string[]` | no |
+
+## DefineCharacteristicRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `organizationId` | `string(uuid)` | yes |
+| `productId` | `string(uuid)` | yes |
+| `label` | `string` | yes |
+| `kind` | `string` | yes |
+| `unit` | `string` | no |
+| `minimum` | `number` | no |
+| `maximum` | `number` | no |
+| `required` | `boolean` | no |
+
+## DefineConversionRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `organizationId` | `string(uuid)` | yes |
+| `productId` | `string(uuid)` | yes |
+| `fromUomId` | `string(uuid)` | yes |
+| `toUomId` | `string(uuid)` | yes |
+| `factor` | `number` | yes |
+| `validFrom` | `string(date-time)` | no |
 | `reason` | `string` | yes |
 
 ## DefineProductRequest
@@ -9542,6 +10985,30 @@ Type: `object`
 | `code` | `string` | yes |
 | `confirmation` | `string` | yes |
 | `reason` | `string` | no |
+
+## DeletionChallengeResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `challengeToken` | `string` | no |
+| `expiresInSeconds` | `integer(int64)` | no |
+
+## DeletionRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `challengeToken` | `string` | no |
+| `code` | `string` | no |
+| `reason` | `string` | no |
+
+## DeletionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `status` | `string` | no |
+| `requestedAt` | `string(date-time)` | no |
+| `scheduledFor` | `string(date-time)` | no |
 
 ## DeliveryQuote
 
@@ -9581,6 +11048,10 @@ Type: `object`
 | `cashCollectionId` | `string(uuid)` | no |
 | `quote` | `DeliveryQuote` | no |
 | `trackingToken` | `string` | no |
+| `paymentScope` | `string` | no |
+| `payerActorId` | `string(uuid)` | no |
+| `payerWalletId` | `string(uuid)` | no |
+| `paymentLinkExpiresAt` | `string(date-time)` | no |
 
 ## DeliveryView
 
@@ -9591,6 +11062,37 @@ Type: `object`
 | `name` | `string` | no |
 | `deliveryType` | `string` | no |
 | `status` | `string` | no |
+
+## DemandProfile
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `tenantId` | `string(uuid)` | no |
+| `organizationId` | `string(uuid)` | no |
+| `agencyId` | `string(uuid)` | no |
+| `productId` | `string(uuid)` | no |
+| `version` | `integer(int32)` | no |
+| `perDay` | `number` | no |
+| `validFrom` | `string(date)` | no |
+| `validTo` | `string(date)` | no |
+| `workingDays` | `integer(int32)` | no |
+| `source` | `string` | no |
+| `note` | `string` | no |
+| `createdBy` | `string(uuid)` | no |
+| `createdAt` | `string(date-time)` | no |
+
+## DemandeResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `sessionId` | `string(uuid)` | no |
+| `clientId` | `string` | no |
+| `browserLabel` | `string` | no |
+| `browserIp` | `string` | no |
+| `phoneIp` | `string` | no |
+| `memeAdresse` | `boolean` | no |
+| `expiresInSeconds` | `integer(int64)` | no |
 
 ## DenominationView
 
@@ -9648,12 +11150,35 @@ Type: `object`
 | `outputQuantity` | `number` | no |
 | `uomId` | `string(uuid)` | no |
 | `components` | `BomComponentRequest[]` | no |
+| `outputs` | `BomOutputRequest[]` | no |
+| `batchPolicy` | `BatchPolicyRequest` | no |
 
 ## DescribeProductRequest
 
 | Field | Type | Required |
 |---|---|---|
 | `shortDescription` | `string` | no |
+
+## DeviceResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `label` | `string` | no |
+| `platform` | `string` | no |
+| `createdAt` | `string(date-time)` | no |
+| `lastSeenAt` | `string(date-time)` | no |
+
+## Difference
+
+| Field | Type | Required |
+|---|---|---|
+| `key` | `string` | no |
+| `productId` | `string(uuid)` | no |
+| `base` | `?` | no |
+| `child` | `?` | no |
+| `parent` | `?` | no |
+| `outcome` | `string` | no |
 
 ## DigitalDetailsRequest
 
@@ -10124,7 +11649,7 @@ Type: `object`
 
 | Field | Type | Required |
 |---|---|---|
-| `employeeId` | `string(uuid)` | no |
+| `employeeId` | `string(uuid)` | yes |
 
 ## EnrollmentResponse
 
@@ -10175,6 +11700,22 @@ Type: `object`
 | `likedUsers` | `string(uuid)[]` | no |
 | `dislikedUsers` | `string(uuid)[]` | no |
 | `tenantId` | `string(uuid)` | no |
+
+## Entry
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `occurredAt` | `string(date-time)` | no |
+| `actor` | `string(uuid)` | no |
+| `agencyId` | `string(uuid)` | no |
+| `action` | `string` | no |
+| `subjectId` | `string(uuid)` | no |
+| `subject` | `string` | no |
+| `productId` | `string(uuid)` | no |
+| `quantityBefore` | `number` | no |
+| `quantityAfter` | `number` | no |
+| `reason` | `string` | no |
 
 ## EntryLine
 
@@ -10269,11 +11810,18 @@ Type: `object`
 | `blockedSteps` | `EtapeBloquee[]` | no |
 | `toFinish` | `Manque[]` | no |
 
+## EtatResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `status` | `string` | no |
+| `expiresInSeconds` | `integer(int64)` | no |
+
 ## EvaluateObjectiveRequest
 
 | Field | Type | Required |
 |---|---|---|
-| `noteAtteinte` | `number` | no |
+| `noteAtteinte` | `number` | yes |
 | `commentaire` | `string` | no |
 
 ## EvidenceRequest
@@ -10349,6 +11897,15 @@ Type: `object`
 | `section` | `string` | no |
 | `total` | `number` | no |
 | `description` | `string` | no |
+
+## ExpectedOutput
+
+| Field | Type | Required |
+|---|---|---|
+| `productId` | `string(uuid)` | no |
+| `role` | `string` | no |
+| `quantity` | `number` | no |
+| `qualityRequired` | `boolean` | no |
 
 ## ExpenseLineResponse
 
@@ -10464,6 +12021,12 @@ Type: `object`
 | `version` | `integer(int64)` | no |
 | `createdAt` | `string(date-time)` | no |
 | `updatedAt` | `string(date-time)` | no |
+
+## FamilyRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `family` | `string` | no |
 
 ## Favorite
 
@@ -10602,6 +12165,51 @@ Type: `object`
 | `selectionToken` | `string` | no |
 | `selectionTokenExpiresInSeconds` | `integer(int64)` | no |
 | `contexts` | `PasswordResetContextResponse[]` | no |
+
+## FormulaAuthorization
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `tenantId` | `string(uuid)` | no |
+| `organizationId` | `string(uuid)` | no |
+| `rootBomId` | `string(uuid)` | no |
+| `agencyId` | `string(uuid)` | no |
+| `mode` | `string` | no |
+| `validFrom` | `string(date-time)` | no |
+| `validUntil` | `string(date-time)` | no |
+| `reason` | `string` | no |
+| `grantedBy` | `string(uuid)` | no |
+| `grantedAt` | `string(date-time)` | no |
+| `revokedBy` | `string(uuid)` | no |
+| `revokedAt` | `string(date-time)` | no |
+| `revocationReason` | `string` | no |
+
+## FormulaEvolution
+
+| Field | Type | Required |
+|---|---|---|
+| `formulaId` | `string(uuid)` | no |
+| `adoptedParentId` | `string(uuid)` | no |
+| `parentId` | `string(uuid)` | no |
+| `parentVersion` | `integer(int32)` | no |
+| `differences` | `Difference[]` | no |
+
+## FormulaJournalEntry
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `tenantId` | `string(uuid)` | no |
+| `organizationId` | `string(uuid)` | no |
+| `rootBomId` | `string(uuid)` | no |
+| `bomId` | `string(uuid)` | no |
+| `version` | `integer(int32)` | no |
+| `action` | `string` | no |
+| `reason` | `string` | no |
+| `detail` | `string` | no |
+| `actor` | `string(uuid)` | no |
+| `at` | `string(date-time)` | no |
 
 ## FreeActivationRequest
 
@@ -10858,6 +12466,25 @@ Type: `object`
 | `soldeCloture` | `number` | no |
 | `lignes` | `LigneGrandLivreDto[]` | no |
 
+## GrantRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `permissions` | `string[]` | no |
+
+## GrantView
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `tenantId` | `string(uuid)` | no |
+| `organizationId` | `string(uuid)` | no |
+| `clientApplicationId` | `string(uuid)` | no |
+| `permissions` | `string[]` | no |
+| `grantedBy` | `string(uuid)` | no |
+| `grantedAt` | `string(date-time)` | no |
+| `updatedAt` | `string(date-time)` | no |
+
 ## HandoverRequest
 
 | Field | Type | Required |
@@ -11005,6 +12632,32 @@ Type: `object`
 | `description` | `string` | no |
 | `callbackUrl` | `string` | no |
 
+## InitiateRequestPayload
+
+| Field | Type | Required |
+|---|---|---|
+| `agencyId` | `string(uuid)` | no |
+| `managerId` | `string(uuid)` | no |
+| `email` | `string(email)` | yes |
+| `firstName` | `string` | no |
+| `lastName` | `string` | no |
+| `phoneNumber` | `string` | no |
+| `cnpsNumber` | `string` | yes |
+| `matricule` | `string` | no |
+| `requestedRoleCode` | `string` | no |
+| `hireDate` | `string(date)` | yes |
+| `department` | `string` | no |
+| `jobTitle` | `string` | no |
+| `category` | `string` | no |
+| `echelon` | `string` | no |
+| `contractType` | `string` | no |
+| `baseSalary` | `number` | no |
+| `paymentChannel` | `string` | no |
+| `bankName` | `string` | no |
+| `iban` | `string` | no |
+| `mobileOperator` | `string` | no |
+| `mobileNumber` | `string` | no |
+
 ## InputRequest
 
 | Field | Type | Required |
@@ -11111,6 +12764,43 @@ Type: `object`
 | `theoreticalQuantity` | `number` | no |
 | `variance` | `number` | no |
 
+## InvitationRequestResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `organizationId` | `string(uuid)` | no |
+| `agencyId` | `string(uuid)` | no |
+| `managerId` | `string(uuid)` | no |
+| `email` | `string` | no |
+| `firstName` | `string` | no |
+| `lastName` | `string` | no |
+| `phoneNumber` | `string` | no |
+| `cnpsNumber` | `string` | no |
+| `matricule` | `string` | no |
+| `requestedRoleCode` | `string` | no |
+| `hireDate` | `string(date)` | no |
+| `department` | `string` | no |
+| `jobTitle` | `string` | no |
+| `category` | `string` | no |
+| `echelon` | `string` | no |
+| `contractType` | `string` | no |
+| `baseSalary` | `number` | no |
+| `paymentChannel` | `string` | no |
+| `bankName` | `string` | no |
+| `iban` | `string` | no |
+| `mobileOperator` | `string` | no |
+| `mobileNumber` | `string` | no |
+| `status` | `string` | no |
+| `requestedByUserId` | `string(uuid)` | no |
+| `requestedByActorId` | `string(uuid)` | no |
+| `validatedByUserId` | `string(uuid)` | no |
+| `rejectionReason` | `string` | no |
+| `organizationMembershipId` | `string(uuid)` | no |
+| `hrmEmployeeId` | `string(uuid)` | no |
+| `createdAt` | `string(date-time)` | no |
+| `updatedAt` | `string(date-time)` | no |
+
 ## InviteEmployeeRequest
 
 | Field | Type | Required |
@@ -11118,7 +12808,7 @@ Type: `object`
 | `firstName` | `string` | no |
 | `lastName` | `string` | no |
 | `username` | `string` | no |
-| `email` | `string(email)` | yes |
+| `email` | `string(email)` | no |
 | `password` | `string` | no |
 | `roleId` | `string(uuid)` | no |
 | `agencyId` | `string(uuid)` | no |
@@ -11129,6 +12819,9 @@ Type: `object`
 | `employmentType` | `string` | no |
 | `photoUri` | `string` | no |
 | `photoId` | `string(uuid)` | no |
+| `identifier` | `string` | no |
+| `agencyIds` | `string(uuid)[]` | no |
+| `targetGiven` | `boolean` | no |
 
 ## InvoiceAccountingView
 
@@ -11150,6 +12843,8 @@ Type: `object`
 | `quantity` | `number` | no |
 | `unitPrice` | `number` | no |
 | `lineAmount` | `number` | no |
+| `taxRate` | `number` | no |
+| `taxAmount` | `number` | no |
 
 ## InvoiceResponse
 
@@ -11166,6 +12861,7 @@ Type: `object`
 | `unitPrice` | `number` | no |
 | `totalQuantity` | `number` | no |
 | `subtotalAmount` | `number` | no |
+| `taxAmount` | `number` | no |
 | `totalAmount` | `number` | no |
 | `settledAmount` | `number` | no |
 | `outstandingAmount` | `number` | no |
@@ -11205,6 +12901,7 @@ Type: `object`
 | `currency` | `string` | no |
 | `status` | `string` | no |
 | `paymentStatus` | `string` | no |
+| `taxAmount` | `number` | no |
 
 ## InvoiceUploadView
 
@@ -11408,6 +13105,19 @@ Type: `object`
 | `status` | `string` | no |
 | `active` | `boolean` | no |
 | `services` | `string[]` | no |
+
+## LauncherEntry
+
+| Field | Type | Required |
+|---|---|---|
+| `clientId` | `string` | no |
+| `name` | `string` | no |
+| `launchUrl` | `string` | no |
+| `landingPageUrl` | `string` | no |
+| `iconUri` | `string` | no |
+| `accessServiceCodes` | `string[]` | no |
+| `sso` | `boolean` | no |
+| `family` | `string` | no |
 
 ## LayerRequest
 
@@ -11668,6 +13378,15 @@ Type: `object`
 |---|---|---|
 | `domainId` | `string(uuid)` | yes |
 
+## LinkPaidResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `status` | `string` | no |
+| `amount` | `number` | no |
+| `currency` | `string` | no |
+| `trackingToken` | `string` | no |
+
 ## LinkPointOfInterestRequest
 
 | Field | Type | Required |
@@ -11741,6 +13460,12 @@ Type: `object`
 | `tenantId` | `string(uuid)` | no |
 | `actorId` | `string(uuid)` | no |
 | `username` | `string` | no |
+| `firstName` | `string` | no |
+| `lastName` | `string` | no |
+| `profession` | `string` | no |
+| `avatarId` | `string(uuid)` | no |
+| `businessActorId` | `string(uuid)` | no |
+| `businessActorStatus` | `string` | no |
 | `email` | `string` | no |
 | `recoveryEmail` | `string` | no |
 | `phoneNumber` | `string` | no |
@@ -11769,6 +13494,7 @@ Type: `object`
 | `sharedSession` | `SharedSsoSessionResponse` | no |
 | `authorities` | `string[]` | no |
 | `organizations` | `UserOrganizationAccessResponse[]` | no |
+| `platformAccess` | `PlatformAccessResponse[]` | no |
 
 ## LookupTableResponse
 
@@ -11783,6 +13509,46 @@ Type: `object`
 | `active` | `boolean` | no |
 | `entries` | `EntryLine[]` | no |
 
+## LotDecisionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `fromStatus` | `string` | no |
+| `toStatus` | `string` | no |
+| `reason` | `string` | no |
+| `decidedBy` | `string(uuid)` | no |
+| `decidedAt` | `string(date-time)` | no |
+
+## LotHistoryResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `lot` | `LotResponse` | no |
+| `movements` | `LotMovementResponse[]` | no |
+| `decisions` | `LotDecisionResponse[]` | no |
+
+## LotMovementResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `movementId` | `string(uuid)` | no |
+| `agencyId` | `string(uuid)` | no |
+| `productId` | `string(uuid)` | no |
+| `movementType` | `string` | no |
+| `quantity` | `number` | no |
+| `referenceType` | `string` | no |
+| `referenceId` | `string(uuid)` | no |
+| `referenceNumber` | `string` | no |
+| `occurredAt` | `string(date-time)` | no |
+| `lot` | `LotResponse` | no |
+
+## LotQualityRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `status` | `string` | yes |
+| `reason` | `string` | yes |
+
 ## LotRequest
 
 | Field | Type | Required |
@@ -11790,6 +13556,32 @@ Type: `object`
 | `organizationProductId` | `string(uuid)` | yes |
 | `lotNumber` | `string` | yes |
 | `receivedAt` | `string(date-time)` | no |
+
+## LotResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `productId` | `string(uuid)` | no |
+| `code` | `string` | no |
+| `origin` | `string` | no |
+| `originReferenceType` | `string` | no |
+| `originReferenceId` | `string(uuid)` | no |
+| `supplierThirdPartyId` | `string(uuid)` | no |
+| `receivedAt` | `string(date-time)` | no |
+| `expiresAt` | `string(date-time)` | no |
+| `qualityStatus` | `string` | no |
+
+## LotStockResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `lot` | `LotResponse` | no |
+| `onHandQuantity` | `number` | no |
+| `reservedQuantity` | `number` | no |
+| `usable` | `boolean` | no |
+| `locationId` | `string(uuid)` | no |
+| `locationLabel` | `string` | no |
 
 ## LotView
 
@@ -11844,6 +13636,13 @@ Type: `object`
 | `matchedEntityType` | `string` | yes |
 | `matchedEntityId` | `string(uuid)` | yes |
 
+## MarkInvitedPayload
+
+| Field | Type | Required |
+|---|---|---|
+| `organizationMembershipId` | `string(uuid)` | no |
+| `hrmEmployeeId` | `string(uuid)` | no |
+
 ## MarketRequest
 
 | Field | Type | Required |
@@ -11863,6 +13662,13 @@ Type: `object`
 | `name` | `string` | no |
 | `currencyCode` | `string` | no |
 | `status` | `string` | no |
+
+## MatchLinesRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `statementLineIds` | `string(uuid)[]` | yes |
+| `bankTransactionId` | `string(uuid)` | yes |
 
 ## MatchWithNewTransactionRequest
 
@@ -11996,6 +13802,7 @@ Type: `object`
 | `availableQuantity` | `number` | no |
 | `averageUnitCost` | `number` | no |
 | `currency` | `string` | no |
+| `setAsideQuantity` | `number` | no |
 
 ## MaterialStockMovementResponse
 
@@ -12015,6 +13822,7 @@ Type: `object`
 | `referenceId` | `string(uuid)` | no |
 | `referenceNumber` | `string` | no |
 | `occurredAt` | `string(date-time)` | no |
+| `correctable` | `boolean` | no |
 
 ## MaterialStockReservationResponse
 
@@ -12256,7 +14064,7 @@ Type: `object`
 
 | Field | Type | Required |
 |---|---|---|
-| `montant` | `number` | no |
+| `montant` | `number` | yes |
 | `nbEcheances` | `integer(int32)` | no |
 | `motif` | `string` | no |
 
@@ -12655,6 +14463,24 @@ Type: `object`
 | `closesAt` | `string` | no |
 | `closed` | `boolean` | no |
 
+## OpeningPlan
+
+| Field | Type | Required |
+|---|---|---|
+| `code` | `string` | no |
+| `displayName` | `string` | no |
+| `targetType` | `string` | no |
+| `coveredServiceCodes` | `string[]` | no |
+
+## OpeningPlansResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `clientId` | `string` | no |
+| `name` | `string` | no |
+| `plans` | `OpeningPlan[]` | no |
+| `requiredServiceCodes` | `string[]` | no |
+
 ## OperationRequest
 
 | Field | Type | Required |
@@ -12976,6 +14802,7 @@ Type: `object`
 | `logoId` | `string(uuid)` | no |
 | `websiteUrl` | `string` | no |
 | `socialNetwork` | `string` | no |
+| `socialLinks` | `SocialLink[]` | no |
 | `businessRegistrationNumber` | `string` | no |
 | `taxNumber` | `string` | no |
 | `capitalShare` | `number` | no |
@@ -13044,6 +14871,7 @@ Type: `object`
 | `requiredDependencies` | `string[]` | no |
 | `recommendedDependencies` | `string[]` | no |
 | `packs` | `string[]` | no |
+| `freeActivation` | `boolean` | no |
 
 ## OrganizationServiceDependencyIssueResponse
 
@@ -13109,6 +14937,34 @@ Type: `object`
 | `recipient` | `string` | no |
 | `purpose` | `string` | no |
 
+## Output
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `productId` | `string(uuid)` | no |
+| `role` | `string` | no |
+| `mode` | `string` | no |
+| `value` | `number` | no |
+| `uomId` | `string(uuid)` | no |
+| `groupCode` | `string` | no |
+| `groupTotalPerBatch` | `number` | no |
+| `groupUomId` | `string(uuid)` | no |
+| `costSharePercent` | `number` | no |
+| `stockUomId` | `string(uuid)` | no |
+| `stockConversionFactor` | `number` | no |
+| `groupConversionFactor` | `number` | no |
+| `qualityRequired` | `boolean` | no |
+| `qualityRecycleMode` | `string` | no |
+
+## OutputLotRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `productId` | `string(uuid)` | yes |
+| `lotNumber` | `string` | yes |
+| `quantity` | `number` | yes |
+
 ## OutputRequest
 
 | Field | Type | Required |
@@ -13118,6 +14974,17 @@ Type: `object`
 | `sequenceNumber` | `integer(int32)` | no |
 | `expectedQuantity` | `number` | yes |
 | `uomId` | `string(uuid)` | yes |
+
+## OutputRequirement
+
+| Field | Type | Required |
+|---|---|---|
+| `productId` | `string(uuid)` | no |
+| `role` | `string` | no |
+| `expectedQuantity` | `number` | no |
+| `uomId` | `string(uuid)` | no |
+| `stockUomId` | `string(uuid)` | no |
+| `expectedStockQuantity` | `number` | no |
 
 ## OutputView
 
@@ -13147,6 +15014,12 @@ Type: `object`
 | `page` | `integer(int32)` | no |
 | `size` | `integer(int32)` | no |
 
+## OwnedSpaceNameRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `name` | `string` | no |
+
 ## P2PTransferRequest
 
 | Field | Type | Required |
@@ -13155,6 +15028,24 @@ Type: `object`
 | `toCustomerId` | `string(uuid)` | yes |
 | `amount` | `number` | yes |
 | `reference` | `string` | yes |
+
+## Page
+
+| Field | Type | Required |
+|---|---|---|
+| `content` | `Entry[]` | no |
+| `totalElements` | `integer(int64)` | no |
+| `page` | `integer(int32)` | no |
+| `size` | `integer(int32)` | no |
+
+## PagedResultDayOrderResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `content` | `DayOrderResponse[]` | no |
+| `page` | `integer(int32)` | no |
+| `size` | `integer(int32)` | no |
+| `totalElements` | `integer(int64)` | no |
 
 ## PaiementResponse
 
@@ -13173,6 +15064,24 @@ Type: `object`
 | `partyType` | `string` | no |
 | `partyId` | `string(uuid)` | no |
 
+## PasskeyLoginRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `challengeId` | `string(uuid)` | no |
+| `response` | `string` | no |
+
+## PasskeyResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `label` | `string` | no |
+| `transports` | `string` | no |
+| `userVerified` | `boolean` | no |
+| `createdAt` | `string(date-time)` | no |
+| `lastUsedAt` | `string(date-time)` | no |
+
 ## PasswordResetContextResponse
 
 | Field | Type | Required |
@@ -13184,6 +15093,15 @@ Type: `object`
 | `username` | `string` | no |
 | `email` | `string` | no |
 
+## PastDemand
+
+| Field | Type | Required |
+|---|---|---|
+| `productId` | `string(uuid)` | no |
+| `days` | `integer(int32)` | no |
+| `issued` | `number` | no |
+| `perDay` | `number` | no |
+
 ## PayBillRequest
 
 | Field | Type | Required |
@@ -13191,6 +15109,15 @@ Type: `object`
 | `amount` | `number` | yes |
 | `sessionId` | `string(uuid)` | no |
 | `registerId` | `string(uuid)` | no |
+
+## PayCommissionRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `paymentMethod` | `string` | yes |
+| `reference` | `string` | no |
+| `cashAccountId` | `string(uuid)` | no |
+| `bankAccountId` | `string(uuid)` | no |
 
 ## PayElementResponse
 
@@ -13255,6 +15182,28 @@ Type: `object`
 | `challengeToken` | `string` | no |
 | `expiresInSeconds` | `integer(int64)` | no |
 | `codePreview` | `string` | no |
+
+## PaymentLinkResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `deliveryId` | `string(uuid)` | no |
+| `token` | `string` | no |
+| `expiresAt` | `string(date-time)` | no |
+| `amount` | `number` | no |
+| `currency` | `string` | no |
+| `paymentScope` | `string` | no |
+
+## PaymentLinkView
+
+| Field | Type | Required |
+|---|---|---|
+| `paymentScope` | `string` | no |
+| `goodsAmount` | `number` | no |
+| `deliveryFee` | `number` | no |
+| `amount` | `number` | no |
+| `currency` | `string` | no |
+| `expiresAt` | `string(date-time)` | no |
 
 ## PaymentOrderResponse
 
@@ -13447,6 +15396,17 @@ Type: `object`
 | `page` | `integer(int32)` | no |
 | `size` | `integer(int32)` | no |
 
+## PendingResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `approvalId` | `string(uuid)` | no |
+| `choices` | `string[]` | no |
+| `fromIp` | `string` | no |
+| `fromDevice` | `string` | no |
+| `requestedAt` | `string(date-time)` | no |
+| `expiresAt` | `string(date-time)` | no |
+
 ## PendingReviewView
 
 | Field | Type | Required |
@@ -13459,6 +15419,14 @@ Type: `object`
 | `fieldLabel` | `string` | no |
 | `value` | `string` | no |
 | `submittedAt` | `string(date-time)` | no |
+
+## Permission
+
+| Field | Type | Required |
+|---|---|---|
+| `code` | `string` | no |
+| `name` | `string` | no |
+| `description` | `string` | no |
 
 ## PermissionDeclaration
 
@@ -13476,6 +15444,14 @@ Type: `object`
 |---|---|---|
 | `code` | `string` | no |
 | `label` | `string` | no |
+| `description` | `string` | no |
+
+## PermissionInput
+
+| Field | Type | Required |
+|---|---|---|
+| `code` | `string` | no |
+| `name` | `string` | no |
 | `description` | `string` | no |
 
 ## PersonalInfoResponse
@@ -13500,6 +15476,28 @@ Type: `object`
 | `ville` | `string` | no |
 | `region` | `string` | no |
 | `codePostal` | `string` | no |
+
+## PhoneLoginChallengeResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `challengeToken` | `string` | no |
+| `codePreview` | `string` | no |
+| `expiresInSeconds` | `integer(int64)` | no |
+
+## PhoneLoginConfirmRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `challengeToken` | `string` | yes |
+| `code` | `string` | yes |
+
+## PhoneLoginRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `phoneNumber` | `string` | yes |
+| `channel` | `string` | no |
 
 ## PhysicalLayoutSnapshot
 
@@ -13554,6 +15552,19 @@ Type: `object`
 | `active` | `boolean` | no |
 | `children` | `PhysicalSpaceResponse[]` | no |
 
+## PlaceLotRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `organizationId` | `string(uuid)` | yes |
+| `agencyId` | `string(uuid)` | yes |
+| `productId` | `string(uuid)` | yes |
+| `lotId` | `string(uuid)` | no |
+| `fromLocationId` | `string(uuid)` | no |
+| `toLocationId` | `string(uuid)` | no |
+| `toLocationLabel` | `string` | no |
+| `quantity` | `number` | yes |
+
 ## PlanAccountView
 
 | Field | Type | Required |
@@ -13579,6 +15590,20 @@ Type: `object`
 | `scopeType` | `string` | yes |
 | `scheduledAt` | `string(date-time)` | yes |
 | `notes` | `string` | no |
+
+## PlanDemandRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `organizationId` | `string(uuid)` | no |
+| `agencyId` | `string(uuid)` | no |
+| `productId` | `string(uuid)` | yes |
+| `perDay` | `number` | yes |
+| `validFrom` | `string(date)` | yes |
+| `validTo` | `string(date)` | no |
+| `workingDays` | `integer(int32)` | no |
+| `source` | `string` | no |
+| `note` | `string` | no |
 
 ## PlanMfaRequest
 
@@ -13611,13 +15636,42 @@ Type: `object`
 | Field | Type | Required |
 |---|---|---|
 | `agencyId` | `string(uuid)` | no |
-| `intitule` | `string` | no |
+| `intitule` | `string` | yes |
 | `organisme` | `string` | no |
-| `dateDebut` | `string(date)` | no |
+| `dateDebut` | `string(date)` | yes |
 | `dateFin` | `string(date)` | no |
 | `cout` | `number` | no |
 | `nbPlaces` | `integer(int32)` | no |
 | `lieu` | `string` | no |
+| `dateFinValid` | `boolean` | no |
+
+## PlatformAccessResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `serviceCode` | `string` | no |
+| `subscribed` | `boolean` | no |
+| `planCode` | `string` | no |
+| `planName` | `string` | no |
+| `planDescription` | `string` | no |
+| `planPrice` | `number` | no |
+| `planCurrency` | `string` | no |
+| `planPeriodDays` | `integer(int32)` | no |
+| `planPaidAt` | `string(date-time)` | no |
+| `planPaidUntil` | `string(date-time)` | no |
+| `planActive` | `boolean` | no |
+| `planServiceCodes` | `string[]` | no |
+| `requestQuotaLimit` | `integer(int64)` | no |
+| `requestQuotaWindowSeconds` | `integer(int64)` | no |
+
+## PlatformView
+
+| Field | Type | Required |
+|---|---|---|
+| `code` | `string` | no |
+| `name` | `string` | no |
+| `permissions` | `Permission[]` | no |
+| `roles` | `DefaultRole[]` | no |
 
 ## PodcastCreateDTO
 
@@ -13720,6 +15774,22 @@ Type: `object`
 | `expiryDays` | `integer(int32)` | no |
 | `reviewerResponsibilityType` | `string` | no |
 
+## PortalProfileUpdateRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `phoneNumber` | `string` | no |
+| `website` | `string` | no |
+| `preferredChannel` | `string` | no |
+| `address` | `string` | no |
+| `addressComplement` | `string` | no |
+| `postalCode` | `string` | no |
+| `city` | `string` | no |
+| `country` | `string` | no |
+| `logoId` | `string(uuid)` | no |
+| `logoUri` | `string` | no |
+| `logoUrl` | `string` | no |
+
 ## PositionRequest
 
 | Field | Type | Required |
@@ -13748,6 +15818,18 @@ Type: `object`
 | `tenantId` | `string(uuid)` | no |
 | `organizationId` | `string(uuid)` | no |
 
+## Preparation
+
+| Field | Type | Required |
+|---|---|---|
+| `productId` | `string(uuid)` | no |
+| `bomId` | `string(uuid)` | no |
+| `bomCode` | `string` | no |
+| `required` | `number` | no |
+| `fromStock` | `number` | no |
+| `launchQuantity` | `number` | no |
+| `surplus` | `number` | no |
+
 ## PrepareInventoryCampaignRequest
 
 | Field | Type | Required |
@@ -13761,6 +15843,47 @@ Type: `object`
 | `scopeType` | `string` | yes |
 | `scheduledAt` | `string(date-time)` | yes |
 | `notes` | `string` | no |
+
+## PresentationView
+
+| Field | Type | Required |
+|---|---|---|
+| `clientApplicationId` | `string(uuid)` | no |
+| `clientId` | `string` | no |
+| `name` | `string` | no |
+| `landingPageUrl` | `string` | no |
+| `iconId` | `string(uuid)` | no |
+| `iconUri` | `string` | no |
+| `launchUrl` | `string` | no |
+| `pendingLandingPageUrl` | `string` | no |
+| `pendingIconId` | `string(uuid)` | no |
+| `pendingIconUri` | `string` | no |
+| `pendingLaunchUrl` | `string` | no |
+| `awaitsReview` | `boolean` | no |
+| `reviewNote` | `string` | no |
+| `published` | `boolean` | no |
+| `publishedAt` | `string(date-time)` | no |
+| `lastReachStatus` | `integer(int32)` | no |
+| `lastReachableAt` | `string(date-time)` | no |
+| `family` | `string` | no |
+| `pendingFamily` | `string` | no |
+
+## PriceCorrectionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `movementId` | `string(uuid)` | no |
+| `sequence` | `integer(int32)` | no |
+| `unitCostBefore` | `number` | no |
+| `unitCostAfter` | `number` | no |
+| `currency` | `string` | no |
+| `averageCostBefore` | `number` | no |
+| `averageCostAfter` | `number` | no |
+| `reason` | `string` | no |
+| `observedAt` | `string(date-time)` | no |
+| `correctedBy` | `string(uuid)` | no |
+| `correctedAt` | `string(date-time)` | no |
 
 ## PriceListRequest
 
@@ -13878,6 +16001,10 @@ Type: `object`
 | `maxQuantity` | `number` | no |
 | `limitingComponentId` | `string(uuid)` | no |
 | `components` | `ComponentCapacity[]` | no |
+| `maxWithPreparations` | `number` | no |
+| `limitingWithPreparations` | `string(uuid)[]` | no |
+| `exact` | `boolean` | no |
+| `workshop` | `WorkshopLimit` | no |
 
 ## ProductionFeasibility
 
@@ -13888,6 +16015,12 @@ Type: `object`
 | `requestedQuantity` | `number` | no |
 | `feasible` | `boolean` | no |
 | `components` | `ComponentRequirement[]` | no |
+| `outputs` | `OutputRequirement[]` | no |
+| `launchQuantity` | `number` | no |
+| `preparations` | `Preparation[]` | no |
+| `materials` | `ComponentRequirement[]` | no |
+| `feasibleWithPreparations` | `boolean` | no |
+| `planFingerprint` | `string` | no |
 
 ## ProductionMix
 
@@ -13921,6 +16054,63 @@ Type: `object`
 | `createdAt` | `string(date-time)` | no |
 | `updatedAt` | `string(date-time)` | no |
 
+## ProductionOutputCorrectionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `orderId` | `string(uuid)` | no |
+| `lotId` | `string(uuid)` | no |
+| `sequence` | `integer(int32)` | no |
+| `quantityBefore` | `number` | no |
+| `quantityAfter` | `number` | no |
+| `unitCostBefore` | `number` | no |
+| `unitCostAfter` | `number` | no |
+| `reason` | `string` | no |
+| `observedAt` | `string(date-time)` | no |
+| `correctedBy` | `string(uuid)` | no |
+| `correctedAt` | `string(date-time)` | no |
+
+## ProductionOutputLotResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `productionOrderId` | `string(uuid)` | no |
+| `productId` | `string(uuid)` | no |
+| `role` | `string` | no |
+| `lotNumber` | `string` | no |
+| `quantity` | `number` | no |
+| `uomId` | `string(uuid)` | no |
+| `stockUomId` | `string(uuid)` | no |
+| `stockQuantity` | `number` | no |
+| `costSharePercent` | `number` | no |
+| `allocatedCost` | `number` | no |
+| `unitCost` | `number` | no |
+| `qualityStatus` | `string` | no |
+| `qualityAssessedAt` | `string(date-time)` | no |
+| `qualityComment` | `string` | no |
+| `recycledProductId` | `string(uuid)` | no |
+| `recycledStockQuantity` | `number` | no |
+| `createdAt` | `string(date-time)` | no |
+
+## ProductionProgram
+
+| Field | Type | Required |
+|---|---|---|
+| `articles` | `Preparation[]` | no |
+| `preparations` | `Preparation[]` | no |
+| `materials` | `ComponentRequirement[]` | no |
+| `feasible` | `boolean` | no |
+
+## ProductionProgramRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `organizationId` | `string(uuid)` | yes |
+| `agencyId` | `string(uuid)` | yes |
+| `lines` | `Line[]` | yes |
+
 ## ProfileStatusView
 
 | Field | Type | Required |
@@ -13936,6 +16126,27 @@ Type: `object`
 | `rejected` | `string[]` | no |
 | `deadlineAt` | `string(date-time)` | no |
 | `blocked` | `boolean` | no |
+
+## ProjectionSnapshot
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `tenantId` | `string(uuid)` | no |
+| `organizationId` | `string(uuid)` | no |
+| `note` | `string` | no |
+| `takenBy` | `string(uuid)` | no |
+| `takenAt` | `string(date-time)` | no |
+| `projection` | `StockProjection` | no |
+
+## ProposePresentationRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `landingPageUrl` | `string` | no |
+| `iconId` | `string(uuid)` | no |
+| `launchUrl` | `string` | no |
+| `family` | `string` | no |
 
 ## ProposedActivityResponse
 
@@ -13986,6 +16197,17 @@ Type: `object`
 |---|---|---|
 | `clientApplication` | `ClientApplicationResponse` | no |
 | `clientSecret` | `string` | no |
+
+## PublicClientApplication
+
+| Field | Type | Required |
+|---|---|---|
+| `clientId` | `string` | no |
+| `name` | `string` | no |
+| `accessServiceCode` | `string` | no |
+| `accessServiceCodes` | `string[]` | no |
+| `signInTitle` | `string` | no |
+| `signInMessage` | `string` | no |
 
 ## PublicContentInfo
 
@@ -14063,12 +16285,64 @@ Type: `object`
 | `challengeToken` | `string` | no |
 | `mfaCode` | `string` | no |
 
+## QrCompleteRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `secret` | `string` | no |
+
+## QualityCharacteristic
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `tenantId` | `string(uuid)` | no |
+| `organizationId` | `string(uuid)` | no |
+| `productId` | `string(uuid)` | no |
+| `label` | `string` | no |
+| `kind` | `string` | no |
+| `unit` | `string` | no |
+| `minimum` | `number` | no |
+| `maximum` | `number` | no |
+| `required` | `boolean` | no |
+| `active` | `boolean` | no |
+
+## QualityMeasurement
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `tenantId` | `string(uuid)` | no |
+| `organizationId` | `string(uuid)` | no |
+| `orderId` | `string(uuid)` | no |
+| `lotId` | `string(uuid)` | no |
+| `characteristicId` | `string(uuid)` | no |
+| `label` | `string` | no |
+| `unit` | `string` | no |
+| `minimum` | `number` | no |
+| `maximum` | `number` | no |
+| `value` | `number` | no |
+| `conforming` | `boolean` | no |
+| `note` | `string` | no |
+| `measuredBy` | `string(uuid)` | no |
+| `measuredAt` | `string(date-time)` | no |
+
 ## QuestionRequest
 
 | Field | Type | Required |
 |---|---|---|
 | `productOfferingId` | `string(uuid)` | yes |
 | `question` | `string` | yes |
+
+## RankRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `organizationId` | `string(uuid)` | no |
+| `agencyId` | `string(uuid)` | no |
+| `productId` | `string(uuid)` | yes |
+| `rank` | `integer(int32)` | no |
+| `reason` | `string` | yes |
 
 ## RatingRequest
 
@@ -14107,6 +16381,34 @@ Type: `object`
 |---|---|---|
 | `reason` | `string` | no |
 
+## Receipt
+
+| Field | Type | Required |
+|---|---|---|
+| `kind` | `string` | no |
+| `subjectId` | `string(uuid)` | no |
+| `productId` | `string(uuid)` | no |
+| `quantity` | `number` | no |
+
+## ReceiptCorrection
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `tenantId` | `string(uuid)` | no |
+| `organizationId` | `string(uuid)` | no |
+| `orderId` | `string(uuid)` | no |
+| `kind` | `string` | no |
+| `subjectId` | `string(uuid)` | no |
+| `productId` | `string(uuid)` | no |
+| `sequence` | `integer(int32)` | no |
+| `quantityBefore` | `number` | no |
+| `quantityAfter` | `number` | no |
+| `reason` | `string` | no |
+| `observedAt` | `string(date-time)` | no |
+| `correctedBy` | `string(uuid)` | no |
+| `correctedAt` | `string(date-time)` | no |
+
 ## ReceiptResponse
 
 | Field | Type | Required |
@@ -14123,11 +16425,24 @@ Type: `object`
 | `note` | `string` | no |
 | `lines` | `LineItemResponse[]` | no |
 
+## ReceiveCodeAnnouncementResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `walletId` | `string(uuid)` | no |
+| `recipientName` | `string` | no |
+| `amount` | `number` | no |
+| `reference` | `string` | no |
+| `expiresAt` | `string(date-time)` | no |
+| `amountFixed` | `boolean` | no |
+
 ## ReceiveCodeRequest
 
 | Field | Type | Required |
 |---|---|---|
 | `validitySeconds` | `integer(int32)` | no |
+| `amount` | `number` | no |
+| `reference` | `string` | no |
 
 ## ReceiveCodeResponse
 
@@ -14136,6 +16451,8 @@ Type: `object`
 | `code` | `string` | no |
 | `expiresAt` | `string(date-time)` | no |
 | `expiresInSeconds` | `integer(int64)` | no |
+| `amount` | `number` | no |
+| `reference` | `string` | no |
 
 ## ReceiveFromSupplierRequest
 
@@ -14152,6 +16469,7 @@ Type: `object`
 | `referenceId` | `string(uuid)` | no |
 | `referenceNumber` | `string` | yes |
 | `expiresAt` | `string(date-time)` | no |
+| `lotCode` | `string` | no |
 
 ## ReceiveTransferRequest
 
@@ -14252,6 +16570,9 @@ Type: `object`
 | `referenceType` | `string` | no |
 | `referenceId` | `string(uuid)` | no |
 | `referenceNumber` | `string` | yes |
+| `lotId` | `string(uuid)` | no |
+| `lotCode` | `string` | no |
+| `expiresAt` | `string(date-time)` | no |
 
 ## RecordNetworkObservationRequest
 
@@ -14259,6 +16580,12 @@ Type: `object`
 |---|---|---|
 | `ipAddress` | `string` | no |
 | `macAddress` | `string` | no |
+
+## RecordResultsRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `results` | `ResultRequest[]` | yes |
 
 ## RecordStockMovementRequest
 
@@ -14285,6 +16612,25 @@ Type: `object`
 | `referenceNumber` | `string` | no |
 | `sourceQuantity` | `number` | yes |
 | `targetQuantity` | `number` | yes |
+
+## RecoveryCodesResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `recoveryCodes` | `string[]` | no |
+
+## RecoveryRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `principal` | `string` | no |
+| `password` | `string` | no |
+
+## RecoveryResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `unlocksAt` | `string(date-time)` | no |
 
 ## Redacteur
 
@@ -14334,6 +16680,25 @@ Type: `object`
 | `prenom` | `string` | no |
 | `password` | `string` | no |
 | `createdAt` | `string(date-time)` | no |
+
+## RedirectUrisResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `clientApplicationId` | `string(uuid)` | no |
+| `redirectUris` | `string[]` | no |
+| `pendingRedirectUris` | `string[]` | no |
+
+## RedirectUrisView
+
+| Field | Type | Required |
+|---|---|---|
+| `clientApplicationId` | `string(uuid)` | no |
+| `clientId` | `string` | no |
+| `name` | `string` | no |
+| `status` | `string` | no |
+| `redirectUris` | `string[]` | no |
+| `pendingRedirectUris` | `string[]` | no |
 
 ## RefreshTokenRequest
 
@@ -14434,6 +16799,10 @@ Type: `object`
 | `transactionDate` | `string(date)` | yes |
 | `amount` | `number` | yes |
 | `description` | `string` | yes |
+| `valueDate` | `string(date)` | no |
+| `externalReference` | `string` | no |
+| `partnerId` | `string(uuid)` | no |
+| `partnerName` | `string` | no |
 
 ## RegisterCheckPaymentRequest
 
@@ -14484,6 +16853,7 @@ Type: `object`
 | `settlementNumber` | `string` | no |
 | `paymentMethod` | `string` | yes |
 | `amount` | `number` | yes |
+| `operationDate` | `string(date)` | no |
 
 ## RegisterMaterialResourceRequest
 
@@ -14536,6 +16906,14 @@ Type: `object`
 | `authProvider` | `string` | yes |
 | `externalSubject` | `string` | no |
 
+## RegistrationRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `challengeId` | `string(uuid)` | no |
+| `response` | `string` | no |
+| `label` | `string` | no |
+
 ## RegularOpeningHoursRequest
 
 | Field | Type | Required |
@@ -14555,6 +16933,12 @@ Type: `object`
 | `motif` | `string` | no |
 
 ## RejectMaterialRequestRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `reason` | `string` | no |
+
+## RejectPayload
 
 | Field | Type | Required |
 |---|---|---|
@@ -14608,6 +16992,12 @@ Type: `object`
 | `relationType` | `string` | no |
 | `priority` | `integer(int32)` | no |
 
+## ReleaseProductionOrderRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `planFingerprint` | `string` | no |
+
 ## RemainingMaterial
 
 | Field | Type | Required |
@@ -14631,6 +17021,12 @@ Type: `object`
 |---|---|---|
 | `challengeToken` | `string` | no |
 | `code` | `string` | no |
+
+## RenameRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `label` | `string` | no |
 
 ## RenewContractRequest
 
@@ -14678,11 +17074,23 @@ Type: `object`
 |---|---|---|
 | `sortOrder` | `integer(int32)` | no |
 
+## ReplaceRedirectUrisRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `redirectUris` | `string[]` | no |
+
 ## ReplaceRolePermissionsRequest
 
 | Field | Type | Required |
 |---|---|---|
 | `permissions` | `string[]` | yes |
+
+## ReponseResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `status` | `string` | no |
 
 ## ReportExportView
 
@@ -14727,8 +17135,8 @@ Type: `object`
 
 | Field | Type | Required |
 |---|---|---|
-| `employeeId` | `string(uuid)` | no |
-| `montant` | `number` | no |
+| `employeeId` | `string(uuid)` | yes |
+| `montant` | `number` | yes |
 | `nbEcheances` | `integer(int32)` | no |
 | `motif` | `string` | no |
 
@@ -14740,6 +17148,12 @@ Type: `object`
 | `name` | `string` | no |
 | `description` | `string` | no |
 | `services` | `string[]` | no |
+
+## RequestRedirectUris
+
+| Field | Type | Required |
+|---|---|---|
+| `redirectUris` | `string[]` | no |
 
 ## RequestTransferRequest
 
@@ -14780,6 +17194,13 @@ Type: `object`
 | `referenceId` | `string(uuid)` | no |
 | `quantity` | `number` | yes |
 | `expiresAt` | `string(date-time)` | no |
+
+## ReservedMaterial
+
+| Field | Type | Required |
+|---|---|---|
+| `productId` | `string(uuid)` | no |
+| `quantity` | `number` | no |
 
 ## ResetPasswordRequest
 
@@ -14880,6 +17301,16 @@ Type: `object`
 | `latitude` | `number` | no |
 | `longitude` | `number` | no |
 
+## ResultRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | yes |
+| `characteristicId` | `string(uuid)` | yes |
+| `value` | `number` | no |
+| `passed` | `boolean` | no |
+| `note` | `string` | no |
+
 ## RetireAssetRequest
 
 | Field | Type | Required |
@@ -14917,6 +17348,12 @@ Type: `object`
 | `reviewStatus` | `string` | yes |
 | `expiresAt` | `string(date-time)` | no |
 | `notes` | `string` | no |
+
+## ReviewNoteRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `reviewNote` | `string` | no |
 
 ## ReviewReconciliationRequest
 
@@ -14958,6 +17395,22 @@ Type: `object`
 | `rating` | `integer(int32)` | no |
 | `moderationStatus` | `string` | no |
 
+## ReviseSellableProductRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `unitPrice` | `number` | no |
+| `currency` | `string` | no |
+| `cost` | `number` | no |
+| `familyCode` | `string` | no |
+| `categoryCode` | `string` | no |
+
+## RevokeRedirectUrisRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `redirectUris` | `string[]` | no |
+
 ## RhKpiSnapshotResponse
 
 | Field | Type | Required |
@@ -14971,6 +17424,15 @@ Type: `object`
 | `tauxAbsenteisme` | `number` | no |
 | `masseSalariale` | `number` | no |
 | `couvertureCompetences` | `number` | no |
+
+## RoleInput
+
+| Field | Type | Required |
+|---|---|---|
+| `code` | `string` | no |
+| `name` | `string` | no |
+| `description` | `string` | no |
+| `permissions` | `string[]` | no |
 
 ## RoleRef
 
@@ -15043,7 +17505,7 @@ Type: `object`
 
 | Field | Type | Required |
 |---|---|---|
-| `period` | `string` | no |
+| `period` | `string` | yes |
 | `agencyId` | `string(uuid)` | no |
 | `runType` | `string` | no |
 | `employeeIds` | `string(uuid)[]` | no |
@@ -15072,6 +17534,52 @@ Type: `object`
 | `isNegotiable` | `boolean` | no |
 | `minNegotiationPercentage` | `number` | no |
 
+## SalesAgentCommissionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `organizationId` | `string(uuid)` | no |
+| `salesAgentThirdPartyId` | `string(uuid)` | no |
+| `sourceType` | `string` | no |
+| `sourceId` | `string(uuid)` | no |
+| `customerThirdPartyId` | `string(uuid)` | no |
+| `baseAmount` | `number` | no |
+| `commissionRate` | `number` | no |
+| `commissionAmount` | `number` | no |
+| `currency` | `string` | no |
+| `status` | `string` | no |
+| `paidAt` | `string(date-time)` | no |
+| `paymentMethod` | `string` | no |
+| `paymentReference` | `string` | no |
+| `createdAt` | `string(date-time)` | no |
+
+## SalesAgentProfile
+
+| Field | Type | Required |
+|---|---|---|
+| `thirdPartyId` | `string(uuid)` | no |
+| `agentType` | `string` | no |
+| `matricule` | `string` | no |
+| `coveredZones` | `string` | no |
+| `specializations` | `string` | no |
+| `commissionRate` | `number` | no |
+| `contractStartDate` | `string(date)` | no |
+| `contractEndDate` | `string(date)` | no |
+| `empty` | `boolean` | no |
+
+## SalesAgentProfileRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `agentType` | `string` | no |
+| `matricule` | `string` | no |
+| `coveredZones` | `string` | no |
+| `specializations` | `string` | no |
+| `commissionRate` | `number` | no |
+| `contractStartDate` | `string(date)` | no |
+| `contractEndDate` | `string(date)` | no |
+
 ## SalesOrderLineResponse
 
 | Field | Type | Required |
@@ -15090,6 +17598,7 @@ Type: `object`
 | `organizationId` | `string(uuid)` | no |
 | `agencyId` | `string(uuid)` | no |
 | `customerThirdPartyId` | `string(uuid)` | no |
+| `salesAgentThirdPartyId` | `string(uuid)` | no |
 | `productId` | `string(uuid)` | no |
 | `orderNumber` | `string` | no |
 | `quantity` | `number` | no |
@@ -15099,6 +17608,8 @@ Type: `object`
 | `totalAmount` | `number` | no |
 | `currency` | `string` | no |
 | `status` | `string` | no |
+| `createdAt` | `string(date-time)` | no |
+| `updatedAt` | `string(date-time)` | no |
 | `lines` | `SalesOrderLineResponse[]` | no |
 
 ## SalesPointResponse
@@ -15150,6 +17661,7 @@ Type: `object`
 | `serviceCodes` | `string[]` | no |
 | `compatibleAddOnCodes` | `string[]` | no |
 | `serviceQuotas` | `CommercialServiceQuota[]` | no |
+| `commissionPolicies` | `CommercialCommissionPolicy[]` | no |
 
 ## SavePlanRequest
 
@@ -15224,6 +17736,12 @@ Type: `object`
 | `interviewerPartyId` | `string(uuid)` | no |
 | `interviewerDisplayName` | `string` | no |
 
+## SecretRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `secret` | `string` | yes |
+
 ## SectionRequest
 
 | Field | Type | Required |
@@ -15232,6 +17750,30 @@ Type: `object`
 | `code` | `string` | yes |
 | `name` | `string` | yes |
 | `displayOrder` | `integer(int32)` | no |
+
+## SecurityEvent
+
+| Field | Type | Required |
+|---|---|---|
+| `at` | `string(date-time)` | no |
+| `action` | `string` | no |
+| `label` | `string` | no |
+| `remoteIp` | `string` | no |
+
+## SecurityOverview
+
+| Field | Type | Required |
+|---|---|---|
+| `mfaEnabled` | `boolean` | no |
+| `mfaChannel` | `string` | no |
+| `recoveryCodesLeft` | `integer(int64)` | no |
+| `emailVerified` | `boolean` | no |
+| `phoneVerified` | `boolean` | no |
+| `openSessions` | `integer(int32)` | no |
+| `devices` | `string[]` | no |
+| `connectedApplications` | `integer(int64)` | no |
+| `lastSignInAt` | `string(date-time)` | no |
+| `conseils` | `string[]` | no |
 
 ## SelectLoginContextRequest
 
@@ -15276,6 +17818,7 @@ Type: `object`
 | `uomCode` | `string` | no |
 | `allowedSaleSizes` | `SaleSize[]` | no |
 | `lifecycleStatus` | `string` | no |
+| `productNature` | `string` | no |
 | `createdAt` | `string(date-time)` | no |
 | `updatedAt` | `string(date-time)` | no |
 
@@ -15444,6 +17987,17 @@ Type: `object`
 | `documents` | `WorkspaceDocumentSummary` | no |
 | `readiness` | `WorkspaceReadiness` | no |
 
+## SessionCreeeResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `sessionId` | `string(uuid)` | no |
+| `scanUri` | `string` | no |
+| `qrPng` | `string` | no |
+| `scanSecret` | `string` | no |
+| `pollSecret` | `string` | no |
+| `expiresInSeconds` | `integer(int64)` | no |
+
 ## SessionResponse
 
 | Field | Type | Required |
@@ -15464,6 +18018,13 @@ Type: `object`
 | `locked` | `boolean` | no |
 | `createdAt` | `string(date-time)` | no |
 | `updatedAt` | `string(date-time)` | no |
+
+## SetAccessServiceRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `serviceCode` | `string` | no |
+| `serviceCodes` | `string[]` | no |
 
 ## SetEmployeePhotoRequest
 
@@ -15503,6 +18064,30 @@ Type: `object`
 | `token` | `string` | no |
 | `tokenType` | `string` | no |
 | `expiresInSeconds` | `integer(int64)` | no |
+
+## ShowcaseRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `organizationId` | `string(uuid)` | yes |
+| `agencyId` | `string(uuid)` | yes |
+| `productId` | `string(uuid)` | yes |
+| `referenceNumber` | `string` | no |
+
+## ShowcasedProductResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `productId` | `string(uuid)` | no |
+| `referenceNumber` | `string` | no |
+| `showcasedAt` | `string(date-time)` | no |
+
+## SignInTextBody
+
+| Field | Type | Required |
+|---|---|---|
+| `title` | `string` | no |
+| `message` | `string` | no |
 
 ## SignPayloadRequest
 
@@ -15552,6 +18137,17 @@ Type: `object`
 | `categorie` | `string` | no |
 | `description` | `string` | no |
 
+## SnapshotRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `organizationId` | `string(uuid)` | no |
+| `agencyId` | `string(uuid)` | no |
+| `from` | `string(date)` | no |
+| `horizonDays` | `integer(int32)` | yes |
+| `withDrafts` | `boolean` | no |
+| `note` | `string` | no |
+
 ## SocialDeclarationResponse
 
 | Field | Type | Required |
@@ -15565,6 +18161,13 @@ Type: `object`
 | `fichierId` | `string(uuid)` | no |
 | `generatedAt` | `string(date-time)` | no |
 | `submittedAt` | `string(date-time)` | no |
+
+## SocialLink
+
+| Field | Type | Required |
+|---|---|---|
+| `network` | `string` | no |
+| `url` | `string` | no |
 
 ## SpecRequest
 
@@ -15648,6 +18251,35 @@ Type: `object`
 | `statement` | `BankStatementResponse` | no |
 | `linesImported` | `integer(int32)` | no |
 | `lines` | `StatementLineResponse[]` | no |
+| `closingBalanceVerified` | `boolean` | no |
+
+## StepLossRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `lossId` | `string(uuid)` | yes |
+| `stepId` | `string(uuid)` | yes |
+| `productId` | `string(uuid)` | yes |
+| `destination` | `string` | yes |
+| `quantity` | `number` | yes |
+| `reason` | `string` | yes |
+| `observedAt` | `string(date-time)` | no |
+
+## StepLossResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `orderId` | `string(uuid)` | no |
+| `stepId` | `string(uuid)` | no |
+| `productId` | `string(uuid)` | no |
+| `destination` | `string` | no |
+| `quantity` | `number` | no |
+| `cost` | `number` | no |
+| `reason` | `string` | no |
+| `observedAt` | `string(date-time)` | no |
+| `recordedBy` | `string(uuid)` | no |
+| `recordedAt` | `string(date-time)` | no |
 
 ## StepMaterial
 
@@ -15700,6 +18332,7 @@ Type: `object`
 | `availableQuantity` | `number` | no |
 | `averageUnitCost` | `number` | no |
 | `currency` | `string` | no |
+| `setAsideQuantity` | `number` | no |
 
 ## StockLevelsRequest
 
@@ -15739,6 +18372,17 @@ Type: `object`
 | `referenceNumber` | `string` | no |
 | `occurredAt` | `string(date-time)` | no |
 | `expiresAt` | `string(date-time)` | no |
+| `correctable` | `boolean` | no |
+
+## StockProjection
+
+| Field | Type | Required |
+|---|---|---|
+| `agencyId` | `string(uuid)` | no |
+| `from` | `string(date)` | no |
+| `horizonDays` | `integer(int32)` | no |
+| `fingerprint` | `string` | no |
+| `lines` | `Line[]` | no |
 
 ## StockReservationResponse
 
@@ -15756,6 +18400,36 @@ Type: `object`
 | `remainingQuantity` | `number` | no |
 | `status` | `string` | no |
 | `expiresAt` | `string(date-time)` | no |
+
+## StockRuleRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `organizationId` | `string(uuid)` | yes |
+| `agencyId` | `string(uuid)` | no |
+| `stockStep` | `number` | no |
+| `lotRequired` | `boolean` | no |
+| `shelfLifeDays` | `integer(int32)` | no |
+| `controlOnReceipt` | `boolean` | no |
+
+## StockRuleResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `productId` | `string(uuid)` | no |
+| `organizationId` | `string(uuid)` | no |
+| `agencyId` | `string(uuid)` | no |
+| `own` | `StockRuleValues` | no |
+| `effective` | `StockRuleValues` | no |
+
+## StockRuleValues
+
+| Field | Type | Required |
+|---|---|---|
+| `stockStep` | `number` | no |
+| `lotRequired` | `boolean` | no |
+| `shelfLifeDays` | `number` | no |
+| `controlOnReceipt` | `boolean` | no |
 
 ## StockTransferResponse
 
@@ -15799,6 +18473,9 @@ Type: `object`
 | `contentType` | `string` | no |
 | `size` | `integer(int64)` | no |
 | `createdAt` | `string(date-time)` | no |
+| `analysisStatus` | `string` | no |
+| `analysisReason` | `string` | no |
+| `fileDocumentType` | `string` | no |
 
 ## StoredFileResponse
 
@@ -15831,6 +18508,23 @@ Type: `object`
 | `requiredServiceId` | `string(uuid)` | no |
 | `quantity` | `integer(int32)` | no |
 | `executionMode` | `string` | no |
+
+## SubmissionResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `platformCode` | `string` | no |
+| `platformName` | `string` | no |
+| `clientApplicationId` | `string(uuid)` | no |
+| `clientApplicationName` | `string` | no |
+| `submittedBy` | `string(uuid)` | no |
+| `status` | `string` | no |
+| `permissions` | `Permission[]` | no |
+| `roles` | `DefaultRole[]` | no |
+| `submittedAt` | `string(date-time)` | no |
+| `reviewedAt` | `string(date-time)` | no |
+| `reviewNote` | `string` | no |
 
 ## SubmitCampaignRequest
 
@@ -15865,11 +18559,20 @@ Type: `object`
 | `dateExpiration` | `string(date)` | yes |
 | `fichierId` | `string(uuid)` | no |
 
+## SubmitRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `platformCode` | `string` | yes |
+| `platformName` | `string` | yes |
+| `permissions` | `PermissionInput[]` | no |
+| `roles` | `RoleInput[]` | no |
+
 ## SubmitReviewRequest
 
 | Field | Type | Required |
 |---|---|---|
-| `noteGlobale` | `number` | no |
+| `noteGlobale` | `number` | yes |
 | `commentaires` | `string` | no |
 | `planAction` | `string` | no |
 
@@ -15886,6 +18589,13 @@ Type: `object`
 | Field | Type | Required |
 |---|---|---|
 | `email` | `string(email)` | yes |
+
+## SubscribeToApplicationRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `clientId` | `string` | yes |
+| `planCode` | `string` | no |
 
 ## SubscriptionDetailsRequest
 
@@ -15925,6 +18635,14 @@ Type: `object`
 | `paidUntil` | `string(date-time)` | no |
 | `active` | `boolean` | no |
 
+## SubscriptionView
+
+| Field | Type | Required |
+|---|---|---|
+| `organizationName` | `string` | no |
+| `services` | `string[]` | no |
+| `billingPeriod` | `string` | no |
+
 ## SupplierStats
 
 | Field | Type | Required |
@@ -15944,6 +18662,20 @@ Type: `object`
 | `status` | `string` | no |
 | `leadTimeSeconds` | `integer(int64)` | no |
 
+## SupplyPriority
+
+| Field | Type | Required |
+|---|---|---|
+| `id` | `string(uuid)` | no |
+| `tenantId` | `string(uuid)` | no |
+| `organizationId` | `string(uuid)` | no |
+| `agencyId` | `string(uuid)` | no |
+| `productId` | `string(uuid)` | no |
+| `rank` | `integer(int32)` | no |
+| `reason` | `string` | no |
+| `decidedBy` | `string(uuid)` | no |
+| `decidedAt` | `string(date-time)` | no |
+
 ## SupportPlanRequest
 
 | Field | Type | Required |
@@ -15958,12 +18690,27 @@ Type: `object`
 |---|---|---|
 | `reason` | `string` | no |
 
+## SwitchContextRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `tenantId` | `string(uuid)` | no |
+| `organizationId` | `string(uuid)` | no |
+| `agencyId` | `string(uuid)` | no |
+| `clientId` | `string` | no |
+
 ## SyncDocumentToAccountingRequest
 
 | Field | Type | Required |
 |---|---|---|
 | `invoiceNumber` | `string` | no |
 | `postInvoice` | `boolean` | no |
+
+## SyncTokenResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `token` | `string` | no |
 
 ## SynchronizationJobView
 
@@ -16204,6 +18951,7 @@ Type: `object`
 | `linkedMemberId` | `string(uuid)` | no |
 | `linkedOrganizationId` | `string(uuid)` | no |
 | `qualificationManual` | `boolean` | no |
+| `salesAgentProfile` | `SalesAgentProfile` | no |
 | `internal` | `boolean` | no |
 
 ## ThirdPartyBankAccountRequest
@@ -16288,10 +19036,21 @@ Type: `object`
 | `thirdPartyFamily` | `string` | no |
 | `classification` | `string` | no |
 | `taxNumber` | `string` | no |
+| `email` | `string` | no |
+| `phoneNumber` | `string` | no |
 | `loyaltyPoints` | `integer(int32)` | no |
 | `loyaltyPointsUsed` | `integer(int32)` | no |
 | `loyaltyPointsExpired` | `integer(int32)` | no |
 | `deletedAt` | `string(date-time)` | no |
+| `salesAgentProfile` | `SalesAgentProfileRequest` | no |
+| `website` | `string` | no |
+| `notes` | `string` | no |
+| `vatNumber` | `string` | no |
+| `businessSector` | `string` | no |
+| `companySize` | `string` | no |
+| `preferredChannel` | `string` | no |
+| `fax` | `string` | no |
+| `contact` | `string` | no |
 
 ## ThirdPartySearchResponse
 
@@ -16368,6 +19127,7 @@ Type: `object`
 | Field | Type | Required |
 |---|---|---|
 | `id` | `string(uuid)` | no |
+| `tenantId` | `string(uuid)` | no |
 | `tierId` | `string(uuid)` | no |
 | `documentType` | `string` | no |
 | `label` | `string` | no |
@@ -16375,6 +19135,8 @@ Type: `object`
 | `file` | `StoredFile` | no |
 | `uploadedBy` | `string(uuid)` | no |
 | `uploadedAt` | `string(date-time)` | no |
+| `verificationStatus` | `string` | no |
+| `verificationReason` | `string` | no |
 
 ## TierImportError
 
@@ -16455,6 +19217,35 @@ Type: `object`
 | `absencesNonJustifiees` | `number` | no |
 | `status` | `string` | no |
 | `rejectionComment` | `string` | no |
+
+## TotpCodeRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `code` | `string` | yes |
+
+## TotpEnrollmentResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `secret` | `string` | no |
+| `provisioningUri` | `string` | no |
+| `digits` | `integer(int32)` | no |
+| `periodSeconds` | `integer(int32)` | no |
+
+## TotpSetupRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `label` | `string` | no |
+
+## TotpStatusResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `available` | `boolean` | no |
+| `enabled` | `boolean` | no |
+| `remainingRecoveryCodes` | `integer(int64)` | no |
 
 ## TrackingResponse
 
@@ -16608,6 +19399,14 @@ Type: `object`
 | `productId` | `string(uuid)` | yes |
 | `quantity` | `number` | yes |
 | `costWeight` | `number` | no |
+
+## TreasuryAccessResponse
+
+| Field | Type | Required |
+|---|---|---|
+| `canRead` | `boolean` | no |
+| `canManage` | `boolean` | no |
+| `canSettleInvoices` | `boolean` | no |
 
 ## TrialBalance
 
@@ -16940,6 +19739,9 @@ Type: `object`
 | `outputQuantity` | `number` | no |
 | `uomId` | `string(uuid)` | no |
 | `components` | `BomComponentRequest[]` | yes |
+| `outputs` | `BomOutputRequest[]` | no |
+| `batchPolicy` | `BatchPolicyRequest` | no |
+| `expectedRevision` | `integer(int32)` | no |
 
 ## UpdateCashRegisterRequest
 
@@ -17120,6 +19922,7 @@ Type: `object`
 | `logoId` | `string(uuid)` | no |
 | `websiteUrl` | `string` | no |
 | `socialNetwork` | `string` | no |
+| `socialLinks` | `SocialLink[]` | no |
 | `businessRegistrationNumber` | `string` | no |
 | `taxNumber` | `string` | no |
 | `capitalShare` | `number` | no |
@@ -17251,6 +20054,17 @@ Type: `object`
 | `thirdPartyFamily` | `string` | no |
 | `classification` | `string` | no |
 | `taxNumber` | `string` | no |
+| `email` | `string` | no |
+| `phoneNumber` | `string` | no |
+| `salesAgentProfile` | `SalesAgentProfileRequest` | no |
+| `website` | `string` | no |
+| `notes` | `string` | no |
+| `vatNumber` | `string` | no |
+| `businessSector` | `string` | no |
+| `companySize` | `string` | no |
+| `preferredChannel` | `string` | no |
+| `fax` | `string` | no |
+| `contact` | `string` | no |
 
 ## UpdateTransactionTypeRequest
 
@@ -17381,19 +20195,19 @@ Type: `object`
 
 | Field | Type | Required |
 |---|---|---|
-| `organizationId` | `string(uuid)` | no |
+| `organizationId` | `string(uuid)` | yes |
 | `agencyId` | `string(uuid)` | no |
-| `matricule` | `string` | no |
-| `displayName` | `string` | no |
+| `matricule` | `string` | yes |
+| `displayName` | `string` | yes |
 | `email` | `string` | no |
 | `socialSecurityNo` | `string` | no |
 | `categorie` | `integer(int32)` | no |
 | `echelon` | `string` | no |
 | `departmentCode` | `string` | no |
-| `hireDate` | `string(date)` | no |
+| `hireDate` | `string(date)` | yes |
 | `maritalStatus` | `string` | no |
 | `dependentChildren` | `integer(int32)` | no |
-| `baseSalary` | `number` | no |
+| `baseSalary` | `number` | yes |
 | `benefitsInKind` | `number` | no |
 | `position` | `string` | no |
 | `paymentChannel` | `string` | no |
@@ -17491,6 +20305,7 @@ Type: `object`
 | `roleName` | `string` | no |
 | `scopeType` | `string` | no |
 | `permissions` | `string[]` | no |
+| `spaceName` | `string` | no |
 
 ## UserOrganizationAccessResponse
 
@@ -17614,6 +20429,8 @@ Type: `object`
 | `reference` | `string` | no |
 | `returnUrl` | `string` | no |
 | `expiresAt` | `string(date-time)` | no |
+| `beneficiaryName` | `string` | no |
+| `subscription` | `SubscriptionView` | no |
 
 ## VirtualCreditDetailsRequest
 
@@ -17802,6 +20619,13 @@ Type: `object`
 | `warrantyType` | `string` | yes |
 | `durationSeconds` | `integer(int64)` | no |
 
+## WithdrawClientApplicationServicesRequest
+
+| Field | Type | Required |
+|---|---|---|
+| `serviceCodes` | `string[]` | no |
+| `reviewNote` | `string` | no |
+
 ## WithdrawRequest
 
 | Field | Type | Required |
@@ -17870,6 +20694,19 @@ Type: `object`
 | `approvedAt` | `string(date-time)` | no |
 | `payloadJson` | `string` | no |
 | `updatedAt` | `string(date-time)` | no |
+
+## WorkshopLimit
+
+| Field | Type | Required |
+|---|---|---|
+| `maxQuantity` | `number` | no |
+| `achievableQuantity` | `number` | no |
+| `limitingOperation` | `string` | no |
+| `limitingResourceId` | `string(uuid)` | no |
+| `from` | `string(date-time)` | no |
+| `until` | `string(date-time)` | no |
+| `openingHoursKnown` | `boolean` | no |
+| `capped` | `boolean` | no |
 
 ## WorkspaceAssetSummary
 

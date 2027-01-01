@@ -62,6 +62,35 @@ class RelayHubPortAdapterTest {
                 capacity, occupancy, "actor-1", HubStatus.ACTIVE, Instant.now(), Instant.now());
     }
 
+    private com.yowyob.tiibntick.core.geo.domain.exception.GeoNotFoundException unknown() {
+        return new com.yowyob.tiibntick.core.geo.domain.exception.GeoNotFoundException("RelayHub", hubId.toString());
+    }
+
+    @Test
+    void d424_reserveAndRelease_findAHubProvisionedUnderAnotherTenant() {
+        UUID owner = UUID.randomUUID();
+        RelayHub inOwner = RelayHub.rehydrate(hubId, owner, UUID.randomUUID(), RoadNodeId.generate(),
+                300, 1, "actor-1", HubStatus.ACTIVE, Instant.now(), Instant.now());
+        when(reserveHubSlotUseCase.reserveSlot(hubId, tenantId)).thenReturn(Mono.error(unknown()));
+        when(reserveHubSlotUseCase.releaseSlot(hubId, tenantId)).thenReturn(Mono.error(unknown()));
+        when(findNearbyHubsUseCase.findHub(hubId, null)).thenReturn(Mono.just(inOwner));
+        when(reserveHubSlotUseCase.reserveSlot(hubId, owner)).thenReturn(Mono.just(inOwner));
+        when(reserveHubSlotUseCase.releaseSlot(hubId, owner)).thenReturn(Mono.just(inOwner));
+
+        StepVerifier.create(adapter.reserveSlot(hubId, tenantId)).expectNext(inOwner).verifyComplete();
+        StepVerifier.create(adapter.releaseSlot(hubId, tenantId)).expectNext(inOwner).verifyComplete();
+    }
+
+    @Test
+    void d424_aHubUnknownInEveryTenantStillAnswersNotFound() {
+        when(reserveHubSlotUseCase.reserveSlot(hubId, tenantId)).thenReturn(Mono.error(unknown()));
+        when(findNearbyHubsUseCase.findHub(hubId, null)).thenReturn(Mono.error(unknown()));
+
+        StepVerifier.create(adapter.reserveSlot(hubId, tenantId))
+                .expectErrorMatches(e -> e instanceof IllegalStateException && e.getMessage().contains("not found"))
+                .verify();
+    }
+
     @Test
     void reserveSlot_hubMissing_errors() {
         when(reserveHubSlotUseCase.reserveSlot(hubId, tenantId)).thenReturn(Mono.empty());
@@ -127,9 +156,10 @@ class RelayHubPortAdapterTest {
         when(hubs.reserveSlot(any(), any())).thenReturn(Mono.empty());
         when(hubs.releaseSlot(any(), any())).thenReturn(Mono.empty());
         when(hubs.findById(any(), any())).thenReturn(Mono.empty());
-        RelayHubPortAdapter real = new RelayHubPortAdapter(findNearbyHubsUseCase, manageRoadNetworkUseCase,
-                manageRelayHubUseCase, new com.yowyob.tiibntick.core.geo.application.service.RelayHubService(hubs,
-                        org.mockito.Mockito.mock(com.yowyob.tiibntick.core.geo.application.port.out.IRoadNodeRepository.class)));
+        var geo = new com.yowyob.tiibntick.core.geo.application.service.RelayHubService(hubs,
+                org.mockito.Mockito.mock(com.yowyob.tiibntick.core.geo.application.port.out.IRoadNodeRepository.class));
+        // the same geo service answers the by-id read without tenant used when the asked tenant does not know the hub (D-424)
+        RelayHubPortAdapter real = new RelayHubPortAdapter(geo, manageRoadNetworkUseCase, manageRelayHubUseCase, geo);
 
         StepVerifier.create(real.reserveSlot(hubId, tenantId))
                 .expectErrorMatches(e -> e instanceof IllegalStateException && e.getMessage().contains("not found"))

@@ -33,6 +33,15 @@ public interface DeliveryAnnouncementUseCase {
     Mono<DeliveryAnnouncement> respondToAnnouncement(RespondToAnnouncementCommand command);
 
     /**
+     * D-423 — registers the response of a courier that the <b>caller has already chosen and checked</b> (a relay point
+     * dispatching one of its own drivers): same effect as {@link #respondToAnnouncement}, without requiring the caller
+     * to hold the courier's own {@code announcement:respond} permission. Only for trusted server-side callers.
+     */
+    default Mono<DeliveryAnnouncement> respondOnBehalfOfCourier(RespondToAnnouncementCommand command) {
+        return Mono.error(new UnsupportedOperationException("respondOnBehalfOfCourier"));
+    }
+
+    /**
      * Client selects a delivery person's response.
      * Side-effect: creates a {@link Delivery}.
      *

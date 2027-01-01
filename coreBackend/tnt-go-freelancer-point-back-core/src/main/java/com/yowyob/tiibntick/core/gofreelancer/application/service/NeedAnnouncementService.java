@@ -111,6 +111,12 @@ public class NeedAnnouncementService {
      */
     public Mono<UUID> responseAt(UUID announcementId, UUID responderId, java.math.BigDecimal serverPrice,
                                  String currency) {
+        return responseAt(announcementId, responderId, serverPrice, currency, false);
+    }
+
+    /** {@code onBehalf}: the courier was chosen and checked by the caller (D-423), who need not hold the courier's permission. */
+    public Mono<UUID> responseAt(UUID announcementId, UUID responderId, java.math.BigDecimal serverPrice,
+                                 String currency, boolean onBehalf) {
         return tenantContextHolder.currentTenantId()
                 .flatMap(tenantId -> deliveryAnnouncementPort.findById(tenantId, announcementId)
                         .switchIfEmpty(Mono.error(new IllegalArgumentException(
@@ -129,10 +135,12 @@ public class NeedAnnouncementService {
                                 }
                                 return Mono.just(existing.get().id());
                             }
-                            return deliveryAnnouncementPort.respond(
+                            var command =
                                             new com.yowyob.tiibntick.core.gofreelancer.application.port.out.dto.RespondToAnnouncementPortCommand(
                                                     tenantId, announcementId, responderId,
-                                                    Instant.now().plusSeconds(1800), null, serverPrice, currency))
+                                                    Instant.now().plusSeconds(1800), null, serverPrice, currency);
+                            return (onBehalf ? deliveryAnnouncementPort.respondOnBehalf(command)
+                                    : deliveryAnnouncementPort.respond(command))
                                     .flatMap(saved -> Mono.justOrEmpty(saved.responses().stream()
                                             .filter(r -> responderId.equals(r.deliveryPersonId()))
                                             .map(com.yowyob.tiibntick.core.gofreelancer.application.port.out.dto.AnnouncementResponseSnapshot::id)

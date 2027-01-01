@@ -1,0 +1,15 @@
+databaseChangeLog:
+  # D-421 (2027-01-01): the Kernel wallet that receives the platform share, chosen by an administrator with their OWN account
+  # (never by a service account). One row at most. Additive.
+  - changeSet:
+      id: d421-001-platform-wallet-setting
+      author: MANFOUO_Braun
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE IF NOT EXISTS tnt_platform_wallet_setting (
+                  id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+                  wallet_id UUID NOT NULL,
+                  set_by UUID,
+                  set_at TIMESTAMPTZ NOT NULL DEFAULT now()
+              );

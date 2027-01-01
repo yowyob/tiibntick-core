@@ -50,6 +50,21 @@ public class EscrowService implements IEscrowUseCase {
     private final Clock clock;
 
     private WalletExceptionService exceptions;
+    private com.yowyob.tiibntick.core.billing.wallet.application.port.out.PlatformWalletStore chosenWallet;
+
+    /** D-421: the wallet an administrator chose (used when no id is configured). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setChosenWallet(com.yowyob.tiibntick.core.billing.wallet.application.port.out.PlatformWalletStore chosenWallet) {
+        this.chosenWallet = chosenWallet;
+    }
+
+    /** The configured id, else the one chosen by an administrator; empty when neither exists. */
+    private Mono<UUID> platformWallet() {
+        if (platformWalletId != null) {
+            return Mono.just(platformWalletId);
+        }
+        return chosenWallet == null ? Mono.empty() : chosenWallet.find();
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setExceptions(WalletExceptionService exceptions) {
@@ -134,10 +149,14 @@ public class EscrowService implements IEscrowUseCase {
 
     @Override
     public Mono<IntentChallenge> createIntent(IntentRequest r) {
-        if (platformWalletId == null) {
-            return Mono.error(new WalletSettlementException(WalletSettlementException.PLATFORM_WALLET_MISSING, 503,
-                    "tnt.payments.platform-wallet-id is not set: no escrow nor cash collection can be split"));
-        }
+        return platformWallet()
+                .switchIfEmpty(Mono.error(new WalletSettlementException(WalletSettlementException.PLATFORM_WALLET_MISSING,
+                        503, "No platform wallet: set tnt.payments.platform-wallet-id, or let an administrator choose"
+                        + " one (POST /api/v1/admin/payments/platform-wallet)")))
+                .flatMap(platform -> createIntent(r, platform));
+    }
+
+    private Mono<IntentChallenge> createIntent(IntentRequest r, UUID platformWalletId) {
         EscrowShares shares;
         try {
             shares = EscrowSharesPolicy.split(r.price(), r.platformRate(), r.merchants());
@@ -152,7 +171,7 @@ public class EscrowService implements IEscrowUseCase {
                         ? Mono.<IntentChallenge>error(conflict(WalletSettlementException.PAYMENT_INTENT_INVALID,
                                 "The payment of delivery " + r.deliveryId() + " was already made"))
                         : withAgencyShare(r, shares)
-                        .flatMap(withAgency -> newIntent(r, withAgency, existing.map(PaymentIntent::id).orElse(null))));
+                        .flatMap(withAgency -> newIntent(r, withAgency, existing.map(PaymentIntent::id).orElse(null), platformWalletId)));
     }
 
     /** D-367: the agency of the courier takes its part, a MERCHANT share fixed now (the Kernel cannot change it later). */
@@ -185,7 +204,7 @@ public class EscrowService implements IEscrowUseCase {
                 : saved;
     }
 
-    private Mono<IntentChallenge> newIntent(IntentRequest r, EscrowShares shares, UUID reusedId) {
+    private Mono<IntentChallenge> newIntent(IntentRequest r, EscrowShares shares, UUID reusedId, UUID platformWalletId) {
         boolean isNew = reusedId == null;
         // FUND: nothing is taken from the sender — only the courier's wallet matters (the fund pays it)
         Mono<java.util.Optional<UUID>> payerWallet = r.mode() == PaymentIntent.Mode.FUND

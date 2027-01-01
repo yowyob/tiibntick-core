@@ -184,7 +184,7 @@ class RelayFleetControllerTest {
     }
 
     @Test
-    @DisplayName("an unknown, unapproved or inactive courier is refused: 422 DRIVER_NOT_ELIGIBLE")
+    @DisplayName("an unknown, unapproved, inactive or paused courier is refused: 422 DRIVER_NOT_ELIGIBLE")
     void driverNotEligible() {
         UUID pending = UUID.randomUUID();
         when(freelancers.findByCoreFreelancerId(pending)).thenReturn(Mono.just(GofpFreelancer.builder()
@@ -192,9 +192,14 @@ class RelayFleetControllerTest {
         UUID inactive = UUID.randomUUID();
         when(freelancers.findByCoreFreelancerId(inactive)).thenReturn(Mono.just(GofpFreelancer.builder()
                 .id(inactive).coreFreelancerId(inactive).status(FreelancerStatus.APPROVED).isActive(false).build()));
+        UUID paused = UUID.randomUUID();   // D-420: approved and active, but paused their availability
+        when(freelancers.findByCoreFreelancerId(paused)).thenReturn(Mono.just(GofpFreelancer.builder()
+                .id(paused).coreFreelancerId(paused).status(FreelancerStatus.APPROVED).isActive(true)
+                .availabilityStatus(GofpFreelancer.AVAILABILITY_PAUSED).build()));
         when(freelancers.findByCoreFreelancerId(eq(UUID.fromString("00000000-0000-0000-0000-0000000000aa"))))
                 .thenReturn(Mono.empty());
-        for (String id : new String[] {pending.toString(), inactive.toString(), "00000000-0000-0000-0000-0000000000aa"}) {
+        for (String id : new String[] {pending.toString(), inactive.toString(), paused.toString(),
+                "00000000-0000-0000-0000-0000000000aa"}) {
             as(OWNER_USER).post().uri(BASE + "/vehicles/" + mine.id() + "/driver").contentType(MediaType.APPLICATION_JSON)
                     .bodyValue("{\"driverId\":\"" + id + "\"}").exchange().expectStatus().isEqualTo(422)
                     .expectBody().jsonPath("$.code").isEqualTo("DRIVER_NOT_ELIGIBLE");

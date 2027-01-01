@@ -40,6 +40,7 @@ public class AnnouncementController {
     private final AnnouncementUseCase announcementUseCase;
     private final com.yowyob.tiibntick.core.gofreelancer.application.service.FreelancerWhereaboutsResolver whereabouts;
     private final com.yowyob.tiibntick.core.gofreelancer.application.service.AnnouncementAccessGuard access;
+    private final com.yowyob.tiibntick.core.gofreelancer.application.service.CounterShipmentMask counterMask;
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -93,14 +94,17 @@ public class AnnouncementController {
     public Flux<AnnouncementResponseDTO> getMyAnnouncements(
             @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false)
             com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
-        return access.clientIdFor(null, ctx).flatMapMany(announcementUseCase::getAnnouncementsByClientId);
+        // D-422: what was taken at a relay point counter belongs to that point, not to this client profile
+        return counterMask.announcements(
+                access.clientIdFor(null, ctx).flatMapMany(announcementUseCase::getAnnouncementsByClientId));
     }
 
     /** D-228: the announcements of that client — the client himself or staff; another id is refused (403). */
     @GetMapping("/client/{clientId}")
     public Flux<AnnouncementResponseDTO> getAnnouncementsByClientId(@PathVariable UUID clientId,
             @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false) com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
-        return access.clientIdFor(clientId, ctx).flatMapMany(announcementUseCase::getAnnouncementsByClientId);
+        return counterMask.announcements(
+                access.clientIdFor(clientId, ctx).flatMapMany(announcementUseCase::getAnnouncementsByClientId));
     }
 
     @GetMapping("/{id}")

@@ -98,6 +98,16 @@ public class DeliveryAnnouncementService
     @Transactional
     @RequirePermission(resource = "announcement", action = "respond")
     public Mono<DeliveryAnnouncement> respondToAnnouncement(RespondToAnnouncementCommand cmd) {
+        return recordResponse(cmd);
+    }
+
+    @Override
+    @Transactional
+    public Mono<DeliveryAnnouncement> respondOnBehalfOfCourier(RespondToAnnouncementCommand cmd) {
+        return recordResponse(cmd);
+    }
+
+    private Mono<DeliveryAnnouncement> recordResponse(RespondToAnnouncementCommand cmd) {
         log.info("Delivery person={} responding to announcement={}", cmd.deliveryPersonId(), cmd.announcementId());
 
         return announcementRepository.findById(cmd.tenantId(), cmd.announcementId())

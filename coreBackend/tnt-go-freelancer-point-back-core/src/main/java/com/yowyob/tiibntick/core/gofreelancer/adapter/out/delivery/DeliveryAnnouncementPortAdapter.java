@@ -110,6 +110,20 @@ public class DeliveryAnnouncementPortAdapter implements IDeliveryAnnouncementPor
     }
 
     @Override
+    public Mono<AnnouncementSnapshot> respondOnBehalf(RespondToAnnouncementPortCommand command) {
+        return tenantFor(command.tenantId(), command.announcementId())
+                .flatMap(t -> deliveryAnnouncementUseCase.respondOnBehalfOfCourier(new RespondToAnnouncementCommand(
+                        t,
+                        command.announcementId(),
+                        command.freelancerId(),
+                        command.estimatedArrivalTime(),
+                        command.note(),
+                        command.proposedPrice(),
+                        command.proposedCurrency())))
+                .map(this::toSnapshot);
+    }
+
+    @Override
     public Mono<AnnouncementSnapshot> selectResponse(
             UUID tenantId, UUID announcementId, UUID clientId, UUID responseId) {
         return selectResponse(tenantId, announcementId, clientId, responseId, null);

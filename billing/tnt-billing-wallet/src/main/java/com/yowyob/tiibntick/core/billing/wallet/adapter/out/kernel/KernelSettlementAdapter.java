@@ -130,6 +130,17 @@ public class KernelSettlementAdapter implements IKernelSettlementPort {
                 KernelWalletDto.class);
     }
 
+    @Override
+    public Mono<KernelWalletDto> myWallet() {
+        return lookup(user.get().uri("/api/payments/wallets/mine").retrieve(), KernelWalletDto.class);
+    }
+
+    @Override
+    public Mono<KernelWalletDto> createMyWallet(String label) {
+        return post(user, "/api/payments/wallets/mine", label == null ? Map.of() : Map.of("label", label),
+                KernelWalletDto.class);
+    }
+
     private static Map<String, String> reason(String reason) {
         return reason == null ? Map.of() : Map.of("reason", reason);
     }

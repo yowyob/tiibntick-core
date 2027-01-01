@@ -164,6 +164,38 @@ public class RelayPointAccessGuard {
     }
 
     /**
+     * The point as the caller may see it (D-414, D-415): labelled with what he is on it ({@code callerOwner}, his team
+     * {@code callerRoles} on this very point), and — when his role does not hold {@code relay-point:read} (a driver, whose
+     * role reads the fleet only) — reduced to the card he needs to work: identity, name, state and addresses. The owner's
+     * contact details, rating, quotas, capacity, hours and prices are left out. Read-only; it grants nothing. Staff are
+     * left as they are.
+     */
+    public Mono<GofpRelayPoint> withCallerRole(GofpRelayPoint rp, TntSecurityContext ctx) {
+        if (isStaff(ctx)) {
+            return Mono.just(rp);
+        }
+        return authorityOn(rp, ctx).flatMap(authority -> caller(ctx).flatMapMany(team::findActiveByUserId)
+                .filter(m -> rp.getId() != null && rp.getId().equals(m.getRelayPointId()))
+                .map(GofpRelayPointTeamMember::getRoleCode)
+                .collect(java.util.stream.Collectors.toCollection(java.util.TreeSet::new))
+                .map(roles -> {
+                    GofpRelayPoint out = authority.hasPermission("relay-point", "read") ? rp : reduced(rp);
+                    out.setCallerOwner(authority.owner());
+                    out.setCallerRoles(roles);
+                    return out;
+                }));
+    }
+
+    /** What a member who may not read the point keeps of it: the card to find it and work in it, nothing commercial. */
+    static GofpRelayPoint reduced(GofpRelayPoint rp) {
+        return GofpRelayPoint.builder().id(rp.getId()).coreRelayPointId(rp.getCoreRelayPointId())
+                .kernelOrganizationId(rp.getKernelOrganizationId()).kernelAgencyId(rp.getKernelAgencyId())
+                .name(rp.getName()).status(rp.getStatus()).isActive(rp.getIsActive())
+                .postalAddressId(rp.getPostalAddressId()).physicalAccessAddressId(rp.getPhysicalAccessAddressId())
+                .build();
+    }
+
+    /**
      * The relay point (by id or hub id) with the caller's authority on it. Unknown point → {@link IllegalArgumentException}
      * (404 at the edge); a point where the caller is neither owner nor member nor staff → 403, so that another point's
      * existence is not told apart from a refusal.

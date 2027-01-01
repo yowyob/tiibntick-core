@@ -29,6 +29,15 @@ public interface DeliveryNeedUseCase {
     Flux<FreelancerCandidateDTO> getCandidatesWithPricing(UUID deliveryNeedId, UUID callerId);
     Mono<DeliveryNeedResponseDTO> assignFreelancer(UUID deliveryNeedId, UUID freelancerId, UUID callerId);
 
+    /**
+     * D-423 — a relay point dispatches one of <em>its own</em> drivers on a need it just created for its owner: the courier
+     * is elected at once (no application, no invitation). The caller has already checked that the courier belongs to
+     * the point and is available; here the need's owner and the courier's eligibility are checked again.
+     */
+    default Mono<DeliveryNeedResponseDTO> dispatchFreelancer(UUID deliveryNeedId, UUID freelancerId, UUID ownerId) {
+        return Mono.error(new UnsupportedOperationException("dispatchFreelancer"));
+    }
+
     /** Lot C-52 — staff may assign anyone; a client only a courier who applied (409 otherwise). */
     Mono<DeliveryNeedResponseDTO> assignFreelancer(UUID deliveryNeedId, UUID freelancerId, UUID callerId,
                                                    boolean callerIsStaff);

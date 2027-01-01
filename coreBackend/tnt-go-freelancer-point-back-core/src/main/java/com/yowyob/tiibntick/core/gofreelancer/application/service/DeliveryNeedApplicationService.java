@@ -636,6 +636,15 @@ public class DeliveryNeedApplicationService implements DeliveryNeedUseCase {
         return assignFreelancer(deliveryNeedId, freelancerId, callerId, false);
     }
 
+    @Override
+    public Mono<DeliveryNeedResponseDTO> dispatchFreelancer(UUID deliveryNeedId, UUID freelancerId, UUID ownerId) {
+        return deliveryNeedRepository.findById(deliveryNeedId)
+                .switchIfEmpty(Mono.error(new IllegalArgumentException("DeliveryNeed not found: " + deliveryNeedId)))
+                .flatMap(need -> requireOwnership(need, ownerId, "dispatchFreelancer"))
+                .flatMap(need -> requireAssignableFreelancer(freelancerId)
+                        .flatMap(freelancer -> completeAssignment(need, freelancer, true)));
+    }
+
     /**
      * Lot C-52 — l'assignation directe n'est plus un moyen d'imposer une course : hors personnel,
      * elle n'élit qu'un livreur qui a <em>déjà postulé</em> sur l'annonce du besoin (il a dit oui).
@@ -658,7 +667,12 @@ public class DeliveryNeedApplicationService implements DeliveryNeedUseCase {
      * annonce, ancien chemin. Partagé par l'assignation et l'acceptation d'une invitation (C-52).
      */
     public Mono<DeliveryNeedResponseDTO> completeAssignment(DeliveryNeed need, GofpFreelancer freelancer) {
-        return electThroughAnnouncement(need, freelancer)
+        return completeAssignment(need, freelancer, false);
+    }
+
+    /** {@code onBehalf}: the courier was chosen and checked by a relay point dispatching its own driver (D-423). */
+    private Mono<DeliveryNeedResponseDTO> completeAssignment(DeliveryNeed need, GofpFreelancer freelancer, boolean onBehalf) {
+        return electThroughAnnouncement(need, freelancer, onBehalf)
                 .switchIfEmpty(Mono.defer(() -> assignWithoutAnnouncement(need, freelancer.getId())))
                 .flatMap(saved -> ensureHandoverCodes(saved).thenReturn(saved))
                 .flatMap(saved -> notifyRelayPoint(saved).thenReturn(saved))
@@ -729,7 +743,7 @@ public class DeliveryNeedApplicationService implements DeliveryNeedUseCase {
      * remise, et passe le besoin ASSIGNED. Vide si le besoin n'a pas d'annonce ouverte (besoin
      * antérieur à C-43, ou déjà assigné : rejouer l'assignation ne crée pas de seconde livraison).
      */
-    private Mono<DeliveryNeed> electThroughAnnouncement(DeliveryNeed need, GofpFreelancer freelancer) {
+    private Mono<DeliveryNeed> electThroughAnnouncement(DeliveryNeed need, GofpFreelancer freelancer, boolean onBehalf) {
         if (needAnnouncements == null || announcements == null) {
             return Mono.empty();
         }
@@ -739,7 +753,7 @@ public class DeliveryNeedApplicationService implements DeliveryNeedUseCase {
                 .flatMap(announcement -> serverPrice(need, freelancer)
                         .flatMap(quote -> needAnnouncements.responseAt(announcement.id(),
                                 responderId, java.math.BigDecimal.valueOf(quote.totalPrice()),
-                                quote.currency()))
+                                quote.currency(), onBehalf))
                         .flatMap(responseId -> announcements.assignResponse(
                                 announcement.id(), need.getUserId(), responseId))
                         .then(deliveryNeedRepository.findById(need.getId())));

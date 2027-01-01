@@ -128,4 +128,16 @@ public class EscrowAdminController {
     public Mono<Map<String, Object>> platformWallet() {
         return admin.platformWallet();
     }
+
+    @Operation(summary = "Choose the platform wallet: the caller's own Kernel wallet (TNT_ADMIN)",
+            description = "D-421. The administrator signs in with the account that must receive the platform share: their own"
+                    + " Kernel wallet (created if they have none) becomes the platform wallet. Uses the caller's own token,"
+                    + " never a service account. 409 when the environment already sets TNT_PAYMENTS_PLATFORM_WALLET_ID.")
+    @PostMapping("/payments/platform-wallet")
+    @RequirePermission(resource = "escrow-admin", action = "manage")
+    public Mono<Map<String, Object>> choosePlatformWallet(
+            @com.yowyob.tiibntick.core.auth.adapter.in.web.CurrentUser(required = false)
+            com.yowyob.tiibntick.core.auth.domain.model.TntSecurityContext ctx) {
+        return admin.adoptPlatformWallet(ctx == null ? null : ctx.userId());
+    }
 }

@@ -23,6 +23,7 @@ import java.util.UUID;
 public class DeliveryNeedController {
 
     private final DeliveryNeedUseCase deliveryNeedUseCase;
+    private final com.yowyob.tiibntick.core.gofreelancer.application.service.CounterShipmentMask counterMask;
 
     /**
      * Identité de l'appelant, ou {@code null} si le contexte est absent.
@@ -80,7 +81,8 @@ public class DeliveryNeedController {
     public Flux<DeliveryNeedResponseDTO> getDeliveryNeedsByUser(
             @PathVariable UUID userId,
             @CurrentUser(required = false) TntSecurityContext ctx) {
-        return deliveryNeedUseCase.getDeliveryNeedsByUserId(userId, callerId(ctx));
+        // D-422: a need taken at a relay point counter belongs to that point, not to this client profile
+        return counterMask.needs(deliveryNeedUseCase.getDeliveryNeedsByUserId(userId, callerId(ctx)));
     }
 
     @DeleteMapping("/{id}")

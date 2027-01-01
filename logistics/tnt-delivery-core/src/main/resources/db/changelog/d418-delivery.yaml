@@ -1,0 +1,28 @@
+databaseChangeLog:
+  # D-418 (2027-01-01): the journal of the states of a delivery — one row each time the state changes, with what was true at that
+  # moment (who carried the parcel, attempt, relay, reason, lateness, agreed price). Feeds the "chain of states" of Go. Additive.
+  - changeSet:
+      id: d418-001-delivery-status-history
+      author: MANFOUO_Braun
+      comment: One row per state change of a delivery (from_status is null at creation).
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE IF NOT EXISTS tnt_delivery_status_history (
+                  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                  tenant_id UUID,
+                  delivery_id UUID NOT NULL,
+                  from_status VARCHAR(40),
+                  to_status VARCHAR(40) NOT NULL,
+                  occurred_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                  delivery_person_id UUID,
+                  attempt_count INTEGER,
+                  relay_hub_id UUID,
+                  reason VARCHAR(500),
+                  late BOOLEAN NOT NULL DEFAULT FALSE,
+                  estimated_delivery_time TIMESTAMPTZ,
+                  agreed_amount NUMERIC(14,2),
+                  agreed_currency VARCHAR(8)
+              );
+              CREATE INDEX IF NOT EXISTS idx_delivery_status_history_delivery
+                  ON tnt_delivery_status_history (delivery_id, occurred_at);

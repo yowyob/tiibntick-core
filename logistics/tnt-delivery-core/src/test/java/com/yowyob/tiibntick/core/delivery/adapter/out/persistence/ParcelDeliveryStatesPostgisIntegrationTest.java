@@ -88,8 +88,8 @@ import static org.mockito.Mockito.when;
 class ParcelDeliveryStatesPostgisIntegrationTest {
 
     static final String MASTER = "db/changelog/tnt-delivery-master.yaml";
-    /** The changesets that follow the last base one in the master, counted from the end (la1q-001 and la1q-002 added two). */
-    static final int EVT_L2_CHANGESETS = 15;
+    /** The changesets that follow the last base one in the master, counted from the end (la1q-001/002 added two, v4c two, d418-001 one). */
+    static final int EVT_L2_CHANGESETS = 18;
 
     static PostgreSQLContainer<?> container;
     static String host;
@@ -430,6 +430,43 @@ class ParcelDeliveryStatesPostgisIntegrationTest {
         assertThat(back.activeAlertList()).containsExactly("ETA_EXCEEDED");
         assertThat(published).filteredOn(AggregateEvent.class::isInstance).map(e -> ((AggregateEvent) e).eventType())
                 .endsWith("DeliveryAlertCleared");
+    }
+
+    @Test
+    @DisplayName("D-418: each change of state of a delivery is journaled once, in order, with the courier and the proof rows left alone")
+    void statusJournalEndToEnd() throws Exception {
+        String db = newDatabase();
+        migrate(db);
+        Adapters a = adapters(db);
+        io.r2dbc.postgresql.PostgresqlConnectionFactory factory = new io.r2dbc.postgresql.PostgresqlConnectionFactory(
+                io.r2dbc.postgresql.PostgresqlConnectionConfiguration.builder().host(host).port(port).database(db)
+                        .username(user).password(password).build());
+        DeliveryStatusJournalAdapter journal = new DeliveryStatusJournalAdapter(
+                org.springframework.r2dbc.core.DatabaseClient.create(factory));
+        a.deliveries.setJournal(journal);
+
+        UUID sender = UUID.randomUUID();
+        UUID courier = UUID.randomUUID();
+        Parcel parcel = Parcel.create(new PackageSpecification(2, 20, 20, 20, false, false, "Box"), TENANT, sender,
+                TntEventActor.of(TntEventActor.Type.SENDER, sender));
+        Delivery delivery = Delivery.create(TENANT, null, sender, parcel, address("Mokolo"), address("Bastos"),
+                new RecipientInfo("Awa Ndiaye", "+237690000001", null), DeliveryUrgency.STANDARD, null, null);
+        a.deliveries.save(delivery).block();
+        a.deliveries.save(delivery).block();                       // saved again, same state: nothing journaled
+        delivery.assignDeliveryPerson(courier, null, 3.0, null);
+        a.deliveries.save(delivery).block();
+        delivery.confirmPickup();
+        a.deliveries.save(delivery).block();
+        delivery.startTransit(EtaEstimate.of(Instant.now().plusSeconds(900), 3.0, 15));
+        a.deliveries.save(delivery).block();
+
+        var steps = journal.history(delivery.getId()).collectList().block();
+        assertThat(steps).extracting(c -> c.fromStatus() + ">" + c.toStatus())
+                .containsExactly("null>CREATED", "CREATED>ASSIGNED", "ASSIGNED>PICKED_UP", "PICKED_UP>IN_TRANSIT");
+        assertThat(steps.get(0).deliveryPersonId()).isNull();
+        assertThat(steps.get(1).deliveryPersonId()).isEqualTo(courier);
+        assertThat(steps.get(3).estimatedDeliveryTime()).isNotNull();
+        assertThat(steps).extracting(c -> c.occurredAt()).isSorted();
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────────────────────

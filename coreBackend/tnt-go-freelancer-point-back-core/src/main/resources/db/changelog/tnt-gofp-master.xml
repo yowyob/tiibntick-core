@@ -613,4 +613,13 @@
                  splitStatements="true" endDelimiter=";"/>
     </changeSet>
 
+    <!-- D-415: the relay point a counter shipment belongs to (isolates the point's shipments from the owner's Go ones). -->
+    <changeSet id="d415-001-relay-point-shipments" author="TiiBnTickTeam" labels="relay-point-shipments">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="gofp_relay_points"/>
+        </preConditions>
+        <sqlFile path="db/changelog/20270101_relay_point_shipments.sql" relativeToChangelogFile="false"
+                 splitStatements="true" endDelimiter=";"/>
+    </changeSet>
+
 </databaseChangeLog>

@@ -12,8 +12,10 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -391,6 +393,458 @@ public class PlatformAuthController {
             @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
         return proxy("/api/auth/users/" + userId + "/mfa-exemption", body, authorization, tenantHeader);
+    }
+
+    // ── Remaining Kernel auth operations (refresh of 2026-12-31: every /api/auth/* operation is exposed) ──
+
+    @PostMapping("/authorize")
+    @Operation(summary = "Kernel auth operation authorize_2 (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postAuthorize(
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/authorize", body, authorization, tenantHeader);
+    }
+
+    @GetMapping("/me/connected-applications")
+    @Operation(summary = "Kernel auth operation list_66 (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> getMeConnectedApplications(
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.GET, "/api/auth/me/connected-applications", null, authorization, tenantHeader);
+    }
+
+    @PostMapping("/me/connected-applications")
+    @Operation(summary = "Kernel auth operation grant_1 (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postMeConnectedApplications(
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/me/connected-applications", body, authorization, tenantHeader);
+    }
+
+    @GetMapping("/me/connected-applications/pending")
+    @Operation(summary = "Kernel auth operation screen (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> getMeConnectedApplicationsPending(
+            @RequestParam(name = "client_id", required = false) String clientId,
+            @RequestParam(name = "scope", required = false) String scope,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.GET, withQuery("/api/auth/me/connected-applications/pending", "client_id", clientId, "scope", scope), null, authorization, tenantHeader);
+    }
+
+    @DeleteMapping("/me/connected-applications/{clientApplicationId}")
+    @Operation(summary = "Kernel auth operation revoke_6 (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> deleteMeConnectedApplications(
+            @PathVariable UUID clientApplicationId,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.DELETE, "/api/auth/me/connected-applications/" + clientApplicationId, null, authorization, tenantHeader);
+    }
+
+    @GetMapping("/me/contexts")
+    @Operation(summary = "Kernel auth operation contexts (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> getMeContexts(
+            @RequestParam(name = "clientId", required = false) String clientId,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.GET, withQuery("/api/auth/me/contexts", "clientId", clientId), null, authorization, tenantHeader);
+    }
+
+    @GetMapping("/me/deletion")
+    @Operation(summary = "Kernel auth operation pending (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> getMeDeletion(
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.GET, "/api/auth/me/deletion", null, authorization, tenantHeader);
+    }
+
+    @PostMapping("/me/deletion")
+    @Operation(summary = "Kernel auth operation request_5 (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postMeDeletion(
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/me/deletion", body, authorization, tenantHeader);
+    }
+
+    @DeleteMapping("/me/deletion")
+    @Operation(summary = "Kernel auth operation cancel_10 (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> deleteMeDeletion(
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.DELETE, "/api/auth/me/deletion", null, authorization, tenantHeader);
+    }
+
+    @PostMapping("/me/deletion/challenge")
+    @Operation(summary = "Kernel auth operation requestCode (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postMeDeletionChallenge(
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/me/deletion/challenge", null, authorization, tenantHeader);
+    }
+
+    @GetMapping("/me/devices")
+    @Operation(summary = "Kernel auth operation list_65 (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> getMeDevices(
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.GET, "/api/auth/me/devices", null, authorization, tenantHeader);
+    }
+
+    @PostMapping("/me/devices")
+    @Operation(summary = "Kernel auth operation register_20 (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postMeDevices(
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/me/devices", body, authorization, tenantHeader);
+    }
+
+    @GetMapping("/me/devices/pending-approval")
+    @Operation(summary = "Kernel auth operation pending_1 (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> getMeDevicesPendingApproval(
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.GET, "/api/auth/me/devices/pending-approval", null, authorization, tenantHeader);
+    }
+
+    @PostMapping("/me/devices/pending-approval/{approvalId}")
+    @Operation(summary = "Kernel auth operation answer_2 (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postMeDevicesPendingApproval(
+            @PathVariable UUID approvalId,
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/me/devices/pending-approval/" + approvalId, body, authorization, tenantHeader);
+    }
+
+    @DeleteMapping("/me/devices/{deviceId}")
+    @Operation(summary = "Kernel auth operation revoke_5 (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> deleteMeDevices(
+            @PathVariable UUID deviceId,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.DELETE, "/api/auth/me/devices/" + deviceId, null, authorization, tenantHeader);
+    }
+
+    @GetMapping("/me/export")
+    @Operation(summary = "Kernel auth operation exportData (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> getMeExport(
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.GET, "/api/auth/me/export", null, authorization, tenantHeader);
+    }
+
+    @GetMapping("/me/passkeys")
+    @Operation(summary = "Kernel auth operation list_64 (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> getMePasskeys(
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.GET, "/api/auth/me/passkeys", null, authorization, tenantHeader);
+    }
+
+    @PostMapping("/me/passkeys")
+    @Operation(summary = "Kernel auth operation finishRegistration (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postMePasskeys(
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/me/passkeys", body, authorization, tenantHeader);
+    }
+
+    @PostMapping("/me/passkeys/registration")
+    @Operation(summary = "Kernel auth operation startRegistration (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postMePasskeysRegistration(
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/me/passkeys/registration", null, authorization, tenantHeader);
+    }
+
+    @DeleteMapping("/me/passkeys/{id}")
+    @Operation(summary = "Kernel auth operation remove (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> deleteMePasskeys(
+            @PathVariable UUID id,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.DELETE, "/api/auth/me/passkeys/" + id, null, authorization, tenantHeader);
+    }
+
+    @PatchMapping("/me/passkeys/{id}")
+    @Operation(summary = "Kernel auth operation rename_1 (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> patchMePasskeys(
+            @PathVariable UUID id,
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.PATCH, "/api/auth/me/passkeys/" + id, body, authorization, tenantHeader);
+    }
+
+    @GetMapping("/me/security")
+    @Operation(summary = "Kernel auth operation overview_4 (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> getMeSecurity(
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.GET, "/api/auth/me/security", null, authorization, tenantHeader);
+    }
+
+    @GetMapping("/me/security/activity")
+    @Operation(summary = "Kernel auth operation activity (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> getMeSecurityActivity(
+            @RequestParam(name = "limit", required = false) Integer limit,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.GET, withQuery("/api/auth/me/security/activity", "limit", limit == null ? null : String.valueOf(limit)), null, authorization, tenantHeader);
+    }
+
+    @GetMapping("/me/sessions")
+    @Operation(summary = "Kernel auth operation list_75 (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> getMeSessions(
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.GET, "/api/auth/me/sessions", null, authorization, tenantHeader);
+    }
+
+    @PostMapping("/me/sessions/close-others")
+    @Operation(summary = "Kernel auth operation closeOthers (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postMeSessionsCloseOthers(
+            @RequestBody(required = false) JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/me/sessions/close-others", body, authorization, tenantHeader);
+    }
+
+    @PostMapping("/me/sessions/current")
+    @Operation(summary = "Kernel auth operation current (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postMeSessionsCurrent(
+            @RequestBody(required = false) JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/me/sessions/current", body, authorization, tenantHeader);
+    }
+
+    @DeleteMapping("/me/sessions/{sessionId}")
+    @Operation(summary = "Kernel auth operation close_5 (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> deleteMeSessions(
+            @PathVariable UUID sessionId,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.DELETE, "/api/auth/me/sessions/" + sessionId, null, authorization, tenantHeader);
+    }
+
+    @PutMapping("/me/spaces/{tenantId}/name")
+    @Operation(summary = "Kernel auth operation renameOwnedSpace (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> putMeSpacesName(
+            @PathVariable UUID tenantId,
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.PUT, "/api/auth/me/spaces/" + tenantId + "/name", body, authorization, tenantHeader);
+    }
+
+    @GetMapping("/mfa/totp")
+    @Operation(summary = "Kernel auth operation status (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> getMfaTotp(
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.GET, "/api/auth/mfa/totp", null, authorization, tenantHeader);
+    }
+
+    @DeleteMapping("/mfa/totp")
+    @Operation(summary = "Kernel auth operation disable (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> deleteMfaTotp(
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.DELETE, "/api/auth/mfa/totp", null, authorization, tenantHeader);
+    }
+
+    @PostMapping("/mfa/totp/confirm")
+    @Operation(summary = "Kernel auth operation confirm_2 (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postMfaTotpConfirm(
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/mfa/totp/confirm", body, authorization, tenantHeader);
+    }
+
+    @PostMapping("/mfa/totp/recovery-codes")
+    @Operation(summary = "Kernel auth operation regenerate (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postMfaTotpRecoveryCodes(
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/mfa/totp/recovery-codes", body, authorization, tenantHeader);
+    }
+
+    @PostMapping("/mfa/totp/setup")
+    @Operation(summary = "Kernel auth operation setup (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postMfaTotpSetup(
+            @RequestBody(required = false) JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/mfa/totp/setup", body, authorization, tenantHeader);
+    }
+
+    @PostMapping("/passkeys/authentication")
+    @Operation(summary = "Kernel auth operation startPasskeyLogin (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postPasskeysAuthentication(
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/passkeys/authentication", null, authorization, tenantHeader);
+    }
+
+    @PostMapping("/passkeys/login")
+    @Operation(summary = "Kernel auth operation finishPasskeyLogin (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postPasskeysLogin(
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/passkeys/login", body, authorization, tenantHeader);
+    }
+
+    @PostMapping("/phone/login")
+    @Operation(summary = "Kernel auth operation phoneLogin (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postPhoneLogin(
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/phone/login", body, authorization, tenantHeader);
+    }
+
+    @PostMapping("/phone/login/request")
+    @Operation(summary = "Kernel auth operation requestPhoneLogin (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postPhoneLoginRequest(
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/phone/login/request", body, authorization, tenantHeader);
+    }
+
+    @PostMapping("/qr/sessions")
+    @Operation(summary = "Kernel auth operation create_57 (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postQrSessions(
+            @RequestBody(required = false) JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/qr/sessions", body, authorization, tenantHeader);
+    }
+
+    @PostMapping("/qr/sessions/{sessionId}/answer")
+    @Operation(summary = "Kernel auth operation answer_1 (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postQrSessionsAnswer(
+            @PathVariable UUID sessionId,
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/qr/sessions/" + sessionId + "/answer", body, authorization, tenantHeader);
+    }
+
+    @PostMapping("/qr/sessions/{sessionId}/claim")
+    @Operation(summary = "Kernel auth operation claim (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postQrSessionsClaim(
+            @PathVariable UUID sessionId,
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/qr/sessions/" + sessionId + "/claim", body, authorization, tenantHeader);
+    }
+
+    @PostMapping("/qr/sessions/{sessionId}/poll")
+    @Operation(summary = "Kernel auth operation poll (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postQrSessionsPoll(
+            @PathVariable UUID sessionId,
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/qr/sessions/" + sessionId + "/poll", body, authorization, tenantHeader);
+    }
+
+    @PostMapping("/recovery/second-factor")
+    @Operation(summary = "Kernel auth operation request_4 (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postRecoverySecondFactor(
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/recovery/second-factor", body, authorization, tenantHeader);
+    }
+
+    @PostMapping("/recovery/{requestId}/cancel")
+    @Operation(summary = "Kernel auth operation cancel_9 (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postRecoveryCancel(
+            @PathVariable UUID requestId,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/recovery/" + requestId + "/cancel", null, authorization, tenantHeader);
+    }
+
+    @GetMapping("/sign-in/approval/{approvalId}")
+    @Operation(summary = "Kernel auth operation pollApproval (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> getSignInApproval(
+            @PathVariable UUID approvalId,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.GET, "/api/auth/sign-in/approval/" + approvalId, null, authorization, tenantHeader);
+    }
+
+    @PostMapping("/sign-in/approval/{approvalId}/complete")
+    @Operation(summary = "Kernel auth operation completeApproval (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postSignInApprovalComplete(
+            @PathVariable UUID approvalId,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/sign-in/approval/" + approvalId + "/complete", null, authorization, tenantHeader);
+    }
+
+    @PostMapping("/sign-in/qr/{sessionId}/complete")
+    @Operation(summary = "Kernel auth operation completeQrLogin (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postSignInQrComplete(
+            @PathVariable UUID sessionId,
+            @RequestBody JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/sign-in/qr/" + sessionId + "/complete", body, authorization, tenantHeader);
+    }
+
+    @PostMapping("/switch-context")
+    @Operation(summary = "Kernel auth operation switchContext (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postSwitchContext(
+            @RequestBody(required = false) JsonNode body,
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/switch-context", body, authorization, tenantHeader);
+    }
+
+    @PostMapping("/sync-token")
+    @Operation(summary = "Kernel auth operation syncToken (requires the user's own Bearer token where the Kernel asks for one)")
+    public Mono<ResponseEntity<ApiResponse<JsonNode>>> postSyncToken(
+            @Parameter(hidden = true) @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
+            @Parameter(hidden = true) @RequestHeader(value = TENANT_HEADER, required = false) String tenantHeader) {
+        return proxy(HttpMethod.POST, "/api/auth/sync-token", null, authorization, tenantHeader);
+    }
+
+    /** Longest value accepted for a relayed query parameter. */
+    private static final int MAX_QUERY_VALUE = 512;
+
+    /**
+     * Adds query parameters to a Kernel path, each value checked (no control characters, bounded length) and encoded, so
+     * that a value can never add or change another parameter. A null or empty value is left out.
+     */
+    static String withQuery(String path, String... namesAndValues) {
+        StringBuilder out = new StringBuilder(path);
+        char separator = '?';
+        for (int i = 0; i + 1 < namesAndValues.length; i += 2) {
+            String value = namesAndValues[i + 1];
+            if (value == null || value.isEmpty()) {
+                continue;
+            }
+            if (value.length() > MAX_QUERY_VALUE || value.chars().anyMatch(Character::isISOControl)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, namesAndValues[i] + " is not valid");
+            }
+            out.append(separator).append(namesAndValues[i]).append('=')
+                    .append(java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8));
+            separator = '&';
+        }
+        return out.toString();
     }
 
     // ── Shared proxy helper ─────────────────────────────────────────────────

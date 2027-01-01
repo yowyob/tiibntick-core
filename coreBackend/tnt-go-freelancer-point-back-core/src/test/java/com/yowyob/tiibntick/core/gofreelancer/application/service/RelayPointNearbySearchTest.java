@@ -43,12 +43,43 @@ class RelayPointNearbySearchTest {
     }
 
     private void hubWithRoom(GofpRelayPoint rp, int free) {
+        hubWithRoomInTenant(rp, free, TenantContextHolder.PLATFORM_TENANT);
+    }
+
+    /** Like the real hub repository: a given tenant must be the hub's own, none (null) finds it in any tenant. */
+    private void hubWithRoomInTenant(GofpRelayPoint rp, int free, UUID hubTenant) {
         RelayHub hub = mock(RelayHub.class);
         when(hub.isAvailable()).thenReturn(true);
         when(hub.availableSlots()).thenReturn(free);
         when(hub.currentOccupancy()).thenReturn(3);
-        when(hubs.findHub(rp.getCoreRelayPointId(), TenantContextHolder.PLATFORM_TENANT))
-                .thenReturn(Mono.just(hub));
+        when(hubs.findHub(org.mockito.ArgumentMatchers.eq(rp.getCoreRelayPointId()), any())).thenAnswer(i -> {
+            UUID asked = i.getArgument(1);
+            return asked == null || asked.equals(hubTenant) ? Mono.just(hub)
+                    : Mono.error(new com.yowyob.tiibntick.core.geo.domain.exception.GeoNotFoundException(
+                            "RelayHub", rp.getCoreRelayPointId().toString()));
+        });
+    }
+
+    @Test
+    void aRelayPointWhoseHubLivesInAnotherTenantIsStillFound() {
+        // the hub was provisioned under the tenant of whoever approved it, not the platform's: the search used to ask for
+        // the platform tenant only, swallowed the "not found" and answered an empty list for an approved, free relay point
+        GofpRelayPoint abc = relay("ABC-STORE", 3.8700, 11.5200);
+        hubWithRoomInTenant(abc, 300, UUID.randomUUID());
+
+        StepVerifier.create(directory.nearby(Flux.just(abc), 3.8667, 11.5167, 10, 20).map(n -> n.relayPoint()))
+                .assertNext(v -> {
+                    assertThat(v.name()).isEqualTo("ABC-STORE");
+                    assertThat(v.freePlaces()).isEqualTo(300L);
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    void theOccupancyOfAHubInAnotherTenantIsReadToo() {
+        GofpRelayPoint abc = relay("ABC-STORE", 3.8700, 11.5200);
+        hubWithRoomInTenant(abc, 300, UUID.randomUUID());
+        StepVerifier.create(directory.withOccupancy(abc)).assertNext(rp -> assertThat(rp.getFreePlaces()).isEqualTo(300L)).verifyComplete();
     }
 
     @Test

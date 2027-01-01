@@ -66,12 +66,14 @@ public class RelayPointDirectoryService {
      * or geo unreachable): both stay {@code null} and the relay point is never hidden for being full.
      */
     public Mono<GofpRelayPoint> withOccupancy(GofpRelayPoint rp) {
+        // The hub is read by its own id, in whatever tenant it was provisioned (D-424): asking for the platform tenant only
+        // made every relay whose hub was created under another tenant disappear from the public search.
         rp.setParcelsHeld(null);
         rp.setFreePlaces(null);
         if (rp.getCoreRelayPointId() == null || relayHubs == null) {
             return Mono.just(rp);
         }
-        return relayHubs.findHub(rp.getCoreRelayPointId(), TenantContextHolder.PLATFORM_TENANT)
+        return relayHubs.findHub(rp.getCoreRelayPointId(), null)
                 .map(hub -> {
                     rp.setParcelsHeld((long) hub.currentOccupancy());
                     rp.setFreePlaces((long) hub.availableSlots());
@@ -186,7 +188,7 @@ public class RelayPointDirectoryService {
     private Mono<GofpRelayPoint> proposable(GofpRelayPoint rp) {
         if (relayHubs == null) return Mono.just(rp);
         if (rp.getCoreRelayPointId() == null) return Mono.empty();
-        return relayHubs.findHub(rp.getCoreRelayPointId(), TenantContextHolder.PLATFORM_TENANT)
+        return relayHubs.findHub(rp.getCoreRelayPointId(), null)
                 .filter(hub -> hub.isAvailable() && hub.availableSlots() > 0)
                 .map(hub -> {
                     rp.setParcelsHeld((long) hub.currentOccupancy());

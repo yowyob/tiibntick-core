@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 
@@ -68,6 +69,7 @@ class PlatformAuthControllerCoversKernelAuthTest {
             add(ops, "GET", m.getAnnotation(GetMapping.class) == null ? null : m.getAnnotation(GetMapping.class).value());
             add(ops, "DELETE", m.getAnnotation(DeleteMapping.class) == null ? null : m.getAnnotation(DeleteMapping.class).value());
             add(ops, "PUT", m.getAnnotation(PutMapping.class) == null ? null : m.getAnnotation(PutMapping.class).value());
+            add(ops, "PATCH", m.getAnnotation(PatchMapping.class) == null ? null : m.getAnnotation(PatchMapping.class).value());
         }
         return ops;
     }

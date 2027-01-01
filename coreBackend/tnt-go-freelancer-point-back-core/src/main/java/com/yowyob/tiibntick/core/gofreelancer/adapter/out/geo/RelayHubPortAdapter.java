@@ -39,12 +39,29 @@ public class RelayHubPortAdapter implements IRelayHubPort {
     /** D-189 — one conditional statement in geo-core; a refusal (full, closed, not approved) is an IllegalStateException. */
     @Override
     public Mono<RelayHub> reserveSlot(UUID hubId, UUID tenantId) {
-        return reserveHubSlotUseCase.reserveSlot(hubId, tenantId)
+        return inOwningTenant(hubId, tenantId, t -> reserveHubSlotUseCase.reserveSlot(hubId, t))
                 .onErrorMap(GeoNotFoundException.class, e -> hubNotFound(hubId, e))
                 .switchIfEmpty(Mono.error(new IllegalStateException(
                         "RelayHub not found in geo-core: " + hubId)))
                 .doOnNext(hub -> log.info("Geo place reserved hub={} → {}/{}", hubId,
                         hub.currentOccupancy(), hub.capacitySlots()));
+    }
+
+    /**
+     * D-424 — runs {@code op} with the asked tenant and, only when geo-core does not know the hub under it, with the tenant
+     * the hub really belongs to. A hub provisioned under another tenant than the one the caller assumes (the platform's)
+     * is neither found nor updated by a tenant-bound statement; resizing already reads it without a tenant. A hub unknown
+     * everywhere gives the original "not found", so the callers' tolerance of a missing hub is unchanged.
+     */
+    private Mono<RelayHub> inOwningTenant(UUID hubId, UUID asked,
+                                          java.util.function.Function<UUID, Mono<RelayHub>> op) {
+        return op.apply(asked).onErrorResume(GeoNotFoundException.class, notFound ->
+                findNearbyHubsUseCase.findHub(hubId, null)
+                        .map(RelayHub::tenantId)
+                        .filter(owner -> !owner.equals(asked))
+                        .flatMap(op)
+                        .switchIfEmpty(Mono.error(notFound))
+                        .onErrorResume(GeoNotFoundException.class, e -> Mono.error(notFound)));
     }
 
     /**
@@ -58,7 +75,7 @@ public class RelayHubPortAdapter implements IRelayHubPort {
     /** D-189 — one conditional statement in geo-core; an empty hub stays at 0. */
     @Override
     public Mono<RelayHub> releaseSlot(UUID hubId, UUID tenantId) {
-        return reserveHubSlotUseCase.releaseSlot(hubId, tenantId)
+        return inOwningTenant(hubId, tenantId, t -> reserveHubSlotUseCase.releaseSlot(hubId, t))
                 .onErrorMap(GeoNotFoundException.class, e -> hubNotFound(hubId, e))
                 .switchIfEmpty(Mono.error(new IllegalStateException(
                         "RelayHub not found in geo-core: " + hubId)))

@@ -219,7 +219,7 @@ class RelayPointSuspensionAndRecipientTest {
             UUID addressId = UUID.randomUUID();
             GofpRelayPoint rp = rp(RelayPointStatus.PENDING, null);
             rp.setPhysicalAccessAddressId(addressId);
-            when(hubs.findHub(isNull(), eq(SYSTEM))).thenReturn(Mono.error(new GeoNotFoundException("RelayHub", "null")));
+            when(hubs.findHub(isNull(), isNull())).thenReturn(Mono.error(new GeoNotFoundException("RelayHub", "null")));
             AddressDTO dto = new AddressDTO();
             dto.setAddress(Address.ofCoordinates(GeoCoordinates.of(3.86, 11.52), "Yaounde", "CM"));
             when(addresses.getAddressById(addressId)).thenReturn(Mono.just(dto));
@@ -282,7 +282,7 @@ class RelayPointSuspensionAndRecipientTest {
         void validationApprovesTheCoreHub() {
             UUID hubId = UUID.randomUUID();
             GofpRelayPoint rp = rp(RelayPointStatus.PENDING, hubId);
-            when(hubs.findHub(hubId, SYSTEM)).thenReturn(Mono.just(coreHub(hubId, HubApprovalStatus.PENDING)));
+            when(hubs.findHub(hubId, null)).thenReturn(Mono.just(coreHub(hubId, HubApprovalStatus.PENDING)));
             StepVerifier.create(service.validateRelayPoint(rp.getId(), true, null, null)).verifyComplete();
             verify(approvals).approve(null, hubId, null);
             assertThat(rp.getStatus()).isEqualTo(RelayPointStatus.APPROVED);
@@ -371,7 +371,7 @@ class RelayPointSuspensionAndRecipientTest {
             UUID hubId = UUID.randomUUID();
             RelayHub hub = coreHub(hubId, approval);
             hubStore.put(hubId, hub);
-            when(hubs.findHub(hubId, SYSTEM)).thenReturn(Mono.just(hub));
+            when(hubs.findHub(hubId, null)).thenReturn(Mono.just(hub));
             GofpRelayPoint rp = rp(status, hubId);
             when(relayPoints.findByCoreRelayPointId(hubId)).thenReturn(Mono.just(rp));
             return rp;

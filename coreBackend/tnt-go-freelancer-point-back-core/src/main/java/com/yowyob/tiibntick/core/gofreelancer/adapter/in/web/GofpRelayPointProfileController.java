@@ -77,16 +77,27 @@ public class GofpRelayPointProfileController {
     /** The caller's current relay point (the one of the token's aid, else the most recent), 404 when none. */
     @GetMapping("/mine")
     public Mono<ResponseEntity<GofpRelayPoint>> getMine(@CurrentUser(required = false) TntSecurityContext ctx) {
-        return guard.currentWith(ctx, a -> a.hasPermission("relay-point", "read"))
-                .flatMap(directory::withOccupancy)
+        // D-415: a member whose role does not read the point (a driver) gets the reduced card instead of a 403
+        return guard.currentRelayPoint(ctx)
+                .flatMap(rp -> guard.authorityOn(rp, ctx).flatMap(a -> a.staff() || a.owner() || !a.held().isEmpty()
+                        ? (a.hasPermission("relay-point", "read") ? directory.withOccupancy(rp) : Mono.just(rp))
+                        : Mono.<GofpRelayPoint>error(new org.springframework.security.access.AccessDeniedException(
+                                "Your role does not allow this on this relay point"))))
+                .flatMap(rp -> guard.withCallerRole(rp, ctx))
                 .map(ResponseEntity::ok)
                 .defaultIfEmpty(ResponseEntity.notFound().build());
     }
 
-    /** D-225: every relay point of the caller (an owner can have several, one per Kernel agency), most recent first. */
+    /**
+     * D-225: every relay point of the caller (an owner can have several, one per Kernel agency), most recent first. D-414:
+     * each one says what the caller is on it ({@code callerOwner}, {@code callerRoles}), so a list can show the role per point.
+     */
     @GetMapping("/mine/all")
     public Flux<GofpRelayPoint> getAllMine(@CurrentUser(required = false) TntSecurityContext ctx) {
-        return guard.myRelayPoints(ctx).concatMap(directory::withOccupancy);
+        return guard.myRelayPoints(ctx)
+                .concatMap(rp -> guard.authorityOn(rp, ctx)
+                        .flatMap(a -> a.hasPermission("relay-point", "read") ? directory.withOccupancy(rp) : Mono.just(rp)))
+                .concatMap(rp -> guard.withCallerRole(rp, ctx));
     }
 
     /** Creates (pending) or updates the caller's own relay point; the owner is always the caller. */

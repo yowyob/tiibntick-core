@@ -75,7 +75,7 @@ class DeliveryNeedControllerWebTest {
                 ? TntSecurityContext.builder().userId(callerId).build()
                 : TntSecurityContext.anonymous();
 
-        DeliveryNeedController controller = new DeliveryNeedController(deliveryNeedUseCase);
+        DeliveryNeedController controller = new DeliveryNeedController(deliveryNeedUseCase, NoCounterShipments.mask());
         return WebTestClient.bindToController(controller)
                 .controllerAdvice(new GlobalExceptionHandler())
                 .argumentResolvers(cfg -> cfg.addCustomResolver(new FixedContextResolver(ctx)))

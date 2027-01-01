@@ -32,6 +32,14 @@ public class DeliveryRepositoryAdapter implements DeliveryRepository {
     private final R2dbcParcelRepository parcelRepo;
     private final ParcelWriter parcelWriter;
 
+    /** D-418: the journal of the states, optional (a plain adapter without it saves as before). */
+    private com.yowyob.tiibntick.core.delivery.application.port.out.DeliveryStatusJournal journal;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setJournal(com.yowyob.tiibntick.core.delivery.application.port.out.DeliveryStatusJournal journal) {
+        this.journal = journal;
+    }
+
     /** Derived from the transition table (no status list written by hand, decision [C bis]). */
     static final List<String> ACTIVE_STATUSES = Arrays.stream(DeliveryStatus.values())
             .filter(DeliveryStatus::isActive).map(Enum::name).toList();
@@ -54,11 +62,16 @@ public class DeliveryRepositoryAdapter implements DeliveryRepository {
         Mono<Boolean> isNew = delivery.getVersion() == null
                 ? deliveryRepo.existsById(deliveryEntity.getId()).map(exists -> !exists)
                 : Mono.just(false);
+        // the state as stored before this save (null for a new delivery), to journal a change of state
+        Mono<String> before = journal == null ? Mono.just("") : deliveryRepo.findById(deliveryEntity.getId())
+                .map(e -> e.getStatus() == null ? "" : e.getStatus()).defaultIfEmpty("");
         return parcelWriter.saveIfPending(delivery.getParcel())
-                .then(isNew)
-                .flatMap(newRow -> {
-                    deliveryEntity.setNew(newRow);
-                    return deliveryRepo.save(deliveryEntity);
+                .then(Mono.zip(isNew, before))
+                .flatMap(t -> {
+                    deliveryEntity.setNew(t.getT1());
+                    return deliveryRepo.save(deliveryEntity)
+                            .flatMap(saved -> journal == null ? Mono.just(saved)
+                                    : journal.afterSave(delivery, t.getT2().isEmpty() ? null : t.getT2()).thenReturn(saved));
                 })
                 .map(saved -> {
                     delivery.markPersisted(saved.getVersion());

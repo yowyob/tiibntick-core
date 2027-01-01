@@ -624,6 +624,8 @@ class RelayDepositServiceTest {
                     assertThat(v.storageDays()).isEqualTo(3);
                     assertThat(v.storageState()).isEqualTo("RUNNING");
                     assertThat(v.deliveryStatus()).isEqualTo("AT_RELAY_HUB");
+                    // D-419: the public tracking code of the parcel, not the parcel id the deposit carries
+                    assertThat(v.trackingCode()).isEqualTo("TNT-1");
                     assertThat(v.reminders()).extracting(r -> r.kind())
                             .containsExactly("EARLY_1", "EARLY_2", "STORAGE_EXPIRING");
                     assertThat(v.reminders()).extracting(r -> r.scheduledAt())
@@ -666,6 +668,7 @@ class RelayDepositServiceTest {
                     assertThat(v.storageEndsAt()).isNull();
                     assertThat(v.storageState()).isEqualTo("NONE");
                     assertThat(v.reminders()).isEmpty();
+                    assertThat(v.trackingCode()).isEqualTo("TNT-1");   // the code is known even without a deadline
                     assertThat(v.deposit().getId()).isEqualTo(depositId);
                 })
                 .verifyComplete();
@@ -674,6 +677,7 @@ class RelayDepositServiceTest {
         StepVerifier.create(service.getStorageViewsByRelayPointId(hubId))
                 .assertNext(v -> {
                     assertThat(v.storageState()).isEqualTo("NONE");
+                    assertThat(v.trackingCode()).isNull();
                     assertThat(v.deposit().getId()).isEqualTo(depositId);
                 })
                 .verifyComplete();

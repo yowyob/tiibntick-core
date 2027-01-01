@@ -129,23 +129,79 @@ public class EscrowAdminService {
                 .map(EscrowAdminService::row);
     }
 
-    /** Is the platform wallet configured, and what does the Kernel say about it? Never exposes a secret. */
+    private com.yowyob.tiibntick.core.billing.wallet.application.port.out.PlatformWalletStore chosen;
+    private com.yowyob.tiibntick.core.billing.wallet.application.port.out.IKernelSettlementPort kernelPort;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setChosenWalletSupport(
+            com.yowyob.tiibntick.core.billing.wallet.application.port.out.PlatformWalletStore chosen,
+            com.yowyob.tiibntick.core.billing.wallet.application.port.out.IKernelSettlementPort kernelPort) {
+        this.chosen = chosen;
+        this.kernelPort = kernelPort;
+    }
+
+    /**
+     * Which wallet receives the platform share, and what does the Kernel say about it? {@code source} is
+     * {@code CONFIGURED} (the environment), {@code CHOSEN} (an administrator chose it, D-421) or {@code NONE}.
+     * Never exposes a secret.
+     */
     public Mono<Map<String, Object>> platformWallet() {
         Map<String, Object> out = new LinkedHashMap<>();
-        boolean configured = !platformWalletId.isBlank();
-        out.put("configured", configured);
-        if (!configured) {
-            out.put("hint", "Set TNT_PAYMENTS_PLATFORM_WALLET_ID to the id of a Kernel wallet owned by the platform;"
-                    + " until then every delivery payment answers 503 PLATFORM_WALLET_NOT_CONFIGURED.");
-            return Mono.just(out);
+        if (!platformWalletId.isBlank()) {
+            out.put("source", "CONFIGURED");
+            return describe(platformWalletId, out);
         }
-        out.put("walletId", platformWalletId);
+        return (chosen == null ? Mono.<UUID>empty() : chosen.find())
+                .flatMap(id -> {
+                    out.put("source", "CHOSEN");
+                    return describe(id.toString(), out);
+                })
+                .switchIfEmpty(Mono.defer(() -> {
+                    out.put("source", "NONE");
+                    out.put("configured", false);
+                    out.put("hint", "No platform wallet: an administrator signs in with the account that must receive the"
+                            + " platform share and calls POST /api/v1/admin/payments/platform-wallet (or sets"
+                            + " TNT_PAYMENTS_PLATFORM_WALLET_ID); until then every delivery payment answers 503"
+                            + " PLATFORM_WALLET_MISSING.");
+                    return Mono.just(out);
+                }));
+    }
+
+    /**
+     * D-421 — the administrator's OWN Kernel wallet becomes the platform wallet (their own bearer: no service account). Found
+     * when they already have one, created otherwise; the choice is journaled. Refused when an id is configured in the
+     * environment, which always wins.
+     */
+    public Mono<Map<String, Object>> adoptPlatformWallet(UUID adminUserId) {
+        if (!platformWalletId.isBlank()) {
+            return Mono.error(new WalletSettlementException("PLATFORM_WALLET_CONFIGURED", 409,
+                    "The platform wallet is set by TNT_PAYMENTS_PLATFORM_WALLET_ID: remove it to choose another"));
+        }
+        if (chosen == null || kernelPort == null) {
+            return Mono.error(new WalletSettlementException("PLATFORM_WALLET_UNAVAILABLE", 503,
+                    "Choosing the platform wallet is not available on this deployment"));
+        }
+        return kernelPort.myWallet()
+                .switchIfEmpty(Mono.defer(() -> kernelPort.createMyWallet("TiiBnTick — plateforme")))
+                .flatMap(w -> chosen.save(w.id(), adminUserId).thenReturn(w.id()))
+                .flatMap(id -> {
+                    Mono<Void> trace = journal == null ? Mono.empty()
+                            : journal.record(new IAdminActionRecorder.AdminAction(adminUserId, "PLATFORM_WALLET_CHOSEN",
+                                    "PLATFORM_WALLET", id.toString(), null, "platform wallet chosen by an administrator",
+                                    Map.of("walletId", id.toString())));
+                    return trace.then(platformWallet());
+                });
+    }
+
+    private Mono<Map<String, Object>> describe(String walletId, Map<String, Object> out) {
+        out.put("configured", true);
+        out.put("walletId", walletId);
         UUID id;
         try {
-            id = UUID.fromString(platformWalletId);
+            id = UUID.fromString(walletId);
         } catch (IllegalArgumentException e) {
             out.put("valid", false);
-            out.put("hint", "TNT_PAYMENTS_PLATFORM_WALLET_ID is not a UUID.");
+            out.put("hint", "The platform wallet id is not a UUID.");
             return Mono.just(out);
         }
         out.put("valid", true);

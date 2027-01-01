@@ -175,6 +175,17 @@ public class GofpRelayPoint implements Persistable<UUID>, TntPersistableEntity {
     @Transient
     private Long freePlaces;
 
+    /**
+     * Whether the caller owns this relay point. Filled on the caller's own reads ({@code /mine}, {@code /mine/all}) so a
+     * screen listing several points can say what the caller is on each of them; {@code null} everywhere else (and for staff).
+     */
+    @Transient
+    private Boolean callerOwner;
+
+    /** The team role codes the caller holds on this relay point (sorted, may be empty); {@code null} where {@link #callerOwner} is. */
+    @Transient
+    private java.util.Set<String> callerRoles;
+
     // ── Storage space dimensions ──────────────────────────────────────────
 
     /**

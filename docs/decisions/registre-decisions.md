@@ -4731,3 +4731,187 @@ Aucune question posée ; demande du mainteneur : « pour le chat assures toi que
 
 **Contrats touchés :** POINT uniquement ; rien pour l'administration, Mobile/BFF ni Agency.
 
+
+### D-412 · POINT : parcours complet de l'espace gestionnaire sur le Core en ligne (2027-01-01)
+
+**Origine :** demandes du mainteneur : « tester tous les boutons et onglets de POINT dans le navigateur comme si c'était moi (l'humain) […] corrige directement les erreurs puis reteste » ; « Vu que c'est sur le core en ligne prends des données clairement marquées "test" mais qui sont bien libellées et structurées » ; puis : « assure-toi bien que la capacité réelle du point relais déclarée à la candidature est bien celle utilisée dans le frontend pour le travail car pour ABC-STORE j'avais une capacité d'accueil de 300 colis !! […] où s'affichent les fermetures exceptionnelles d'un point relais après création dans l'interface et quelle capacité de contrôle (retirer l'exception et autres options) ; résous tous les manques et erreurs observées ». Aucune question posée ; les données de test portent « [TEST] ».
+
+**Défauts trouvés et corrigés (POINT, aucun changement du Core)**
+- **Capacité** : la candidature envoyait la capacité saisie dans `maxDeposits` (quota commercial de l'abonnement) au lieu de `parcelCapacity` ; le Core, sans capacité déclarée, donne 10 places au relais (`defaultParcelCapacity`). D'où « 0 colis sur 10 places » pour ABC-STORE au lieu de 300. Corrigé : la candidature envoie `parcelCapacity` (1 à 10 000, borne du Core), l'affichage part de la capacité déclarée, et un bouton « Capacité » (propriétaire) la modifie via `PUT …/mine` (le Core redimensionne le relais ; refus en dessous des colis gardés). ABC-STORE est à 300 (changement réel, fait via la nouvelle fenêtre).
+- **Fermetures exceptionnelles** : elles se trouvent dans l'onglet « Horaires », panneau « Fermetures exceptionnelles » (liste, puis formulaire « Déclarer une fermeture »). Le Core accepte l'ajout (201) mais rend les dates en tableaux `[a,m,j]` et les instants en secondes : la liste restait vide et « Il rouvre le… » était faux. Normalisation centrale des dates par nom de champ. Contrôles : ajouter, modifier (ajout puis retrait, le Core n'a pas de modification), retirer avec confirmation, état (en cours / dans N jours / terminée), raison affichée si la période est invalide, rappel sur la fiche du point pour une fermeture en cours ou à moins de 14 jours, heure de réouverture dans le fuseau du point.
+- **Envois** : « Publier la demande de devis » échouait (« country is required ») : pays par défaut ajouté à l'adresse de livraison. Un envoi publié sans livreur peut être retiré (le Core le passe en ANNULÉ via `DELETE /api/announcements/{id}`) ; un envoi annulé n'offre plus candidatures ni suivi.
+- **Lieux** : choisir un lieu (candidature, destination d'un envoi) ne remplissait pas la ville ni le quartier ; ils sont lus de l'adresse, affinés par le géocodage inverse, sans écraser la saisie.
+- **Formulaires** : frais et dépôt disent pourquoi « Enregistrer » est fermé ; l'identifiant saisi à la main d'un colis doit être un UUID ; la barre latérale suit « Tous mes points » ; `{{{name}}}` s'affichait tel quel dans deux textes ; les noms organisation/agence sont relus après un échec au lieu d'afficher un début d'identifiant.
+
+**Vérifié dans le navigateur sur le Core en ligne (session réelle)** : aperçu, stock, dépôt, non retirés, attendus, envois (devis publié puis retiré), flotte (véhicule [TEST] ajouté, maintenance puis fin, image ajoutée et retirée, mis hors service), équipe (e-mail inconnu), horaires, fermetures, frais, images du point, capacité, pause puis réouverture, tous mes points, assistant de candidature (jusqu'à la dernière étape, sans envoi), fenêtre de contexte (deux agences réelles), compte, notifications, lanceur d'applications, langue et thème, recherche publique, pages légales, affichage mobile. Tests : 370 réussis, typage sans erreur.
+
+**Restauré** : frais remis à 0/0/0/0, samedi remis à 08:00–18:00, fermetures [TEST] retirées. **Restes sur le vrai point** : le véhicule « TEST-001-TT » (hors service, définitif) et l'envoi « [TEST] Colis de démonstration » (annulé).
+
+**Non testé volontairement (effet irréversible ou visible d'un tiers)** : envoi d'une candidature (créerait un second point en attente), envoi d'une pièce d'identité, demande de données ou d'effacement, ajout d'un membre existant, affectation d'un conducteur, changement d'agence de la session (un point non rattaché serait adopté par l'agence), « Prix fixe (Go) » publié (un besoin de livraison ne s'annule pas).
+
+**À remonter au Core / DevOps**
+1. La recherche publique `GET …/relay-point-profiles/nearby` rend une liste vide pour ABC-STORE (approuvé, actif, à ~3,5 km, 300 places libres, coordonnées valables) : `proposable` exige un relais du Core existant, disponible et avec une place, cherché dans `PLATFORM_TENANT`, alors que le redimensionnement le cherche sans tenant. Probablement le relais est dans un autre tenant ou son approbation n'est pas « accepte les dépôts ». À vérifier côté Core en ligne.
+2. `GET …/pricing` répond 404 tant qu'aucun frais n'a été fixé (géré côté POINT).
+3. Les lectures du Core en ligne prennent 3 à 7 s (la flotte jusqu'à 20 s).
+
+**Contrats touchés :** POINT uniquement ; rien pour l'administration, Mobile/BFF ni Agency.
+
+### D-413 · POINT : un membre d'équipe sans droit de lecture du point perdait sa session ; rôle affiché par point (2027-01-01)
+
+**Origine :** signalement du mainteneur : après avoir ajouté une personne avec le rôle « chauffeur » dans l'équipe d'ABC-STORE, cette personne, connectée à POINT, obtient « Chargement impossible — Session invalide » sur tous les onglets, et `GET /api/relay-auth/me` répond 401 dans la console, même après rechargement. Demande suivante : « Je voudrais que dans le frontend de POINT [on] affiche par point relais le rôle de l'utilisateur connecté dans le point relais en question (celui auquel il est connecté). » Aucune question posée au mainteneur.
+
+**Cause (lue dans le code du Core, non reproduite avec le compte chauffeur)** : le rôle `RELAY_POINT_DRIVER` n'a que la lecture de la flotte (`TntRole`), pas `relay-point:read`. `GET …/relay-point-profiles/mine` exige ce droit (`currentWith`) et répond 403 ; la route de session de POINT traduisait tout 401/403 du Core en « Session invalide ». Le point du chauffeur était pourtant bien listé par `/mine/all` (propriétaire puis membre actif).
+
+**Réalisé (POINT uniquement, dépôt `TiiBnTick-RelayPoint-Frontend`, commit `c592bb5` poussé sur `main`)**
+- Le point courant retombe sur le premier de `/mine/all` quand `/mine` répond 403 ; le Core décide toujours de chaque lecture. Un 401 sur `/api/auth/me` reste une session invalide.
+- Le gestionnaire ouvre le premier onglet que le rôle peut voir, ne lance plus la lecture des colis qu'il sait refusée, et masque « Mettre en pause » et « Capacité » à qui n'est pas propriétaire.
+- Tests : un chauffeur garde sa session et son point ; un jeton refusé reste invalide.
+
+**Réalisé ensuite (commit `42a6a36`, local au moment de l'écriture)** : « Votre rôle : Propriétaire / Gestionnaire / Opérateur de guichet / Chauffeur » dans l'en-tête du point et sur sa carte dans « Mes points », lu de `/mine/place`. Limite : le Core ne dit le rôle que pour le point de la session courante ; les autres points du même propriétaire n'affichent pas de rôle tant qu'on n'y a pas basculé. Un endpoint qui rendrait le rôle de chaque point (`/mine/all` avec un champ de rôle) permettrait de l'afficher partout.
+
+**Non vérifié** : le correctif du chauffeur n'a pas été confirmé avec le compte chauffeur réel (l'autre cause possible serait un refus de `GET /api/auth/me` pour ce compte) ; à confirmer par le mainteneur après déploiement.
+
+**À décider (Core)** : donner `relay-point:read` au rôle chauffeur, ou garder le contournement côté POINT (choix actuel, sans changement du Core).
+
+**Contrats touchés :** POINT uniquement ; rien pour l'administration, Mobile/BFF ni Agency.
+
+### D-414 · Core : le rôle de l'appelant sur chacun de ses points relais (2027-01-01)
+
+**Origine :** demande du mainteneur : afficher dans POINT le rôle de l'utilisateur connecté par point relais ; à la limite signalée en D-413 (le Core ne disait le rôle que pour le point de la session), « si c'est possible de faire ce correctif sur le core, fais-le avec test, sans pousser ». Aucune question posée.
+
+**Réalisé (Core, local, non poussé)**
+- `GofpRelayPoint` : deux champs transitoires, `callerOwner` (l'appelant est propriétaire du point) et `callerRoles` (ses rôles d'équipe actifs **sur ce point**, triés, sans doublon).
+- `RelayPointAccessGuard.withCallerRole` les remplit ; `GET …/relay-point-profiles/mine/all` (tous les points, propriétaire puis membre) et `GET …/mine` les renvoient. Rien d'autre ne change : ce sont des étiquettes en lecture seule, qui n'accordent aucun droit (les permissions restent celles de `authorityOn`). Les agents de la plateforme (staff) ne sont pas étiquetés (champs absents). Les autres lectures du point (listes publiques, administration) ne les remplissent pas.
+- Test `RelayPointCallerRoleTest` (3 cas) : propriétaire d'un point et chauffeur d'un autre, chacun dit son rôle ; plusieurs rôles sur un point (triés, une fois chacun) sans prendre ceux d'un autre point ; staff non étiqueté. Les tests voisins `RelayPoint*`, `RelayAutoApprovalTest` et `RelayFleetControllerTest` passent (build avec `-am` : sans lui, des jars périmés de `~/.m2` font échouer des tests sans rapport).
+
+**POINT** : l'en-tête du point et chaque carte de « Mes points » affichent « Votre rôle : … » d'après ces champs ; avec un Core plus ancien (sans les champs), le rôle du point courant vient toujours de `/mine/place`.
+
+**Non fait** : pas de déploiement (DevOps) ; tant que le Core en ligne n'est pas redéployé, seul le point courant affiche son rôle. Aucune décision sur `relay-point:read` pour le chauffeur (voir D-413).
+
+**Contrats touchés :** Core (lecture `mine`, champs ajoutés, rétrocompatibles) et POINT ; rien pour l'administration, Mobile/BFF ni Agency. Les clients qui n'ignorent pas les champs inconnus du JSON de `GofpRelayPoint` les recevront sur `/mine` et `/mine/all`.
+
+### D-415 · Envois du point : isoler ce qui a été pris au guichet de ce point (2027-01-01)
+
+**Origine :** le mainteneur a constaté que l'onglet « Envois & guichet » de POINT montrait les annonces publiées depuis TiiBnTick Go avec le **même compte Kernel** (profil client), avec leurs candidatures : « tout cela devrait être isolé, on ne doit voir que les annonces/colis qui concernent le point relais en question ». Aucune question posée.
+
+**Cause :** un envoi de guichet est publié **au nom du propriétaire** (il est client et payeur, D-230) ; la liste du point était « les annonces dont le client est le propriétaire » : rien ne distinguait un envoi de guichet d'une annonce Go du même compte (ni d'un autre point du même propriétaire). Les candidatures, le choix et le paiement d'un courier reposaient sur le même critère.
+
+**Conception :** table de liaison `gofp_relay_point_shipments` (point, annonce unique, besoin, auteur, date ; changeset `d415-001`, additif, `ON DELETE CASCADE`), écrite à la création d'un envoi de guichet (mode devis : l'annonce ; mode prix fixe Go : l'annonce publiée du besoin). `RelayShipmentService` : liste = annonces **liées à ce point** ; candidatures, défi et confirmation de paiement refusés (403) pour une annonce du propriétaire non liée à ce point. Aucune modification de POINT n'est nécessaire.
+
+**Limites assumées :** les envois de guichet créés **avant** ce changement n'ont pas de liaison et n'apparaissent plus dans la liste du point (aucun critère fiable pour les rattacher : ils restent visibles côté Go, annonces du propriétaire). Côté Go, les envois de guichet du propriétaire restent visibles dans ses annonces de client (même compte) ; les masquer est une décision à part.
+
+**Preuves :** `RelayShipmentServiceTest` (10 cas, dont liste limitée au point, point sans envoi, annonce Go refusée sur candidatures/défi/confirmation, liaison à la création) et `RelayPointShipmentPersistenceIntegrationTest` sur un vrai Postgres (liste par point, unicité d'une annonce, ordre).
+
+### D-416 · Prélèvement plateforme : portefeuille de la plateforme sans identifiant à déclarer (2027-01-01)
+
+**Origine :** le mainteneur : valider une offre dans Go impose de payer la livraison ; or aucun identifiant de portefeuille Kernel n'existe pour la plateforme (`TNT_PAYMENTS_PLATFORM_WALLET_ID` vide → tout paiement répond 503 `PLATFORM_WALLET_NOT_CONFIGURED`). DevOps (Savio) dit qu'il existe un moyen de prélever la part de la plateforme sur un paiement ; recherche demandée (spécification Kernel, `external-payment-integration.md`).
+
+**Recherche (spec Kernel rafraîchie le 2027-01-01 par `scripts/fetch-kernel-openapi.sh` : 2 409 opérations, +209/−8 depuis la copie du 13/12, aucune opération de paiement de portefeuille ajoutée sauf `/api/deliveries/payment-links/*`) :**
+- `external-payment-integration.md` décrit le paiement direct yy-pay (mode `of_org` : l'argent passe par le compte plateforme MYCOOLPAY puis yy-pay « tente de créditer le wallet de l'organisation ») : ce n'est **pas** un prélèvement, et le crédit direct d'un portefeuille (`/credit`) n'existe pas côté Kernel (§6 du document, §15 vide). Écarté.
+- Le mécanisme Kernel du prélèvement est le **séquestre à parts** : `POST /api/payments/escrows` avec `shares[] {role: MERCHANT | COURIER | PLATFORM, walletId, amount}` ; à la libération, le Kernel crédite chaque part à son portefeuille. C'est ce que le Core fait déjà (`EscrowSharesPolicy`, 5 % pour la plateforme, D-L5) : il lui manquait **le portefeuille** de la part `PLATFORM`.
+- Le Kernel offre aussi un domaine « livraisons » avec commissions en points de base (`DeliveryQuote.goodsCommissionBps/deliveryCommissionBps`, `/api/deliveries/*`) : un autre modèle de livraison, non adopté (le Core a le sien).
+
+**Réalisé :** `PlatformWalletProvider` : (1) l'identifiant déclaré (`tnt.payments.platform-wallet-id`) l'emporte toujours ; (2) sinon, `tnt.payments.platform-wallet-auto-provision` (vrai par défaut) : le portefeuille personnel du **compte de service Kernel du Core** (celui qui libère, rembourse et compense déjà l'argent de la plateforme) est cherché (`GET /api/payments/wallets/mine`) puis créé au premier besoin (`POST …/mine`, libellé « TiiBnTick — plateforme »), mémorisé une fois trouvé, jamais mémorisé en cas d'échec Kernel (le paiement répond alors 503 comme avant). `EscrowService` l'utilise ; `GET /api/v1/admin/payments/platform-wallet` dit `source` (`CONFIGURED`/`SERVICE_ACCOUNT`/`NONE`), le solde et l'identifiant.
+**À confirmer avec DevOps (Savio) :** que le compte de service Kernel du Core peut créer/lire son portefeuille (`/wallets/mine`) et qu'un portefeuille dédié n'est pas préféré (il suffit alors de déclarer son identifiant). **Non vérifié contre le Kernel en ligne** : je n'ai pas les identifiants du compte de service ; vérifié contre un faux Kernel (`PlatformWalletProviderTest`, 6 cas, dont GET 404 → POST).
+
+### D-417 · Vue chauffeur : fiche réduite du point, et ce que le Core fait (ne fait pas) du chauffeur (2027-01-01)
+
+**Origine :** le mainteneur : « le chauffeur doit voir uniquement la flotte et les autres informations dont il a besoin » ; analyser comment le chauffeur est utilisé dans un point (qui lui attribue des livraisons, quelles disponibilités sont prises en compte).
+
+**Réalisé :** `GET …/relay-point-profiles/mine` ne répond plus 403 à un membre dont le rôle n'a pas `relay-point:read` (le chauffeur) : il reçoit la **fiche réduite** (identifiants, nom, statut, activité, adresses) + son rôle ; ni coordonnées du propriétaire, ni note, ni quotas/capacité, ni horaires, ni tarifs. Même réduction dans `…/mine/all` pour les points où son rôle ne lit pas (le propriétaire y voit toujours sa fiche complète). Les autres routes gardent leurs permissions propres (flotte : il ne voit que ses véhicules). Tests : `RelayPointCallerRoleTest` (6 cas).
+
+**Analyse (lue dans le code, rien de plus modifié) :**
+- Le rôle `RELAY_POINT_DRIVER` n'a que : missions (démarrer/terminer), livraison (confirmer, échec, ses livraisons, relais), position, incidents/litiges, **lecture de la flotte**, notifications. Il n'attribue rien.
+- **Qui attribue une livraison à un chauffeur :** il n'existe pas d'affectation de livraison « par le point ». Le chauffeur reçoit une mission comme tout livreur : il candidate à une annonce, puis le client (ici le propriétaire ou un responsable du point avec `relay-point-shipment:select`) le choisit et paie (D-230/D-415) ; ou une affectation par l'administration. Le point n'attribue que des **véhicules** (`relay-point-fleet:write` : propriétaire et responsable), ce qui fait du livreur un chauffeur du point (équipe `FLEET`).
+- **Disponibilité :** un livreur en pause (`availabilityStatus = PAUSED`) est écarté de la recherche de candidats et n'envoie plus sa position ; « occupé » est calculé (livraisons non terminées), jamais stocké. À l'affectation d'un véhicule, seul « approuvé et actif » est contrôlé : **ni la pause, ni une livraison en cours, ni des horaires/congés ne sont pris en compte** ; il n'y a pas d'horaires de travail par point ni de planning. À décider avant de l'implémenter (contrat de travail permanent/indépendant, refus d'un chauffeur en pause, planning).
+
+### D-418 · Chaîne des états d'une livraison (journal des états) (2027-01-01)
+
+**Origine :** le mainteneur : dans TiiBnTick GO, voir « la suite complète des états du colis », affichée en chaîne (comme une blockchain), chaque carte ouvrant les informations complètes de la livraison à cet état.
+
+**Constat :** le Core ne gardait **aucun historique** des changements d'état d'une livraison (seul l'état courant est stocké ; le suivi public ne renvoie que les tronçons). Il fallait donc un journal, pas une simple mise en forme côté GO. La « blockchain » n'est ici qu'une métaphore d'affichage : aucun ancrage, `trust-core` n'est pas touché (D-chaîne de confiance mise de côté).
+
+**Réalisé (Core) :**
+- Table `tnt_delivery_status_history` (changeset additif `d418-001-delivery-status-history`, fichier `d418-delivery.yaml`) : une ligne par changement d'état (état précédent, nouvel état, instant, livreur, nombre de tentatives, point relais, motif, retard, arrivée estimée, prix convenu).
+- Port `DeliveryStatusJournal` + `DeliveryStatusJournalAdapter` (`DatabaseClient`), appelé par `DeliveryRepositoryAdapter` **après** chaque sauvegarde, par injection facultative (un adaptateur construit à la main continue de fonctionner). Aucune ligne si l'état n'a pas changé ; un échec d'écriture du journal est journalisé (`DELIVERY_JOURNAL_FAILED`) et **ne fait jamais échouer** la sauvegarde de la livraison.
+- `GET /api/v1/deliveries/tracking/announcement/{announcementId}/history` (`DeliveryHistoryController`) : mêmes droits que le suivi de l'annonce (son client, le livreur affecté, le personnel) ; renvoie les étapes de la plus ancienne à la plus récente, et la preuve de remise (photo, signature, position) sur l'étape « livrée ». 404 tant que l'annonce n'a pas de livraison.
+- Tests : `DeliveryHistoryControllerTest` (3) ; `ParcelDeliveryStatesPostgisIntegrationTest.statusJournalEndToEnd` sur un vrai PostGIS (création → affectation → prise en charge → en transit : 4 lignes, dans l'ordre, une seule par changement). Le décompte `EVT_L2_CHANGESETS` de ce test (15) était déjà périmé depuis `v4c` (2 changesets) : passé à 18.
+
+**Limites connues :** les livraisons existantes avant ce journal n'ont pas d'historique (la chaîne de GO affiche alors « détail pas encore disponible ») ; celles en cours commencent leur chaîne à leur prochain changement d'état.
+
+**Réalisé (GO) :** composant `DeliveryStateChain` (cartes reliées, ouverture d'une fenêtre avec ce qui était vrai à l'état : précédent, livreur, tentatives, relais, motif, arrivée estimée, prix, retard, preuve de remise), intégré à la page de suivi `/delivery/[id]/tracking` ; clés fr/en `ui.chain.*` ; service `getDeliveryHistory`.
+
+### D-419 · « Suivre sur la carte » dans POINT : le code de suivi public dans la vue de garde (2027-01-01)
+
+**Origine :** le mainteneur : le bouton « Suivre sur la carte » doit être présent partout où c'est utile dans GO et POINT, et fonctionner.
+
+**Constat :** dans POINT, le « numéro de suivi » d'un colis du stock est l'identifiant interne du colis (`packetId`, un UUID), que la carte (Link) ne sait pas résoudre : elle ne connaît que le **code de suivi public** du colis.
+
+**Réalisé (Core) :** `RelayDepositStorage` (réponses `…/relay-deposits/mine/storage` et `…/relay-point/{id}/storage`) porte un champ **additif** `trackingCode` : le code public du colis, lu sur la livraison déjà résolue pour la garde (aucune requête de plus) ; `null` quand la livraison est introuvable. Même règle d'accès qu'avant (lecture du point) ; le code de suivi n'est pas un contact et ne permet de lire que le suivi public limité.
+**Réalisé (POINT) :** la garde normalisée garde ce code ; le tableau du stock affiche « Suivre sur la carte » pour les colis dont le code est connu, jamais construit à partir de l'identifiant du colis. Tests : `RelayDepositServiceTest` (code présent même sans échéance, `null` quand la livraison est illisible), `storage-ui.test.tsx`.
+**Non fait :** la liste « colis non retirés » et la fenêtre de remise n'ont pas de vue de garde : pas de bouton tant que leur source ne porte pas le code.
+
+### D-420 · Un livreur en pause n'est pas mis au volant d'un véhicule du point (2027-01-01)
+
+**Origine :** le mainteneur : « comment sa disponibilité sous tous les aspects possibles est-elle prise en compte ? » (suite de D-417).
+
+**Constat (D-417) :** `assignDriver` ne vérifiait que « validé et actif » ; un livreur qui avait mis sa disponibilité en pause (il ne reçoit alors aucune mission et n'envoie plus sa position) pouvait être affecté à un véhicule.
+
+**Réalisé :** l'affectation d'un véhicule à un livreur en pause est refusée, `422 DRIVER_NOT_ELIGIBLE` avec un message qui dit de reprendre la disponibilité d'abord (`RelayFleetService.eligibleDriver`). Test ajouté à `RelayFleetControllerTest`.
+
+**Volontairement non fait (sans décision) :** refuser un livreur « occupé » (livraison en cours : un livreur enchaîne légitimement plusieurs missions) ; un planning de travail ou des congés par point (aucun modèle n'existe : à spécifier avant de coder). Les deux restent des questions au mainteneur.
+
+### D-421 · Portefeuille plateforme choisi par un administrateur, sans compte de service — corrige D-416 (2027-01-01)
+
+**Origine :** le mainteneur : « tu ne dois plus jamais faire un travail en t'appuyant sur le compte de service Kernel, car il ne nous appartient pas et nous n'y avons pas accès, donc le problème avec le paiement n'est toujours pas résolu. »
+
+**Décision :** le secours de D-416 (portefeuille du compte de service, `GET/POST /wallets/mine` avec le jeton de service) est **retiré** (commits annulés). Règle générale : aucune solution ne doit dépendre du compte de service Kernel.
+
+**Réalisé :** le portefeuille qui reçoit la part PLATFORM est **choisi par un administrateur avec son propre compte** : `POST /api/v1/admin/payments/platform-wallet` (permission `escrow-admin:manage`) prend le portefeuille Kernel de l'administrateur connecté (`/api/payments/wallets/mine` avec **son** jeton ; créé s'il n'en a pas), le mémorise dans `tnt_platform_wallet_setting` (une ligne, changeset `d421-001`) et journalise le choix. L'identifiant d'environnement `TNT_PAYMENTS_PLATFORM_WALLET_ID` l'emporte toujours (le choix est alors refusé, 409). `GET …/platform-wallet` indique la `source` (`CONFIGURED`, `CHOSEN`, `NONE`). Sans aucun portefeuille : 503 `PLATFORM_WALLET_MISSING` avec l'indication de la marche à suivre. Tests : `ChosenPlatformWalletTest` (5), `PlatformWalletStoreIntegrationTest` (Postgres réel).
+
+**À faire par une personne (spec administration) :** se connecter dans GO/Entry avec le compte qui doit recevoir les prélèvements de la plateforme (idéalement un compte dédié « plateforme », pas un compte personnel), puis appeler la route ci-dessus.
+
+**Non résolu, à dire clairement :** le Core existant utilise déjà le client « compte de service » pour **libérer, rembourser, geler** un séquestre, les encaissements en espèces et le fonds de compensation (`KernelSettlementAdapter`, client `system`). Sans accès à ce compte, ces opérations ne pourront pas aboutir en réel : la retenue du prix fonctionne (jeton du payeur), mais le versement au livreur et à la plateforme après la livraison, non. Aucune correction n'est inventée ici : il faut décider avec Yowyob quel jeton (le nôtre) peut appeler ces routes, ou si le Kernel les ouvre au payeur.
+
+### D-422 · Les envois d'un point relais n'apparaissent pas dans le profil client GO du compte (2027-01-01)
+
+**Origine :** le mainteneur : « les annonces envoyées depuis un point relais POINT sont rattachées à ce point et non au compte Kernel utilisateur qui les envoie ; je n'ai plus à revoir ces annonces dans mon profil client sur GO avec le même compte. »
+
+**Réalisé :** `CounterShipmentMask` retire des listes **client** les annonces et besoins pris à un guichet (table `gofp_relay_point_shipments`, D-415) : `GET /api/announcements/mine`, `GET /api/announcements/client/{id}`, `GET /api/delivery-needs/user/{id}`. Les **livreurs** continuent de voir ces annonces parmi les annonces ouvertes (`/nearby`) et de candidater ; POINT les lit par ses propres routes d'envois. Tests : `CounterShipmentsHiddenFromClientTest`, requêtes `IN` sur Postgres réel (`RelayPointShipmentPersistenceIntegrationTest`).
+**Limites :** les envois créés au guichet avant D-415 n'ont pas de rattachement (ils restent dans le profil client) ; la lecture directe par identifiant et le fil de discussion restent possibles pour le propriétaire.
+
+### D-423 · Un point relais confie un envoi du guichet directement à l'un de ses livreurs disponibles (2027-01-01)
+
+**Origine :** le mainteneur : « depuis POINT on peut directement créer un envoi et lui attribuer directement un des livreurs, si disponible, du point relais, et la livraison commence immédiatement. »
+
+**Décision :** exception **limitée** à la règle C-52 (on n'impose pas une course à un livreur qui n'a pas postulé) : un point relais peut affecter d'emblée **l'un de ses propres livreurs** (rôle d'équipe `RELAY_POINT_DRIVER`, flotte comprise) sur un envoi qu'il vient de créer. Les livreurs indépendants du marché restent soumis à C-52 (candidature ou invitation).
+
+**Réalisé :** `RelayDispatchService` ; `GET /api/v1/gofp/relay-point-profiles/mine/shipments/dispatch/drivers` (livreurs du point avec leur disponibilité `AVAILABLE` / `BUSY` (livraison non terminée) / `PAUSED` (en pause) ; ni téléphone ni e-mail) ; `POST .../shipments/dispatch` (`{need, driverId}`, permissions `relay-point-shipment:create` **et** `:select`, donc propriétaire et gérant, pas l'opérateur ni le livreur). Le livreur est vérifié **avant** toute création (409 s'il est en pause ou occupé, 422 s'il n'est pas livreur de ce point : rien n'est créé) ; puis besoin créé pour le propriétaire, rattaché au point (D-415), livreur élu sur le champ : la livraison existe à l'état `ASSIGNED`, les codes de remise sont créés, le livreur est prévenu. Le paiement reste à faire par le propriétaire ou le gérant par le parcours habituel (D-230, séquestre) : tant qu'il n'est pas fait, la livraison est affectée mais non payée.
+
+**Mécanique :** l'élection enregistrait la réponse du livreur par une porte gardée par `announcement:respond`, permission que le propriétaire d'un point n'a pas (et ne doit pas avoir). Ajout d'un chemin de confiance `respondOnBehalfOfCourier` (delivery-core) / `respondOnBehalf` (port), **utilisé uniquement** par cette affectation, après vérification du livreur par le point ; les rôles ne sont pas élargis.
+
+**Preuves :** `RelayDispatchServiceTest` (5), `RelayCounterDispatchFullStackIT` sur PostgreSQL/Kafka/Redis réels (liste des livreurs, refus livreur en pause / d'un autre point, affectation → livraison `ASSIGNED` rattachée au point, second envoi au même livreur refusé car occupé ; isolation D-422 de bout en bout).
+
+**Limites :** « commence immédiatement » = la livraison est affectée et le livreur prévenu ; elle ne passe à « ramassé » que lorsque le livreur agit. Aucun contrôle de zone ni de capacité du véhicule à l'affectation.
+
+### D-424 · La recherche publique de points relais retrouve aussi un point dont le relais géo est dans un autre tenant (2027-01-01)
+
+**Origine :** le mainteneur : « la recherche publique renvoie une liste vide pour ABC-STORE, alors que le point est approuvé, actif, à environ 3,5 km et avec 300 places libres. Le Core cherche son relais dans un tenant précis, alors que le redimensionnement le cherche sans tenant ; il faut vérifier le Core en ligne. » Et l'onglet « Trouver un point » de POINT n'affichait aucun point.
+
+**Cause :** `RelayPointDirectoryService` lisait le relais géo (occupation, places libres, disponibilité) avec le **tenant de la plateforme** ; le redimensionnement et la mise à jour de capacité le lisent **sans tenant** (par son identifiant). Un relais provisionné sous un autre tenant (ceux d'avant le tenant unique) n'était donc pas trouvé ; l'erreur « introuvable » était avalée et le point **écarté de la recherche** (`proposable`). La réservation et la libération d'une place (dépôt, retrait) passaient par le même tenant fixe.
+
+**Réalisé :** la recherche et la lecture d'occupation lisent le relais par son identifiant, sans tenant (`findHub(id, null)`) ; la vérification « le relais géo existe » à l'approbation fait de même (sinon un second relais aurait été créé pour un point qui en avait déjà un sous un autre tenant) ; la réservation et la libération d'une place réessaient avec le tenant propre du relais quand celui demandé ne le connaît pas (`RelayHubPortAdapter.inOwningTenant`, chemin courant inchangé, relais inconnu partout = même réponse « introuvable » qu'avant). POINT n'est pas modifié : son onglet relaie la réponse du Core.
+
+**Preuves :** `RelayPointNearbySearchTest` (2 cas ajoutés, rouges avant), `RelayHubPortAdapterTest` (2 cas ajoutés), et `RelayNearbyOtherTenantHubFullStackIT` sur PostgreSQL/Kafka/Redis réels : un point ABC-STORE de 300 places, son hub déplacé sous un autre tenant, est retrouvé avec 300 places libres (le même test est rouge avec l'ancien code).
+
+**Core en ligne :** la recherche publique de `tiibntick-core-dev` renvoie `[]` depuis quatre centres (Douala, Yaoundé, Bafoussam, Garoua) avec 200 km de rayon, ce qui est **cohérent** avec la cause mais ne la prouve pas (pas d'accès à sa base). À vérifier après déploiement de ce correctif : ABC-STORE doit apparaître. Aucune donnée n'est modifiée par ce correctif ; si d'autres points restent absents, lire leur `tenant_id` de relais (`tnt_geography.relay_hubs`) et leur état (approbation, capacité).
+
+### D-425 · Les 48 opérations d'authentification ajoutées par le Kernel sont exposées par le Core (2027-01-01)
+
+**Origine :** la directive du 2026-12-13 (le Core expose absolument toute opération `/api/auth/*` du Kernel sous `/api/v1/auth/*`) et le test `PlatformAuthControllerCoversKernelAuthTest`, devenu rouge lorsque la copie locale de l'OpenAPI du Kernel a été rafraîchie (2409 opérations). Constaté en testant la fusion de la PR #66 avec `main` : ce module n'avait pas été relancé avant.
+
+**Réalisé :** 48 routes relais dans `PlatformAuthController` (sessions, appareils, passkeys, authentification par QR et par approbation, connexion par téléphone, TOTP, suppression de compte, applications connectées, contextes, sécurité, export, renommage d'un espace, `sync-token`, `switch-context`, `authorize`, etc.), sur le modèle des existantes : même chemin que le Kernel, même verbe, jeton et espace relayés tels quels, corps opaque. Les paramètres de requête acceptés par le Kernel (`limit`, `clientId`, `client_id`, `scope`) sont contrôlés (pas de caractère de contrôle, 512 caractères au plus) et encodés : une valeur ne peut pas ajouter un autre paramètre. Le test de couverture connaît maintenant `PATCH`.
+
+**Preuves :** `PlatformAuthControllerCoversKernelAuthTest` (vert) ; `PlatformAuthControllerRelaysEachRouteTest` appelle **chaque** route du contrôleur par réflexion et vérifie chemin, verbe et jeton relayés, sans cas à écrire pour une route future.
+
+**Limite :** relais non vérifiés contre le vrai Kernel (les corps et réponses sont opaques).

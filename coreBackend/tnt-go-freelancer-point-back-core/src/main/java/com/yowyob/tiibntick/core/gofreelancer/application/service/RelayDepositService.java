@@ -354,7 +354,7 @@ public class RelayDepositService {
                                            Instant now) {
         Instant ends = state.relayStorageExpiresAt();
         if (ends == null) {
-            return RelayDepositStorage.withoutStorage(deposit, state.status());
+            return RelayDepositStorage.withoutStorage(deposit, state.status(), state.trackingCode());
         }
         java.util.List<RelayDepositStorage.Reminder> reminders = new java.util.ArrayList<>();
         var due = state.reminders();
@@ -373,7 +373,8 @@ public class RelayDepositService {
             }
         }
         String stateName = ends.isAfter(now) ? RelayDepositStorage.RUNNING : RelayDepositStorage.EXPIRED;
-        return new RelayDepositStorage(deposit, state.status(), state.relayStorageDays(), ends, stateName, reminders);
+        return new RelayDepositStorage(deposit, state.status(), state.relayStorageDays(), ends, stateName, reminders,
+                state.trackingCode());
     }
 
     public Flux<RelayDeposit> getDepositsByClientId(UUID clientId) {

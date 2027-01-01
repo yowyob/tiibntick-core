@@ -357,7 +357,7 @@ public class AdminRelayPointApplicationService implements AdminRelayPointUseCase
      * address), this defers rather than fabricating a location, and never blocks approval.
      */
     private Mono<GofpRelayPoint> ensureHubProvisioned(GofpRelayPoint rp) {
-        return relayHubPort.findHub(rp.getCoreRelayPointId(), DEFAULT_TENANT)
+        return relayHubPort.findHub(rp.getCoreRelayPointId(), null)
                 .map(existingHub -> rp)
                 .onErrorResume(GeoNotFoundException.class, e -> provisionAndLinkHub(rp))
                 .onErrorResume(e -> {

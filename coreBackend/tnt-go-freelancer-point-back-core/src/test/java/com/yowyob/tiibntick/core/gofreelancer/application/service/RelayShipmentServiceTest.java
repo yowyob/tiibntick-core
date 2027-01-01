@@ -4,7 +4,9 @@ import com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.request.Announcemen
 import com.yowyob.tiibntick.core.gofreelancer.adapter.in.web.request.AnnouncementResponseDTO;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.in.AnnouncementUseCase;
 import com.yowyob.tiibntick.core.gofreelancer.application.port.in.DeliveryNeedUseCase;
+import com.yowyob.tiibntick.core.gofreelancer.application.port.out.GofpRelayPointShipmentRepository;
 import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpRelayPoint;
+import com.yowyob.tiibntick.core.gofreelancer.domain.model.GofpRelayPointShipment;
 import com.yowyob.tiibntick.core.roles.domain.model.TntRole;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -44,7 +46,9 @@ class RelayShipmentServiceTest {
     private AnnouncementUseCase announcements;
     private DeliveryNeedUseCase needs;
     private SelectionPaymentService selection;
+    private GofpRelayPointShipmentRepository links;
     private RelayShipmentService service;
+    private static final UUID POINT = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
@@ -52,7 +56,11 @@ class RelayShipmentServiceTest {
         announcements = mock(AnnouncementUseCase.class);
         needs = mock(DeliveryNeedUseCase.class);
         selection = mock(SelectionPaymentService.class);
-        service = new RelayShipmentService(guard, announcements, needs, selection);
+        links = mock(GofpRelayPointShipmentRepository.class);
+        service = new RelayShipmentService(guard, announcements, needs, selection, links);
+        when(links.existsAt(any(), any())).thenReturn(Mono.just(false));
+        when(links.existsAt(POINT, ANN)).thenReturn(Mono.just(true));
+        when(links.save(any())).thenAnswer(i -> Mono.just(i.getArgument(0)));
         when(guard.ownerUserId(any())).thenReturn(Mono.just(OWNER));
     }
 
@@ -63,7 +71,7 @@ class RelayShipmentServiceTest {
         when(guard.currentWith(any(), any())).thenAnswer(i -> {
             Predicate<RelayPointAccessGuard.Authority> needed = i.getArgument(1);
             return needed.test(authority)
-                    ? Mono.just(GofpRelayPoint.builder().id(UUID.randomUUID()).build())
+                    ? Mono.just(GofpRelayPoint.builder().id(POINT).build())
                     : Mono.error(new AccessDeniedException("Your role does not allow this on this relay point"));
         });
     }
@@ -145,10 +153,57 @@ class RelayShipmentServiceTest {
     }
 
     @Test
-    @DisplayName("operators and managers list the shipments of the point (those published for the owner)")
-    void listIsTheOwners() {
+    @DisplayName("the list holds the shipments taken at THIS point, not the owner's other announcements (D-415)")
+    void listIsThePointsOnly() {
         callerIs(TntRole.RELAY_OPERATOR);
+        UUID goAnnouncement = UUID.randomUUID();
+        AnnouncementResponseDTO go = announcementOf(OWNER);
+        go.setId(goAnnouncement);
+        when(links.findByRelayPointId(POINT)).thenReturn(Flux.just(GofpRelayPointShipment.builder()
+                .relayPointId(POINT).announcementId(ANN).build()));
+        when(announcements.getAnnouncementsByClientId(OWNER)).thenReturn(Flux.just(announcementOf(OWNER), go));
+
+        assertThat(service.list(null).collectList().block()).extracting(AnnouncementResponseDTO::getId).containsExactly(ANN);
+    }
+
+    @Test
+    @DisplayName("a point that took no shipment lists nothing, even when its owner published announcements elsewhere")
+    void emptyPointListsNothing() {
+        callerIs(TntRole.RELAY_POINT_OWNER);
+        when(links.findByRelayPointId(POINT)).thenReturn(Flux.empty());
         when(announcements.getAnnouncementsByClientId(OWNER)).thenReturn(Flux.just(announcementOf(OWNER)));
-        assertThat(service.list(null).collectList().block()).hasSize(1);
+
+        assertThat(service.list(null).collectList().block()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("an announcement of the owner's Go account, not taken at this point, can be neither read nor paid here")
+    void ownersGoAnnouncementIsRefused() {
+        callerIs(TntRole.RELAY_POINT_OWNER);
+        UUID goAnnouncement = UUID.randomUUID();
+        AnnouncementResponseDTO go = announcementOf(OWNER);
+        go.setId(goAnnouncement);
+        when(announcements.getAnnouncement(goAnnouncement)).thenReturn(Mono.just(go));
+
+        assertThatThrownBy(() -> service.responses(null, goAnnouncement).collectList().block())
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.challenge(null, goAnnouncement, RESP, "WALLET").block())
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.confirm(null, goAnnouncement, RESP,
+                new com.yowyob.tiibntick.core.gofreelancer.application.port.in.dto.DeliveryPaymentDtos.SelectionConfirmRequest(
+                        UUID.randomUUID(), "t", "c", null, null)).block()).isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(selection);
+        verify(announcements, never()).getSubscriptionsForAnnouncement(any());
+    }
+
+    @Test
+    @DisplayName("a shipment created at the counter is linked to the point (quote mode)")
+    void createdShipmentIsLinked() {
+        callerIs(TntRole.RELAY_OPERATOR);
+        when(announcements.createAnnouncementForRelayPoint(any())).thenReturn(Mono.just(announcementOf(OWNER)));
+
+        service.createAnnouncement(null, new AnnouncementRequestDTO()).block();
+
+        verify(links).save(org.mockito.ArgumentMatchers.argThat(l -> POINT.equals(l.getRelayPointId()) && ANN.equals(l.getAnnouncementId())));
     }
 }

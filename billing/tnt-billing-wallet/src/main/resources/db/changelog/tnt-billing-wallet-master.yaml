@@ -35,3 +35,6 @@ databaseChangeLog:
   - include:
       file: db/changelog/changes/012-v4-money-flows.yaml
       relativeToChangelogFile: false
+  - include:
+      file: db/changelog/changes/013-platform-wallet-setting.yaml
+      relativeToChangelogFile: false

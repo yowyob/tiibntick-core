@@ -41,6 +41,11 @@ import java.util.UUID;
 public class RelayShipmentController {
 
     private final RelayShipmentService service;
+    private final com.yowyob.tiibntick.core.gofreelancer.application.service.RelayDispatchService dispatch;
+
+    /** D-423: a shipment handed directly to one of the point's own drivers. */
+    public record DispatchBody(@Valid @jakarta.validation.constraints.NotNull DeliveryNeedRequestDTO need,
+                               @jakarta.validation.constraints.NotNull UUID driverId) {}
 
     @GetMapping
     public Flux<AnnouncementResponseDTO> list(@CurrentUser(required = false) TntSecurityContext ctx) {
@@ -59,6 +64,21 @@ public class RelayShipmentController {
     public Mono<DeliveryNeedResponseDTO> createDeliveryNeed(@Valid @RequestBody DeliveryNeedRequestDTO request,
                                                             @CurrentUser(required = false) TntSecurityContext ctx) {
         return service.createDeliveryNeed(ctx, request);
+    }
+
+    /** The point's own drivers with their availability (AVAILABLE, BUSY, PAUSED): the ones to dispatch are AVAILABLE. */
+    @GetMapping("/dispatch/drivers")
+    public Flux<com.yowyob.tiibntick.core.gofreelancer.application.service.RelayDispatchService.DispatchDriver> dispatchDrivers(
+            @CurrentUser(required = false) TntSecurityContext ctx) {
+        return dispatch.drivers(ctx);
+    }
+
+    /** Creates the shipment and elects the chosen driver at once; the delivery exists when this answers. */
+    @PostMapping("/dispatch")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Mono<DeliveryNeedResponseDTO> createAndDispatch(@Valid @RequestBody DispatchBody body,
+                                                           @CurrentUser(required = false) TntSecurityContext ctx) {
+        return dispatch.createAndDispatch(ctx, body.need(), body.driverId());
     }
 
     @GetMapping("/{announcementId}/responses")

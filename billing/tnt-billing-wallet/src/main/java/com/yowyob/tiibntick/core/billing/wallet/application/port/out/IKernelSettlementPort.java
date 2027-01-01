@@ -67,4 +67,17 @@ public interface IKernelSettlementPort {
     // ── wallets (platform) ──────────────────────────────────────────────────
     /** The Kernel wallet of an owner (a user: the Core actor id is the Kernel user id), empty when none. */
     Mono<KernelWalletDto> walletOfOwner(UUID ownerId);
+
+    /**
+     * D-421 — the wallet of the <b>calling person</b> (their own bearer, never a service account); empty when they have none.
+     * Used by an administrator to choose the platform wallet.
+     */
+    default Mono<KernelWalletDto> myWallet() {
+        return Mono.error(new UnsupportedOperationException("myWallet"));
+    }
+
+    /** D-421 — creates the calling person's own wallet (their own bearer). */
+    default Mono<KernelWalletDto> createMyWallet(String label) {
+        return Mono.error(new UnsupportedOperationException("createMyWallet"));
+    }
 }

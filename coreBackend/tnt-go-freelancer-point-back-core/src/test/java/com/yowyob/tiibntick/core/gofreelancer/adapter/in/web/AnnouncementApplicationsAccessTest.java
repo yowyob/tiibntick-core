@@ -95,7 +95,7 @@ class AnnouncementApplicationsAccessTest {
         guard.setAnnouncementMirror(mirror);
         guard.setDeliveryNeeds(needs);
         AnnouncementController controller = new AnnouncementController(useCase,
-                mock(FreelancerWhereaboutsResolver.class), guard);
+                mock(FreelancerWhereaboutsResolver.class), guard, NoCounterShipments.mask());
         return WebTestClient.bindToController(controller)
                 .controllerAdvice(new GlobalExceptionHandler())
                 .argumentResolvers(cfg -> cfg.addCustomResolver(new RelayPointAccessControllerTest.FixedContextResolver(ctx)))

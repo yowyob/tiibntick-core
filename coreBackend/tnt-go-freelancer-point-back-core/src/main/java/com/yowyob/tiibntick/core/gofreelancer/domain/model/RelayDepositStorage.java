@@ -18,13 +18,21 @@ import java.util.List;
  * @param storageState   {@link #RUNNING}, {@link #EXPIRED} (deadline passed, the core has not failed the delivery
  *                       yet) or {@link #NONE}
  * @param reminders      the reminders of the custody period, in chronological order (empty when none)
+ * @param trackingCode   D-419: the public tracking code of the parcel (the one the map of Link resolves), {@code null}
+ *                       when the delivery is unknown. {@code deposit.packetId} is the parcel id, not this code.
  */
 public record RelayDepositStorage(RelayDeposit deposit,
                                   String deliveryStatus,
                                   Integer storageDays,
                                   Instant storageEndsAt,
                                   String storageState,
-                                  List<Reminder> reminders) {
+                                  List<Reminder> reminders,
+                                  String trackingCode) {
+
+    public RelayDepositStorage(RelayDeposit deposit, String deliveryStatus, Integer storageDays, Instant storageEndsAt,
+                               String storageState, List<Reminder> reminders) {
+        this(deposit, deliveryStatus, storageDays, storageEndsAt, storageState, reminders, null);
+    }
 
     public static final String RUNNING = "RUNNING";
     public static final String EXPIRED = "EXPIRED";
@@ -53,6 +61,11 @@ public record RelayDepositStorage(RelayDeposit deposit,
 
     /** A deposit whose custody period is unknown or finished. */
     public static RelayDepositStorage withoutStorage(RelayDeposit deposit, String deliveryStatus) {
-        return new RelayDepositStorage(deposit, deliveryStatus, null, null, NONE, List.of());
+        return new RelayDepositStorage(deposit, deliveryStatus, null, null, NONE, List.of(), null);
+    }
+
+    /** The same, knowing the public tracking code of the parcel. */
+    public static RelayDepositStorage withoutStorage(RelayDeposit deposit, String deliveryStatus, String trackingCode) {
+        return new RelayDepositStorage(deposit, deliveryStatus, null, null, NONE, List.of(), trackingCode);
     }
 }

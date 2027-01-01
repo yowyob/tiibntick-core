@@ -42,6 +42,11 @@ public interface IDeliveryAnnouncementPort {
      */
     Mono<AnnouncementSnapshot> respond(RespondToAnnouncementPortCommand command);
 
+    /** D-423 — the same for a courier the caller (a relay point) has already chosen and checked: no courier permission asked of the caller. */
+    default Mono<AnnouncementSnapshot> respondOnBehalf(RespondToAnnouncementPortCommand command) {
+        return respond(command);
+    }
+
     /**
      * Client selects one of the responses, triggering delivery creation in tnt-delivery-core.
      */

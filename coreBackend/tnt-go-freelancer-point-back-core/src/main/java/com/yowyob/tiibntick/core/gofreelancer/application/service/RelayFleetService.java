@@ -171,7 +171,11 @@ public class RelayFleetService {
         }
         return freelancers.findByCoreFreelancerId(driverId)
                 .filter(f -> f.getStatus() == FreelancerStatus.APPROVED && Boolean.TRUE.equals(f.getIsActive()))
-                .map(f -> f.getCoreFreelancerId())
+                // D-420: a courier who paused their availability is not put at the wheel (they would receive no mission)
+                .flatMap(f -> f.isPaused()
+                        ? Mono.<UUID>error(RelayFleetException.driverNotEligible(
+                                "This courier paused their availability: they must resume it first"))
+                        : Mono.just(f.getCoreFreelancerId()))
                 .switchIfEmpty(Mono.error(RelayFleetException.driverNotEligible(
                         "This courier is unknown, not approved or not active")));
     }

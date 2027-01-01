@@ -91,7 +91,7 @@ class AnnouncementControllerAccessTest {
         TntSecurityContext ctx = TntSecurityContext.builder().userId(userId).tenantId(TENANT).authenticated(true)
                 .roles(Set.of(roles)).build();
         AnnouncementController controller = new AnnouncementController(useCase,
-                mock(FreelancerWhereaboutsResolver.class), new AnnouncementAccessGuard(port, tenant, freelancers));
+                mock(FreelancerWhereaboutsResolver.class), new AnnouncementAccessGuard(port, tenant, freelancers), NoCounterShipments.mask());
         return WebTestClient.bindToController(controller)
                 .controllerAdvice(new GlobalExceptionHandler())
                 .argumentResolvers(cfg -> cfg.addCustomResolver(new FixedContextResolver(ctx)))

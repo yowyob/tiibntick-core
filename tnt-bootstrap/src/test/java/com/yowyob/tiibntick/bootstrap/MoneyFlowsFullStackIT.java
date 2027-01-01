@@ -227,7 +227,8 @@ class MoneyFlowsFullStackIT extends RolesFullStackITBase {
                 + "AND object_id = :i", "i", old.toString())).isEqualTo(1L);
 
         // statement of the relay for the current month, as the relay and as the administrator
-        String month = java.time.YearMonth.now(java.time.ZoneOffset.UTC).toString();
+        // the month of the "recent" settlement (created one day ago): on the 1st of a month it is the previous month
+        String month = java.time.YearMonth.from(java.time.LocalDate.now(java.time.ZoneOffset.UTC).minusDays(1)).toString();
         String relayToken = appUser(relay);
         web.get().uri("/api/v1/billing/statements/mine?month=" + month).headers(h -> h.setBearerAuth(relayToken)).exchange()
                 .expectStatus().isOk().expectBody(MAP).value(b -> {
