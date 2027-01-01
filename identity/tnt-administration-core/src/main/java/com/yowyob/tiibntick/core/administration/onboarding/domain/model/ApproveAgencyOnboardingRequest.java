@@ -24,7 +24,6 @@ public record ApproveAgencyOnboardingRequest(
         String businessRegistrationNumber,
         String primaryCurrency,
         boolean provisionCommercial,
-        String commercialPlanCode,
         List<String> serviceCodes,
         String approvalReason,
         UUID ownerUserId,

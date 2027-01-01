@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -45,6 +46,9 @@ import java.util.UUID;
  */
 @Service
 public class AgencyOnboardingOrchestratorService implements AgencyOnboardingUseCase {
+
+    /** What the former Kernel commercial plan {@code COMMERCE} opened; the Kernel no longer has such plans. */
+    private static final List<String> INVOICING_SERVICES = List.of("COMMERCIAL", "PRODUCT", "SALES", "BILLING");
 
     private final IKernelOnboardingGatewayPort kernelPort;
     private final ObjectMapper objectMapper;
@@ -108,8 +112,7 @@ public class AgencyOnboardingOrchestratorService implements AgencyOnboardingUseC
                 .flatMap(env -> requireSuccess(env, "organizations.create"))
                 .map(env -> uuidField(env.data(), "id"))
                 .flatMap(organizationId -> approveOrganization(organizationId, request.approvalReason(), bearer)
-                        .then(subscribeCommercialIfRequested(organizationId, request, bearer))
-                        .then(subscribeServices(organizationId, request.serviceCodes(), bearer))
+                        .then(subscribeServices(organizationId, requestedServices(request), bearer))
                         .thenReturn(new ProvisionAgencyOrganizationResponse(organizationId, request.businessActorId())));
     }
 
@@ -123,15 +126,16 @@ public class AgencyOnboardingOrchestratorService implements AgencyOnboardingUseC
                 .then();
     }
 
-    private Mono<Void> subscribeCommercialIfRequested(UUID organizationId, ProvisionAgencyOrganizationRequest request, String bearer) {
-        if (!request.provisionCommercial() || request.commercialPlanCode() == null) {
-            return Mono.empty();
+    /** Invoicing services first when requested, then the requested ones, each only once. */
+    private static List<String> requestedServices(ProvisionAgencyOrganizationRequest request) {
+        LinkedHashSet<String> services = new LinkedHashSet<>();
+        if (request.provisionCommercial()) {
+            services.addAll(INVOICING_SERVICES);
         }
-        ObjectNode body = objectMapper.createObjectNode();
-        body.put("planCode", request.commercialPlanCode());
-        return kernelPort.invoke(HttpMethod.POST, "/api/organizations/" + organizationId + "/commercial-subscriptions", body, bearer)
-                .flatMap(env -> requireSuccess(env, "organizations.commercial-subscriptions"))
-                .then();
+        if (request.serviceCodes() != null) {
+            services.addAll(request.serviceCodes());
+        }
+        return List.copyOf(services);
     }
 
     private Mono<Void> subscribeServices(UUID organizationId, List<String> serviceCodes, String bearer) {
@@ -184,7 +188,7 @@ public class AgencyOnboardingOrchestratorService implements AgencyOnboardingUseC
         ProvisionAgencyOrganizationRequest provisionRequest = new ProvisionAgencyOrganizationRequest(
                 request.tenantId(), request.businessActorId(), request.code(), request.service(),
                 request.shortName(), request.longName(), request.email(), request.businessRegistrationNumber(),
-                request.provisionCommercial(), request.commercialPlanCode(), request.serviceCodes(), request.approvalReason());
+                request.provisionCommercial(), request.serviceCodes(), request.approvalReason());
 
         return doProvisionOrganization(provisionRequest, adminBearerAuthorization)
                 .flatMap(provisioned -> createTntAgency(request, provisioned)

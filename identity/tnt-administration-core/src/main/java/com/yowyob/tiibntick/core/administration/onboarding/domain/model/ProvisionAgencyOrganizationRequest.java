@@ -5,8 +5,8 @@ import java.util.UUID;
 
 /**
  * Request body for {@code POST .../provision} — Phase 2 of agency onboarding: creates and
- * approves the Kernel {@code Organization}, and optionally subscribes it to a commercial
- * plan and services. See {@code CORE_KERNEL_GATEWAY_SPEC.md} §8.3.
+ * approves the Kernel {@code Organization}, and optionally subscribes it to the invoicing
+ * services ({@code provisionCommercial}) and to {@code serviceCodes}. See {@code CORE_KERNEL_GATEWAY_SPEC.md} §8.3.
  *
  * <p><b>Field set verified against the live Kernel schema</b> ({@code CreateOrganizationRequest}
  * in {@code docs/kernel-api/schemas.md}) rather than copied from the spec's illustrative
@@ -29,7 +29,6 @@ public record ProvisionAgencyOrganizationRequest(
         String email,
         String businessRegistrationNumber,
         boolean provisionCommercial,
-        String commercialPlanCode,
         List<String> serviceCodes,
         String approvalReason
 ) {

@@ -11,21 +11,17 @@ import java.util.List;
 public class AgencyOnboardingProperties {
 
     /**
-     * When true, applies {@link #commercialPlan} then {@link #financeServiceCodes} on the Kernel org.
+     * When true, subscribes the invoicing services (COMMERCIAL, PRODUCT, SALES, BILLING), then {@link #financeServiceCodes}, on the Kernel org.
      */
     private boolean provisionCommercialServices = true;
 
-    /** Commercial plan for facturation (COMMERCIAL + PRODUCT + SALES + BILLING). */
-    private String commercialPlan = "COMMERCE";
-
     /**
-     * Finance services subscribed individually after the commercial plan
-     * (a second commercial plan would replace the first).
+     * Finance services, subscribed after the invoicing ones.
      */
     private List<String> financeServiceCodes = List.of(
             "ACCOUNTING", "BANKING", "TREASURY", "CASHIER");
 
-    /** HR / payroll (HRM app) — subscribed individually after the commercial plan. */
+    /** HR / payroll (HRM app) — subscribed last. */
     private List<String> hrmServiceCodes = List.of("HRM", "PAYROLL");
 
     private long serviceQuotaLimit = 10_000L;
@@ -37,14 +33,6 @@ public class AgencyOnboardingProperties {
 
     public void setProvisionCommercialServices(boolean provisionCommercialServices) {
         this.provisionCommercialServices = provisionCommercialServices;
-    }
-
-    public String getCommercialPlan() {
-        return commercialPlan;
-    }
-
-    public void setCommercialPlan(String commercialPlan) {
-        this.commercialPlan = commercialPlan;
     }
 
     public List<String> getFinanceServiceCodes() {

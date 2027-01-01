@@ -175,7 +175,6 @@ public class OnboardingKernelClient implements OnboardingKernelPort {
                 nullToEmpty(agency.registrationNumber()),
                 currency,
                 onboardingProperties.isProvisionCommercialServices(),
-                onboardingProperties.getCommercialPlan(),
                 serviceCodes,
                 "Approved by TiiBnTick Agency onboarding",
                 app.getApplicantUserId(),
