@@ -142,6 +142,41 @@ public class NotifyProperties {
             this.defaultOrganizationId = v;
         }
 
+        /**
+         * D-428: how a message is handed to the Kernel. {@code platform-deliveries} is the route the Kernel gives a BACKEND
+         * with no user behind it: the platform API key alone (no bearer), the recipient's space in {@code X-Tenant-Id}, no
+         * organization; the Kernel accepts it only from a client id listed in its {@code iwm.notifications.platform-senders}
+         * that holds the NOTIFICATION service, and signs such messages as its platform sender.
+         * <ul>
+         *   <li>{@code AUTO} (default): try that route; when the Kernel refuses it or does not have it (401/403/404/405) use {@code /deliveries} with the
+         *       service account as before, and try the platform route again after {@link #platformSenderRetryAfter}. The day
+         *       the Kernel lists the client, messages switch by themselves, with no restart;</li>
+         *   <li>{@code ON}: only that route; {@code OFF}: only {@code /deliveries} with the service account.</li>
+         * </ul>
+         */
+        private PlatformSenderMode platformSender = PlatformSenderMode.AUTO;
+
+        /** In {@code AUTO}, how long a Kernel refusal of the platform route is remembered before it is tried again. */
+        private java.time.Duration platformSenderRetryAfter = java.time.Duration.ofMinutes(5);
+
+        public PlatformSenderMode getPlatformSender() {
+            return platformSender;
+        }
+
+        public void setPlatformSender(PlatformSenderMode v) {
+            this.platformSender = v == null ? PlatformSenderMode.AUTO : v;
+        }
+
+        public java.time.Duration getPlatformSenderRetryAfter() {
+            return platformSenderRetryAfter;
+        }
+
+        public void setPlatformSenderRetryAfter(java.time.Duration v) {
+            this.platformSenderRetryAfter = v == null ? java.time.Duration.ofMinutes(5) : v;
+        }
+
+        public enum PlatformSenderMode { OFF, AUTO, ON }
+
         public boolean isTemplatesEnabled() {
             return templatesEnabled;
         }

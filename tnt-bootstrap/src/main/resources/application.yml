@@ -430,6 +430,12 @@ tnt:
       # true: also send templateCode + variables so the Kernel renders its own registered template (one
       # locale per template; it then ignores the per-recipient body) and register the TiiBnTick templates.
       templates-enabled: ${TNT_NOTIFY_KERNEL_TEMPLATES_ENABLED:false}
+      # D-428: how a message reaches the Kernel. AUTO (default) tries the platform-deliveries route (API key only, no user, no
+      # organization) and falls back to /deliveries with the service account when the Kernel refuses it (401/403), trying again
+      # every platform-sender-retry-after: it switches by itself once the Kernel lists this client id in
+      # iwm.notifications.platform-senders, with no restart. ON = platform route only. OFF = /deliveries only.
+      platform-sender: ${TNT_NOTIFY_KERNEL_PLATFORM_SENDER:AUTO}
+      platform-sender-retry-after: ${TNT_NOTIFY_KERNEL_PLATFORM_SENDER_RETRY_AFTER:PT5M}
       # Fallback X-Tenant-Id/X-Organization-Id for every caller that does not know them (Kafka
       # consumers, Market, Go-Freelancer, agency provisioning, incident notifications).
       # The Kernel notification engine rejects calls with no tenant context at all

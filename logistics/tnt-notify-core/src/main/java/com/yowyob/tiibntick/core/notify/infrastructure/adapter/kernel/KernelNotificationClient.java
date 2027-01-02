@@ -49,6 +49,7 @@ public class KernelNotificationClient {
     private static final Logger log = LoggerFactory.getLogger(KernelNotificationClient.class);
 
     private static final String DELIVERIES_PATH = "/api/notifications/deliveries";
+    private static final String PLATFORM_DELIVERIES_PATH = "/api/notifications/platform-deliveries";
     private static final String PREFERENCES_PATH = "/api/notifications/preferences";
     private static final String PREFERENCES_BY_USER_PATH = "/api/notifications/preferences/users/{userId}";
     private static final String PROVIDERS_PATH = "/api/notifications/providers";
@@ -91,6 +92,10 @@ public class KernelNotificationClient {
 
     /** Writes one message into {@code request.recipientUserId}'s Kernel inbox (channel {@code IN_APP}). */
     public Mono<NotificationDeliveryDto> sendInApp(SendNotificationRequestDto request) {
+        return viaPlatformOrEngine(null, request, () -> sendInAppWithServiceAccount(request));
+    }
+
+    private Mono<NotificationDeliveryDto> sendInAppWithServiceAccount(SendNotificationRequestDto request) {
         return Mono.defer(() -> {
             WebClient web = require(kernelServiceAccountWebClient, "kernelServiceAccountWebClient");
             var responseSpec = web.post()
@@ -179,6 +184,11 @@ public class KernelNotificationClient {
 
     public Mono<NotificationDeliveryDto> send(String tenantId, String organizationId,
             SendNotificationRequestDto request) {
+        return viaPlatformOrEngine(tenantId, request, () -> sendWithEngine(tenantId, organizationId, request));
+    }
+
+    private Mono<NotificationDeliveryDto> sendWithEngine(String tenantId, String organizationId,
+            SendNotificationRequestDto request) {
         return Mono.defer(() -> {
             var responseSpec = engine().post()
                     .uri(DELIVERIES_PATH)
@@ -187,6 +197,123 @@ public class KernelNotificationClient {
                     .retrieve();
             return bodyOrPropagate(responseSpec, NotificationDeliveryDto.class);
         });
+    }
+
+    // ── D-428: platform route with automatic fallback ────────────────────────
+
+    /** When the Kernel last refused the platform route (401/403) and until when it is not tried again; null = not refused. */
+    private volatile java.time.Instant platformRefusedUntil;
+    /** The Kernel accepted the platform route at least once since the last refusal. */
+    private volatile boolean platformAccepted;
+    private java.time.Clock clock = java.time.Clock.systemUTC();
+
+    void setClock(java.time.Clock clock) {
+        this.clock = clock;
+    }
+
+    /**
+     * What the platform route is doing now, for the administrator: the configured mode and, in {@code AUTO}, whether the
+     * Kernel accepts it ({@code ACCEPTED}), refuses it ({@code REFUSED}, tried again at {@code retryAt}) or was not asked yet.
+     */
+    public java.util.Map<String, Object> platformSenderState() {
+        java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("mode", properties.getKernel().getPlatformSender().name());
+        java.time.Instant until = platformRefusedUntil;
+        boolean refused = until != null && clock.instant().isBefore(until);
+        out.put("state", refused ? "REFUSED" : platformAccepted ? "ACCEPTED" : "UNKNOWN");
+        if (refused) {
+            out.put("retryAt", until.toString());
+        }
+        return out;
+    }
+
+    /**
+     * Sends by the platform route or by the engine route with the service account, following
+     * {@code tnt.notify.kernel.platform-sender}. In {@code AUTO} a refusal (401/403) or an absence (404/405, a Kernel build without the
+     * route) of the platform route means nothing was sent: the message goes by the engine route, and the platform route is not asked again before the retry delay. Any other
+     * error (400 invalid message, 5xx, timeout) is the Kernel's answer about this message and is not turned into a fallback.
+     */
+    private Mono<NotificationDeliveryDto> viaPlatformOrEngine(String tenantId, SendNotificationRequestDto request,
+            java.util.function.Supplier<Mono<NotificationDeliveryDto>> engineRoute) {
+        var mode = properties.getKernel().getPlatformSender();
+        if (mode == NotifyProperties.Kernel.PlatformSenderMode.OFF) {
+            return engineRoute.get();
+        }
+        if (mode == NotifyProperties.Kernel.PlatformSenderMode.ON) {
+            return sendAsPlatform(tenantId, request);
+        }
+        java.time.Instant until = platformRefusedUntil;
+        if (until != null && clock.instant().isBefore(until)) {
+            return engineRoute.get();
+        }
+        return sendAsPlatform(tenantId, request)
+                .doOnNext(d -> {
+                    if (!platformAccepted) {
+                        log.info("Kernel platform-deliveries route accepted: notifications now leave as a platform backend");
+                    }
+                    platformAccepted = true;
+                    platformRefusedUntil = null;
+                })
+                .onErrorResume(WebClientResponseException.class, e -> {
+                    int status = e.getStatusCode().value();
+                    if (status != 401 && status != 403 && status != 404 && status != 405) {
+                        return Mono.error(e);
+                    }
+                    if (platformRefusedUntil == null || !clock.instant().isBefore(platformRefusedUntil)) {
+                        log.warn("Kernel refused the platform-deliveries route (HTTP {}): using /deliveries, asking again in {}"
+                                + " (the Kernel must list this client id in iwm.notifications.platform-senders)", status,
+                                properties.getKernel().getPlatformSenderRetryAfter());
+                    }
+                    platformAccepted = false;
+                    platformRefusedUntil = clock.instant().plus(properties.getKernel().getPlatformSenderRetryAfter());
+                    return engineRoute.get();
+                });
+    }
+
+    /**
+     * D-428 — a send as a BACKEND (Kernel {@code PlatformNotificationSenderPolicy}): the plain platform client, so the
+     * platform API key and NO bearer (the Kernel refuses the route when a user is behind the call), the recipient's
+     * space in {@code X-Tenant-Id} and no organization (a platform-level notification goes through the channels Yowyob
+     * configured, never an organization's provider). No permission, no subscription and no service account is needed.
+     */
+    public Mono<NotificationDeliveryDto> sendAsPlatform(String tenantId, SendNotificationRequestDto request) {
+        return Mono.defer(() -> {
+            String tenant = platformTenant(tenantId);
+            var responseSpec = kernelWebClient.post()
+                    .uri(PLATFORM_DELIVERIES_PATH)
+                    .header("X-Tenant-Id", tenant)
+                    .bodyValue(request)
+                    .retrieve();
+            return bodyOrPropagate(responseSpec, NotificationDeliveryDto.class);
+        });
+    }
+
+    /**
+     * The recipient's space for a platform-level send: the caller's, else the configured default, else the platform's
+     * unique tenant (D-211: the one tenant where every TiiBnTick user lives), so the call never leaves without one.
+     */
+    public String platformTenant(String given) {
+        if (given != null && !given.isBlank()) {
+            return given;
+        }
+        String configured = properties.getKernel().getDefaultTenantId();
+        return configured != null && !configured.isBlank() ? configured
+                : com.yowyob.tiibntick.common.tenant.PlatformTenant.id().toString();
+    }
+
+    /** Diagnostic twin of {@link #sendAsPlatform}: answers {@code "<http status> <body start>"} and never fails on a refusal. */
+    public Mono<String> probePlatformSend(String tenantId, SendNotificationRequestDto request) {
+        return kernelWebClient.post()
+                .uri(PLATFORM_DELIVERIES_PATH)
+                .headers(h -> {
+                    if (tenantId != null) {
+                        h.set("X-Tenant-Id", tenantId);
+                    }
+                })
+                .bodyValue(request)
+                .exchangeToMono(r -> r.bodyToMono(String.class).defaultIfEmpty("")
+                        .map(b -> r.statusCode().value() + " " + (b.length() > 240 ? b.substring(0, 240) : b)))
+                .onErrorResume(e -> Mono.just("ERROR " + e.getMessage()));
     }
 
     public Flux<NotificationDeliveryDto> listDeliveries(String tenantId, String organizationId) {

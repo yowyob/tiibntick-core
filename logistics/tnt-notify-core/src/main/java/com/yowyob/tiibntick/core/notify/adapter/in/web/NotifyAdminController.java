@@ -88,6 +88,9 @@ public class NotifyAdminController {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("kinds", kinds);
         out.put("dedupeSeconds", properties.getDedupeSeconds());
+        if (kernel != null) {
+            out.put("platformSender", kernel.platformSenderState());
+        }
         out.put("note", "Push is skipped for a person seen online in the last 120 s (LIVE, INFO, IMPORTANT).");
         return Mono.just(out);
     }
@@ -148,7 +151,7 @@ public class NotifyAdminController {
 
     /**
      * One e-mail per identity x header combination, to find which one the Kernel accepts (the spec says the API key
-     * alone is enough; the Core adds tenant and organization headers). Needs {@code email}; sends up to 6 e-mails.
+     * alone is enough; the Core adds tenant and organization headers). Needs {@code email}; sends up to 7 e-mails.
      */
     private Mono<Map<String, Object>> matrix(ProbeRequest r) {
         if (kernel == null || r.email() == null || r.email().isBlank()) {
@@ -158,14 +161,20 @@ public class NotifyAdminController {
         String org = properties.getKernel().getDefaultOrganizationId();
         List<String[]> combos = List.of(
                 new String[]{"API_KEY", "tenant+org"}, new String[]{"API_KEY", "tenant"}, new String[]{"API_KEY", "none"},
-                new String[]{"SERVICE", "tenant+org"}, new String[]{"SERVICE", "tenant"}, new String[]{"SERVICE", "none"});
+                new String[]{"SERVICE", "tenant+org"}, new String[]{"SERVICE", "tenant"}, new String[]{"SERVICE", "none"},
+                new String[]{"PLATFORM", "tenant"});
         return reactor.core.publisher.Flux.fromIterable(combos)
-                .concatMap(c -> kernel.probeSend("SERVICE".equals(c[0]),
-                                c[1].startsWith("tenant") ? tenant : null, c[1].equals("tenant+org") ? org : null,
-                                new com.yowyob.tiibntick.core.notify.infrastructure.adapter.kernel.dto.SendNotificationRequestDto(
-                                        r.userId(), r.email(), "EMAIL", null, "TiiBnTick - test " + c[0] + " / " + c[1],
-                                        "Test de la sonde : " + c[0] + " avec " + c[1], null, null))
-                        .map(res -> Map.entry(c[0] + " / " + c[1], (Object) res)))
+                .concatMap(c -> {
+                    var body = new com.yowyob.tiibntick.core.notify.infrastructure.adapter.kernel.dto.SendNotificationRequestDto(
+                            r.userId(), r.email(), "EMAIL", null, "TiiBnTick - test " + c[0] + " / " + c[1],
+                            "Test de la sonde : " + c[0] + " avec " + c[1], null, null);
+                    // D-428: PLATFORM = the route for a backend with no user (API key only, tenant only)
+                    Mono<String> answer = "PLATFORM".equals(c[0])
+                            ? kernel.probePlatformSend(kernel.platformTenant(tenant), body)
+                            : kernel.probeSend("SERVICE".equals(c[0]), c[1].startsWith("tenant") ? tenant : null,
+                                    c[1].equals("tenant+org") ? org : null, body);
+                    return answer.map(res -> Map.entry(c[0] + " / " + c[1], (Object) res));
+                })
                 .collectList()
                 .map(es -> {
                     Map<String, Object> out = new LinkedHashMap<>();
