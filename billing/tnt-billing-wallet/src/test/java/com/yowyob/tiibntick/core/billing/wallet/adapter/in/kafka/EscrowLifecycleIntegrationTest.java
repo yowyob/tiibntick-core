@@ -148,6 +148,11 @@ class EscrowLifecycleIntegrationTest {
                 String path = r.getPath();
                 String body = r.getBody().clone().readUtf8();
                 try {
+                    if (path.equals("/api/payments/wallets/mine")) {
+                        // D-427: the payer's wallet is read with the payer's own bearer
+                        return ok("{\"id\":\"" + UUID.nameUUIDFromBytes(CLIENT.toString().getBytes()) + "\",\"ownerId\":\""
+                                + CLIENT + "\",\"ownerType\":\"USER\"}");
+                    }
                     if (path.startsWith("/api/payments/wallets/owner/")) {
                         String owner = path.substring(path.lastIndexOf('/') + 1);
                         return ok("{\"id\":\"" + UUID.nameUUIDFromBytes(owner.getBytes()) + "\",\"ownerId\":\""

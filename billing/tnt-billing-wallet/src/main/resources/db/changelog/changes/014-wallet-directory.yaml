@@ -1,0 +1,15 @@
+databaseChangeLog:
+  # D-427 (2027-01-02): which Kernel wallet belongs to which user, learned ONLY from answers the Kernel gave to the
+  # owner's own bearer (GET/POST /wallets/mine). A payment needs the courier's wallet id and the Core may not ask the
+  # Kernel service account for it. Additive.
+  - changeSet:
+      id: d427-001-wallet-directory
+      author: MANFOUO_Braun
+      changes:
+        - sql:
+            sql: |
+              CREATE TABLE IF NOT EXISTS tnt_wallet_directory (
+                  owner_id UUID PRIMARY KEY,
+                  wallet_id UUID NOT NULL,
+                  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+              );

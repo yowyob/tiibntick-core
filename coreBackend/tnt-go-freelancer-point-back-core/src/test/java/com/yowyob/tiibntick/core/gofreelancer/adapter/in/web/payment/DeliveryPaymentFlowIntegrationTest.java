@@ -139,11 +139,20 @@ class DeliveryPaymentFlowIntegrationTest {
                 String body = request.getBody().clone().readUtf8();
                 boolean asClient = ("Bearer " + CLIENT).equals(auth);
                 boolean asSystem = auth == null;
-                if (path.equals("/api/payments/wallets/owner/" + CLIENT)) {
+                // D-427: the Core never asks the Kernel service account for a wallet (the Kernel refuses it, as on dev)
+                if (path.startsWith("/api/payments/wallets/") && asSystem) {
+                    return json(403, "{\"success\":false,\"message\":\"service account refused\"}");
+                }
+                if (path.equals("/api/payments/wallets/mine") && asClient) {
                     return json(200, wallet(WALLET_C, CLIENT, 50000));
                 }
-                if (path.equals("/api/payments/wallets/owner/" + DRIVER)) {
+                if (path.equals("/api/payments/wallets/owner/" + DRIVER) && asClient) {
                     return json(200, wallet(WALLET_D, DRIVER, 0));
+                }
+                // D-427: the Kernel reserves the subject type DELIVERY to its own delivery module (settlement:manage)
+                if ((path.equals("/api/payments/escrows/challenge") || path.equals("/api/payments/escrows"))
+                        && request.getMethod().equals("POST") && body.contains("\"subjectType\":\"DELIVERY\"")) {
+                    return json(403, "{\"success\":false,\"message\":\"settlement:manage required\"}");
                 }
                 if (path.equals("/api/payments/escrows/challenge") && asClient) {
                     return json(200, "{\"success\":true,\"data\":{\"challengeToken\":\"chal-1\","
@@ -225,7 +234,7 @@ class DeliveryPaymentFlowIntegrationTest {
                 .jsonPath("$.currency").isEqualTo("XAF");
         RecordedRequest challenge = lastTo("/api/payments/escrows/challenge");
         assertThat(challenge.getHeader("Authorization")).isEqualTo("Bearer " + CLIENT);
-        assertThat(challenge.getBody().readUtf8()).contains("\"subjectType\":\"DELIVERY\"",
+        assertThat(challenge.getBody().readUtf8()).contains("\"subjectType\":\"TNT_DELIVERY\"",
                 "\"subjectId\":\"" + DELIVERY_ID + "\"", "\"payerWalletId\":\"" + WALLET_C + "\"")
                 .doesNotContain("\"code\"");
 
@@ -341,8 +350,9 @@ class DeliveryPaymentFlowIntegrationTest {
         post(CLIENT, BASE + "/challenge", null).expectStatus().isOk();
         post(CLIENT, BASE, "{\"challengeToken\":\"chal-1\",\"code\":\"000000\"}")
                 .expectStatus().isEqualTo(409)
-                .expectBody(String.class).value(b -> assertThat(b).contains("KERNEL_PAYMENT_REFUSED",
-                        "Invalid confirmation code"));
+                .expectBody(String.class).value(b -> assertThat(b).contains("KERNEL_PAYMENT_REFUSED", "HTTP 400")
+                        // BIL-030: what the Kernel said stays in the logs, never in the client's message
+                        .doesNotContain("Invalid confirmation code"));
         assertThat(mirrors.escrows).isEmpty();
         assertThat(settlementStore).isEmpty();
         get(CLIENT).expectStatus().isOk().expectBody().jsonPath("$.status").isEqualTo("NOT_SETTLED");

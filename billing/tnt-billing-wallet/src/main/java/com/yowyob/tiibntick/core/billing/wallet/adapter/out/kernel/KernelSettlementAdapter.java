@@ -131,6 +131,12 @@ public class KernelSettlementAdapter implements IKernelSettlementPort {
     }
 
     @Override
+    public Mono<KernelWalletDto> walletOfOwnerAsCaller(UUID ownerId) {
+        return lookup(user.get().uri("/api/payments/wallets/owner/{ownerId}", ownerId).retrieve(),
+                KernelWalletDto.class);
+    }
+
+    @Override
     public Mono<KernelWalletDto> myWallet() {
         return lookup(user.get().uri("/api/payments/wallets/mine").retrieve(), KernelWalletDto.class);
     }

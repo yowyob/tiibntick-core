@@ -69,6 +69,14 @@ public interface IKernelSettlementPort {
     Mono<KernelWalletDto> walletOfOwner(UUID ownerId);
 
     /**
+     * D-427 — the wallet of another owner, asked with the <b>caller's own bearer</b> (never a service account); empty when
+     * there is none. The Kernel may refuse it (4xx): the caller treats that as "unknown".
+     */
+    default Mono<KernelWalletDto> walletOfOwnerAsCaller(UUID ownerId) {
+        return Mono.error(new UnsupportedOperationException("walletOfOwnerAsCaller"));
+    }
+
+    /**
      * D-421 — the wallet of the <b>calling person</b> (their own bearer, never a service account); empty when they have none.
      * Used by an administrator to choose the platform wallet.
      */

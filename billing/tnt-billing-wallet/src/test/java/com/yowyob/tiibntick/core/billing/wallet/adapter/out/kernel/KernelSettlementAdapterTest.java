@@ -58,6 +58,25 @@ class KernelSettlementAdapterTest {
     }
 
     @Test
+    @DisplayName("D-427: another owner's wallet is asked with the CALLER's identity, never the service account's")
+    void walletOfOwnerAsCallerUsesTheCallersBearer() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID wallet = UUID.randomUUID();
+        answer("{\"id\":\"" + wallet + "\",\"ownerId\":\"" + owner + "\",\"balance\":0}");
+        assertThat(adapter.walletOfOwnerAsCaller(owner).block().id()).isEqualTo(wallet);
+        RecordedRequest asked = taken();
+        assertThat(asked.getPath()).isEqualTo("/api/payments/wallets/owner/" + owner);
+        assertThat(asked.getHeader("X-Identity")).isEqualTo("user");
+
+        kernel.enqueue(new MockResponse().setResponseCode(404));
+        assertThat(adapter.walletOfOwnerAsCaller(owner).block()).isNull();
+        taken();
+        kernel.enqueue(new MockResponse().setResponseCode(403));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> adapter.walletOfOwnerAsCaller(owner).block())
+                .isInstanceOf(org.springframework.web.reactive.function.client.WebClientResponseException.class);
+    }
+
+    @Test
     @DisplayName("escrow challenge then hold go with the payer's identity; the hold carries token and code")
     void escrowWithPayerCode() throws Exception {
         UUID subject = UUID.randomUUID();

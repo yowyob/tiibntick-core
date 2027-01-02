@@ -41,6 +41,12 @@ import java.util.UUID;
 public class EscrowService implements IEscrowUseCase {
 
     static final String SUBJECT_DELIVERY = "DELIVERY";
+    /**
+     * D-427 — the subject type the Kernel sees. {@code DELIVERY} is reserved there to the Kernel's own delivery module: an
+     * escrow on that type asks {@code settlement:manage} (or {@code platform:operate}), which the payer never has, so the
+     * payer's own call (the code goes to the CALLER's second factor) answered 403. TiiBnTick owns its own type.
+     */
+    static final String KERNEL_SUBJECT_DELIVERY = "TNT_DELIVERY";
     static final Duration DEFAULT_TTL = Duration.ofMinutes(10);
 
     private final IKernelSettlementPort kernel;
@@ -56,6 +62,14 @@ public class EscrowService implements IEscrowUseCase {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setChosenWallet(com.yowyob.tiibntick.core.billing.wallet.application.port.out.PlatformWalletStore chosenWallet) {
         this.chosenWallet = chosenWallet;
+    }
+
+    private com.yowyob.tiibntick.core.billing.wallet.application.port.out.WalletDirectory directory;
+
+    /** D-427: the wallets learned from their owners' own calls (the courier's wallet is found there). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setDirectory(com.yowyob.tiibntick.core.billing.wallet.application.port.out.WalletDirectory directory) {
+        this.directory = directory;
     }
 
     /** The configured id, else the one chosen by an administrator; empty when neither exists. */
@@ -209,8 +223,8 @@ public class EscrowService implements IEscrowUseCase {
         // FUND: nothing is taken from the sender — only the courier's wallet matters (the fund pays it)
         Mono<java.util.Optional<UUID>> payerWallet = r.mode() == PaymentIntent.Mode.FUND
                 ? Mono.just(java.util.Optional.empty())
-                : wallet(r.payerActorId(), "payer").map(w -> java.util.Optional.of(w.id()));
-        return Mono.zip(payerWallet, wallet(r.courierActorId(), "courier"))
+                : payersWallet(r.payerActorId()).map(w -> java.util.Optional.of(w.id()));
+        return Mono.zip(payerWallet, couriersWallet(r.courierActorId()))
                 .flatMap(w -> {
                     Instant now = clock.instant();
                     Duration ttl = r.ttl() != null ? r.ttl() : DEFAULT_TTL;
@@ -291,7 +305,7 @@ public class EscrowService implements IEscrowUseCase {
         }
         // idempotent resumption: an escrow the Kernel already holds for this delivery (a confirmation retried after
         // a timeout) is recorded instead of holding twice
-        return kernel.findEscrow(SUBJECT_DELIVERY, intent.deliveryId())
+        return kernel.findEscrow(KERNEL_SUBJECT_DELIVERY, intent.deliveryId())
                 .onErrorMap(EscrowService::kernelError)
                 .switchIfEmpty(Mono.defer(() -> kernel.holdEscrow(holdRequest(intent).withCode(token, code))
                         .onErrorMap(EscrowService::kernelError)
@@ -505,14 +519,56 @@ public class EscrowService implements IEscrowUseCase {
         return mirrors.findEscrow(deliveryId, EscrowMirror.DELIVERY);
     }
 
-    private Mono<KernelWalletDto> wallet(UUID actorId, String who) {
+    /**
+     * D-427 — the payer is the person calling: their wallet is read with their own bearer ({@code GET /wallets/mine}),
+     * never through the Kernel service account. It is remembered for the day they are the courier of a delivery.
+     */
+    private Mono<KernelWalletDto> payersWallet(UUID actorId) {
         if (actorId == null) {
-            return Mono.error(conflict(WalletSettlementException.WALLET_MISSING, "No " + who + " for this payment"));
+            return Mono.error(conflict(WalletSettlementException.WALLET_MISSING, "No payer for this payment"));
         }
-        return kernel.walletOfOwner(actorId)
+        return kernel.myWallet()
                 .onErrorMap(EscrowService::kernelError)
                 .switchIfEmpty(Mono.error(() -> conflict(WalletSettlementException.WALLET_MISSING,
-                        "The " + who + " " + actorId + " has no Kernel wallet")));
+                        "The payer " + actorId + " has no Kernel wallet: open it from the wallet screen first")))
+                .flatMap(w -> remember(actorId, w).thenReturn(w));
+    }
+
+    /**
+     * D-427 — the courier is not the caller, and the Core does not ask the Kernel service account: the wallet is the one
+     * the courier's own calls taught the directory, else the Kernel is asked with the caller's bearer (a refusal means
+     * "unknown"). No wallet known: 409, the courier must open their wallet.
+     */
+    private Mono<KernelWalletDto> couriersWallet(UUID actorId) {
+        if (actorId == null) {
+            return Mono.error(conflict(WalletSettlementException.WALLET_MISSING, "No courier for this payment"));
+        }
+        Mono<KernelWalletDto> known = directory == null ? Mono.empty()
+                : directory.find(actorId)
+                .map(id -> new KernelWalletDto(id, actorId, null, null, null, null, null))
+                .onErrorResume(e -> Mono.empty());
+        Mono<KernelWalletDto> asked = Mono.defer(() -> kernel.walletOfOwnerAsCaller(actorId))
+                .onErrorResume(e -> {
+                    if (e instanceof WebClientResponseException w && w.getStatusCode().is5xxServerError()) {
+                        return Mono.error(kernelError(e));
+                    }
+                    log.warn("COURIER_WALLET_NOT_READABLE courier={}: {}", actorId, e.toString());
+                    return Mono.empty();
+                })
+                .flatMap(w -> remember(actorId, w).thenReturn(w));
+        return known.switchIfEmpty(asked)
+                .switchIfEmpty(Mono.error(() -> conflict(WalletSettlementException.WALLET_MISSING,
+                        "The courier " + actorId + " has no Kernel wallet known to TiiBnTick: the courier opens their"
+                                + " wallet from the application, then the payment can be prepared")));
+    }
+
+    private Mono<Void> remember(UUID actorId, KernelWalletDto wallet) {
+        return directory == null || wallet.id() == null ? Mono.empty()
+                : directory.remember(wallet.ownerId() != null ? wallet.ownerId() : actorId, wallet.id())
+                .onErrorResume(e -> {
+                    log.warn("WALLET_DIRECTORY_NOT_UPDATED owner={}: {}", actorId, e.toString());
+                    return Mono.empty();
+                });
     }
 
     private static EscrowHoldRequest holdRequest(PaymentIntent i) {
@@ -522,7 +578,7 @@ public class EscrowService implements IEscrowUseCase {
         }
         i.shares().merchants().forEach(m -> shares.add(new Share(Share.MERCHANT, m.walletId(), m.amount())));
         shares.add(new Share(Share.COURIER, i.courierWalletId(), i.shares().courier()));
-        return new EscrowHoldRequest(SUBJECT_DELIVERY, i.deliveryId(), i.payerWalletId(), i.currency(), shares, null,
+        return new EscrowHoldRequest(KERNEL_SUBJECT_DELIVERY, i.deliveryId(), i.payerWalletId(), i.currency(), shares, null,
                 null, i.id());
     }
 

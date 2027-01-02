@@ -33,15 +33,37 @@ public class KernelWalletService implements IKernelWalletUseCase {
 
     private final IKernelPaymentGatewayPort kernel;
 
+    private com.yowyob.tiibntick.core.billing.wallet.application.port.out.WalletDirectory directory;
+
+    /** D-427: what the Kernel tells a user about their own wallet is remembered, so a payment can find a courier's wallet. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setDirectory(com.yowyob.tiibntick.core.billing.wallet.application.port.out.WalletDirectory directory) {
+        this.directory = directory;
+    }
+
     @Override
     public Mono<KernelWalletDto> getMyWallet() {
-        return kernel.getMyWallet();
+        return kernel.getMyWallet().flatMap(this::remembered);
     }
 
     @Override
     public Mono<KernelWalletDto> getOrCreateMyWallet(String label) {
         return kernel.getMyWallet()
-                .switchIfEmpty(Mono.defer(() -> kernel.createMyWallet(label)));
+                .switchIfEmpty(Mono.defer(() -> kernel.createMyWallet(label)))
+                .flatMap(this::remembered);
+    }
+
+    /** Never fails the call that reports the wallet. */
+    private Mono<KernelWalletDto> remembered(KernelWalletDto wallet) {
+        if (directory == null || wallet.id() == null || wallet.ownerId() == null) {
+            return Mono.just(wallet);
+        }
+        return directory.remember(wallet.ownerId(), wallet.id())
+                .onErrorResume(e -> {
+                    log.warn("WALLET_DIRECTORY_NOT_UPDATED owner={}: {}", wallet.ownerId(), e.toString());
+                    return Mono.empty();
+                })
+                .thenReturn(wallet);
     }
 
     @Override
